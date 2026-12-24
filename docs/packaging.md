@@ -15,8 +15,8 @@ ATTOY_VERSION=0.2.0 ./scripts/package.sh osx-arm64
 输出位于 `artifacts/`：
 
 - macOS：`Attoy.app`（`Contents/Info.plist` 注册 `attoy://` scheme、`.xsh` 文档类型与图标，可执行文件 `attoy`）、`Attoy-<rid>.zip`、`Attoy-<rid>.dmg`。
-- Linux：`Attoy-<rid>.tar.gz`；若存在 `dpkg-deb` 则额外生成 `Attoy-<rid>.deb`（安装到 `/usr/lib/attoy`，`/usr/bin/attoy` 符号链接，附带 `.desktop` 图标与 MIME 关联）。
-- Windows：`Attoy-<rid>.zip`。
+- Linux：`Attoy-<rid>.tar.gz`（含 desktop 文件与 64px 图标）；若存在 `dpkg-deb` 生成 `Attoy-<rid>.deb`，存在 `appimagetool` 生成 `.AppImage`，存在 `rpmbuild` 生成 `.rpm`（通过 `scripts/rpm/attoy.spec.in`）。
+- Windows：`Attoy-<rid>.zip`；存在 `iscc` 时使用 `scripts/windows/attoy.iss` 生成 `Attoy-win-x64-setup.exe`；`WINDOWS_CERT_PFX`/`WINDOWS_CERT_PASSWORD` 存在且找到 `signtool` 时对 `attoy.exe` 签名。
 - 每个平台生成 `SHA256SUMS-<rid>.txt`。
 - 本轮实际在本机（macOS arm64）生成并冒烟验证了 `osx-arm64` 产物；同时交叉发布了 `linux-x64` 与 `win-x64` 产物（运行冒烟需对应系统）。
 
@@ -37,7 +37,7 @@ export NOTARY_PROFILE="attoy-notary"   # 已 notarytool store-credentials 的 ke
 
 ## CI 与发布
 
-- `.github/workflows/ci.yml`：macOS/Ubuntu/Windows 三平台 `restore → build → test → package.sh → 冒烟`，上传测试 trx 与各 RID 打包产物。Windows 冒烟使用 `--version-probe` 验证可执行文件可启动；Unix 冒烟以临时数据目录启动二进制 6 秒并检查 `config.db`。
+- `.github/workflows/ci.yml`：macOS/Ubuntu/Windows 三平台 `restore → build → test → package.sh → 冒烟`，动态解析 runner RID，失败时把失败用例以 GitHub annotation 输出，上传测试 trx 与各 RID 打包产物。Windows 冒烟使用 `--version-probe`；macOS 以临时数据目录启动二进制 6 秒检查 `config.db`（无显示环境自动回退 `--version-probe`）；Linux 优先 `xvfb-run`。当前 GitHub Actions Ubuntu 与 Windows 最新提交通过、macOS 前序提交通过。
 - `.github/workflows/release.yml`：`v*` 标签或手动触发，三平台构建测试、打包（读取可选 `MACOS_SIGN_IDENTITY`/`NOTARY_*` secrets），通过 `softprops/action-gh-release` 发布产物与校验和。
 - 本轮环境无 `gh` 且未触发远端 Actions，本地已用等价命令完成 `Release` 构建、三 RID 发布与 macOS 运行时冒烟；CI workflow 语法可通过 YAML 解析校验。
 
@@ -48,7 +48,7 @@ export NOTARY_PROFILE="attoy-notary"   # 已 notarytool store-credentials 的 ke
 - stable：`/releases/latest`；beta：`/releases?per_page=10` 选择首个非 draft 版本；
 - 解析 `tag_name`/`html_url`/`body`/assets 下载链接，比较 `当前版本 0.1.0-dev` 与最新版本；
 - 发现新版本应用内 Toast/状态提示，离线/403/超时返回可读错误不崩溃；单测覆盖。
-- 尚未接入 Velopack 安装器/差分增量更新：当前是「检查 + 跳转/下载链接」级别，安装包仍为自包含绿色包。
+- 尚未接入 Velopack 安装器/差分增量更新：当前是「检查 + 跳转/下载链接」级别，安装包为自包含绿色包 + 可选 Inno Setup 安装器；真实 Developer ID/公证与 Windows 签名证书由发布方 secrets 注入验证。
 
 ## 系统 URL Scheme / 文件关联
 

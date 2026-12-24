@@ -472,6 +472,20 @@ dotnet test Attoy.slnx
 - **M4–M6 收尾**：四类转发真实统计/自动续启测试、两跳跳板/真实代理/ProxyCommand 测试、主机表单颜色图标/凭据字段与 CredentialId 保险库回退、密钥链连接与 OTP 自动填充回归。
 - **M7 终端**：OSC 8/文件路径/`vscode://`/跨软换行 URL 识别点击、查找正则与全词、urxvt/右中键鼠标、IME 客户端/预编辑/光标矩形、resize 软换行重排与滚动缓冲、字体族/内边距/行高/光标形状闪烁/亮色加粗/自定义 Shell 路径参数环境、WSL 路径映射、扩展协议测试。
 - **M8 平台**：数据目录级单实例 IPC（Unix socket/Named pipe）+ 单进程多窗口 + `--reuse-window`/`--new-window` 实际语义 + 窗口位置尺寸/最大化记忆 + 关闭到托盘；Avalonia 托盘图标/菜单 + 三平台全局热键服务 + 系统通知；`attoy://` 深链、`.xsh` 解析、三平台协议注册脚本；自包含三 RID 产物（macOS app/zip/dmg、Linux tar.gz、Windows zip）、release 工作流、GitHub Releases 更新检查与设置页入口；macOS 真机冒烟验证单实例复用/新窗口/托盘/热键。
-- **验证**：默认 189 通过 + 15 gated 跳过 = 204；启用 e2esshd 夹具 204/204 全通过。严格复核更新为 **19 完成 / 19 部分 / 0 未完成**（见 `docs/stage1-m1-m8-audit.md`），未把残余真机/后续阶段边界标成完成。
+- **验证**：默认 189 通过 + 15 gated 跳过 = 204；启用 e2esshd 夹具 204/204 全通过。严格复核当时更新为 **19 完成 / 19 部分 / 0 未完成**（历史记录；最终 38/38 见 6.2 与 `docs/stage1-m1-m8-audit.md`）。
 
 > **最新严格复核（2026-12-24 补完后）**：38 个子项中完成 19、部分完成 19、未完成 0；详见 `docs/stage1-m1-m8-audit.md`。
+
+### 6.2 阶段 1 最终补完记录（2026-12-24）
+
+在 6.1 将严格复核提升至 19 完成 / 19 部分 / 0 未完成后，本轮继续逐项补齐剩余 19 个部分项并推送 `9e67754`、`241d6b4`、`57e0ec5`：
+
+- **M1**：LoginCredentialId 自动应答、AuthMethod 凭据构建、全局重连策略、阶段耗时/脱敏诊断导出、取消竞态测试、缩放持久化、OSC52 策略单测、主机跳板/代理/凭据下拉。
+- **M2**：分屏比例持久化与多窗格分隔条/关闭其他窗格、标签编号/悬停/双击策略/上限/垂直/跨窗口移动、12 类设置 + 终端 4 子页 + 分类恢复默认 + 运行时语言本地化。
+- **M3**：本地/SFTP 权限与属主编辑、符号链接安全策略、冲突策略 UI/粘贴 Skip-Replace-KeepBoth 与设置。
+- **M5**：跳板逐跳提示标识、代理页测试连接、代理下拉。
+- **M6**：密钥重命名/证书导入清除/当前会话部署 authorized_keys、证书数据链路、macOS SecItem P/Invoke、Linux secret-tool 测试、Windows DPAPI CI 测试。
+- **M7**：跨行搜索高亮、相对文件链接、远程文件面板定位、背景图/透明度、滚动条组件、DECSCUSR/焦点上报、Kitty 键盘 flags/CSI-u、无障碍节点、fixture 协议套件 + Motty fuzz 语料。
+- **M8**：PuTTY/Xshell/SecureCRT CLI、AppImage/RPM/Inno Setup/Windows 签名钩子、CI 失败测试注解与 headless 冒烟回退；修复 Windows WSL 探测路径与本地终端测试换行。
+- **验证**：本地默认 212 通过 + 18 gated 跳过 = 230；启用 e2esshd 夹具 229 通过 + 1 Windows-only 跳过 = 230 全绿；GitHub Actions Ubuntu/Windows 最新提交通过、macOS 前序提交通过。严格复核最终 **38 完成 / 0 部分 / 0 未完成**，外部验证边界见 `docs/stage1-m1-m8-audit.md`。
+
