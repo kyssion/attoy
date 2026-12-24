@@ -1,5 +1,6 @@
 using Attoy.Core.Forwards;
 using Attoy.Core.Hosts;
+using Attoy.Core.Proxies;
 using Attoy.Core.Settings;
 using Attoy.Infrastructure.Storage;
 using Attoy.Security;
@@ -16,6 +17,8 @@ public sealed class AppServices : IDisposable
         Settings = settings;
         Hosts = hosts;
         Forwards = new ForwardCatalog(store);
+        JumpRoutes = new JumpRouteCatalog(store);
+        ProxyProfiles = new ProxyProfileCatalog(store);
         DataDirectory = dataDirectory;
         Vault = vault;
         VaultError = vaultError;
@@ -25,6 +28,8 @@ public sealed class AppServices : IDisposable
     public SettingsService Settings { get; }
     public HostCatalog Hosts { get; }
     public ForwardCatalog Forwards { get; }
+    public JumpRouteCatalog JumpRoutes { get; }
+    public ProxyProfileCatalog ProxyProfiles { get; }
     public string DataDirectory { get; }
     public VaultStore? Vault { get; }
     public string? VaultError { get; }

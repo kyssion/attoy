@@ -90,6 +90,9 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private string _keepAliveSecondsText = string.Empty;
     [ObservableProperty] private string _keepAliveCountMaxText = string.Empty;
     [ObservableProperty] private string _environmentText = string.Empty;
+    [ObservableProperty] private string _jumpHostId = string.Empty;
+    [ObservableProperty] private string _proxyProfileId = string.Empty;
+    [ObservableProperty] private string _proxyCommand = string.Empty;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
     [ObservableProperty] private string _deleteConfirmText = string.Empty;
@@ -153,6 +156,9 @@ public sealed partial class HostsPageViewModel : PageViewModel
         KeepAliveSecondsText = string.Empty;
         KeepAliveCountMaxText = string.Empty;
         EnvironmentText = string.Empty;
+        JumpHostId = string.Empty;
+        ProxyProfileId = string.Empty;
+        ProxyCommand = string.Empty;
         _loadingEditor = false;
     }
 
@@ -217,8 +223,9 @@ public sealed partial class HostsPageViewModel : PageViewModel
             Environment = environment,
             CredentialId = SelectedHost?.Host.CredentialId,
             LoginCredentialId = SelectedHost?.Host.LoginCredentialId,
-            JumpHostId = SelectedHost?.Host.JumpHostId,
-            ProxyProfileId = SelectedHost?.Host.ProxyProfileId,
+            JumpHostId = NullIfEmpty(JumpHostId),
+            ProxyProfileId = NullIfEmpty(ProxyProfileId),
+            ProxyCommand = NullIfEmpty(ProxyCommand),
             Color = SelectedHost?.Host.Color,
             Icon = SelectedHost?.Host.Icon,
             Encoding = NullIfEmpty(Encoding),
@@ -411,6 +418,9 @@ public sealed partial class HostsPageViewModel : PageViewModel
         KeepAliveSecondsText = host.KeepAliveSeconds?.ToString() ?? string.Empty;
         KeepAliveCountMaxText = host.KeepAliveCountMax?.ToString() ?? string.Empty;
         EnvironmentText = string.Join(Environment.NewLine, host.Environment.Select(pair => $"{pair.Key}={pair.Value}"));
+        JumpHostId = host.JumpHostId ?? string.Empty;
+        ProxyProfileId = host.ProxyProfileId ?? string.Empty;
+        ProxyCommand = host.ProxyCommand ?? string.Empty;
         _loadingEditor = false;
     }
 

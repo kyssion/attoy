@@ -62,6 +62,15 @@ public sealed record SshShellRequest
 public sealed record SshFileEntry(string Path, long Length, string Type, string Permissions);
 
 /// <summary>Connection options for one SSH session. Secrets are supplied per connection, not stored here.</summary>
+public enum SshProxyType
+{
+    Socks5,
+    HttpConnect,
+}
+
+/// <summary>Configuration for an outbound SOCKS5 or HTTP CONNECT proxy.</summary>
+public sealed record SshOutboundProxy(SshProxyType Type, string Host, int Port, string? Username = null, string? Password = null);
+
 public sealed class SshConnectOptions
 {
     public required string Host { get; init; }
@@ -100,6 +109,15 @@ public sealed class SshConnectOptions
     /// <summary>Receives human-readable connection stages for status/diagnostics.</summary>
     public Action<string>? StageReporter { get; init; }
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
+    /// <summary>Ordered jump hosts (each connected and used as a direct-tcpip forward to the next hop).</summary>
+    public IReadOnlyList<SshConnectOptions> JumpHops { get; init; } = [];
+    /// <summary>Outbound SOCKS5/HTTP CONNECT proxy used when no jump chain is present.</summary>
+    public SshOutboundProxy? OutboundProxy { get; init; }
+    /// <summary>OpenSSH-style ProxyCommand whose stdio is bridged to the target.</summary>
+    public string? ProxyCommand { get; init; }
+    /// <summary>Internal endpoint override used when the TCP path is a local forward/ProxyCommand bridge.</summary>
+    public string? ConnectHost { get; set; }
+    public int? ConnectPort { get; set; }
 
     /// <summary>Copies all options while redirecting stage reports (used when duplicating a session).</summary>
     public SshConnectOptions Copy(Action<string>? stageReporter) => new()
@@ -125,7 +143,20 @@ public sealed class SshConnectOptions
         ForwardX11 = ForwardX11,
         StageReporter = stageReporter,
         Environment = Environment,
+        JumpHops = JumpHops,
+        OutboundProxy = OutboundProxy,
+        ProxyCommand = ProxyCommand,
+        ConnectHost = ConnectHost,
+        ConnectPort = ConnectPort,
     };
+
+    public SshConnectOptions WithConnectEndpoint(string host, int port)
+    {
+        var copy = Copy(StageReporter);
+        copy.ConnectHost = host;
+        copy.ConnectPort = port;
+        return copy;
+    }
 }
 
 public sealed class SshHostKeyRejectedException : Exception

@@ -32,6 +32,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly KnownHostsPageViewModel _knownHostsPage;
     private readonly ForwardManager _forwardManager;
     private readonly ForwardsPageViewModel _forwardsPage;
+    private readonly JumpRoutesPageViewModel _jumpRoutesPage;
+    private readonly ProxyProfilesPageViewModel _proxyProfilesPage;
+    private readonly SshConnectionPlanner _connectionPlanner;
     private readonly TerminalWorkspaceViewModel _terminalWorkspace;
     private Window? _window;
     private readonly List<PaletteItem> _allPaletteItems = [];
@@ -49,6 +52,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new NavItem { Id = "session-logs", Title = "会话日志", Glyph = "🧾" },
             new NavItem { Id = "keychain", Title = "密钥链", Glyph = "🔑" },
             new NavItem { Id = "proxies", Title = "跳板路由", Glyph = "🧭" },
+            new NavItem { Id = "proxy-profiles", Title = "代理配置", Glyph = "🌐" },
             new NavItem { Id = "forwards", Title = "端口转发", Glyph = "🔀" },
             new NavItem { Id = "known-hosts", Title = "已知主机", Glyph = "🛡" },
             new NavItem { Id = "snippets", Title = "快捷命令", Glyph = "⚡" },
@@ -70,6 +74,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _forwardsPage = new ForwardsPageViewModel(services.Forwards, services.Hosts, _forwardManager);
         _forwardsPage.StartRequested += rule => _ = StartForwardAsync(rule);
         _forwardsPage.StopRequested += rule => _forwardManager.Stop(rule.Id);
+        _jumpRoutesPage = new JumpRoutesPageViewModel(services.JumpRoutes, services.Hosts);
+        _proxyProfilesPage = new ProxyProfilesPageViewModel(services.ProxyProfiles, services.Vault);
+        _connectionPlanner = new SshConnectionPlanner(services, VerifyHostKeyAsync, PromptAsync, BatchPromptAsync);
         _terminalWorkspace = new TerminalWorkspaceViewModel
         {
             Preferences = TerminalPreferences.FromSettings(services.Settings),
@@ -87,7 +94,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ["monitor"] = new PlaceholderPageViewModel("监控台", "多主机 CPU、内存、磁盘与网络概览。"),
             ["session-logs"] = new PlaceholderPageViewModel("会话日志", "本机会话审计与输入时间线。"),
             ["keychain"] = new PlaceholderPageViewModel("密钥链", "管理保存在 Attoy 中的密钥与证书。"),
-            ["proxies"] = new PlaceholderPageViewModel("跳板路由", "配置并批量应用跳板路由。"),
+            ["proxies"] = _jumpRoutesPage,
+            ["proxy-profiles"] = _proxyProfilesPage,
             ["forwards"] = _forwardsPage,
             ["known-hosts"] = _knownHostsPage,
             ["snippets"] = new PlaceholderPageViewModel("快捷命令", "保存并发送常用命令。"),
@@ -335,17 +343,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SshConnectOptions options;
         try
         {
-            options = SshConnectionFactory.Create(
+            options = _connectionPlanner.Plan(
                 host,
                 new SshConnectionCredentials(credentials.Password, credentials.IdentityFile, credentials.Passphrase, credentials.UseAgent),
-                _services.DataDirectory,
-                _services.Settings,
-                VerifyHostKeyAsync,
-                PromptAsync,
-                BatchPromptAsync,
                 stage => terminal?.ReportStage(stage));
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidOperationException)
         {
             _hostsPage.ErrorMessage = ex.Message;
             return;

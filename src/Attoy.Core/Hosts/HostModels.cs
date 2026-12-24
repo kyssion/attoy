@@ -58,6 +58,7 @@ public sealed record Host
     public string? LoginCredentialId { get; init; }
     public string? JumpHostId { get; init; }
     public string? ProxyProfileId { get; init; }
+    public string? ProxyCommand { get; init; }
     public string? StartFolder { get; init; }
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
     public string? LoginCommand { get; init; }
@@ -219,6 +220,9 @@ public static class HostValidator
             errors.Add("跳板主机 ID 无效");
         if (host.ProxyProfileId is not null && host.ProxyProfileId.Length > 256)
             errors.Add("代理配置 ID 无效");
+        if (host.ProxyCommand is not null &&
+            (host.ProxyCommand.Length > 2048 || HasControl(host.ProxyCommand)))
+            errors.Add("ProxyCommand 无效或过长");
         if (host.Encoding is not null && (host.Encoding.Length > 64 || HasControl(host.Encoding)))
             errors.Add("编码无效");
         if (host.KeepAliveSeconds is < 0 or > 86400) errors.Add("保活间隔必须为 0–86400 秒");

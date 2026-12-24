@@ -1,0 +1,99 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.ProxyProfilesPageView"
+             x:DataType="vm:ProxyProfilesPageViewModel">
+  <Grid ColumnDefinitions="320,*" Margin="20">
+    <Border Grid.Column="0" CornerRadius="10" Padding="12"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+          <TextBlock Text="代理配置" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="新建配置" Command="{Binding BeginNewCommand}" />
+        </Grid>
+        <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                   IsVisible="{Binding !HasProfiles}" Text="{Binding EmptyListText}" />
+        <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ProxyProfileItem">
+              <StackPanel Spacing="2" Margin="2,4">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.7" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Column="1" Margin="16,0,0,0" CornerRadius="10"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <Grid>
+        <StackPanel IsVisible="{Binding !IsEditorOpen}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Spacing="10" MaxWidth="460">
+          <TextBlock Text="选择左侧代理配置查看或编辑" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.65"
+                     Text="SOCKS5 与 HTTP CONNECT 出站代理。主机编辑页的「代理配置 ID」填写代理 ID 使用；填写 direct 表示强制直连；留空则继承共享设置 outbound_proxy_profile 指定的默认代理（未设置则直连）。密码保存在保险库中。" />
+        </StackPanel>
+
+        <ScrollViewer IsVisible="{Binding IsEditorOpen}">
+          <StackPanel Margin="22" Spacing="8">
+            <TextBlock Text="{Binding EditorTitle}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" TextWrapping="Wrap"
+                       IsVisible="{Binding HasError}" Margin="0,0,0,4" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="名称" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="340" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="例如：公司 HTTP 代理" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="类型" Width="110" VerticalAlignment="Center" />
+              <ComboBox Width="220" ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ProxyTypeOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="代理地址" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="280" Text="{Binding Address, Mode=TwoWay}" PlaceholderText="proxy.example 或 IP" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="代理端口" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="120" Text="{Binding PortText, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="用户名（可选）" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="260" Text="{Binding Username, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="密码（可选）" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="260" Text="{Binding Password, Mode=TwoWay}" PasswordChar="●" />
+            </StackPanel>
+            <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap" Margin="110,2,0,0"
+                       Text="代理密码不写入配置记录，只写入本机保险库（proxy:&lt;id&gt;）；保险库锁定时仅记录用户名。" />
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="110,6,0,0">
+              <Button Content="保存" Command="{Binding SaveCommand}" />
+              <Button Content="取消" Command="{Binding CancelEditCommand}" />
+              <Button Content="删除…" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewProfile}" />
+            </StackPanel>
+            <Border IsVisible="{Binding IsDeleteConfirming}" Margin="110,8,0,0" Padding="12" CornerRadius="6"
+                    Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="确认删除" Command="{Binding ConfirmDeleteCommand}" />
+                  <Button Content="取消" Command="{Binding CancelDeleteCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

@@ -111,6 +111,18 @@
               <TextBox Width="340" Text="{Binding LoginCommand, Mode=TwoWay}" PlaceholderText="例如：cd /srv/app（可选）" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="跳板/路由 ID" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="340" Text="{Binding JumpHostId, Mode=TwoWay}" PlaceholderText="主机 ID 或 jump_... 路由 ID（可选）" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="代理配置 ID" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="340" Text="{Binding ProxyProfileId, Mode=TwoWay}" PlaceholderText="proxy_... 或 direct（留空继承全局）" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="ProxyCommand" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="340" Text="{Binding ProxyCommand, Mode=TwoWay}" PlaceholderText="例如：nc %h %p（%h/%p/%r/%%）" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
               <TextBlock Text="连接编码" Width="120" VerticalAlignment="Center" />
               <TextBox Width="240" Text="{Binding Encoding, Mode=TwoWay}" PlaceholderText="例如：utf-8 / gbk（可选）" />
             </StackPanel>

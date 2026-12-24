@@ -1,0 +1,235 @@
+using System.Collections.ObjectModel;
+using Attoy.Core.Proxies;
+using Attoy.Core.Records;
+using Attoy.Security;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Attoy.App.ViewModels;
+
+public sealed record ProxyTypeOption(ProxyType Value, string Label);
+public sealed record ProxyProfileItem(ProxyProfile Profile)
+{
+    public string Id => Profile.Id;
+    public string Name => Profile.Name;
+    public string TypeLabel => Profile.Type == ProxyType.Socks5 ? "SOCKS5" : "HTTP CONNECT";
+    public string Summary => $"{TypeLabel} · {Profile.Address}:{Profile.Port}";
+}
+
+public sealed partial class ProxyProfilesPageViewModel : PageViewModel
+{
+    private readonly ProxyProfileCatalog _catalog;
+    private readonly VaultStore? _vault;
+    private byte[]? _editingRevision;
+    private bool _loading;
+
+    public ProxyProfilesPageViewModel(ProxyProfileCatalog catalog, VaultStore? vault = null)
+    {
+        _catalog = catalog;
+        _vault = vault;
+        TypeOptions =
+        [
+            new ProxyTypeOption(ProxyType.Socks5, "SOCKS5"),
+            new ProxyTypeOption(ProxyType.HttpConnect, "HTTP CONNECT"),
+        ];
+        _selectedType = TypeOptions[0];
+        Reload();
+    }
+
+    public override string Title => "代理配置";
+    public override string Subtitle => "命名出站代理（SOCKS5 / HTTP CONNECT）；在主机编辑中填写代理配置 ID 或在共享设置 outbound_proxy_profile 中指定默认代理，密码保存在保险库。";
+    public IReadOnlyList<ProxyTypeOption> TypeOptions { get; }
+    public ObservableCollection<ProxyProfileItem> Profiles { get; } = [];
+
+    [ObservableProperty] private ProxyProfileItem? _selectedProfile;
+    [ObservableProperty] private bool _isEditorOpen;
+    [ObservableProperty] private bool _isNewProfile;
+    [ObservableProperty] private string _editorTitle = "新建代理配置";
+    [ObservableProperty] private string _name = string.Empty;
+    [ObservableProperty] private ProxyTypeOption _selectedType;
+    [ObservableProperty] private string _address = string.Empty;
+    [ObservableProperty] private string _portText = "1080";
+    [ObservableProperty] private string _username = string.Empty;
+    [ObservableProperty] private string _password = string.Empty;
+    [ObservableProperty] private string _errorMessage = string.Empty;
+    [ObservableProperty] private bool _isDeleteConfirming;
+    [ObservableProperty] private string _deleteConfirmText = string.Empty;
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    public bool HasProfiles => Profiles.Count > 0;
+    public bool HasVault => _vault is { IsUnlocked: true };
+    public string EmptyListText => "还没有代理配置。点击「新建代理配置」添加。";
+
+    partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
+    partial void OnSelectedProfileChanged(ProxyProfileItem? value)
+    {
+        if (_loading || value is null) return;
+        LoadEditor(value.Profile);
+    }
+
+    [RelayCommand]
+    private void BeginNew()
+    {
+        _editingRevision = null;
+        _loading = true;
+        SelectedProfile = null;
+        IsNewProfile = true;
+        IsEditorOpen = true;
+        EditorTitle = "新建代理配置";
+        ErrorMessage = string.Empty;
+        IsDeleteConfirming = false;
+        Name = string.Empty;
+        SelectedType = TypeOptions[0];
+        Address = string.Empty;
+        PortText = "1080";
+        Username = string.Empty;
+        Password = string.Empty;
+        _loading = false;
+    }
+
+    [RelayCommand]
+    private void Save()
+    {
+        ErrorMessage = string.Empty;
+        if (!int.TryParse(PortText.Trim(), out var port) || port is < 1 or > 65535)
+        {
+            ErrorMessage = "代理端口必须在 1–65535 之间。";
+            return;
+        }
+        var profile = new ProxyProfile
+        {
+            Id = IsNewProfile ? string.Empty : SelectedProfile?.Id ?? string.Empty,
+            Name = Name,
+            Type = SelectedType.Value,
+            Address = Address,
+            Port = port,
+            Username = string.IsNullOrWhiteSpace(Username) ? null : Username,
+        };
+        try
+        {
+            ProxyProfile saved;
+            if (IsNewProfile) saved = _catalog.Add(profile);
+            else saved = _catalog.Update(profile, _editingRevision ?? throw new ProxyValidationException(["缺少编辑版本，请重新选择配置。"]));
+            if (_vault is { IsUnlocked: true })
+            {
+                if (!string.IsNullOrEmpty(Password))
+                    _vault.SetSecret(ProxyCredentialSecret.VaultName(saved.Id),
+                        ProxyCredentialSecret.Serialize(new ProxyCredentialSecret(Password)));
+                else
+                    _vault.DeleteSecret(ProxyCredentialSecret.VaultName(saved.Id));
+            }
+            Reload();
+            IsEditorOpen = false;
+            IsDeleteConfirming = false;
+        }
+        catch (ProxyValidationException ex)
+        {
+            ErrorMessage = string.Join("；", ex.Errors);
+        }
+        catch (ConfigConflictException)
+        {
+            ErrorMessage = "代理配置已被其他窗口修改，请重新选择后再编辑。";
+            Reload();
+        }
+        catch (ProxyNotFoundException)
+        {
+            ErrorMessage = "代理配置已不存在。";
+            Reload();
+        }
+        catch (VaultException ex)
+        {
+            ErrorMessage = "保存代理密码失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelEdit()
+    {
+        IsEditorOpen = false;
+        IsDeleteConfirming = false;
+        ErrorMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    private void RequestDelete()
+    {
+        if (SelectedProfile is null) return;
+        DeleteConfirmText = $"确认删除代理配置「{SelectedProfile.Name}」及其保险库密码？";
+        IsDeleteConfirming = true;
+    }
+
+    [RelayCommand]
+    private void CancelDelete() => IsDeleteConfirming = false;
+
+    [RelayCommand]
+    private void ConfirmDelete()
+    {
+        if (SelectedProfile is null) return;
+        var id = SelectedProfile.Id;
+        try
+        {
+            _catalog.Delete(id);
+            if (_vault is { IsUnlocked: true }) _vault.DeleteSecret(ProxyCredentialSecret.VaultName(id));
+            IsDeleteConfirming = false;
+            IsEditorOpen = false;
+            Reload();
+        }
+        catch (ProxyNotFoundException)
+        {
+            IsDeleteConfirming = false;
+            IsEditorOpen = false;
+            Reload();
+        }
+        catch (ConfigConflictException)
+        {
+            ErrorMessage = "删除时代理配置已被修改，请重试。";
+            IsDeleteConfirming = false;
+            Reload();
+        }
+        catch (VaultException ex)
+        {
+            ErrorMessage = "删除代理密码失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void Refresh() => Reload();
+
+    private void Reload()
+    {
+        _loading = true;
+        SelectedProfile = null;
+        Profiles.Clear();
+        foreach (var profile in _catalog.List()) Profiles.Add(new ProxyProfileItem(profile));
+        _loading = false;
+        OnPropertyChanged(nameof(HasProfiles));
+        OnPropertyChanged(nameof(EmptyListText));
+        OnPropertyChanged(nameof(HasVault));
+    }
+
+    private void LoadEditor(ProxyProfile profile)
+    {
+        _loading = true;
+        _editingRevision = _catalog.GetRevision(profile.Id);
+        IsEditorOpen = true;
+        IsNewProfile = false;
+        EditorTitle = $"编辑代理配置 · {profile.Name}";
+        ErrorMessage = string.Empty;
+        IsDeleteConfirming = false;
+        Name = profile.Name;
+        SelectedType = TypeOptions.FirstOrDefault(option => option.Value == profile.Type) ?? TypeOptions[0];
+        Address = profile.Address;
+        PortText = profile.Port.ToString();
+        Username = profile.Username ?? string.Empty;
+        Password = string.Empty;
+        if (_vault is { IsUnlocked: true })
+        {
+            try
+            {
+                Password = ProxyCredentialSecret.TryParse(_vault.GetSecret(ProxyCredentialSecret.VaultName(profile.Id)))?.Password ?? string.Empty;
+            }
+            catch (VaultException) { Password = string.Empty; }
+        }
+        _loading = false;
+    }
+}

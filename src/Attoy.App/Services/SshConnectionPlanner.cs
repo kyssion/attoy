@@ -1,0 +1,130 @@
+using Attoy.Core.Hosts;
+using Attoy.Core.Proxies;
+using Attoy.Core.Settings;
+using Attoy.Protocols.Ssh;
+
+namespace Attoy.App.Services;
+
+/// <summary>
+/// Resolves a host's jump chain, outbound proxy/ProxyCommand and maps everything
+/// into final SSH adapter options (including per-hop credentials from the vault).
+/// </summary>
+public sealed class SshConnectionPlanner
+{
+    private readonly AppServices _services;
+    private readonly SshHostKeyVerifier? _verifier;
+    private readonly SshPromptHandler? _prompt;
+    private readonly SshBatchPromptHandler? _batch;
+
+    public SshConnectionPlanner(
+        AppServices services,
+        SshHostKeyVerifier? verifier = null,
+        SshPromptHandler? prompt = null,
+        SshBatchPromptHandler? batch = null)
+    {
+        _services = services;
+        _verifier = verifier;
+        _prompt = prompt;
+        _batch = batch;
+    }
+
+    public SshConnectOptions Plan(Host host, SshConnectionCredentials credentials, Action<string>? stageReporter = null)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(host.Id)) visited.Add("host:" + host.Id);
+        var hops = new List<SshConnectOptions>();
+        ResolveJumpChain(host.JumpHostId, hops, visited, stageReporter, 0);
+        if (hops.Count > 8) throw new InvalidOperationException("跳板链最多支持 8 跳");
+        var proxy = ResolveProxy(host.ProxyProfileId, explicitHostSelection: !string.IsNullOrWhiteSpace(host.ProxyProfileId));
+        return SshConnectionFactory.Create(
+            host, credentials, _services.DataDirectory, _services.Settings,
+            _verifier, _prompt, _batch, stageReporter, proxy, host.ProxyCommand, hops);
+    }
+
+    private void ResolveJumpChain(string? jumpRef, List<SshConnectOptions> hops, HashSet<string> visited, Action<string>? stageReporter, int depth)
+    {
+        if (string.IsNullOrWhiteSpace(jumpRef)) return;
+        if (depth > 8) throw new InvalidOperationException("跳板链深度超过 8，可能存在循环引用");
+        var route = _services.JumpRoutes.Get(jumpRef);
+        if (route is not null)
+        {
+            if (!visited.Add("route:" + route.Id))
+                throw new InvalidOperationException($"跳板路由存在循环引用：{route.Name}");
+            try
+            {
+                foreach (var hostId in route.HostIds)
+                    AddJumpHost(hostId, hops, visited, stageReporter, depth + 1);
+            }
+            finally { visited.Remove("route:" + route.Id); }
+            return;
+        }
+        AddJumpHost(jumpRef, hops, visited, stageReporter, depth + 1);
+    }
+
+    private void AddJumpHost(string hostId, List<SshConnectOptions> hops, HashSet<string> visited, Action<string>? stageReporter, int depth)
+    {
+        var hop = _services.Hosts.Get(hostId)
+            ?? throw new InvalidOperationException($"跳板主机或路由不存在：{hostId}");
+        if (!visited.Add("host:" + hop.Id))
+            throw new InvalidOperationException($"跳板链存在循环引用：{hop.Label}");
+        try
+        {
+            ResolveJumpChain(hop.JumpHostId, hops, visited, stageReporter, depth);
+            var credentials = LoadCredentials(hop);
+            var proxy = ResolveProxy(hop.ProxyProfileId, explicitHostSelection: !string.IsNullOrWhiteSpace(hop.ProxyProfileId));
+            var options = SshConnectionFactory.Create(
+                hop, credentials, _services.DataDirectory, _services.Settings,
+                _verifier, _prompt, _batch, stageReporter, proxy, hop.ProxyCommand, []);
+            hops.Add(options);
+        }
+        finally { visited.Remove("host:" + hop.Id); }
+    }
+
+    private SshConnectionCredentials LoadCredentials(Host hop)
+    {
+        HostCredentialSecret? saved = null;
+        var vault = _services.Vault;
+        if (vault is { IsUnlocked: true })
+        {
+            try { saved = HostCredentialSecret.TryParse(vault.GetSecret(HostCredentialSecret.VaultName(hop.Id))); }
+            catch (Attoy.Security.VaultException) { }
+        }
+        var identity = hop.IdentityFile;
+        var useAgent = hop.AuthMethod == HostAuthMethod.Agent ||
+                       (saved?.Password is null && string.IsNullOrEmpty(identity) && saved?.Passphrase is null);
+        return new SshConnectionCredentials(saved?.Password, identity, saved?.Passphrase, useAgent);
+    }
+
+    private SshOutboundProxy? ResolveProxy(string? hostProfileId, bool explicitHostSelection)
+    {
+        string? profileId;
+        if (explicitHostSelection)
+        {
+            if (string.Equals(hostProfileId, "direct", StringComparison.OrdinalIgnoreCase)) return null;
+            profileId = hostProfileId;
+        }
+        else
+        {
+            try { profileId = _services.Settings.GetString("outbound_proxy_profile"); }
+            catch (SettingException) { profileId = string.Empty; }
+        }
+        if (string.IsNullOrWhiteSpace(profileId)) return null;
+        var profile = _services.ProxyProfiles.Get(profileId);
+        if (profile is null)
+        {
+            if (explicitHostSelection) throw new InvalidOperationException($"代理配置不存在：{profileId}");
+            return null;
+        }
+        ProxyCredentialSecret? secret = null;
+        var vault = _services.Vault;
+        if (vault is { IsUnlocked: true })
+        {
+            try { secret = ProxyCredentialSecret.TryParse(vault.GetSecret(ProxyCredentialSecret.VaultName(profile.Id))); }
+            catch (Attoy.Security.VaultException) { }
+        }
+        return new SshOutboundProxy(
+            profile.Type == ProxyType.Socks5 ? SshProxyType.Socks5 : SshProxyType.HttpConnect,
+            profile.Address, profile.Port, profile.Username, secret?.Password);
+    }
+}

@@ -146,6 +146,11 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "outbound_proxy_profile", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Default named outbound proxy profile for hosts without a per-host override",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "connection_timeout_seconds", Scope = SettingScope.Shared, Type = SettingType.Integer, DefaultJson = "15",
             MinInteger = 1, MaxInteger = 300,
         });

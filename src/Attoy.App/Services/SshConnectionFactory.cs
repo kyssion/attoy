@@ -20,7 +20,10 @@ public static class SshConnectionFactory
         SshHostKeyVerifier? hostKeyVerifier,
         SshPromptHandler? promptHandler,
         SshBatchPromptHandler? batchPromptHandler = null,
-        Action<string>? stageReporter = null)
+        Action<string>? stageReporter = null,
+        SshOutboundProxy? outboundProxy = null,
+        string? proxyCommand = null,
+        IReadOnlyList<SshConnectOptions>? jumpHops = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         if (host.Protocol != HostProtocol.Ssh)
@@ -55,6 +58,9 @@ public static class SshConnectionFactory
             ForwardX11 = host.X11Forwarding,
             StageReporter = stageReporter,
             Environment = host.Environment.Count > 0 ? new Dictionary<string, string>(host.Environment, StringComparer.Ordinal) : null,
+            OutboundProxy = outboundProxy,
+            ProxyCommand = proxyCommand ?? host.ProxyCommand,
+            JumpHops = jumpHops ?? [],
         };
     }
 

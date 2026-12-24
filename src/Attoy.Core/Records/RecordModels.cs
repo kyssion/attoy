@@ -29,6 +29,8 @@ public static class RecordKinds
     public const string Forward = "forward";
     public const string WorkspaceTemplate = "workspace-template";
     public const string KnownHost = "known-host";
+    public const string JumpRoute = "jump-route";
+    public const string ProxyProfile = "proxy-profile";
 }
 
 /// <summary>The live version of a record that a caller wants written.</summary>

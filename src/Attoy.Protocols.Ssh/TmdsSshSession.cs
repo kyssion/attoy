@@ -202,6 +202,25 @@ public sealed class TmdsSshSession : ISshSession
     public KnownHostsStore KnownHosts => _knownHosts;
     public bool IsConnected => _connected && _client is not null && !_disposed;
 
+    private sealed class AsyncSessionDisposer : IDisposable
+    {
+        private readonly TmdsSshSession _session;
+        public AsyncSessionDisposer(TmdsSshSession session) => _session = session;
+        public void Dispose()
+        {
+            try { _session.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch (Exception) { }
+        }
+    }
+
+    private static void DisposeChain(List<IDisposable> resources)
+    {
+        for (var i = resources.Count - 1; i >= 0; i--)
+        {
+            try { resources[i].Dispose(); } catch (Exception) { }
+        }
+        resources.Clear();
+    }
+
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -211,58 +230,125 @@ public sealed class TmdsSshSession : ISshSession
         if (credentials.Count == 0)
             throw new InvalidOperationException("no SSH credentials configured (provide password, private key, agent or prompt handler)");
 
-        Report($"正在连接 {_options.Host}:{_options.Port}…");
-        var settings = new SshClientSettings
-        {
-            HostName = _options.Host,
-            Port = _options.Port,
-            UserName = _options.User,
-            ConnectTimeout = _options.ConnectTimeout,
-            KeepAliveInterval = _options.KeepAliveInterval,
-            KeepAliveCountMax = _options.KeepAliveCountMax,
-            AutoReconnect = _options.AutoReconnect,
-            ForwardAgent = _options.ForwardAgent ? ForwardMode.Request : ForwardMode.Off,
-            ForwardX11 = _options.ForwardX11 ? ForwardMode.Request : ForwardMode.Off,
-            UserKnownHostsFilePaths = [_knownHosts.Path],
-            GlobalKnownHostsFilePaths = [],
-            UpdateKnownHostsFileAfterAuthentication = false,
-        };
-        settings.Credentials = credentials;
-        if (_options.Environment is not null)
-            settings.EnvironmentVariables = new Dictionary<string, string>(_options.Environment, StringComparer.Ordinal);
-        settings.HostAuthentication = VerifyHostKeyAsync;
-
-        var client = new TmdsClient(settings);
-        _rejected = null;
-        _pendingTrust = null;
+        var chainResources = new List<IDisposable>();
+        var targetHost = _options.ConnectHost ?? _options.Host;
+        var targetPort = _options.ConnectPort ?? _options.Port;
         try
         {
-            await client.ConnectAsync(cancellationToken);
+            if (_options.JumpHops.Count > 0 && _options.ConnectHost is null && _options.ConnectPort is null)
+            {
+                var previousPort = 0;
+                for (var i = 0; i < _options.JumpHops.Count; i++)
+                {
+                    var hop = _options.JumpHops[i];
+                    Report($"正在连接跳板 {i + 1}/{_options.JumpHops.Count}：{hop.Host}:{hop.Port}…");
+                    var hopOptions = hop.Copy(hop.StageReporter ?? _options.StageReporter);
+                    if (previousPort > 0)
+                    {
+                        hopOptions.ConnectHost = "127.0.0.1";
+                        hopOptions.ConnectPort = previousPort;
+                    }
+                    var hopSession = new TmdsSshSession(hopOptions);
+                    chainResources.Add(new AsyncSessionDisposer(hopSession));
+                    await hopSession.ConnectAsync(cancellationToken).ConfigureAwait(false);
+                    var nextHost = i + 1 < _options.JumpHops.Count ? _options.JumpHops[i + 1].Host : _options.Host;
+                    var nextPort = i + 1 < _options.JumpHops.Count ? _options.JumpHops[i + 1].Port : _options.Port;
+                    var forward = await hopSession.StartLocalForwardAsync("127.0.0.1", 0, nextHost, nextPort, cancellationToken).ConfigureAwait(false);
+                    chainResources.Add(forward);
+                    previousPort = forward.BoundPort;
+                }
+                targetHost = "127.0.0.1";
+                targetPort = previousPort;
+            }
+            else if (_options.OutboundProxy is { } proxy)
+            {
+                Report($"正在通过 {proxy.Type} 代理 {proxy.Host}:{proxy.Port} 连接…");
+                var bridge = ProxyTunnelBridge.Start(proxy, targetHost, targetPort);
+                chainResources.Add(bridge);
+                targetHost = "127.0.0.1";
+                targetPort = bridge.BoundPort;
+            }
+            else if (!string.IsNullOrWhiteSpace(_options.ProxyCommand))
+            {
+                Report("正在启动 ProxyCommand…");
+                var bridge = ProcessProxyBridge.Start(_options.ProxyCommand, _options.Host, _options.Port, _options.User);
+                chainResources.Add(bridge);
+                targetHost = "127.0.0.1";
+                targetPort = bridge.BoundPort;
+            }
+
+            Report($"正在连接 {_options.Host}:{_options.Port}…");
+            var settings = new SshClientSettings
+            {
+                HostName = targetHost,
+                Port = targetPort,
+                UserName = _options.User,
+                ConnectTimeout = _options.ConnectTimeout,
+                KeepAliveInterval = _options.KeepAliveInterval,
+                KeepAliveCountMax = _options.KeepAliveCountMax,
+                AutoReconnect = _options.AutoReconnect,
+                ForwardAgent = _options.ForwardAgent ? ForwardMode.Request : ForwardMode.Off,
+                ForwardX11 = _options.ForwardX11 ? ForwardMode.Request : ForwardMode.Off,
+                UserKnownHostsFilePaths = [_knownHosts.Path],
+                GlobalKnownHostsFilePaths = [],
+                UpdateKnownHostsFileAfterAuthentication = false,
+            };
+            settings.Credentials = credentials;
+            if (_options.Environment is not null)
+                settings.EnvironmentVariables = new Dictionary<string, string>(_options.Environment, StringComparer.Ordinal);
+            settings.HostAuthentication = VerifyHostKeyAsync;
+
+            var client = new TmdsClient(settings);
+            _rejected = null;
+            _pendingTrust = null;
+            try
+            {
+                await client.ConnectAsync(cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                client.Dispose();
+                if (_rejected is { } rejected)
+                    throw new SshHostKeyRejectedException(rejected);
+                if (ex is OperationCanceledException) throw;
+                throw new SshConnectionException($"SSH connection to {_options.Host}:{_options.Port} failed: {ex.Message}", ex);
+            }
+
+            if (_pendingTrust is { } trust)
+            {
+                try { _knownHosts.Trust(_options.Host, _options.Port, trust.KeyType, trust.KeyData, "attoy"); }
+                catch
+                {
+                    client.Dispose();
+                    throw;
+                }
+            }
+            _children.AddRange(chainResources);
+            chainResources.Clear();
+            _client = client;
+            _connected = true;
+            Report("SSH 认证成功");
+        }
+        catch (SshHostKeyRejectedException)
+        {
+            DisposeChain(chainResources);
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            DisposeChain(chainResources);
+            throw;
+        }
+        catch (SshConnectionException)
+        {
+            DisposeChain(chainResources);
+            throw;
         }
         catch (Exception ex)
         {
-            client.Dispose();
-            if (_rejected is { } rejected)
-                throw new SshHostKeyRejectedException(rejected);
-            if (ex is OperationCanceledException) throw;
+            DisposeChain(chainResources);
             throw new SshConnectionException($"SSH connection to {_options.Host}:{_options.Port} failed: {ex.Message}", ex);
         }
-
-        if (_pendingTrust is { } trust)
-        {
-            try
-            {
-                _knownHosts.Trust(_options.Host, _options.Port, trust.KeyType, trust.KeyData, "attoy");
-            }
-            catch
-            {
-                client.Dispose();
-                throw;
-            }
-        }
-        _client = client;
-        _connected = true;
-        Report("SSH 认证成功");
     }
 
     public async Task<SshShell> OpenShellAsync(SshShellRequest request, CancellationToken cancellationToken = default)

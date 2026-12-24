@@ -91,6 +91,12 @@
           <DataTemplate DataType="vm:ForwardsPageViewModel">
             <views:ForwardsPageView />
           </DataTemplate>
+          <DataTemplate DataType="vm:JumpRoutesPageViewModel">
+            <views:JumpRoutesPageView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:ProxyProfilesPageViewModel">
+            <views:ProxyProfilesPageView />
+          </DataTemplate>
           <DataTemplate DataType="vm:PlaceholderPageViewModel">
             <views:PlaceholderPageView />
           </DataTemplate>
