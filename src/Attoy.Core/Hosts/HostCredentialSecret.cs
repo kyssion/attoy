@@ -4,7 +4,7 @@ using Attoy.Core.Json;
 namespace Attoy.Core.Hosts;
 
 /// <summary>Secret payload stored in the vault for one saved host (never written to the host record).</summary>
-public sealed record HostCredentialSecret(string? Password = null, string? Passphrase = null)
+public sealed record HostCredentialSecret(string? Password = null, string? Passphrase = null, string? OtpSecret = null)
 {
     public static string VaultName(string hostId) => "host:" + hostId;
 

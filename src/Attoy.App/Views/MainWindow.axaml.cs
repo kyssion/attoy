@@ -17,6 +17,16 @@ public partial class MainWindow : Window
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
         if (DataContext is not MainWindowViewModel vm) return;
+        if (vm.IsAppLocked)
+        {
+            if (e.Key == Key.Enter)
+            {
+                vm.TryUnlockApp(AppLockPassword.Text ?? string.Empty);
+                AppLockPassword.Text = string.Empty;
+                e.Handled = true;
+            }
+            return;
+        }
         if (vm.IsCommandPaletteOpen)
         {
             if (e.Key == Key.Escape)
@@ -61,6 +71,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (primary && shift && e.Key == Key.L)
+        {
+            vm.LockAppShortcut();
+            e.Handled = true;
+            return;
+        }
         if (primary && shift && e.Key == Key.M)
         {
             vm.ToggleMaximizeShortcut();
@@ -86,5 +102,12 @@ public partial class MainWindow : Window
             if (vm.SelectTabShortcut(index)) e.Handled = true;
             return;
         }
+    }
+
+    private void OnUnlockAppClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+        vm.TryUnlockApp(AppLockPassword.Text ?? string.Empty);
+        AppLockPassword.Text = string.Empty;
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Attoy.Security;
 
@@ -166,12 +167,157 @@ public sealed class MacKeychainKeyStore : IKeyStore
     }
 }
 
+/// <summary>Windows DPAPI-protected key files (per-user encryption via CryptProtectData).</summary>
+public sealed class WindowsDpapiKeyStore : IKeyStore
+{
+    private readonly string _dir;
+
+    public WindowsDpapiKeyStore(string directory)
+    {
+        _dir = Path.GetFullPath(directory);
+        Directory.CreateDirectory(_dir);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DataBlob
+    {
+        public int cbData;
+        public IntPtr pbData;
+    }
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CryptProtectData(ref DataBlob pDataIn, string? szDataDescr, IntPtr pOptionalEntropy,
+        IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, out DataBlob pDataOut);
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CryptUnprotectData(ref DataBlob pDataIn, IntPtr ppszDataDescr, IntPtr pOptionalEntropy,
+        IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, out DataBlob pDataOut);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr hMem);
+
+    public byte[]? GetKey(string name)
+    {
+        var file = FileFor(name);
+        if (!File.Exists(file)) return null;
+        var encrypted = File.ReadAllBytes(file);
+        if (!OperatingSystem.IsWindows()) throw new VaultException("DPAPI key store is only available on Windows");
+        var input = ToBlob(encrypted);
+        try
+        {
+            if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output))
+                throw new VaultException($"DPAPI decrypt failed ({Marshal.GetLastWin32Error()})");
+            try { return FromBlob(output); }
+            finally { if (output.pbData != IntPtr.Zero) LocalFree(output.pbData); }
+        }
+        finally { if (input.pbData != IntPtr.Zero) Marshal.FreeHGlobal(input.pbData); }
+    }
+
+    public void SetKey(string name, byte[] key)
+    {
+        if (!OperatingSystem.IsWindows()) throw new VaultException("DPAPI key store is only available on Windows");
+        var input = ToBlob(key);
+        try
+        {
+            if (!CryptProtectData(ref input, "attoy-vault-key", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output))
+                throw new VaultException($"DPAPI encrypt failed ({Marshal.GetLastWin32Error()})");
+            try { File.WriteAllBytes(FileFor(name), FromBlob(output)); }
+            finally { if (output.pbData != IntPtr.Zero) LocalFree(output.pbData); }
+        }
+        finally { if (input.pbData != IntPtr.Zero) Marshal.FreeHGlobal(input.pbData); }
+    }
+
+    public void DeleteKey(string name)
+    {
+        var file = FileFor(name);
+        if (File.Exists(file)) File.Delete(file);
+    }
+
+    private string FileFor(string name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > 128 || name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-')))
+            throw new ArgumentException("invalid key name", nameof(name));
+        return Path.Combine(_dir, name + ".dpapi");
+    }
+
+    private static DataBlob ToBlob(byte[] bytes)
+    {
+        var blob = new DataBlob { cbData = bytes.Length, pbData = Marshal.AllocHGlobal(bytes.Length) };
+        Marshal.Copy(bytes, 0, blob.pbData, bytes.Length);
+        return blob;
+    }
+
+    private static byte[] FromBlob(DataBlob blob)
+    {
+        var bytes = new byte[blob.cbData];
+        Marshal.Copy(blob.pbData, bytes, 0, blob.cbData);
+        return bytes;
+    }
+}
+
+/// <summary>Linux Secret Service provider using the freedesktop secret-tool CLI (base64 values).</summary>
+public sealed class LinuxSecretServiceKeyStore : IKeyStore
+{
+    private readonly string _service;
+    private readonly string _secretToolPath;
+
+    public LinuxSecretServiceKeyStore(string service = "dev.attoy.app", string secretToolPath = "/usr/bin/secret-tool")
+    {
+        _service = service;
+        _secretToolPath = secretToolPath;
+    }
+
+    public static bool IsAvailable => OperatingSystem.IsLinux() && File.Exists("/usr/bin/secret-tool");
+
+    public byte[]? GetKey(string name)
+    {
+        var (code, stdout, _) = Run(["lookup", "service", _service, "account", name], null);
+        if (code != 0) return null;
+        var text = stdout.Trim();
+        if (text.Length == 0) return null;
+        try { return Convert.FromBase64String(text); }
+        catch (FormatException ex) { throw new VaultException("secret-tool returned invalid data", ex); }
+    }
+
+    public void SetKey(string name, byte[] key)
+    {
+        var value = Convert.ToBase64String(key);
+        var (code, _, stderr) = Run(["store", "--label", "Attoy vault key", "service", _service, "account", name], value);
+        if (code != 0) throw new VaultException($"secret-tool store failed ({code}): {stderr.Trim()}");
+    }
+
+    public void DeleteKey(string name)
+    {
+        Run(["clear", "service", _service, "account", name], null);
+    }
+
+    private (int Code, string StdOut, string StdErr) Run(string[] args, string? stdin)
+    {
+        var psi = new ProcessStartInfo(_secretToolPath)
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args) psi.ArgumentList.Add(arg);
+        using var process = Process.Start(psi) ?? throw new VaultException("cannot start secret-tool");
+        if (stdin is not null) process.StandardInput.Write(stdin);
+        process.StandardInput.Close();
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit(10_000);
+        return (process.ExitCode, stdout, stderr);
+    }
+}
+
 public static class PlatformKeyStore
 {
     /// <summary>
     /// The key store used for the vault data key. Set ATTOY_KEYSTORE=file to force the
-    /// file fallback (used by tests and portable profiles); on macOS Keychain is default,
-    /// other platforms use the file fallback until DPAPI/libsecret providers land.
+    /// file fallback (used by tests and portable profiles). macOS uses Keychain CLI,
+    /// Windows uses DPAPI, Linux uses Secret Service when secret-tool is available.
     /// </summary>
     public static IKeyStore CreateDefault(string dataDirectory, string keyName = "vault-key")
     {
@@ -179,6 +325,10 @@ public static class PlatformKeyStore
             return new FileKeyStore(Path.Combine(dataDirectory, "keystore"));
         if (MacKeychainKeyStore.IsAvailable)
             return new MacKeychainKeyStore();
+        if (OperatingSystem.IsWindows())
+            return new WindowsDpapiKeyStore(Path.Combine(dataDirectory, "keystore"));
+        if (LinuxSecretServiceKeyStore.IsAvailable)
+            return new LinuxSecretServiceKeyStore();
         return new FileKeyStore(Path.Combine(dataDirectory, "keystore"));
     }
 }

@@ -100,6 +100,25 @@
               Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
         <StackPanel Spacing="8">
+          <TextBlock Text="应用锁" FontSize="16" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="状态" Width="160" Opacity="0.7" />
+            <TextBlock Text="{Binding AppLockStatus}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="设置 / 修改应用锁密码…" Command="{Binding SetAppLockCommand}" />
+            <Button Content="锁定应用" Command="{Binding LockAppCommand}" IsVisible="{Binding HasAppLock}" />
+            <Button Content="移除应用锁…" Command="{Binding ClearAppLockCommand}" IsVisible="{Binding HasAppLock}" />
+          </StackPanel>
+          <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
+                     Text="应用锁使用独立主密码（至少 6 个字符）遮挡界面，不改变配置与保险库加密方式；快捷键 Ctrl/Cmd+Shift+L 可快速锁定。" />
+        </StackPanel>
+      </Border>
+
+      <Border CornerRadius="10" Padding="18"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <StackPanel Spacing="8">
           <TextBlock Text="本地数据与设置摘要" FontSize="16" FontWeight="SemiBold" />
           <TextBlock Text="{Binding DataDirectory}" FontSize="12" TextWrapping="Wrap" Opacity="0.8" />
           <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0,6,0,0">

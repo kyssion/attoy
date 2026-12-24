@@ -15,13 +15,15 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private readonly SettingsService _settings;
     private readonly Action<string> _applyTheme;
     private readonly Attoy.Security.VaultStore? _vault;
+    private readonly Attoy.Security.AppLockService? _appLock;
     private bool _loading;
 
-    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null)
+    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null, Attoy.Security.AppLockService? appLock = null)
     {
         _settings = settings;
         _applyTheme = applyTheme;
         _vault = vault;
+        _appLock = appLock;
         ThemeOptions =
         [
             new ThemeOption("system", "跟随系统"),
@@ -104,11 +106,17 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public bool CanSetMasterPassword => IsVaultUnlocked && !HasMasterPassword;
     public bool CanChangeMasterPassword => IsVaultUnlocked && HasMasterPassword;
     public bool CanRemoveMasterPassword => IsVaultUnlocked && HasMasterPassword;
+    public bool HasAppLock => _appLock is { HasPassword: true };
+    public bool IsAppLocked => _appLock is { HasPassword: true, IsLocked: true };
+    public string AppLockStatus => _appLock is null ? "不可用" : !_appLock.HasPassword ? "未设置" : _appLock.IsLocked ? "已锁定" : "已设置 · 未锁定";
 
     public event Action? VaultUnlockRequested;
     public event Action? VaultSetPasswordRequested;
     public event Action? VaultChangePasswordRequested;
     public event Action? VaultRemovePasswordRequested;
+    public event Action? AppLockSetRequested;
+    public event Action? AppLockClearRequested;
+    public event Action? LockAppRequested;
     public event Action? TerminalSchemeChanged;
     public event Action? TerminalPreferencesChanged;
 
@@ -264,6 +272,32 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(CanSetMasterPassword));
         OnPropertyChanged(nameof(CanChangeMasterPassword));
         OnPropertyChanged(nameof(CanRemoveMasterPassword));
+        RefreshAppLockState();
+    }
+
+    public void RefreshAppLockState()
+    {
+        OnPropertyChanged(nameof(HasAppLock));
+        OnPropertyChanged(nameof(IsAppLocked));
+        OnPropertyChanged(nameof(AppLockStatus));
+    }
+
+    [RelayCommand]
+    private void SetAppLock()
+    {
+        if (_appLock is not null) AppLockSetRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ClearAppLock()
+    {
+        if (_appLock is { HasPassword: true }) AppLockClearRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void LockApp()
+    {
+        if (_appLock is { HasPassword: true }) LockAppRequested?.Invoke();
     }
 
     [RelayCommand]

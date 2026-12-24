@@ -1,0 +1,185 @@
+using System.Collections.ObjectModel;
+using Attoy.App.Services;
+using Attoy.Core.Security;
+using Attoy.Security;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Attoy.App.ViewModels;
+
+public sealed record KeychainEntryItem(KeychainEntry Entry)
+{
+    public string Id => Entry.Id;
+    public string Name => Entry.Name;
+    public string KeyType => Entry.KeyType;
+    public string PublicKey => Entry.PublicKey;
+    public string Comment => Entry.Comment ?? string.Empty;
+    public bool HasComment => !string.IsNullOrEmpty(Entry.Comment);
+    public string Summary => string.IsNullOrEmpty(Entry.Comment) ? Entry.KeyType : $"{Entry.KeyType} · {Entry.Comment}";
+}
+
+public sealed partial class KeychainPageViewModel : PageViewModel
+{
+    private readonly KeychainCatalog _catalog;
+    private readonly VaultStore? _vault;
+
+    public KeychainPageViewModel(KeychainCatalog catalog, VaultStore? vault = null)
+    {
+        _catalog = catalog;
+        _vault = vault;
+        Reload();
+    }
+
+    public override string Title => "密钥链";
+    public override string Subtitle => "管理 SSH 密钥：私钥保存在加密保险库，公钥可复制/导出；支持生成 Ed25519、粘贴或从文件导入。";
+    public ObservableCollection<KeychainEntryItem> Entries { get; } = [];
+
+    [ObservableProperty] private KeychainEntryItem? _selectedEntry;
+    [ObservableProperty] private string _newName = string.Empty;
+    [ObservableProperty] private string _privateKeyInput = string.Empty;
+    [ObservableProperty] private string _errorMessage = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isDeleteConfirming;
+    [ObservableProperty] private string _deleteConfirmText = string.Empty;
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    public bool HasStatus => !string.IsNullOrEmpty(StatusMessage);
+    public bool HasEntries => Entries.Count > 0;
+    public string EmptyListText => "还没有保存的密钥。";
+    public bool HasSelection => SelectedEntry is not null;
+    public bool HasVault => _vault is { IsUnlocked: true };
+
+    partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
+    partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
+    partial void OnSelectedEntryChanged(KeychainEntryItem? value) => OnPropertyChanged(nameof(HasSelection));
+
+    [RelayCommand]
+    private async Task GenerateAsync()
+    {
+        ErrorMessage = string.Empty;
+        if (!RequireVault()) return;
+        try
+        {
+            var (privateKey, publicKey) = await SshKeyTools.GenerateEd25519Async("attoy");
+            var name = string.IsNullOrWhiteSpace(NewName) ? "Ed25519 密钥" : NewName.Trim();
+            AddEntry(name, privateKey, publicKey);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddPastedAsync()
+    {
+        ErrorMessage = string.Empty;
+        if (!RequireVault()) return;
+        try
+        {
+            var publicKey = await SshKeyTools.DerivePublicKeyAsync(PrivateKeyInput);
+            var name = string.IsNullOrWhiteSpace(NewName) ? "导入的密钥" : NewName.Trim();
+            AddEntry(name, PrivateKeyInput, publicKey);
+            PrivateKeyInput = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    public async Task ImportFileAsync(string path)
+    {
+        ErrorMessage = string.Empty;
+        if (!RequireVault()) return;
+        try
+        {
+            var text = await File.ReadAllTextAsync(path);
+            var publicKey = await SshKeyTools.DerivePublicKeyAsync(text);
+            var name = string.IsNullOrWhiteSpace(NewName) ? Path.GetFileName(path) : NewName.Trim();
+            AddEntry(name, text, publicKey.Trim());
+            StatusMessage = $"已导入密钥：{name}";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "导入密钥失败：" + ex.Message;
+        }
+    }
+
+    private void AddEntry(string name, string privateKey, string publicKey)
+    {
+        var entry = _catalog.Add(new KeychainEntry
+        {
+            Name = name,
+            KeyType = SshKeyTools.KeyTypeOf(publicKey),
+            PublicKey = publicKey,
+            Comment = string.IsNullOrEmpty(SshKeyTools.CommentOf(publicKey)) ? null : SshKeyTools.CommentOf(publicKey),
+        });
+        _vault!.SetSecret(KeychainValidator.VaultName(entry.Id), KeychainValidator.SerializeSecret(privateKey));
+        NewName = string.Empty;
+        StatusMessage = $"已保存密钥：{entry.Name}";
+        Reload();
+    }
+
+    public string? GetPrivateKey(KeychainEntryItem item)
+    {
+        if (_vault is not { IsUnlocked: true }) return null;
+        try { return KeychainValidator.TryParseSecret(_vault.GetSecret(KeychainValidator.VaultName(item.Id))); }
+        catch (VaultException) { return null; }
+    }
+
+    [RelayCommand]
+    private void RequestDelete()
+    {
+        if (SelectedEntry is null) return;
+        DeleteConfirmText = $"确认删除密钥「{SelectedEntry.Name}」？私钥与公钥记录将被移除，且不可恢复。";
+        IsDeleteConfirming = true;
+    }
+
+    [RelayCommand]
+    private void CancelDelete() => IsDeleteConfirming = false;
+
+    [RelayCommand]
+    private void ConfirmDelete()
+    {
+        if (SelectedEntry is null) return;
+        try
+        {
+            var id = SelectedEntry.Id;
+            _catalog.Delete(id);
+            if (_vault is { IsUnlocked: true }) _vault.DeleteSecret(KeychainValidator.VaultName(id));
+            IsDeleteConfirming = false;
+            StatusMessage = "已删除密钥。";
+            Reload();
+        }
+        catch (Exception ex)
+        {
+            IsDeleteConfirming = false;
+            ErrorMessage = "删除密钥失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void Refresh()
+    {
+        Reload();
+        StatusMessage = "已刷新密钥链。";
+    }
+
+    private bool RequireVault()
+    {
+        if (_vault is { IsUnlocked: true }) return true;
+        ErrorMessage = "保险库已锁定或不可用，请先在设置页解锁保险库后再保存密钥。";
+        return false;
+    }
+
+    private void Reload()
+    {
+        SelectedEntry = null;
+        Entries.Clear();
+        foreach (var entry in _catalog.List()) Entries.Add(new KeychainEntryItem(entry));
+        OnPropertyChanged(nameof(HasEntries));
+        OnPropertyChanged(nameof(EmptyListText));
+        OnPropertyChanged(nameof(HasVault));
+    }
+}

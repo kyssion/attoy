@@ -34,6 +34,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly ForwardsPageViewModel _forwardsPage;
     private readonly JumpRoutesPageViewModel _jumpRoutesPage;
     private readonly ProxyProfilesPageViewModel _proxyProfilesPage;
+    private readonly KeychainPageViewModel _keychainPage;
     private readonly SshConnectionPlanner _connectionPlanner;
     private readonly TerminalWorkspaceViewModel _terminalWorkspace;
     private Window? _window;
@@ -62,13 +63,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _hostsPage = new HostsPageViewModel(services.Hosts);
         _hostsPage.ConnectRequested += host => _ = ConnectToHostAsync(host);
-        _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault) { DataDirectory = services.DataDirectory };
+        _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault, services.Lock) { DataDirectory = services.DataDirectory };
         _settingsPage.VaultUnlockRequested += () => _ = UnlockVaultAsync();
         _settingsPage.VaultSetPasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: false);
         _settingsPage.VaultChangePasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: true);
         _settingsPage.VaultRemovePasswordRequested += () => _ = RemoveVaultMasterPasswordAsync();
         _settingsPage.TerminalSchemeChanged += ApplyTerminalScheme;
         _settingsPage.TerminalPreferencesChanged += ApplyTerminalPreferences;
+        _settingsPage.AppLockSetRequested += () => _ = SetAppLockAsync();
+        _settingsPage.AppLockClearRequested += () => _ = ClearAppLockAsync();
+        _settingsPage.LockAppRequested += LockApp;
         _knownHostsPage = new KnownHostsPageViewModel(new KnownHostsStore(Path.Combine(services.DataDirectory, "known_hosts")));
         _forwardManager = new ForwardManager();
         _forwardsPage = new ForwardsPageViewModel(services.Forwards, services.Hosts, _forwardManager);
@@ -76,7 +80,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _forwardsPage.StopRequested += rule => _forwardManager.Stop(rule.Id);
         _jumpRoutesPage = new JumpRoutesPageViewModel(services.JumpRoutes, services.Hosts);
         _proxyProfilesPage = new ProxyProfilesPageViewModel(services.ProxyProfiles, services.Vault);
+        _keychainPage = new KeychainPageViewModel(services.Keychain, services.Vault);
         _connectionPlanner = new SshConnectionPlanner(services, VerifyHostKeyAsync, PromptAsync, BatchPromptAsync);
+        _isAppLocked = services.Lock.IsLocked;
         _terminalWorkspace = new TerminalWorkspaceViewModel
         {
             Preferences = TerminalPreferences.FromSettings(services.Settings),
@@ -93,7 +99,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ["workspaces"] = new PlaceholderPageViewModel("工作区", "保存常用的终端组合与布局，一次打开。"),
             ["monitor"] = new PlaceholderPageViewModel("监控台", "多主机 CPU、内存、磁盘与网络概览。"),
             ["session-logs"] = new PlaceholderPageViewModel("会话日志", "本机会话审计与输入时间线。"),
-            ["keychain"] = new PlaceholderPageViewModel("密钥链", "管理保存在 Attoy 中的密钥与证书。"),
+            ["keychain"] = _keychainPage,
             ["proxies"] = _jumpRoutesPage,
             ["proxy-profiles"] = _proxyProfilesPage,
             ["forwards"] = _forwardsPage,
@@ -128,6 +134,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private PaletteItem? _selectedPaletteItem;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isStatusVisible;
+    [ObservableProperty] private bool _isAppLocked;
+    [ObservableProperty] private string _appLockError = string.Empty;
     public ObservableCollection<PaletteItem> FilteredPaletteItems { get; } = [];
 
     public IEnumerable<NavItem> FilteredNavItems =>
@@ -179,6 +187,79 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             .SelectMany(tab => tab.Panes.Select(pane => pane.Session))
             .OfType<SshTerminalViewModel>()
             .FirstOrDefault(ssh => ssh.HostId == hostId && ssh.IsConnected);
+    }
+
+    private async Task SetAppLockAsync()
+    {
+        var window = _window;
+        if (window is null) return;
+        var hasPassword = _services.Lock.HasPassword;
+        string? error = null;
+        while (true)
+        {
+            var mode = hasPassword ? VaultPasswordDialogMode.Change : VaultPasswordDialogMode.Set;
+            var dialog = new VaultPasswordDialog(mode, error, "应用锁");
+            var result = await dialog.ShowDialog<VaultPasswordSubmission?>(window);
+            if (result is null) return;
+            try
+            {
+                if (hasPassword)
+                {
+                    if (!_services.Lock.ChangePassword(result.CurrentPassword ?? string.Empty, result.NewPassword!))
+                    {
+                        error = "当前应用锁密码不正确，请重试。";
+                        continue;
+                    }
+                }
+                else
+                {
+                    _services.Lock.SetPassword(result.NewPassword!);
+                }
+                _settingsPage.RefreshAppLockState();
+                _settingsPage.StatusMessage = hasPassword ? "应用锁密码已修改。" : "应用锁密码已设置。";
+                return;
+            }
+            catch (ArgumentException ex)
+            {
+                error = ex.Message;
+            }
+        }
+    }
+
+    private async Task ClearAppLockAsync()
+    {
+        var window = _window;
+        if (window is null || !_services.Lock.HasPassword) return;
+        var dialog = new ConfirmDialog("移除应用锁", "确认移除应用锁密码？移除后启动与锁定时不再要求输入密码。", "移除", "取消");
+        if (!await dialog.ShowDialog<bool>(window)) return;
+        _services.Lock.ClearPassword();
+        IsAppLocked = false;
+        _settingsPage.RefreshAppLockState();
+        _settingsPage.StatusMessage = "应用锁已移除。";
+    }
+
+    public void LockApp()
+    {
+        if (!_services.Lock.HasPassword) return;
+        _services.Lock.Lock();
+        IsAppLocked = _services.Lock.IsLocked;
+        AppLockError = string.Empty;
+        _settingsPage.RefreshAppLockState();
+    }
+
+    public void LockAppShortcut() => LockApp();
+
+    public bool TryUnlockApp(string password)
+    {
+        if (_services.Lock.Unlock(password))
+        {
+            IsAppLocked = false;
+            AppLockError = string.Empty;
+            _settingsPage.RefreshAppLockState();
+            return true;
+        }
+        AppLockError = "应用锁密码不正确，请重试。";
+        return false;
     }
 
     public void OpenCommandPalette()

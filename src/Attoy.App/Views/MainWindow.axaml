@@ -97,6 +97,9 @@
           <DataTemplate DataType="vm:ProxyProfilesPageViewModel">
             <views:ProxyProfilesPageView />
           </DataTemplate>
+          <DataTemplate DataType="vm:KeychainPageViewModel">
+            <views:KeychainPageView />
+          </DataTemplate>
           <DataTemplate DataType="vm:PlaceholderPageViewModel">
             <views:PlaceholderPageView />
           </DataTemplate>
@@ -134,6 +137,20 @@
             </ListBox.ItemTemplate>
           </ListBox>
         </DockPanel>
+      </Border>
+    </Grid>
+    <!-- Application lock overlay -->
+    <Grid Grid.Column="0" Grid.ColumnSpan="2" IsVisible="{Binding IsAppLocked}" Background="#EE0B1220" ZIndex="10">
+      <Border Width="420" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="12" Padding="24"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Attoy 已锁定" FontSize="20" FontWeight="SemiBold" />
+          <TextBlock Text="输入应用锁密码以继续。锁定期间不会结束已打开的终端或转发，但界面被遮挡。" Opacity="0.7" TextWrapping="Wrap" />
+          <TextBox x:Name="AppLockPassword" PasswordChar="●" PlaceholderText="应用锁密码" />
+          <TextBlock Text="{Binding AppLockError}" Foreground="#DC2626" TextWrapping="Wrap" />
+          <Button Content="解锁" Click="OnUnlockAppClick" HorizontalAlignment="Right" MinWidth="90" />
+        </StackPanel>
       </Border>
     </Grid>
   </Grid>
