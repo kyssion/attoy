@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             xmlns:controls="using:Attoy.App.Controls"
+             x:Class="Attoy.App.Views.TerminalPageView"
+             x:DataType="vm:LocalTerminalViewModel">
+  <Grid RowDefinitions="*,Auto">
+    <Border Background="#0C0C0C">
+      <controls:TerminalControl x:Name="Terminal" />
+    </Border>
+    <Border Grid.Row="1" Padding="12,6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,0">
+      <TextBlock Text="{Binding StatusText}" FontSize="12" Opacity="0.75" />
+    </Border>
+  </Grid>
+</UserControl>

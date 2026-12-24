@@ -75,6 +75,9 @@
           <DataTemplate DataType="vm:SettingsPageViewModel">
             <views:SettingsPageView />
           </DataTemplate>
+          <DataTemplate DataType="vm:LocalTerminalViewModel">
+            <views:TerminalPageView />
+          </DataTemplate>
           <DataTemplate DataType="vm:PlaceholderPageViewModel">
             <views:PlaceholderPageView />
           </DataTemplate>

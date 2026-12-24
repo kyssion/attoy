@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Attoy.Protocols.Local</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Porta.Pty" Version="2.2.6" />
+  </ItemGroup>
+
+</Project>

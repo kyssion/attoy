@@ -15,11 +15,12 @@ public sealed partial class NavItem : ObservableObject
     [ObservableProperty] private bool _isSelected;
 }
 
-public sealed partial class MainWindowViewModel : ObservableObject
+public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly AppServices _services;
     private readonly Dictionary<string, PageViewModel> _pages;
     private readonly SettingsPageViewModel _settingsPage;
+    private LocalTerminalViewModel? _localTerminal;
 
     public MainWindowViewModel(AppServices services)
     {
@@ -28,6 +29,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         NavItems =
         [
             new NavItem { Id = "hosts", Title = "主机", Glyph = "🖥" },
+            new NavItem { Id = "local-terminal", Title = "本地终端", Glyph = ">_" },
             new NavItem { Id = "workspaces", Title = "工作区", Glyph = "🗂" },
             new NavItem { Id = "monitor", Title = "监控台", Glyph = "📈" },
             new NavItem { Id = "session-logs", Title = "会话日志", Glyph = "🧾" },
@@ -61,6 +63,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _currentPageSubtitle = hostsPage.Subtitle;
         ApplySavedTheme();
         Select("hosts");
+        var startPage = Environment.GetEnvironmentVariable("ATTOY_START_PAGE");
+        if (!string.IsNullOrWhiteSpace(startPage) && NavItems.Any(item => item.Id == startPage))
+            Select(startPage);
     }
 
     public string AppTitle => "Attoy";
@@ -87,10 +92,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (NavItems.FirstOrDefault(item => item.Id == id) is not { } selected) return;
         foreach (var item in NavItems) item.IsSelected = ReferenceEquals(item, selected);
+        if (id == "local-terminal")
+        {
+            if (_localTerminal is null)
+            {
+                _localTerminal = new LocalTerminalViewModel();
+                _pages["local-terminal"] = _localTerminal;
+                _ = _localTerminal.StartAsync();
+            }
+        }
         CurrentPage = _pages[id];
         CurrentPageTitle = CurrentPage.Title;
         CurrentPageSubtitle = CurrentPage.Subtitle;
     }
+
+    public void Dispose() => _localTerminal?.Close();
 
     [RelayCommand]
     private void ToggleTheme()

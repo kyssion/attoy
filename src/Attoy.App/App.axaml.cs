@@ -16,11 +16,16 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var services = AppServices.OpenDefault();
+            var viewModel = new MainWindowViewModel(services);
             desktop.MainWindow = new MainWindow
             {
-                DataContext = new MainWindowViewModel(services),
+                DataContext = viewModel,
             };
-            desktop.ShutdownRequested += (_, _) => services.Dispose();
+            desktop.ShutdownRequested += (_, _) =>
+            {
+                viewModel.Dispose();
+                services.Dispose();
+            };
         }
         base.OnFrameworkInitializationCompleted();
     }

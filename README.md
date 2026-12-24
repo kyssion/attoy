@@ -28,7 +28,10 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
   - `KnownHostsStore`：OpenSSH 格式 known_hosts 解析/匹配/写入（普通/通配符/否定/hashed host、`@revoked`、原子写入 0600、保留未知行）
   - `TmdsSshSession`：密码/私钥/agent/prompt 驱动的 password+keyboard-interactive 认证；主机密钥 `Unknown/Changed/Revoked` 回调（拒绝/仅本次/保存）；PTY shell（读写/窗口大小/信号）；SFTP（列表/读写/上传下载/重命名/删除）；本地/远程/SOCKS5 转发
   - 6 个单元测试 + 6 个 e2esshd 集成测试（设置 `ATTOY_SSH_IT_PORT`/`ATTOY_SSH_IT_IDENTITY`/`ATTOY_SSH_IT_ECHO_PORT` 后运行，默认 inconclusive）
-- 61 个测试（默认 55 通过 + 6 集成测试待夹具环境；启用 e2esshd 环境后 61/61 通过）
+- **终端引擎 `Attoy.Terminal`（阶段 1）**：UTF-8 流式解码、VT/ANSI 解析（SGR 颜色/属性、光标移动、清屏/清行、插入/删除行列、滚动区域、备用屏、自动换行、宽字符/组合字符、OSC 标题/目录、DA1/DSR 应答、鼠标/括号粘贴等模式）、5000 行回滚、输入编码器（方向键应用光标模式、修饰键、Ctrl/Alt、括号粘贴）
+- **本地 PTY `Attoy.Protocols.Local`**：基于 Porta.Pty（macOS/Linux PTY、Windows ConPTY）的本地 Shell 会话与 Shell 探测
+- **Avalonia 自绘终端控件与「本地终端」页面**：网格渲染、256/真彩/ANSI 16 色、粗体/斜体/下划线/反显、光标、键盘输入、窗口 resize 同步 PTY；侧边栏「本地终端」可直接打开交互 Shell（`ATTOY_START_PAGE=local-terminal` 可指定启动页）
+- 80 个测试（默认 74 通过 + 6 个 SSH 集成测试待 e2esshd 环境；启用夹具后 80/80 通过）
 
 ## 开发
 
@@ -46,8 +49,10 @@ dotnet run --project src/Attoy.App
 ```text
 src/Attoy.Core            记录模型、HLC、JSON 补丁、设置/主机模型、数据目录
 src/Attoy.Infrastructure  SQLite 记录存储
+src/Attoy.Terminal        终端模拟核心（VT 解析、屏幕/回滚、输入编码）
 src/Attoy.Protocols.Ssh   SSH 适配层（Tmds.Ssh 封装、known_hosts、shell/SFTP/转发）
-src/Attoy.App             Avalonia 桌面应用
+src/Attoy.Protocols.Local 本地 PTY 会话（Porta.Pty / ConPTY）
+src/Attoy.App             Avalonia 桌面应用（主机/设置/本地终端）
 tests/Attoy.Tests         单元测试（MSTest）
 spikes/SshSpike           SSH 栈对比验证（不在主解决方案内）
 docs/                     功能矩阵、迁移方案、阶段 0 追踪、spike 结论
