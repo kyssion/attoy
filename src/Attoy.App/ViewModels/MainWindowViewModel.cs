@@ -26,8 +26,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, PageViewModel> _pages;
     private readonly SettingsPageViewModel _settingsPage;
     private readonly HostsPageViewModel _hostsPage;
-    private LocalTerminalViewModel? _localTerminal;
-    private SshTerminalViewModel? _sshTerminal;
+    private readonly TerminalWorkspaceViewModel _terminalWorkspace;
     private Window? _window;
 
     public MainWindowViewModel(AppServices services)
@@ -37,7 +36,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         NavItems =
         [
             new NavItem { Id = "hosts", Title = "主机", Glyph = "🖥" },
-            new NavItem { Id = "local-terminal", Title = "本地终端", Glyph = ">_" },
+            new NavItem { Id = "terminal", Title = "终端", Glyph = ">_" },
             new NavItem { Id = "workspaces", Title = "工作区", Glyph = "🗂" },
             new NavItem { Id = "monitor", Title = "监控台", Glyph = "📈" },
             new NavItem { Id = "session-logs", Title = "会话日志", Glyph = "🧾" },
@@ -53,9 +52,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _hostsPage = new HostsPageViewModel(services.Hosts);
         _hostsPage.ConnectRequested += host => _ = ConnectToHostAsync(host);
         _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault) { DataDirectory = services.DataDirectory };
+        _terminalWorkspace = new TerminalWorkspaceViewModel();
         _pages = new Dictionary<string, PageViewModel>
         {
             ["hosts"] = _hostsPage,
+            ["terminal"] = _terminalWorkspace,
             ["settings"] = _settingsPage,
             ["workspaces"] = new PlaceholderPageViewModel("工作区", "保存常用的终端组合与布局，一次打开。"),
             ["monitor"] = new PlaceholderPageViewModel("监控台", "多主机 CPU、内存、磁盘与网络概览。"),
@@ -73,6 +74,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ApplySavedTheme();
         Select("hosts");
         var startPage = Environment.GetEnvironmentVariable("ATTOY_START_PAGE");
+        if (startPage == "local-terminal") startPage = "terminal";
         if (!string.IsNullOrWhiteSpace(startPage) && NavItems.Any(item => item.Id == startPage))
             Select(startPage);
     }
@@ -101,18 +103,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Select(string id)
     {
+        if (id == "local-terminal") id = "terminal";
         if (NavItems.FirstOrDefault(item => item.Id == id) is not { } selected) return;
         foreach (var item in NavItems) item.IsSelected = ReferenceEquals(item, selected);
-        if (id == "local-terminal")
-        {
-            CloseSshTerminal();
-            if (_localTerminal is null)
-            {
-                _localTerminal = new LocalTerminalViewModel();
-                _pages["local-terminal"] = _localTerminal;
-                _ = _localTerminal.StartAsync();
-            }
-        }
+        if (id == "terminal" && _terminalWorkspace.Tabs.Count == 0)
+            _terminalWorkspace.AddLocalTab();
         CurrentPage = _pages[id];
         CurrentPageTitle = CurrentPage.Title;
         CurrentPageSubtitle = CurrentPage.Subtitle;
@@ -147,14 +142,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             HostKeyVerifier = VerifyHostKeyAsync,
             PromptHandler = PromptAsync,
         };
-        CloseSshTerminal();
-        CloseLocalTerminal();
-        var terminal = new SshTerminalViewModel(host, options);
-        _sshTerminal = terminal;
-        foreach (var item in NavItems) item.IsSelected = false;
-        CurrentPage = terminal;
-        CurrentPageTitle = terminal.Title;
-        CurrentPageSubtitle = terminal.Subtitle;
+        var terminal = _terminalWorkspace.AddSshTab(host, options);
+        foreach (var item in NavItems) item.IsSelected = item.Id == "terminal";
+        CurrentPage = _terminalWorkspace;
+        CurrentPageTitle = _terminalWorkspace.Title;
+        CurrentPageSubtitle = _terminalWorkspace.Subtitle;
         await terminal.StartAsync();
         if (terminal.IsConnected && credentials.SaveToVault && vaultAvailable)
         {
@@ -195,19 +187,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return await task;
     }
 
-    private void CloseSshTerminal()
-    {
-        _sshTerminal?.Close();
-        _sshTerminal = null;
-    }
-
-    private void CloseLocalTerminal()
-    {
-        _localTerminal?.Close();
-        _localTerminal = null;
-        _pages.Remove("local-terminal");
-    }
-
     [RelayCommand]
     private void ToggleTheme()
     {
@@ -245,9 +224,5 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             app.RequestedThemeVariant = variant;
     }
 
-    public void Dispose()
-    {
-        CloseSshTerminal();
-        CloseLocalTerminal();
-    }
+    public void Dispose() => _terminalWorkspace.CloseAll();
 }
