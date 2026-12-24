@@ -36,7 +36,8 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - **终端工作区（多标签）**：`TerminalWorkspaceViewModel` + `TerminalWorkspaceView`：侧边栏「终端」打开工作区，支持同时保留多个本地/SSH 会话标签、切换、关闭单个标签、新建本地标签；切换页面后会话继续运行；退出时统一关闭
 - **终端交互补齐**：滚轮回看回滚缓冲（备用屏不滚回；Shift+PageUp/PageDown 翻页；`↑ N` 偏移指示）、鼠标拖选/双击选词（跨回滚与屏幕、宽字符整体复制、行尾空白裁剪）、选择高亮与输入时自动回到底部、复制（macOS ⌘C / 其他 Ctrl+Shift+C）与粘贴（⌘V / Ctrl+Shift+V，支持括号粘贴）、多行或含控制字符的粘贴审查对话框（可编辑后确认）
 - **终端配色方案**：移植 Motty 内置配色（`windows-terminal`、`dracula`、`nord`、`one-dark`、`tokyo-night`、`gruvbox-dark`、`monokai`、`solarized-dark`、`solarized-light`、`github-light`、`one-light`）；设置页分别为深色/浅色界面外观选择终端配色（`terminal_scheme_dark` / `terminal_scheme_light`，默认跟随外观），切换界面主题、系统外观或配色设置时所有已打开标签实时生效；选区颜色按方案深浅自动取前景色/ANSI 蓝色着色
-- 103 个测试（默认 96 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 103/103 通过）
+- **已知主机管理页**：替换占位页，列出 `known_hosts` 记录（主机/通配符/哈希模式、已信任/已撤销/证书颁发机构标记、密钥类型、SHA256 指纹、备注、行号）；支持搜索过滤、查看详情、二次确认后按行精确删除（可删除哈希/通配符/@revoked 记录）；每次进入页面自动刷新，`KnownHostsStore.RemoveEntry` 校验原始行防止误删
+- 107 个测试（默认 100 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 107/107 通过）
 
 ## 开发
 

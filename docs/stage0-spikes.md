@@ -15,5 +15,5 @@
 ## 环境信息（2026-12-24）
 
 - macOS arm64（Darwin 27.3.0），.NET SDK 10.0.405，Avalonia 12.2.2，Microsoft.Data.Sqlite 10.0.9（SQLitePCLRaw.bundle_e_sqlite3 2.1.13，已规避 GHSA-2m69-gcr7-jv3q）
-- 构建：`export PATH="$HOME/.dotnet:$PATH"; dotnet build Attoy.slnx`，测试 103 项（默认 96 通过 + 7 SSH 集成测试待 e2esshd 环境）。
+- 构建：`export PATH="$HOME/.dotnet:$PATH"; dotnet build Attoy.slnx`，测试 107 项（默认 100 通过 + 7 SSH 集成测试待 e2esshd 环境）。
 - SSH spike：`spikes/SshSpike`（SSH.NET 2026.0.1 + Tmds.Ssh 0.91.0）15/15 通过，详见 `docs/spikes/ssh-stack.md`。

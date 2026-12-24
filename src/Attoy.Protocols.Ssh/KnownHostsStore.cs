@@ -140,6 +140,26 @@ public sealed class KnownHostsStore
         }
     }
 
+    /// <summary>
+    /// Removes the exact line represented by a listed entry. Unlike <see cref="Remove"/>,
+    /// this also handles hashed, wildcard, negated and marked (@revoked/@cert-authority)
+    /// entries; the stored line is re-checked so a stale listing never deletes the wrong line.
+    /// </summary>
+    public bool RemoveEntry(KnownHostEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        lock (_gate)
+        {
+            var lines = ReadLines();
+            var index = entry.LineNumber - 1;
+            if (index < 0 || index >= lines.Count || !string.Equals(lines[index], entry.RawLine, StringComparison.Ordinal))
+                return false;
+            lines.RemoveAt(index);
+            WriteLinesAtomically(lines);
+            return true;
+        }
+    }
+
     private List<string> ReadLines()
     {
         try

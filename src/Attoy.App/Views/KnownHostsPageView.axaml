@@ -1,0 +1,112 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.KnownHostsPageView"
+             x:DataType="vm:KnownHostsPageViewModel">
+  <Grid RowDefinitions="Auto,*" Margin="20">
+    <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" TextWrapping="Wrap"
+                 IsVisible="{Binding HasError}" />
+      <TextBlock Text="{Binding StatusMessage}" Foreground="#16A34A" TextWrapping="Wrap"
+                 IsVisible="{Binding HasStatus}" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="380,*">
+      <!-- Known hosts list -->
+      <Border Grid.Column="0" CornerRadius="10" Padding="12"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBlock Text="主机密钥记录" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="刷新" Command="{Binding RefreshCommand}" />
+          </Grid>
+          <TextBox DockPanel.Dock="Top" Margin="0,0,0,8"
+                   PlaceholderText="搜索主机、指纹、密钥类型或备注"
+                   Text="{Binding SearchQuery, Mode=TwoWay}" />
+          <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6"
+                     TextWrapping="Wrap" IsVisible="{Binding !HasEntries}"
+                     Text="{Binding EmptyListText}" />
+          <ListBox ItemsSource="{Binding FilteredEntries}"
+                   SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+                   Background="Transparent" BorderThickness="0">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:KnownHostEntryItem">
+                <StackPanel Spacing="2" Margin="2,4">
+                  <TextBlock Text="{Binding HostsDisplay}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SummaryLine}" FontSize="12" Opacity="0.7" />
+                  <TextBlock Text="{Binding Fingerprint}" FontSize="11" Opacity="0.55"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- Details / empty state -->
+      <Border Grid.Column="1" Margin="16,0,0,0" CornerRadius="10"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <Grid>
+          <StackPanel IsVisible="{Binding !HasSelection}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                      Spacing="10" MaxWidth="460">
+            <TextBlock Text="选择左侧记录查看主机密钥详情" FontSize="16" FontWeight="SemiBold"
+                       HorizontalAlignment="Center" />
+            <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.65"
+                       Text="信任的主机密钥保存在本机 known_hosts 文件中；删除记录后，下次连接该主机会重新要求确认主机密钥。" />
+            <TextBlock Text="{Binding KnownHostsPath}" FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                       TextAlignment="Center" />
+          </StackPanel>
+
+          <ScrollViewer IsVisible="{Binding HasSelection}">
+            <StackPanel Margin="22" Spacing="10">
+              <TextBlock Text="主机密钥详情" FontSize="17" FontWeight="SemiBold" />
+              <Border CornerRadius="6" Padding="10" Background="#1FDC2626" BorderBrush="#DC2626"
+                      BorderThickness="1" IsVisible="{Binding SelectedEntry.IsRevoked}">
+                <TextBlock TextWrapping="Wrap"
+                           Text="此记录标记为 @revoked：SSH 连接会拒绝该密钥，不会作为可信主机使用。" />
+              </Border>
+              <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="主机 / 模式" Opacity="0.7" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedEntry.HostsDisplay}"
+                           TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="状态" Opacity="0.7" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedEntry.MarkerDisplay}"
+                           Margin="0,6,0,0" />
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="密钥类型" Opacity="0.7" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedEntry.KeyType}"
+                           Margin="0,6,0,0" />
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="指纹" Opacity="0.7" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedEntry.Fingerprint}"
+                           Margin="0,6,0,0" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="标记" Opacity="0.7" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SelectedEntry.FlagsDisplay}"
+                           Margin="0,6,0,0" TextWrapping="Wrap" Opacity="0.8" />
+              </Grid>
+              <StackPanel Spacing="4" IsVisible="{Binding SelectedEntry.HasComment}">
+                <TextBlock Text="备注" Opacity="0.7" />
+                <TextBlock Text="{Binding SelectedEntry.Comment}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                <Button Content="删除此记录…" Command="{Binding RequestDeleteCommand}" />
+              </StackPanel>
+              <Border IsVisible="{Binding IsDeleteConfirming}" Margin="0,6,0,0" Padding="12" CornerRadius="6"
+                      Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="确认删除" Command="{Binding ConfirmDeleteCommand}" />
+                    <Button Content="取消" Command="{Binding CancelDeleteCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="{Binding KnownHostsPath}" FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                         Margin="0,8,0,0" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

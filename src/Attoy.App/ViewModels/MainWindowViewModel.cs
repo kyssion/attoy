@@ -27,6 +27,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, PageViewModel> _pages;
     private readonly SettingsPageViewModel _settingsPage;
     private readonly HostsPageViewModel _hostsPage;
+    private readonly KnownHostsPageViewModel _knownHostsPage;
     private readonly TerminalWorkspaceViewModel _terminalWorkspace;
     private Window? _window;
 
@@ -58,6 +59,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.VaultChangePasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: true);
         _settingsPage.VaultRemovePasswordRequested += () => _ = RemoveVaultMasterPasswordAsync();
         _settingsPage.TerminalSchemeChanged += ApplyTerminalScheme;
+        _knownHostsPage = new KnownHostsPageViewModel(new KnownHostsStore(Path.Combine(services.DataDirectory, "known_hosts")));
         _terminalWorkspace = new TerminalWorkspaceViewModel();
         _pages = new Dictionary<string, PageViewModel>
         {
@@ -70,7 +72,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ["keychain"] = new PlaceholderPageViewModel("密钥链", "管理保存在 Attoy 中的密钥与证书。"),
             ["proxies"] = new PlaceholderPageViewModel("跳板路由", "配置并批量应用跳板路由。"),
             ["forwards"] = new PlaceholderPageViewModel("端口转发", "本地、远程、SOCKS5 与 HTTP CONNECT 规则。"),
-            ["known-hosts"] = new PlaceholderPageViewModel("已知主机", "查看并重新验证已信任的主机密钥。"),
+            ["known-hosts"] = _knownHostsPage,
             ["snippets"] = new PlaceholderPageViewModel("快捷命令", "保存并发送常用命令。"),
             ["notes"] = new PlaceholderPageViewModel("笔记", "Markdown 笔记库。"),
         };
@@ -116,6 +118,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var item in NavItems) item.IsSelected = ReferenceEquals(item, selected);
         if (id == "terminal" && _terminalWorkspace.Tabs.Count == 0)
             _terminalWorkspace.AddLocalTab();
+        if (id == "known-hosts")
+            _knownHostsPage.RefreshCommand.Execute(null);
         CurrentPage = _pages[id];
         CurrentPageTitle = CurrentPage.Title;
         CurrentPageSubtitle = CurrentPage.Subtitle;

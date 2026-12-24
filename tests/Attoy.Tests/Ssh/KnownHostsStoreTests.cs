@@ -124,6 +124,41 @@ public sealed class KnownHostsStoreTests
     }
 
     [TestMethod]
+    public void Remove_entry_handles_hashed_wildcard_and_marked_lines_without_touching_others()
+    {
+        var token = KnownHostsStore.HostToken("hashed.example.com", 2222);
+        var salt = new byte[] { 3, 4, 5, 6, 7, 8, 9, 10 };
+        using var hmac = new HMACSHA1(salt);
+        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(token));
+        var hashed = $"|1|{Convert.ToBase64String(salt)}|{Convert.ToBase64String(hash)}";
+        File.WriteAllLines(_path,
+        [
+            "# keep me",
+            "*.example.com ssh-ed25519 " + KeyA + " wildcard",
+            hashed + " ssh-ed25519 " + KeyB + " hashed",
+            "@revoked revoked.example.com ssh-ed25519 " + KeyA,
+            "other.test ssh-ed25519 " + KeyB,
+        ]);
+        var store = new KnownHostsStore(_path);
+        Assert.HasCount(4, store.List());
+
+        var wildcard = store.List().First(entry => entry.HostPatterns.Contains("*.example.com"));
+        Assert.IsTrue(store.RemoveEntry(wildcard));
+        Assert.IsFalse(store.RemoveEntry(wildcard)); // stale line number/raw line
+
+        var hashedEntry = store.List().First(entry => entry.Hashed);
+        Assert.IsTrue(store.RemoveEntry(hashedEntry));
+        var revoked = store.List().First(entry => entry.Marker == "@revoked");
+        Assert.IsTrue(store.RemoveEntry(revoked));
+
+        var remaining = store.List();
+        Assert.HasCount(1, remaining);
+        Assert.AreEqual("other.test", remaining[0].HostPatterns[0]);
+        StringAssert.Contains(File.ReadAllText(_path), "# keep me");
+        Assert.DoesNotContain("*.example.com", File.ReadAllText(_path));
+    }
+
+    [TestMethod]
     public void Fingerprint_is_openssh_sha256_of_key_blob()
     {
         var fp = KnownHostsStore.Fingerprint(KeyA);

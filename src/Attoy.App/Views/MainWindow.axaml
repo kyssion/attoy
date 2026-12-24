@@ -78,6 +78,9 @@
           <DataTemplate DataType="vm:TerminalWorkspaceViewModel">
             <views:TerminalWorkspaceView />
           </DataTemplate>
+          <DataTemplate DataType="vm:KnownHostsPageViewModel">
+            <views:KnownHostsPageView />
+          </DataTemplate>
           <DataTemplate DataType="vm:PlaceholderPageViewModel">
             <views:PlaceholderPageView />
           </DataTemplate>
