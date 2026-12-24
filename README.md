@@ -8,6 +8,7 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - [迁移方案与路线图](docs/attoy-migration-plan.md) — 技术栈、模块映射、阶段 0–4 路线图与决策清单
 - [现状评估、差距分析与路线图](docs/attoy-status-and-roadmap.md) — 2026-12-24 盘点：117 项逐项状态、Motty 差距、阶段 1 收口 M1–M8 与并行工程轨
 - [打包与分发说明](docs/packaging.md) — 自包含发布脚本、CI 与后续安装器/签名/更新接入
+- [阶段 1 M1–M8 逐项复核](docs/stage1-m1-m8-audit.md) — 按子项核对源码/测试后的真实完成度（4 完成 / 28 部分 / 6 未完成）
 
 ## 当前进度
 
