@@ -49,6 +49,13 @@ public sealed class SshShell : IAsyncDisposable, IDisposable
     }
 }
 
+internal sealed class RelaySftpProgress : SftpProgressHandler
+{
+    private readonly Action<long> _onPosition;
+    public RelaySftpProgress(Action<long> onPosition) => _onPosition = onPosition;
+    protected override void DataTransferred(int index, long transferred, long position) => _onPosition(position);
+}
+
 /// <summary>Minimal SFTP client surface exposed by the SSH adapter.</summary>
 public sealed class SshSftpClient : IDisposable
 {
@@ -96,6 +103,14 @@ public sealed class SshSftpClient : IDisposable
 
     public ValueTask DownloadFileAsync(string remotePath, string localPath, bool overwrite = false, CancellationToken cancellationToken = default) =>
         _sftp.DownloadFileAsync(remotePath, localPath, overwrite, null, cancellationToken);
+
+    /// <summary>Uploads one file while reporting the remote position (bytes written).</summary>
+    public ValueTask UploadFileAsync(string localPath, string remotePath, bool overwrite, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        _sftp.UploadFileAsync(localPath, remotePath, overwrite, null, progress is null ? null : new RelaySftpProgress(progress), cancellationToken);
+
+    /// <summary>Downloads one file while reporting bytes received.</summary>
+    public ValueTask DownloadFileAsync(string remotePath, string localPath, bool overwrite, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        _sftp.DownloadFileAsync(remotePath, localPath, overwrite, progress is null ? null : new RelaySftpProgress(progress), cancellationToken);
 
     public ValueTask DeleteFileAsync(string path, CancellationToken cancellationToken = default) =>
         _sftp.DeleteFileAsync(path, cancellationToken);

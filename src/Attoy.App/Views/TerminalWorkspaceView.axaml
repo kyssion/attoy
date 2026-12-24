@@ -48,11 +48,13 @@
           <Button Content="上下分屏" Command="{Binding SplitRowsCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="最大化/还原" Command="{Binding ToggleMaximizeCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="关闭窗格" Command="{Binding CloseSelectedPaneCommand}" IsVisible="{Binding HasSelectedTab}" />
+          <Button Content="文件" Command="{Binding ToggleFilePanelCommand}" />
         </StackPanel>
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+      <Grid Grid.Column="0">
       <StackPanel IsVisible="{Binding HasNoTabs}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
         <TextBlock Text="没有打开的终端会话" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
         <TextBlock Text="点击下方按钮打开本地 Shell，或在「主机」页面选择一个已保存主机并点击「连接…」。" Opacity="0.65" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
@@ -66,8 +68,22 @@
         </ContentControl.DataTemplates>
       </ContentControl>
 
+      </Grid>
+      <Border Grid.Column="1" Width="390" IsVisible="{Binding FilePanel.IsOpen}" Margin="1,0,0,0"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1,0,0,0"
+              Padding="10">
+        <ContentControl Content="{Binding FilePanel}">
+          <ContentControl.DataTemplates>
+            <DataTemplate DataType="vm:FilePanelViewModel">
+              <views:FilePanelView />
+            </DataTemplate>
+          </ContentControl.DataTemplates>
+        </ContentControl>
+      </Border>
+
       <!-- Close confirmation overlay -->
-      <Border IsVisible="{Binding IsCloseConfirming}" Background="#99000000">
+      <Border Grid.ColumnSpan="2" IsVisible="{Binding IsCloseConfirming}" Background="#99000000">
         <Border CornerRadius="10" Padding="20" MaxWidth="460" VerticalAlignment="Center" HorizontalAlignment="Center"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">

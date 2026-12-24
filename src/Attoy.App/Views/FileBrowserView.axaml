@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.FileBrowserView"
+             x:DataType="vm:FileBrowserViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
+      <TextBox Text="{Binding PathInput, Mode=TwoWay}" KeyDown="OnPathKeyDown" PlaceholderText="路径，回车跳转" />
+      <Button Grid.Column="1" Content="↑" Command="{Binding UpCommand}" Margin="4,0,0,0" ToolTip.Tip="上级目录" />
+      <Button Grid.Column="2" Content="刷新" Command="{Binding RefreshCommand}" Margin="4,0,0,0" />
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+      <TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="筛选名称或权限" />
+      <CheckBox Grid.Column="1" Content="隐藏文件" IsChecked="{Binding ShowHidden, Mode=TwoWay}" Margin="6,0,0,0" />
+    </Grid>
+    <ListBox Grid.Row="2" ItemsSource="{Binding FilteredEntries}" SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+             Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+             DoubleTapped="OnEntryDoubleTapped">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:FileEntryItem">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
+            <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" />
+            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="11" Opacity="0.6" Margin="8,0" />
+            <TextBlock Grid.Column="3" Text="{Binding Permissions}" FontSize="11" Opacity="0.45" FontFamily="monospace" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Grid.Row="2" Text="{Binding EmptyText}" IsVisible="{Binding !HasEntries}"
+               HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.55" FontSize="12" />
+    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
+      <Button Content="新建目录" Click="OnNewFolder" FontSize="12" Padding="8,3" />
+      <Button Content="重命名" Click="OnRename" FontSize="12" Padding="8,3" />
+      <Button Content="删除" Click="OnDelete" FontSize="12" Padding="8,3" />
+    </StackPanel>
+    <StackPanel Grid.Row="4" Spacing="2" Margin="0,4,0,0">
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" FontSize="11" TextWrapping="Wrap"
+                 IsVisible="{Binding HasError}" />
+      <TextBlock Text="{Binding StatusMessage}" Foreground="#16A34A" FontSize="11" TextWrapping="Wrap" />
+    </StackPanel>
+  </Grid>
+</UserControl>

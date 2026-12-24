@@ -23,6 +23,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     [ObservableProperty] private bool _isCloseConfirming;
     [ObservableProperty] private string _closeConfirmText = string.Empty;
     private TerminalTabViewModel? _pendingCloseTab;
+    private bool _filePanelInitialized;
+
+    public FilePanelViewModel FilePanel { get; } = new();
 
     public TerminalWorkspaceViewModel()
     {
@@ -51,7 +54,25 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         }
         OnPropertyChanged(nameof(HasSelectedTab));
         OnPropertyChanged(nameof(SelectedSession));
+        _ = FilePanel.AttachAsync(SelectedSession);
     }
+
+    [RelayCommand]
+    private void ToggleFilePanel()
+    {
+        FilePanel.ToggleOpen();
+        if (FilePanel.IsOpen)
+        {
+            if (!_filePanelInitialized)
+            {
+                _filePanelInitialized = true;
+                _ = FilePanel.InitializeAsync();
+            }
+            _ = FilePanel.AttachAsync(SelectedSession);
+        }
+    }
+
+    public Task RefreshFilePanelAsync() => FilePanel.AttachAsync(SelectedSession);
 
     partial void OnColorSchemeChanged(TerminalColorScheme value)
     {
@@ -84,6 +105,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         {
             OnPropertyChanged(nameof(SelectedSession));
             OnPropertyChanged(nameof(Subtitle));
+            _ = FilePanel.AttachAsync(SelectedSession);
         }
     }
 
@@ -274,5 +296,6 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         SelectedTab = null;
         _pendingCloseTab = null;
         IsCloseConfirming = false;
+        FilePanel.Detach();
     }
 }

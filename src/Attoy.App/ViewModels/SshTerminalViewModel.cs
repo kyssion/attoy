@@ -13,6 +13,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     private readonly List<string> _connectionLog = [];
     private TmdsSshSession _session;
     private SshShell? _shell;
+    private SshSftpClient? _sftp;
     private CancellationTokenSource? _cts;
     private Task? _readLoop;
     private bool _isConnecting;
@@ -133,6 +134,15 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         await StartAsync();
     }
 
+    /// <summary>Opens (and caches) an SFTP client on this connected SSH session.</summary>
+    public async Task<SshSftpClient> GetSftpAsync(CancellationToken cancellationToken = default)
+    {
+        if (_sftp is not null) return _sftp;
+        if (!IsConnected) throw new InvalidOperationException("SSH 会话尚未连接");
+        _sftp = await _session.OpenSftpAsync(cancellationToken);
+        return _sftp;
+    }
+
     public void ReportStage(string stage)
     {
         lock (_connectionLog)
@@ -166,6 +176,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         try { _cts?.Cancel(); } catch (Exception) { }
         var shell = _shell;
         _shell = null;
+        _sftp = null;
         IsConnected = false;
         if (shell is not null)
         {
@@ -266,6 +277,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         try { _cts?.Cancel(); } catch (Exception) { }
         try { _shell?.Dispose(); } catch (Exception) { }
         _shell = null;
+        _sftp = null;
         try { _ = _session.DisposeAsync().AsTask(); } catch (Exception) { }
         try { _cts?.Dispose(); } catch (Exception) { }
         NotifyConnectionControls();

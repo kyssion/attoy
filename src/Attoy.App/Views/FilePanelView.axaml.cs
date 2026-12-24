@@ -1,0 +1,25 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Attoy.App.ViewModels;
+
+namespace Attoy.App.Views;
+
+public partial class FilePanelView : UserControl
+{
+    public FilePanelView()
+    {
+        InitializeComponent();
+    }
+
+    private void OnCancelTransfer(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
+            panel.CancelTransfer(item);
+    }
+
+    private void OnRetryTransfer(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
+            panel.RetryTransfer(item);
+    }
+}
