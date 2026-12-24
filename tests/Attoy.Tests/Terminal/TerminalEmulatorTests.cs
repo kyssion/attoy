@@ -247,3 +247,46 @@ public sealed class TerminalInputTests
         CollectionAssert.AreEqual(new byte[] { 0x1b, (byte)'h', (byte)'i' }, TerminalInput.EncodeText("hi", alt: true));
     }
 }
+
+[TestClass]
+public sealed class TerminalSelectionTests
+{
+    private static void Feed(TerminalEmulator term, string text) => term.Feed(Encoding.UTF8.GetBytes(text));
+
+    [TestMethod]
+    public void Extracts_single_line_and_normalizes_reverse_drag()
+    {
+        var term = new TerminalEmulator(10, 2);
+        Feed(term, "hello world");
+        var sel = TerminalSelection.Create(0, 0, 0, 4);
+        Assert.AreEqual("hello", sel.ExtractText(term));
+        var reverse = TerminalSelection.Create(0, 4, 0, 0);
+        Assert.AreEqual("hello", reverse.ExtractText(term));
+        Assert.IsTrue(TerminalSelection.Create(0, 2, 0, 2).IsEmpty);
+    }
+
+    [TestMethod]
+    public void Extracts_multiline_across_scrollback_and_trims_trailing_spaces()
+    {
+        var term = new TerminalEmulator(6, 2, scrollbackLimit: 10);
+        Feed(term, "line1 \r\nline2\r\nline3\r\nline4");
+        Assert.IsGreaterThanOrEqualTo(1, term.ScrollbackCount);
+        Assert.IsGreaterThanOrEqualTo(term.ScrollbackCount, term.TotalLines);
+        var sel = TerminalSelection.Create(0, 0, term.TotalLines - 1, 5);
+        var text = sel.ExtractText(term);
+        StringAssert.Contains(text, "line1\nline2\nline3");
+        StringAssert.Contains(text, "line4");
+        Assert.DoesNotContain("line1 \n", text);
+    }
+
+    [TestMethod]
+    public void Wide_characters_are_copied_as_whole_cells()
+    {
+        var term = new TerminalEmulator(10, 2);
+        Feed(term, "a中b");
+        // Selection starting at the continuation column still includes the wide character.
+        var sel = TerminalSelection.Create(0, 2, 0, 2);
+        Assert.AreEqual("中", sel.ExtractText(term));
+        Assert.AreEqual("a中b", TerminalSelection.Create(0, 0, 0, 4).ExtractText(term));
+    }
+}

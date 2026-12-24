@@ -34,7 +34,8 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - **主机 SSH 连接已打通（阶段 1/2 核心路径）**：主机页「连接…」→ 凭据对话框（密码/私钥文件/私钥口令/SSH agent）→ 主机密钥确认对话框（首次/变更/撤销，信任并保存/仅本次/拒绝）→ 密码与 keyboard-interactive 提问对话框 → `SshTerminalViewModel` 通过 `TmdsSshSession` 打开 PTY shell 并渲染到 `TerminalControl`；`known_hosts` 写入数据目录
 - **保险库 `Attoy.Security`（PoC）**：AES-256-GCM 加密 `vault.json`（数据密钥随机 256 位）；密钥存 macOS Keychain（`security` CLI，后续替换为 SecItem P/Invoke）或文件回退（`ATTOY_KEYSTORE=file` 可强制，权限 0600）；可选主密码 Argon2id 派生密钥包裹/解锁数据密钥；原子写入；连接对话框从保险库预填主机凭据，认证成功后可按勾选保存；设置页显示保险库状态并支持锁定
 - **终端工作区（多标签）**：`TerminalWorkspaceViewModel` + `TerminalWorkspaceView`：侧边栏「终端」打开工作区，支持同时保留多个本地/SSH 会话标签、切换、关闭单个标签、新建本地标签；切换页面后会话继续运行；退出时统一关闭
-- 92 个测试（默认 85 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 92/92 通过）
+- **终端交互补齐**：滚轮回看回滚缓冲（备用屏不滚回；Shift+PageUp/PageDown 翻页；`↑ N` 偏移指示）、鼠标拖选/双击选词（跨回滚与屏幕、宽字符整体复制、行尾空白裁剪）、选择高亮与输入时自动回到底部、复制（macOS ⌘C / 其他 Ctrl+Shift+C）与粘贴（⌘V / Ctrl+Shift+V，支持括号粘贴）、多行或含控制字符的粘贴审查对话框（可编辑后确认）
+- 95 个测试（默认 88 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 95/95 通过）
 
 ## 开发
 

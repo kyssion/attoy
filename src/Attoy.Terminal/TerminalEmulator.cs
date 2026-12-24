@@ -117,6 +117,7 @@ public sealed class TerminalEmulator
     public bool InsertMode { get; private set; }
     public bool SynchronizedOutput { get; private set; }
     public int ScrollbackCount => _scrollback.Count;
+    public int TotalLines => _scrollback.Count + Rows;
     public bool MouseReporting { get; private set; }
     public bool MouseButtonMotion { get; private set; }
     public bool MouseAnyMotion { get; private set; }
@@ -131,6 +132,15 @@ public sealed class TerminalEmulator
     public IReadOnlyList<TerminalCell> GetRow(int row) => _active.Lines[row];
 
     public IReadOnlyList<TerminalCell> GetScrollbackLine(int index) => _scrollback[index];
+
+    /// <summary>Line in logical coordinates: scrollback first, then the visible screen rows.</summary>
+    public IReadOnlyList<TerminalCell> GetLogicalLine(int logicalIndex)
+    {
+        if (logicalIndex < 0 || logicalIndex >= TotalLines) return [];
+        return logicalIndex < _scrollback.Count
+            ? _scrollback[logicalIndex]
+            : _active.Lines[logicalIndex - _scrollback.Count];
+    }
 
     /// <summary>Visible row as plain text (wide-cell continuations omitted, trailing blanks trimmed).</summary>
     public string GetRowText(int row)

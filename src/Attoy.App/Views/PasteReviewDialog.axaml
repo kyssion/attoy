@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Attoy.App.Views.PasteReviewDialog"
+        Width="560" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterOwner"
+        Title="确认粘贴">
+  <StackPanel Margin="22" Spacing="8">
+    <TextBlock Text="粘贴内容包含多行或控制字符" FontSize="16" FontWeight="SemiBold" />
+    <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+               Text="确认或编辑下面的内容后发送。粘贴不会自动追加回车；多行在终端中会按回车提交。" />
+    <TextBox x:Name="InputBox" AcceptsReturn="True" TextWrapping="Wrap" Height="180" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button Content="取消" Click="OnCancel" MinWidth="76" />
+      <Button Content="确认粘贴" Click="OnConfirm" MinWidth="96" />
+    </StackPanel>
+  </StackPanel>
+</Window>

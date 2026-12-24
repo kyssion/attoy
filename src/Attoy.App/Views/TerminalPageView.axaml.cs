@@ -36,8 +36,8 @@ public partial class TerminalPageView : UserControl
 
     private void OnRedraw()
     {
-        if (Dispatcher.UIThread.CheckAccess()) Terminal.InvalidateVisual();
-        else Dispatcher.UIThread.Post(() => Terminal.InvalidateVisual());
+        if (Dispatcher.UIThread.CheckAccess()) Terminal.NotifyOutput();
+        else Dispatcher.UIThread.Post(() => Terminal.NotifyOutput());
     }
 
     private void OnInput(byte[] data)
