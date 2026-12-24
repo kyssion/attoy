@@ -170,29 +170,92 @@ public sealed class VaultStore
     {
         if (string.IsNullOrEmpty(masterPassword)) throw new ArgumentException("master password is required", nameof(masterPassword));
         options ??= new VaultKdfOptions();
-        if (options.MemoryKiB < 1024 || options.Iterations < 1 || options.Parallelism < 1 || options.SaltBytes < 8)
-            throw new ArgumentOutOfRangeException(nameof(options), "KDF parameters are too weak");
+        ValidateKdfOptions(options);
+        lock (_gate)
+        {
+            RequireDataKey();
+            SetMasterPasswordCore(masterPassword, options);
+        }
+    }
+
+    /// <summary>Verifies the current master password and replaces it with a new one.</summary>
+    public void ChangeMasterPassword(string currentPassword, string newPassword, VaultKdfOptions? options = null)
+    {
+        if (string.IsNullOrEmpty(currentPassword)) throw new ArgumentException("current password is required", nameof(currentPassword));
+        if (string.IsNullOrEmpty(newPassword)) throw new ArgumentException("new password is required", nameof(newPassword));
+        options ??= new VaultKdfOptions();
+        ValidateKdfOptions(options);
         lock (_gate)
         {
             var dataKey = RequireDataKey();
-            var salt = RandomNumberGenerator.GetBytes(options.SaltBytes);
-            var kdf = new KdfEnvelope { Salt = salt, MemoryKiB = options.MemoryKiB, Iterations = options.Iterations, Parallelism = options.Parallelism };
-            var derived = DeriveKey(masterPassword, kdf);
+            var master = _envelope.Master ?? throw new VaultException("this vault has no master password");
+            var kdf = _envelope.Kdf ?? throw new VaultException("vault has no KDF parameters");
+            var derived = DeriveKey(currentPassword, kdf);
             try
             {
-                var nonce = RandomNumberGenerator.GetBytes(NonceBytes);
-                var ciphertext = new byte[KeyBytes];
-                var tag = new byte[TagBytes];
+                var unwrapped = new byte[KeyBytes];
                 using (var aes = new AesGcm(derived, TagBytes))
-                    aes.Encrypt(nonce, dataKey, ciphertext, tag, DataKeyAd);
-                _envelope.Kdf = kdf;
-                _envelope.Master = new WrapEnvelope { Nonce = nonce, Ciphertext = ciphertext, Tag = tag };
-                WriteEnvelope();
+                    aes.Decrypt(master.Nonce, master.Ciphertext, master.Tag, unwrapped, DataKeyAd);
+                if (!CryptographicOperations.FixedTimeEquals(unwrapped, dataKey))
+                    throw new VaultLockedException();
+            }
+            catch (CryptographicException)
+            {
+                throw new VaultLockedException();
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(derived);
             }
+            SetMasterPasswordCore(newPassword, options);
+        }
+    }
+
+    /// <summary>
+    /// Removes the master password. The data key is stored in the system key store
+    /// first so the vault remains openable on this device without the password.
+    /// </summary>
+    public void RemoveMasterPassword()
+    {
+        lock (_gate)
+        {
+            var dataKey = RequireDataKey();
+            if (_envelope.Master is null) return;
+            var storedKey = _keyStore.GetKey(_keyName);
+            if (storedKey is null || !CryptographicOperations.FixedTimeEquals(storedKey, dataKey))
+                _keyStore.SetKey(_keyName, dataKey);
+            _envelope.Kdf = null;
+            _envelope.Master = null;
+            WriteEnvelope();
+        }
+    }
+
+    private static void ValidateKdfOptions(VaultKdfOptions options)
+    {
+        if (options.MemoryKiB < 1024 || options.Iterations < 1 || options.Parallelism < 1 || options.SaltBytes < 8)
+            throw new ArgumentOutOfRangeException(nameof(options), "KDF parameters are too weak");
+    }
+
+    private void SetMasterPasswordCore(string masterPassword, VaultKdfOptions options)
+    {
+        var dataKey = RequireDataKey();
+        var salt = RandomNumberGenerator.GetBytes(options.SaltBytes);
+        var kdf = new KdfEnvelope { Salt = salt, MemoryKiB = options.MemoryKiB, Iterations = options.Iterations, Parallelism = options.Parallelism };
+        var derived = DeriveKey(masterPassword, kdf);
+        try
+        {
+            var nonce = RandomNumberGenerator.GetBytes(NonceBytes);
+            var ciphertext = new byte[KeyBytes];
+            var tag = new byte[TagBytes];
+            using (var aes = new AesGcm(derived, TagBytes))
+                aes.Encrypt(nonce, dataKey, ciphertext, tag, DataKeyAd);
+            _envelope.Kdf = kdf;
+            _envelope.Master = new WrapEnvelope { Nonce = nonce, Ciphertext = ciphertext, Tag = tag };
+            WriteEnvelope();
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(derived);
         }
     }
 

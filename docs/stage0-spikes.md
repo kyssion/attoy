@@ -9,11 +9,11 @@
 | 3 | 终端协议一致性测试套件（Motty `internal/term/testdata`） | 未开始 | 盘点 testdata 格式，建立可重复运行的协议用例框架 |
 | 4 | RDP 路线（FreeRDP ABI vs 移植 rdpcore） | 未开始 | 评估 FreeRDP 动态库可用性/许可/包体；决定阶段 3 RDP 范围 |
 | 5 | 系统密钥库 / 应用锁三平台 PoC（Keychain / CredMan / Secret Service、Touch ID / Hello） | 未开始 | macOS 先验证 Security.framework SecItem + LocalAuthentication P/Invoke |
-| 6 | 记录模型 / 保险库 / 同步 / Motty 导入 PoC | 进行中（保险库已完成 PoC） | 已完成：记录模型、HLC、SQLite 存储、设置服务、主机模型/目录；**保险库**（AES-256-GCM、Argon2id 主密码、macOS Keychain CLI/文件密钥存储、原子 0600 写入、连接对话框预填与保存）；待做：WebDAV/S3 同步 PoC、Motty `config.db` 只读导入器、Windows DPAPI/Linux Secret Service 原生提供方、主密码解锁界面 |
+| 6 | 记录模型 / 保险库 / 同步 / Motty 导入 PoC | 进行中（保险库已完成 PoC） | 已完成：记录模型、HLC、SQLite 存储、设置服务、主机模型/目录；**保险库**（AES-256-GCM、Argon2id 主密码、macOS Keychain CLI/文件密钥存储、原子 0600 写入、连接对话框预填与保存、设置页主密码设置/修改/解锁/移除与锁定）；待做：WebDAV/S3 同步 PoC、Motty `config.db` 只读导入器、Windows DPAPI/Linux Secret Service 原生提供方 |
 | 7 | 打包/更新 PoC（Velopack、签名/公证、三平台安装包） | 未开始 | 在 CI 或本机验证 Velopack 与 macOS 签名流程 |
 
 ## 环境信息（2026-12-24）
 
 - macOS arm64（Darwin 27.3.0），.NET SDK 10.0.405，Avalonia 12.2.2，Microsoft.Data.Sqlite 10.0.9（SQLitePCLRaw.bundle_e_sqlite3 2.1.13，已规避 GHSA-2m69-gcr7-jv3q）
-- 构建：`export PATH="$HOME/.dotnet:$PATH"; dotnet build Attoy.slnx`，测试 95 项（默认 88 通过 + 7 SSH 集成测试待 e2esshd 环境）。
+- 构建：`export PATH="$HOME/.dotnet:$PATH"; dotnet build Attoy.slnx`，测试 97 项（默认 90 通过 + 7 SSH 集成测试待 e2esshd 环境）。
 - SSH spike：`spikes/SshSpike`（SSH.NET 2026.0.1 + Tmds.Ssh 0.91.0）15/15 通过，详见 `docs/spikes/ssh-stack.md`。

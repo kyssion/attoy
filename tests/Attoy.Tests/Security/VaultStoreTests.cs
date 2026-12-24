@@ -89,6 +89,42 @@ public sealed class VaultStoreTests
     }
 
     [TestMethod]
+    public void Change_and_remove_master_password_round_trip()
+    {
+        var keys = new MemoryKeyStore();
+        var vault = VaultStore.OpenOrCreate(_path, keys);
+        vault.SetSecret("host:h1", "secret-value");
+        Assert.ThrowsExactly<VaultException>(() =>
+            vault.ChangeMasterPassword("whatever", "new-password-456", VaultKdfOptions.TestFast));
+
+        vault.SetMasterPassword("master-pass-123", VaultKdfOptions.TestFast);
+        Assert.IsTrue(vault.HasMasterPassword);
+        Assert.ThrowsExactly<VaultLockedException>(() =>
+            vault.ChangeMasterPassword("wrong-old-pass", "new-password-456", VaultKdfOptions.TestFast));
+
+        // Old password still works after a failed change.
+        vault.Lock();
+        vault.UnlockWithMasterPassword("master-pass-123");
+        Assert.AreEqual("secret-value", vault.GetSecret("host:h1"));
+
+        vault.ChangeMasterPassword("master-pass-123", "new-password-456", VaultKdfOptions.TestFast);
+        vault.Lock();
+        Assert.ThrowsExactly<VaultLockedException>(() => vault.UnlockWithMasterPassword("master-pass-123"));
+        vault.UnlockWithMasterPassword("new-password-456");
+        Assert.AreEqual("secret-value", vault.GetSecret("host:h1"));
+
+        // Simulate a missing system key; removing the master password must store the data key again.
+        keys.DeleteKey("vault-key");
+        vault.RemoveMasterPassword();
+        Assert.IsFalse(vault.HasMasterPassword);
+        vault.RemoveMasterPassword(); // idempotent
+        var reopened = VaultStore.OpenOrCreate(_path, keys);
+        Assert.IsTrue(reopened.IsUnlocked);
+        Assert.IsFalse(reopened.HasMasterPassword);
+        Assert.AreEqual("secret-value", reopened.GetSecret("host:h1"));
+    }
+
+    [TestMethod]
     public void Tampered_vault_or_wrong_system_key_is_rejected()
     {
         var keys = new MemoryKeyStore();

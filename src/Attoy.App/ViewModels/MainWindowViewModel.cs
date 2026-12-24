@@ -52,6 +52,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _hostsPage = new HostsPageViewModel(services.Hosts);
         _hostsPage.ConnectRequested += host => _ = ConnectToHostAsync(host);
         _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault) { DataDirectory = services.DataDirectory };
+        _settingsPage.VaultUnlockRequested += () => _ = UnlockVaultAsync();
+        _settingsPage.VaultSetPasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: false);
+        _settingsPage.VaultChangePasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: true);
+        _settingsPage.VaultRemovePasswordRequested += () => _ = RemoveVaultMasterPasswordAsync();
         _terminalWorkspace = new TerminalWorkspaceViewModel();
         _pages = new Dictionary<string, PageViewModel>
         {
@@ -185,6 +189,89 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return dialog.ShowDialog<string?>(window);
         });
         return await task;
+    }
+
+    private async Task UnlockVaultAsync()
+    {
+        var vault = _services.Vault;
+        var window = _window;
+        if (vault is null || window is null) return;
+        string? error = null;
+        while (true)
+        {
+            var dialog = new VaultPasswordDialog(VaultPasswordDialogMode.Unlock, error);
+            var result = await dialog.ShowDialog<VaultPasswordSubmission?>(window);
+            if (result?.CurrentPassword is not { } password) return;
+            try
+            {
+                vault.UnlockWithMasterPassword(password);
+                _settingsPage.RefreshVaultState();
+                _settingsPage.StatusMessage = "保险库已使用主密码解锁。";
+                return;
+            }
+            catch (Attoy.Security.VaultLockedException)
+            {
+                error = "主密码不正确，请重试。";
+            }
+            catch (Attoy.Security.VaultException ex)
+            {
+                error = ex.Message;
+            }
+        }
+    }
+
+    private async Task SetVaultMasterPasswordAsync(bool change)
+    {
+        var vault = _services.Vault;
+        var window = _window;
+        if (vault is null || !vault.IsUnlocked || window is null) return;
+        string? error = null;
+        while (true)
+        {
+            var mode = change ? VaultPasswordDialogMode.Change : VaultPasswordDialogMode.Set;
+            var dialog = new VaultPasswordDialog(mode, error);
+            var result = await dialog.ShowDialog<VaultPasswordSubmission?>(window);
+            if (result is null) return;
+            try
+            {
+                if (change)
+                    vault.ChangeMasterPassword(result.CurrentPassword ?? string.Empty, result.NewPassword!);
+                else
+                    vault.SetMasterPassword(result.NewPassword!);
+                _settingsPage.RefreshVaultState();
+                _settingsPage.StatusMessage = change
+                    ? "主密码已修改。"
+                    : "主密码已设置；锁定后需使用主密码解锁。";
+                return;
+            }
+            catch (Attoy.Security.VaultLockedException)
+            {
+                error = change ? "当前主密码不正确，请重试。" : "保险库未解锁，无法设置主密码。";
+                if (!change) return;
+            }
+            catch (Exception ex) when (ex is Attoy.Security.VaultException or ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                error = "操作失败：" + ex.Message;
+            }
+        }
+    }
+
+    private Task RemoveVaultMasterPasswordAsync()
+    {
+        var vault = _services.Vault;
+        if (vault is null || !vault.IsUnlocked) return Task.CompletedTask;
+        try
+        {
+            vault.RemoveMasterPassword();
+            _settingsPage.RefreshVaultState();
+            _settingsPage.StatusMessage = "已移除主密码；之后通过系统凭据存储解锁保险库。";
+        }
+        catch (Exception ex) when (ex is Attoy.Security.VaultException or IOException or UnauthorizedAccessException)
+        {
+            _settingsPage.RefreshVaultState();
+            _settingsPage.StatusMessage = "移除主密码失败：" + ex.Message;
+        }
+        return Task.CompletedTask;
     }
 
     [RelayCommand]

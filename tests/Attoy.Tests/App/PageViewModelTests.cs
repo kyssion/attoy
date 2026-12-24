@@ -246,4 +246,61 @@ public sealed class SettingsPageViewModelTests
         Assert.AreEqual("无限", vm.Scrollback);
         Assert.AreEqual("en", vm.LanguageValue);
     }
+
+    [TestMethod]
+    public void Vault_commands_raise_events_and_refresh_state()
+    {
+        var vault = Attoy.Security.VaultStore.OpenOrCreate(
+            Path.Combine(_dir, "vault.json"), new Attoy.Security.MemoryKeyStore());
+        var vm = new SettingsPageViewModel(_settings, _ => { }, vault);
+        Assert.IsTrue(vm.IsVaultUnlocked);
+        Assert.IsTrue(vm.CanLockVault);
+        Assert.IsTrue(vm.CanSetMasterPassword);
+        Assert.IsFalse(vm.CanUnlockVault);
+        Assert.IsFalse(vm.CanChangeMasterPassword);
+        Assert.IsFalse(vm.CanRemoveMasterPassword);
+        StringAssert.Contains(vm.VaultStatus, "未设置主密码");
+
+        var setRequested = 0;
+        vm.VaultSetPasswordRequested += () => setRequested++;
+        vm.SetMasterPasswordCommand.Execute(null);
+        Assert.AreEqual(1, setRequested);
+
+        vault.SetMasterPassword("master-pass-123", Attoy.Security.VaultKdfOptions.TestFast);
+        vm.RefreshVaultState();
+        Assert.IsTrue(vm.CanChangeMasterPassword);
+        Assert.IsTrue(vm.CanRemoveMasterPassword);
+        Assert.IsFalse(vm.CanSetMasterPassword);
+        StringAssert.Contains(vm.VaultStatus, "已设置主密码");
+
+        var changeRequested = 0;
+        vm.VaultChangePasswordRequested += () => changeRequested++;
+        vm.ChangeMasterPasswordCommand.Execute(null);
+        Assert.AreEqual(1, changeRequested);
+
+        vm.LockVaultCommand.Execute(null);
+        Assert.IsFalse(vault.IsUnlocked);
+        Assert.IsFalse(vm.CanLockVault);
+        Assert.IsTrue(vm.CanUnlockVault);
+        Assert.IsFalse(vm.CanSetMasterPassword);
+        StringAssert.Contains(vm.VaultStatus, "需要主密码");
+        var unlockRequested = 0;
+        vm.VaultUnlockRequested += () => unlockRequested++;
+        vm.UnlockVaultCommand.Execute(null);
+        Assert.AreEqual(1, unlockRequested);
+
+        vault.UnlockWithMasterPassword("master-pass-123");
+        vm.RefreshVaultState();
+        var removeRequested = 0;
+        vm.VaultRemovePasswordRequested += () => removeRequested++;
+        vm.RequestRemoveMasterPasswordCommand.Execute(null);
+        Assert.IsTrue(vm.IsRemovePasswordConfirming);
+        vm.CancelRemoveMasterPasswordCommand.Execute(null);
+        Assert.IsFalse(vm.IsRemovePasswordConfirming);
+        Assert.AreEqual(0, removeRequested);
+        vm.RequestRemoveMasterPasswordCommand.Execute(null);
+        vm.ConfirmRemoveMasterPasswordCommand.Execute(null);
+        Assert.IsFalse(vm.IsRemovePasswordConfirming);
+        Assert.AreEqual(1, removeRequested);
+    }
 }
