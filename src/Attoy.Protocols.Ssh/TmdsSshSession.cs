@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using Attoy.Core.Platform;
 using Tmds.Ssh;
 using TmdsClient = Tmds.Ssh.SshClient;
@@ -111,6 +112,101 @@ public sealed class SshSftpClient : IDisposable
     /// <summary>Downloads one file while reporting bytes received.</summary>
     public ValueTask DownloadFileAsync(string remotePath, string localPath, bool overwrite, Action<long>? progress, CancellationToken cancellationToken = default) =>
         _sftp.DownloadFileAsync(remotePath, localPath, overwrite, progress is null ? null : new RelaySftpProgress(progress), cancellationToken);
+
+    public async Task<long> GetFileLengthAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var file = await _sftp.OpenFileAsync(path, FileAccess.Read, new FileOpenOptions(), cancellationToken);
+        if (file is null) return 0;
+        await using (file)
+            return await file.GetLengthAsync(cancellationToken);
+    }
+
+    public async Task<string?> HashPrefixAsync(string path, long count, CancellationToken cancellationToken = default)
+    {
+        SftpFile? file = null;
+        try
+        {
+            file = await _sftp.OpenFileAsync(path, FileAccess.Read, new FileOpenOptions(), cancellationToken);
+            if (file is null) return null;
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[64 * 1024];
+            long remaining = count;
+            while (remaining > 0)
+            {
+                var toRead = (int)Math.Min(buffer.Length, remaining);
+                var read = await file.ReadAsync(buffer.AsMemory(0, toRead), cancellationToken);
+                if (read <= 0) return null;
+                hash.AppendData(buffer, 0, read);
+                remaining -= read;
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (file is not null) { try { await file.CloseAsync(CancellationToken.None); } catch (Exception) { } try { file.Dispose(); } catch (Exception) { } }
+        }
+    }
+
+    public async Task UploadResumeAsync(string localPath, string remoteTempPath, long offset, Action<long>? progress, CancellationToken cancellationToken = default)
+    {
+        await using var local = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
+        if (offset > 0) local.Seek(offset, SeekOrigin.Begin);
+        var remote = await _sftp.OpenOrCreateFileAsync(remoteTempPath, FileAccess.Write, new FileOpenOptions { CacheLength = true }, cancellationToken)
+            ?? throw new IOException("cannot open remote temporary file: " + remoteTempPath);
+        try
+        {
+            if (offset > 0) remote.Seek(offset, SeekOrigin.Begin);
+            var buffer = new byte[64 * 1024];
+            long position = offset;
+            int read;
+            while ((read = await local.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                await remote.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                position += read;
+                progress?.Invoke(position);
+            }
+            await remote.FlushAsync(cancellationToken);
+        }
+        finally
+        {
+            try { await remote.CloseAsync(CancellationToken.None); } catch (Exception) { }
+            remote.Dispose();
+        }
+    }
+
+    public async Task DownloadResumeAsync(string remotePath, string localTempPath, long offset, Action<long>? progress, CancellationToken cancellationToken = default)
+    {
+        var directory = Path.GetDirectoryName(localTempPath);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        await using var local = new FileStream(localTempPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 65536, useAsync: true);
+        local.SetLength(offset);
+        local.Seek(offset, SeekOrigin.Begin);
+        var remote = await _sftp.OpenFileAsync(remotePath, FileAccess.Read, new FileOpenOptions { CacheLength = true }, cancellationToken)
+            ?? throw new FileNotFoundException("remote file not found: " + remotePath, remotePath);
+        try
+        {
+            if (offset > 0) remote.Seek(offset, SeekOrigin.Begin);
+            var buffer = new byte[64 * 1024];
+            long position = offset;
+            int read;
+            while ((read = await remote.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
+            {
+                await local.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                position += read;
+                progress?.Invoke(position);
+            }
+            await local.FlushAsync(cancellationToken);
+        }
+        finally
+        {
+            try { await remote.CloseAsync(CancellationToken.None); } catch (Exception) { }
+            remote.Dispose();
+        }
+    }
 
     public ValueTask DeleteFileAsync(string path, CancellationToken cancellationToken = default) =>
         _sftp.DeleteFileAsync(path, cancellationToken);

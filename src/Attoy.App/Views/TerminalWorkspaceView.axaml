@@ -49,6 +49,7 @@
           <Button Content="最大化/还原" Command="{Binding ToggleMaximizeCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="关闭窗格" Command="{Binding CloseSelectedPaneCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="文件" Command="{Binding ToggleFilePanelCommand}" />
+          <Button Content="双栏" Command="{Binding OpenDualPaneCommand}" ToolTip.Tip="打开本地/远程双栏文件窗口" />
         </StackPanel>
       </Grid>
     </Border>

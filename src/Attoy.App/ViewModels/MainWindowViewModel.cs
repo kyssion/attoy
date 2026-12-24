@@ -93,6 +93,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (session is SshTerminalViewModel ssh) _forwardManager.StopForSession(ssh.Session);
         };
+        _terminalWorkspace.SessionCreated += AttachSshSessionEvents;
+        _terminalWorkspace.OpenDualPaneRequested += OpenFileDualPane;
         _pages = new Dictionary<string, PageViewModel>
         {
             ["hosts"] = _hostsPage,
@@ -172,6 +174,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CurrentPage = _pages[id];
         CurrentPageTitle = CurrentPage.Title;
         CurrentPageSubtitle = CurrentPage.Subtitle;
+    }
+
+    private void AttachSshSessionEvents(TerminalSessionViewModel session)
+    {
+        if (session is not SshTerminalViewModel ssh) return;
+        ssh.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(SshTerminalViewModel.IsConnected)) return;
+            if (!ssh.IsConnected)
+            {
+                _forwardManager.StopForSession(ssh.Session);
+            }
+            else
+            {
+                _ = StartWaitingForwardsAsync(ssh);
+            }
+        };
+    }
+
+    private async Task StartWaitingForwardsAsync(SshTerminalViewModel ssh)
+    {
+        foreach (var rule in _services.Forwards.List().Where(rule => rule.HostId == ssh.HostId))
+        {
+            if (_forwardManager.GetInfo(rule.Id).State == ForwardState.Waiting && ssh.IsConnected)
+                await _forwardManager.StartAsync(rule, ssh.Session);
+        }
+    }
+
+    private void OpenFileDualPane()
+    {
+        if (_window is null) return;
+        var window = new FileDualPaneWindow { DataContext = _terminalWorkspace.FilePanel };
+        window.Show(_window);
     }
 
     private async Task StartForwardAsync(Attoy.Core.Forwards.ForwardRule rule)
@@ -445,11 +480,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
         terminal = _terminalWorkspace.AddSshTab(host, options);
-        terminal.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(SshTerminalViewModel.IsConnected) && !terminal.IsConnected)
-                _forwardManager.StopForSession(terminal.Session);
-        };
         foreach (var item in NavItems) item.IsSelected = item.Id == "terminal";
         CurrentPage = _terminalWorkspace;
         CurrentPageTitle = _terminalWorkspace.Title;

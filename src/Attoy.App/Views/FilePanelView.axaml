@@ -60,11 +60,15 @@
               <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="11" Opacity="0.75" Margin="6,0,0,0" />
             </Grid>
             <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="4" />
-            <Grid ColumnDefinitions="*,Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
               <TextBlock Text="{Binding StatusDetail}" FontSize="10" Opacity="0.55" TextTrimming="CharacterEllipsis" />
-              <Button Grid.Column="1" Content="取消" Click="OnCancelTransfer" IsVisible="{Binding CanCancel}"
+              <Button Grid.Column="1" Content="暂停" Click="OnPauseTransfer" IsVisible="{Binding CanPause}"
                       FontSize="10" Padding="6,1" Margin="4,0,0,0" />
-              <Button Grid.Column="2" Content="重试" Click="OnRetryTransfer" IsVisible="{Binding CanRetry}"
+              <Button Grid.Column="2" Content="继续" Click="OnResumeTransfer" IsVisible="{Binding CanResume}"
+                      FontSize="10" Padding="6,1" Margin="4,0,0,0" />
+              <Button Grid.Column="3" Content="取消" Click="OnCancelTransfer" IsVisible="{Binding CanCancel}"
+                      FontSize="10" Padding="6,1" Margin="4,0,0,0" />
+              <Button Grid.Column="4" Content="重试" Click="OnRetryTransfer" IsVisible="{Binding CanRetry}"
                       FontSize="10" Padding="6,1" Margin="4,0,0,0" />
             </Grid>
           </StackPanel>

@@ -210,6 +210,8 @@ public sealed partial class FilePanelViewModel : ObservableObject
     }
 
     public void CancelTransfer(TransferItem item) => TransferQueue.Cancel(item);
+    public void PauseTransfer(TransferItem item) => TransferQueue.Pause(item);
+    public bool ResumeTransfer(TransferItem item) => TransferQueue.Resume(item);
     public bool RetryTransfer(TransferItem item) => TransferQueue.Retry(item);
 
     private static async Task<List<(FileEntry Entry, string Relative)>> CollectFilesAsync(IFileBackend backend, FileEntry selected)

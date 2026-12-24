@@ -18,6 +18,7 @@ public enum TransferState
     Failed,
     Cancelled,
     Skipped,
+    Paused,
 }
 
 public enum TransferConflictPolicy
@@ -50,7 +51,10 @@ public sealed partial class TransferItem : ObservableObject
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool IsActive => State is TransferState.Waiting or TransferState.Running;
     public bool CanCancel => IsActive;
+    public bool CanPause => IsActive;
+    public bool CanResume => State == TransferState.Paused;
     public bool CanRetry => State is TransferState.Failed or TransferState.Cancelled;
+    internal bool PauseRequested { get; set; }
     public string DirectionText => Direction == TransferDirection.Upload ? "上传" : "下载";
     public string SizeText => TotalBytes > 0 ? $"{Math.Min(TransferredBytes, TotalBytes)} / {TotalBytes} B" : "";
     public string StateText => State switch
@@ -61,6 +65,7 @@ public sealed partial class TransferItem : ObservableObject
         TransferState.Failed => "失败",
         TransferState.Cancelled => "已取消",
         TransferState.Skipped => "已跳过",
+        TransferState.Paused => "已暂停",
         _ => "",
     };
 
@@ -83,6 +88,8 @@ public sealed partial class TransferItem : ObservableObject
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(CanPause));
+        OnPropertyChanged(nameof(CanResume));
         OnPropertyChanged(nameof(CanRetry));
         OnPropertyChanged(nameof(StateText));
     }
@@ -143,9 +150,30 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         foreach (var item in Items.ToList()) Cancel(item);
     }
 
+    public void Pause(TransferItem item)
+    {
+        if (!item.CanPause) return;
+        item.PauseRequested = true;
+        Cancel(item);
+    }
+
+    public bool Resume(TransferItem item)
+    {
+        if (!item.CanResume || item.SourceBackend is null || item.TargetBackend is null) return false;
+        item.PauseRequested = false;
+        item.Cts.Dispose();
+        item.Cts = new CancellationTokenSource();
+        item.ErrorMessage = string.Empty;
+        item.StatusDetail = "等待中";
+        item.State = TransferState.Waiting;
+        _ = RunAsync(item);
+        return true;
+    }
+
     public bool Retry(TransferItem item)
     {
         if (!item.CanRetry || item.SourceBackend is null || item.TargetBackend is null) return false;
+        item.PauseRequested = false;
         item.Cts.Dispose();
         item.Cts = new CancellationTokenSource();
         item.ErrorMessage = string.Empty;
@@ -219,10 +247,11 @@ public sealed partial class TransferQueueViewModel : ObservableObject
                 var value = item.TotalBytes > 0 ? Math.Min(position, item.TotalBytes) : position;
                 Post(() => item.TransferredBytes = value);
             }
+            var partialPath = finalTarget + ".attoy-part";
             if (item.Direction == TransferDirection.Upload)
-                await target.UploadAsync(item.SourcePath, finalTarget, OnProgress, token);
+                await target.UploadResumableAsync(item.SourcePath, finalTarget, partialPath, OnProgress, token);
             else
-                await source.DownloadAsync(item.SourcePath, finalTarget, OnProgress, token);
+                await source.DownloadResumableAsync(item.SourcePath, finalTarget, partialPath, OnProgress, token);
             Post(() =>
             {
                 if (item.TotalBytes > 0) item.TransferredBytes = item.TotalBytes;
@@ -234,8 +263,16 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         {
             Post(() =>
             {
-                item.State = TransferState.Cancelled;
-                item.StatusDetail = "已取消";
+                if (item.PauseRequested)
+                {
+                    item.State = TransferState.Paused;
+                    item.StatusDetail = "已暂停（保留临时文件，可继续断点续传）";
+                }
+                else
+                {
+                    item.State = TransferState.Cancelled;
+                    item.StatusDetail = "已取消";
+                }
             });
         }
         catch (Exception ex)

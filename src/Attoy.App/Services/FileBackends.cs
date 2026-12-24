@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Attoy.Protocols.Ssh;
 
 namespace Attoy.App.Services;
@@ -33,6 +34,12 @@ public interface IFileBackend
     Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default);
     /// <summary>Copies a source represented by this backend (remote download or local copy) to a local path.</summary>
     Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default);
+    /// <summary>Upload with a stable partial path and prefix-validated resume from an existing partial file.</summary>
+    Task UploadResumableAsync(string localPath, string remotePath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        UploadAsync(localPath, remotePath, progress, cancellationToken);
+    /// <summary>Download with a stable partial path and prefix-validated resume from an existing partial file.</summary>
+    Task DownloadResumableAsync(string remotePath, string localPath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        DownloadAsync(remotePath, localPath, progress, cancellationToken);
 }
 
 /// <summary>POSIX-style path helpers for remote SFTP paths (root is "." unless absolute).</summary>
@@ -178,41 +185,99 @@ public sealed class LocalFileBackend : IFileBackend
     }
 
     public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default) =>
-        CopyLocalAsync(localPath, remotePath, progress, cancellationToken);
+        CopyLocalResumeAsync(localPath, remotePath, remotePath + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8], progress, cancellationToken);
 
     public Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
-        CopyLocalAsync(remotePath, localPath, progress, cancellationToken);
+        CopyLocalResumeAsync(remotePath, localPath, localPath + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8], progress, cancellationToken);
 
-    private static async Task CopyLocalAsync(string sourcePath, string targetPath, Action<long>? progress, CancellationToken cancellationToken)
+    public Task UploadResumableAsync(string localPath, string remotePath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        CopyLocalResumeAsync(localPath, remotePath, partialPath, progress, cancellationToken);
+
+    public Task DownloadResumableAsync(string remotePath, string localPath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        CopyLocalResumeAsync(remotePath, localPath, partialPath, progress, cancellationToken);
+
+    private static async Task CopyLocalResumeAsync(string sourcePath, string targetPath, string partialPath, Action<long>? progress, CancellationToken cancellationToken)
     {
-        var directory = Path.GetDirectoryName(targetPath);
-        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        var temp = targetPath + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8];
-        try
+        var targetDirectory = Path.GetDirectoryName(targetPath);
+        if (!string.IsNullOrEmpty(targetDirectory)) Directory.CreateDirectory(targetDirectory);
+        var partialDirectory = Path.GetDirectoryName(partialPath);
+        if (!string.IsNullOrEmpty(partialDirectory)) Directory.CreateDirectory(partialDirectory);
+        var sourceLength = new FileInfo(sourcePath).Length;
+        long offset = File.Exists(partialPath) ? new FileInfo(partialPath).Length : 0;
+        if (offset > sourceLength)
         {
-            long total = 0;
-            await using (var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true))
-            await using (var target = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true))
-            {
-                var buffer = new byte[65536];
-                int read;
-                while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
-                {
-                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    total += read;
-                    progress?.Invoke(total);
-                }
-                await target.FlushAsync(cancellationToken);
-            }
-            File.Move(temp, targetPath, overwrite: true);
+            File.Delete(partialPath);
+            offset = 0;
         }
-        finally
+        if (offset > 0 && !await PrefixMatchesAsync(sourcePath, partialPath, offset, cancellationToken))
         {
-            if (File.Exists(temp))
-            {
-                try { File.Delete(temp); } catch (IOException) { }
-            }
+            File.Delete(partialPath);
+            offset = 0;
         }
+        await using (var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true))
+        await using (var target = new FileStream(partialPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+        {
+            target.SetLength(offset);
+            if (offset > 0)
+            {
+                source.Seek(offset, SeekOrigin.Begin);
+                target.Seek(offset, SeekOrigin.Begin);
+            }
+            long position = offset;
+            var buffer = new byte[65536];
+            int read;
+            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                position += read;
+                progress?.Invoke(position);
+            }
+            await target.FlushAsync(cancellationToken);
+        }
+        File.Move(partialPath, targetPath, overwrite: true);
+    }
+
+    internal static async Task<bool> PrefixMatchesAsync(string sourcePath, string partialPath, long count, CancellationToken cancellationToken)
+    {
+        if (count <= 0) return true;
+        await using var a = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
+        await using var b = new FileStream(partialPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
+        if (a.Length < count || b.Length < count) return false;
+        using var hashA = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var hashB = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var bufferA = new byte[65536];
+        var bufferB = new byte[65536];
+        long remaining = count;
+        while (remaining > 0)
+        {
+            var toRead = (int)Math.Min(bufferA.Length, remaining);
+            var readA = await a.ReadAsync(bufferA.AsMemory(0, toRead), cancellationToken);
+            var readB = await b.ReadAsync(bufferB.AsMemory(0, toRead), cancellationToken);
+            if (readA <= 0 || readA != readB) return false;
+            hashA.AppendData(bufferA, 0, readA);
+            hashB.AppendData(bufferB, 0, readB);
+            remaining -= readA;
+        }
+        return CryptographicOperations.FixedTimeEquals(hashA.GetHashAndReset(), hashB.GetHashAndReset());
+    }
+
+    internal static async Task<string?> HashLocalPrefixAsync(string path, long count, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path)) return null;
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
+        if (stream.Length < count) return null;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[65536];
+        long remaining = count;
+        while (remaining > 0)
+        {
+            var toRead = (int)Math.Min(buffer.Length, remaining);
+            var read = await stream.ReadAsync(buffer.AsMemory(0, toRead), cancellationToken);
+            if (read <= 0) return null;
+            hash.AppendData(buffer, 0, read);
+            remaining -= read;
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private static string FormatPermissions(string path, bool isDirectory)
@@ -308,52 +373,77 @@ public sealed class SftpFileBackend : IFileBackend
             await _client.DeleteFileAsync(entry.FullPath, cancellationToken);
     }
 
-    public async Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default)
+    public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default)
     {
         var target = Normalize(remotePath);
-        var temp = target + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8];
+        return UploadResumableAsync(localPath, target, target + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8], progress, cancellationToken);
+    }
+
+    public async Task UploadResumableAsync(string localPath, string remotePath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default)
+    {
+        var target = Normalize(remotePath);
+        var partial = Normalize(partialPath);
+        var localLength = new FileInfo(localPath).Length;
+        long offset = 0;
+        try { offset = await _client.GetFileLengthAsync(partial, cancellationToken); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { offset = 0; }
+        if (offset > localLength)
+        {
+            try { await _client.DeleteFileAsync(partial, cancellationToken); } catch (Exception) { }
+            offset = 0;
+        }
+        if (offset > 0)
+        {
+            var localHash = await LocalFileBackend.HashLocalPrefixAsync(localPath, offset, cancellationToken);
+            var remoteHash = await _client.HashPrefixAsync(partial, offset, cancellationToken);
+            if (localHash is null || remoteHash is null || !string.Equals(localHash, remoteHash, StringComparison.Ordinal))
+            {
+                try { await _client.DeleteFileAsync(partial, cancellationToken); } catch (Exception) { }
+                offset = 0;
+            }
+        }
+        await _client.UploadResumeAsync(localPath, partial, offset, progress, cancellationToken);
         try
         {
-            await _client.UploadFileAsync(localPath, temp, overwrite: false, progress, cancellationToken);
-            try
-            {
-                await _client.RenameAsync(temp, target, cancellationToken);
-            }
-            catch
-            {
-                if (await ExistsAsync(target, cancellationToken))
-                    await _client.DeleteFileAsync(target, cancellationToken);
-                await _client.RenameAsync(temp, target, cancellationToken);
-            }
+            await _client.RenameAsync(partial, target, cancellationToken);
         }
         catch
         {
-            try
-            {
-                if (await ExistsAsync(temp, CancellationToken.None))
-                    await _client.DeleteFileAsync(temp, CancellationToken.None);
-            }
-            catch (Exception) { }
-            throw;
+            if (await ExistsAsync(target, cancellationToken))
+                await _client.DeleteFileAsync(target, cancellationToken);
+            await _client.RenameAsync(partial, target, cancellationToken);
         }
     }
 
-    public async Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default)
+    public Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        DownloadResumableAsync(remotePath, localPath, localPath + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8], progress, cancellationToken);
+
+    public async Task DownloadResumableAsync(string remotePath, string localPath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default)
     {
         var directory = Path.GetDirectoryName(localPath);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        var temp = localPath + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8];
-        try
+        var partialDirectory = Path.GetDirectoryName(partialPath);
+        if (!string.IsNullOrEmpty(partialDirectory)) Directory.CreateDirectory(partialDirectory);
+        var source = Normalize(remotePath);
+        long remoteLength = 0;
+        try { remoteLength = await _client.GetFileLengthAsync(source, cancellationToken); } catch (Exception ex) when (ex is not OperationCanceledException) { remoteLength = 0; }
+        long offset = File.Exists(partialPath) ? new FileInfo(partialPath).Length : 0;
+        if (offset > remoteLength)
         {
-            await _client.DownloadFileAsync(Normalize(remotePath), temp, overwrite: false, progress, cancellationToken);
-            File.Move(temp, localPath, overwrite: true);
+            File.Delete(partialPath);
+            offset = 0;
         }
-        finally
+        if (offset > 0)
         {
-            if (File.Exists(temp))
+            var localHash = await LocalFileBackend.HashLocalPrefixAsync(partialPath, offset, cancellationToken);
+            var remoteHash = await _client.HashPrefixAsync(source, offset, cancellationToken);
+            if (localHash is null || remoteHash is null || !string.Equals(localHash, remoteHash, StringComparison.Ordinal))
             {
-                try { File.Delete(temp); } catch (IOException) { }
+                File.Delete(partialPath);
+                offset = 0;
             }
         }
+        await _client.DownloadResumeAsync(source, partialPath, offset, progress, cancellationToken);
+        File.Move(partialPath, localPath, overwrite: true);
     }
 }

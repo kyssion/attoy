@@ -28,6 +28,8 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     public FilePanelViewModel FilePanel { get; } = new();
     public event Action<TerminalSessionViewModel>? SessionClosed;
+    public event Action<TerminalSessionViewModel>? SessionCreated;
+    public event Action? OpenDualPaneRequested;
 
     public TerminalWorkspaceViewModel(AppLaunchOptions? launch = null)
     {
@@ -60,19 +62,28 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         _ = FilePanel.AttachAsync(SelectedSession);
     }
 
+    private void EnsureFilePanelReady()
+    {
+        if (!_filePanelInitialized)
+        {
+            _filePanelInitialized = true;
+            _ = FilePanel.InitializeAsync();
+        }
+        _ = FilePanel.AttachAsync(SelectedSession);
+    }
+
     [RelayCommand]
     private void ToggleFilePanel()
     {
         FilePanel.ToggleOpen();
-        if (FilePanel.IsOpen)
-        {
-            if (!_filePanelInitialized)
-            {
-                _filePanelInitialized = true;
-                _ = FilePanel.InitializeAsync();
-            }
-            _ = FilePanel.AttachAsync(SelectedSession);
-        }
+        if (FilePanel.IsOpen) EnsureFilePanelReady();
+    }
+
+    [RelayCommand]
+    private void OpenDualPane()
+    {
+        EnsureFilePanelReady();
+        OpenDualPaneRequested?.Invoke();
     }
 
     public Task RefreshFilePanelAsync() => FilePanel.AttachAsync(SelectedSession);
@@ -96,6 +107,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         var tab = new TerminalTabViewModel(session);
         tab.ActivePaneChanged += () => OnTabChanged(tab);
         Tabs.Add(tab);
+        SessionCreated?.Invoke(session);
         if (select) SelectedTab = tab;
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(SelectedSession));

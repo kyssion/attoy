@@ -1,5 +1,6 @@
 using Attoy.App.Services;
 using Attoy.App.ViewModels;
+using Attoy.Protocols.Ssh;
 
 namespace Attoy.Tests.App;
 
@@ -177,6 +178,106 @@ public sealed class FileWorkbenchTests
         Assert.IsTrue(panel.IsRemoteVisible);
         panel.ShowLocalPanelCommand.Execute(null);
         Assert.IsTrue(panel.IsLocalVisible);
+    }
+
+
+    [TestMethod]
+    public async Task Local_backend_resumes_from_partial_after_prefix_verification()
+    {
+        var source = Path.Combine(_dir, "source.bin");
+        var bytes = new byte[200_000];
+        new Random(42).NextBytes(bytes);
+        await File.WriteAllBytesAsync(source, bytes);
+        var target = Path.Combine(_dir, "up", "target.bin");
+        var partial = target + ".attoy-part";
+        Directory.CreateDirectory(Path.GetDirectoryName(partial)!);
+        await File.WriteAllBytesAsync(partial, bytes[..50_000]);
+        var reported = new List<long>();
+        await _local.UploadResumableAsync(source, target, partial, reported.Add);
+        CollectionAssert.AreEqual(bytes, await File.ReadAllBytesAsync(target));
+        Assert.IsFalse(File.Exists(partial));
+        Assert.IsGreaterThan(50_000, reported[0]); // resumed rather than restarting from zero
+
+        // Wrong prefix in the partial file forces a restart from zero.
+        var source2 = Path.Combine(_dir, "source2.bin");
+        var bytes2 = new byte[100_000];
+        new Random(7).NextBytes(bytes2);
+        await File.WriteAllBytesAsync(source2, bytes2);
+        var target2 = Path.Combine(_dir, "up", "target2.bin");
+        await File.WriteAllBytesAsync(target2 + ".attoy-part", new byte[40_000]);
+        await _local.UploadResumableAsync(source2, target2, target2 + ".attoy-part", null);
+        CollectionAssert.AreEqual(bytes2, await File.ReadAllBytesAsync(target2));
+
+        // Download resume works symmetrically.
+        var download = Path.Combine(_dir, "down", "restored.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(download)!);
+        await File.WriteAllBytesAsync(download + ".attoy-part", bytes[..10_000]);
+        var downloadProgress = new List<long>();
+        await _local.DownloadResumableAsync(source, download, download + ".attoy-part", downloadProgress.Add);
+        CollectionAssert.AreEqual(bytes, await File.ReadAllBytesAsync(download));
+        Assert.IsGreaterThan(10_000, downloadProgress[0]);
+    }
+
+    [TestMethod]
+    public async Task Queue_pause_resume_keeps_partial_and_cancels_cleanly()
+    {
+        var source = Path.Combine(_dir, "slow-source.txt");
+        await File.WriteAllTextAsync(source, "slow-payload");
+        var target = Path.Combine(_dir, "slow-target.txt");
+        var slow = new SlowBackend(Path.Combine(_dir, "slow-root"));
+        var queue = new TransferQueueViewModel();
+        var item = queue.Enqueue(TransferDirection.Download, slow, _local, source, target, 12);
+        queue.Pause(item);
+        await queue.WaitForIdleAsync();
+        Assert.AreEqual(TransferState.Paused, item.State);
+        Assert.IsTrue(item.CanResume);
+        Assert.IsTrue(queue.Resume(item));
+        await queue.WaitForIdleAsync();
+        Assert.AreEqual(TransferState.Completed, item.State);
+        Assert.AreEqual("slow-payload", await File.ReadAllTextAsync(target));
+
+        var cancelTarget = Path.Combine(_dir, "cancel-target.txt");
+        var cancelled = queue.Enqueue(TransferDirection.Download, slow, _local, source, cancelTarget, 12);
+        queue.Cancel(cancelled);
+        await queue.WaitForIdleAsync();
+        Assert.AreEqual(TransferState.Cancelled, cancelled.State);
+        Assert.IsFalse(File.Exists(cancelTarget));
+    }
+
+    [TestMethod]
+    public async Task Sftp_backend_resumable_upload_and_download_over_e2esshd()
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_PORT"), out var p) ? p : 0;
+        if (port == 0) Assert.Inconclusive("set ATTOY_SSH_IT_PORT to run e2esshd SFTP resume test");
+        var knownHosts = Path.Combine(_dir, "known_hosts");
+        await using var session = new TmdsSshSession(new SshConnectOptions
+        {
+            Host = "127.0.0.1", Port = port, User = "spike", Password = "secret",
+            KnownHostsPath = knownHosts,
+            HostKeyVerifier = (_, _) => ValueTask.FromResult(SshHostKeyDecision.TrustAndSave),
+        });
+        await session.ConnectAsync();
+        using var client = await session.OpenSftpAsync();
+        var backend = new SftpFileBackend(client);
+        var name = $"attoy-resume-{Guid.NewGuid():N}.bin";
+        var source = Path.Combine(_dir, "sfx-source.bin");
+        var payload = new byte[150_000];
+        new Random(3).NextBytes(payload);
+        await File.WriteAllBytesAsync(source, payload);
+        var remotePartial = name + ".attoy-part";
+        await client.WriteAllBytesAsync(remotePartial, payload.AsMemory(0, 30_000));
+        var progress = new List<long>();
+        await backend.UploadResumableAsync(source, name, remotePartial, progress.Add);
+        CollectionAssert.AreEqual(payload, await client.ReadAllBytesAsync(name));
+        Assert.IsGreaterThan(30_000, progress[0]);
+
+        var local = Path.Combine(_dir, "sfx-download.bin");
+        await File.WriteAllBytesAsync(local + ".attoy-part", payload.AsMemory(0, 20_000).ToArray());
+        var downloadProgress = new List<long>();
+        await backend.DownloadResumableAsync(name, local, local + ".attoy-part", downloadProgress.Add);
+        CollectionAssert.AreEqual(payload, await File.ReadAllBytesAsync(local));
+        Assert.IsGreaterThan(20_000, downloadProgress[0]);
+        await client.DeleteFileAsync(name);
     }
 
     private sealed class SlowBackend : IFileBackend

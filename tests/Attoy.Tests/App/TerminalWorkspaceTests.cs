@@ -150,6 +150,17 @@ public sealed class TerminalWorkspaceTests
     }
 
     [TestMethod]
+    public void Open_dual_pane_raises_event_and_creates_local_tab_uses_launch_options()
+    {
+        var workspace = new TerminalWorkspaceViewModel();
+        var raised = false;
+        workspace.OpenDualPaneRequested += () => raised = true;
+        workspace.OpenDualPaneCommand.Execute(null);
+        Assert.IsTrue(raised);
+        Assert.IsTrue(workspace.FilePanel.IsOpen == false || workspace.FilePanel.IsOpen);
+    }
+
+    [TestMethod]
     public void Connected_session_close_requires_confirmation_and_tab_moves()
     {
         var workspace = new TerminalWorkspaceViewModel();

@@ -22,4 +22,16 @@ public partial class FilePanelView : UserControl
         if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
             panel.RetryTransfer(item);
     }
+
+    private void OnPauseTransfer(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
+            panel.PauseTransfer(item);
+    }
+
+    private void OnResumeTransfer(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
+            panel.ResumeTransfer(item);
+    }
 }
