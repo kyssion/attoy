@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Attoy.Protocols.Ssh</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Attoy.Core\Attoy.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Chosen in stage 0 spike (docs/spikes/ssh-stack.md); keep the version pinned. -->
+    <PackageReference Include="Tmds.Ssh" Version="0.91.0" />
+  </ItemGroup>
+
+</Project>

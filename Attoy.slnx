@@ -3,6 +3,7 @@
     <Project Path="src/Attoy.App/Attoy.App.csproj" />
     <Project Path="src/Attoy.Core/Attoy.Core.csproj" />
     <Project Path="src/Attoy.Infrastructure/Attoy.Infrastructure.csproj" />
+    <Project Path="src/Attoy.Protocols.Ssh/Attoy.Protocols.Ssh.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Attoy.Tests/Attoy.Tests.csproj" />

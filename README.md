@@ -24,7 +24,11 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - 主机页已接入真实数据：主机列表/搜索、新建/编辑/删除（二次确认）、字段校验中文提示、乐观并发冲突处理；数据持久化到 `config.db`
 - 设置页：界面主题（跟随系统/浅色/深色）持久化到设备设置；展示语言/字号/回滚摘要
 - **阶段 0 SSH 栈 spike 完成**：SSH.NET 2026.0.1 vs Tmds.Ssh 0.91.0，15/15 场景通过；结论见 `docs/spikes/ssh-stack.md`（首选 Tmds.Ssh，封装在协议适配层后）
-- 49 个单元测试全部通过（stamp/HLC、JSON 补丁、SQLite 存储、设置服务、主机目录、页面 ViewModel、数据目录）
+- **`Attoy.Protocols.Ssh` 适配层（阶段 1）**：
+  - `KnownHostsStore`：OpenSSH 格式 known_hosts 解析/匹配/写入（普通/通配符/否定/hashed host、`@revoked`、原子写入 0600、保留未知行）
+  - `TmdsSshSession`：密码/私钥/agent/prompt 驱动的 password+keyboard-interactive 认证；主机密钥 `Unknown/Changed/Revoked` 回调（拒绝/仅本次/保存）；PTY shell（读写/窗口大小/信号）；SFTP（列表/读写/上传下载/重命名/删除）；本地/远程/SOCKS5 转发
+  - 6 个单元测试 + 6 个 e2esshd 集成测试（设置 `ATTOY_SSH_IT_PORT`/`ATTOY_SSH_IT_IDENTITY`/`ATTOY_SSH_IT_ECHO_PORT` 后运行，默认 inconclusive）
+- 61 个测试（默认 55 通过 + 6 集成测试待夹具环境；启用 e2esshd 环境后 61/61 通过）
 
 ## 开发
 
@@ -40,8 +44,9 @@ dotnet run --project src/Attoy.App
 ## 目录
 
 ```text
-src/Attoy.Core            记录模型、HLC、JSON 补丁、数据目录
+src/Attoy.Core            记录模型、HLC、JSON 补丁、设置/主机模型、数据目录
 src/Attoy.Infrastructure  SQLite 记录存储
+src/Attoy.Protocols.Ssh   SSH 适配层（Tmds.Ssh 封装、known_hosts、shell/SFTP/转发）
 src/Attoy.App             Avalonia 桌面应用
 tests/Attoy.Tests         单元测试（MSTest）
 spikes/SshSpike           SSH 栈对比验证（不在主解决方案内）
