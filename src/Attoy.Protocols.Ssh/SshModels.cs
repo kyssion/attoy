@@ -100,6 +100,32 @@ public sealed class SshConnectOptions
     /// <summary>Receives human-readable connection stages for status/diagnostics.</summary>
     public Action<string>? StageReporter { get; init; }
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
+
+    /// <summary>Copies all options while redirecting stage reports (used when duplicating a session).</summary>
+    public SshConnectOptions Copy(Action<string>? stageReporter) => new()
+    {
+        Host = Host,
+        Port = Port,
+        User = User,
+        Password = Password,
+        PrivateKeyPath = PrivateKeyPath,
+        PrivateKeyPassphrase = PrivateKeyPassphrase,
+        UseAgent = UseAgent,
+        PromptHandler = PromptHandler,
+        BatchPromptHandler = BatchPromptHandler,
+        AllowInteractivePrompts = AllowInteractivePrompts,
+        KnownHostsPath = KnownHostsPath,
+        HostKeyVerifier = HostKeyVerifier,
+        ConnectTimeout = ConnectTimeout,
+        KeepAliveInterval = KeepAliveInterval,
+        KeepAliveCountMax = KeepAliveCountMax,
+        AutoReconnect = AutoReconnect,
+        IdentitiesOnly = IdentitiesOnly,
+        ForwardAgent = ForwardAgent,
+        ForwardX11 = ForwardX11,
+        StageReporter = stageReporter,
+        Environment = Environment,
+    };
 }
 
 public sealed class SshHostKeyRejectedException : Exception

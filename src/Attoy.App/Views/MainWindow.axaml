@@ -67,6 +67,13 @@
         </StackPanel>
       </Border>
 
+      <Border DockPanel.Dock="Bottom" Padding="16,4"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,0"
+              IsVisible="{Binding IsStatusVisible}">
+        <TextBlock Text="{Binding StatusMessage}" FontSize="11" Opacity="0.75" />
+      </Border>
+
       <ContentControl Content="{Binding CurrentPage}">
         <ContentControl.DataTemplates>
           <DataTemplate DataType="vm:HostsPageViewModel">
@@ -87,5 +94,38 @@
         </ContentControl.DataTemplates>
       </ContentControl>
     </DockPanel>
+
+    <!-- Command palette overlay -->
+    <Grid Grid.Column="0" Grid.ColumnSpan="2" IsVisible="{Binding IsCommandPaletteOpen}" Background="#80000000">
+      <Border Width="620" MaxHeight="480" VerticalAlignment="Top" Margin="0,90,0,0" CornerRadius="10" Padding="12"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <DockPanel>
+          <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top"
+                   PlaceholderText="输入命令、主机或 ssh://user@host:port"
+                   Text="{Binding CommandPaletteQuery, Mode=TwoWay}" />
+          <TextBlock DockPanel.Dock="Bottom" Text="↑/↓ 选择 · Enter 执行 · Esc 取消" FontSize="11" Opacity="0.55" Margin="0,8,0,0" />
+          <ListBox ItemsSource="{Binding FilteredPaletteItems}"
+                   SelectedItem="{Binding SelectedPaletteItem, Mode=TwoWay}"
+                   Background="Transparent" BorderThickness="0" Margin="0,8,0,0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PaletteItem">
+                <Grid ColumnDefinitions="Auto,*" Margin="2,3">
+                  <Border CornerRadius="4" Padding="6,2" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                          VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Kind}" FontSize="11" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="1">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+    </Grid>
   </Grid>
 </Window>

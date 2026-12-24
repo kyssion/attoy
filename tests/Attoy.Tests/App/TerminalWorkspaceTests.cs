@@ -8,44 +8,56 @@ public sealed class TerminalWorkspaceTests
 {
     private sealed class FakeSession : TerminalSessionViewModel
     {
-        public FakeSession(string title) => Title = title;
-        public override string Title { get; }
+        private readonly string _baseTitle;
+        public FakeSession(string title, bool needsConfirm = false)
+        {
+            _baseTitle = title;
+            NeedsConfirm = needsConfirm;
+        }
+        public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? _baseTitle : CustomTitle!;
         public override string Subtitle => "fake";
         public bool Closed { get; private set; }
-        public override Task StartAsync() => Task.CompletedTask;
+        public bool Started { get; private set; }
+        public bool NeedsConfirm { get; }
+        public override bool NeedsCloseConfirmation => NeedsConfirm;
+        public override TerminalSessionViewModel DuplicateSession() => new FakeSession(_baseTitle + " copy");
+        public override Task StartAsync() { Started = true; return Task.CompletedTask; }
         public override Task SendInputAsync(byte[] data) => Task.CompletedTask;
         public override void Resize(int columns, int rows) { }
         public override void Close() => Closed = true;
     }
 
     [TestMethod]
-    public void Add_select_and_close_tabs_keeps_a_neighbour_selected()
+    public void Add_select_close_tabs_keeps_a_neighbour_selected()
     {
         var workspace = new TerminalWorkspaceViewModel();
         Assert.IsTrue(workspace.HasNoTabs);
         var a = new FakeSession("A");
         var b = new FakeSession("B");
         var c = new FakeSession("C");
-        workspace.AddTab(a);
-        workspace.AddTab(b);
-        workspace.AddTab(c);
+        var tabA = workspace.AddTab(a);
+        var tabB = workspace.AddTab(b);
+        var tabC = workspace.AddTab(c);
         Assert.IsFalse(workspace.HasNoTabs);
-        Assert.AreSame(c, workspace.SelectedTab);
+        Assert.AreSame(tabC, workspace.SelectedTab);
+        Assert.AreSame(c, workspace.SelectedSession);
 
-        workspace.SelectedTab = b;
-        workspace.CloseTab(b);
+        workspace.SelectedTab = tabB;
+        workspace.CloseTab(tabB);
         Assert.IsTrue(b.Closed);
         Assert.HasCount(2, workspace.Tabs);
-        Assert.AreSame(c, workspace.SelectedTab);
+        Assert.AreSame(tabC, workspace.SelectedTab);
+        Assert.AreSame(c, workspace.SelectedSession);
 
-        workspace.CloseTab(c);
+        workspace.CloseTab(tabC);
         Assert.IsTrue(c.Closed);
-        Assert.AreSame(a, workspace.SelectedTab);
+        Assert.AreSame(tabA, workspace.SelectedTab);
 
-        workspace.CloseTab(a);
+        workspace.CloseTab(tabA);
         Assert.IsTrue(a.Closed);
         Assert.IsTrue(workspace.HasNoTabs);
         Assert.IsNull(workspace.SelectedTab);
+        Assert.IsNull(workspace.SelectedSession);
         Assert.AreEqual("终端", workspace.Title);
     }
 
@@ -91,12 +103,77 @@ public sealed class TerminalWorkspaceTests
         var workspace = new TerminalWorkspaceViewModel();
         var a = new FakeSession("A");
         var b = new FakeSession("B");
-        workspace.AddTab(a);
-        workspace.AddTab(b);
-        workspace.SelectedTab = a;
-        workspace.CloseTab(b);
+        var tabA = workspace.AddTab(a);
+        var tabB = workspace.AddTab(b);
+        workspace.SelectedTab = tabA;
+        workspace.CloseTab(tabB);
         Assert.IsTrue(b.Closed);
-        Assert.AreSame(a, workspace.SelectedTab);
+        Assert.AreSame(tabA, workspace.SelectedTab);
         Assert.IsFalse(a.Closed);
+    }
+
+    [TestMethod]
+    public void Split_duplicate_rename_and_pane_close_work()
+    {
+        var workspace = new TerminalWorkspaceViewModel();
+        var a = new FakeSession("A");
+        var tab = workspace.AddTab(a);
+        var original = workspace.SelectedSession;
+
+        workspace.SplitSelected(SplitOrientation.Columns);
+        Assert.HasCount(2, tab.Panes);
+        Assert.AreEqual(SplitOrientation.Columns, tab.SplitOrientation);
+        Assert.HasCount(1, workspace.Tabs); // still one tab with two panes
+        Assert.AreNotSame(original, workspace.SelectedSession);
+        Assert.AreEqual("A copy", workspace.SelectedSession!.Title);
+        Assert.AreSame(original, tab.Panes[0].Session);
+
+        workspace.ToggleMaximizeCommand.Execute(null);
+        Assert.IsTrue(tab.IsMaximized);
+        workspace.RenameSelectedTab("  rename me  ");
+        Assert.AreEqual("rename me", workspace.SelectedSession!.Title);
+        Assert.AreEqual("rename me", tab.TabTitle);
+        workspace.RenameSelectedTab("   ");
+        Assert.AreEqual("A copy", workspace.SelectedSession.Title);
+
+        workspace.CloseSelectedPaneCommand.Execute(null);
+        Assert.HasCount(1, tab.Panes);
+        Assert.AreSame(original, tab.ActiveSession);
+
+        workspace.SplitSelected(SplitOrientation.Rows);
+        Assert.AreEqual(SplitOrientation.Rows, tab.SplitOrientation);
+        Assert.HasCount(2, tab.Panes);
+
+        workspace.DuplicateSelectedTabCommand.Execute(null);
+        Assert.HasCount(2, workspace.Tabs);
+        Assert.HasCount(1, workspace.SelectedTab!.Panes);
+    }
+
+    [TestMethod]
+    public void Connected_session_close_requires_confirmation_and_tab_moves()
+    {
+        var workspace = new TerminalWorkspaceViewModel();
+        var a = new FakeSession("A", needsConfirm: true);
+        var b = new FakeSession("B");
+        var tabA = workspace.AddTab(a);
+        var tabB = workspace.AddTab(b);
+        workspace.SelectTab(tabA);
+        workspace.RequestCloseTab(tabA);
+        Assert.IsTrue(workspace.IsCloseConfirming);
+        Assert.HasCount(2, workspace.Tabs);
+        StringAssert.Contains(workspace.CloseConfirmText, "已连接的 SSH");
+        workspace.CancelCloseTabCommand.Execute(null);
+        Assert.IsFalse(workspace.IsCloseConfirming);
+        Assert.HasCount(2, workspace.Tabs);
+
+        workspace.RequestCloseTab(tabA);
+        workspace.ConfirmCloseTabCommand.Execute(null);
+        Assert.IsFalse(workspace.IsCloseConfirming);
+        Assert.IsTrue(a.Closed);
+        Assert.HasCount(1, workspace.Tabs);
+        Assert.AreSame(tabB, workspace.SelectedTab);
+
+        workspace.MoveTab(tabB, -1);
+        Assert.AreSame(tabB, workspace.Tabs[0]);
     }
 }

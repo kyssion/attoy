@@ -22,6 +22,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     [ObservableProperty] private string _statusText = string.Empty;
     [ObservableProperty] private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
     [ObservableProperty] private TerminalPreferences _preferences;
+    [ObservableProperty] private string? _customTitle;
 
     partial void OnPreferencesChanged(TerminalPreferences value)
     {
@@ -29,11 +30,23 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         NotifyRedraw();
     }
 
+    partial void OnCustomTitleChanged(string? value) => OnPropertyChanged(nameof(Title));
+
     public virtual bool CanReconnect => false;
     public virtual bool CanCancel => false;
+    public virtual bool NeedsCloseConfirmation => false;
     public virtual string ConnectionLog => string.Empty;
     public virtual Task ReconnectAsync() => Task.CompletedTask;
     public virtual void CancelConnect() { }
+
+    /// <summary>Creates another session with the same target/settings (used by duplicate/split).</summary>
+    public virtual TerminalSessionViewModel? DuplicateSession() => null;
+
+    public void Rename(string? name)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        CustomTitle = trimmed;
+    }
 
     protected void NotifyConnectionControls()
     {

@@ -92,6 +92,7 @@
           </StackPanel>
           <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
                      Text="改动立即应用到所有已打开的本地与 SSH 终端标签；回滚设置对新标签和已有标签都生效。" />
+          <Button Content="恢复终端默认设置" Command="{Binding ResetTerminalDefaultsCommand}" HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
 

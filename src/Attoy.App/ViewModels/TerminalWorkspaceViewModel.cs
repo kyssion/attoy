@@ -10,57 +10,81 @@ using CommunityToolkit.Mvvm.Input;
 namespace Attoy.App.ViewModels;
 
 /// <summary>
-/// Holds multiple live terminal sessions (local and SSH) as tabs. Sessions stay alive
-/// when the user navigates to another page and are closed explicitly or on exit.
+/// Terminal workspace: tabs holding one or more split panes, session lifetime across
+/// navigation, split/duplicate/rename/move, close confirmation and appearance sync.
 /// </summary>
 public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 {
-    public ObservableCollection<TerminalSessionViewModel> Tabs { get; } = [];
+    public ObservableCollection<TerminalTabViewModel> Tabs { get; } = [];
 
-    [ObservableProperty] private TerminalSessionViewModel? _selectedTab;
+    [ObservableProperty] private TerminalTabViewModel? _selectedTab;
     [ObservableProperty] private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
     [ObservableProperty] private TerminalPreferences _preferences = TerminalPreferences.Default;
+    [ObservableProperty] private bool _isCloseConfirming;
+    [ObservableProperty] private string _closeConfirmText = string.Empty;
+    private TerminalTabViewModel? _pendingCloseTab;
 
     public TerminalWorkspaceViewModel()
     {
         Tabs.CollectionChanged += OnTabsChanged;
     }
 
-    partial void OnColorSchemeChanged(TerminalColorScheme value)
-    {
-        foreach (var tab in Tabs) tab.ColorScheme = value;
-    }
-
-    partial void OnPreferencesChanged(TerminalPreferences value)
-    {
-        foreach (var tab in Tabs) tab.Preferences = value;
-    }
-
     public override string Title => "终端";
-    public override string Subtitle => $"{Tabs.Count} 个会话 · 本地与 SSH 标签页";
-
+    public override string Subtitle => $"{Tabs.Count} 个标签 · {Tabs.Sum(tab => tab.PaneCount)} 个会话";
     public bool HasNoTabs => Tabs.Count == 0;
+    public bool HasSelectedTab => SelectedTab is not null;
+    public TerminalSessionViewModel? SelectedSession => SelectedTab?.ActiveSession;
 
     private void OnTabsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         OnPropertyChanged(nameof(HasNoTabs));
+        OnPropertyChanged(nameof(HasSelectedTab));
         OnPropertyChanged(nameof(Subtitle));
     }
 
-    partial void OnSelectedTabChanged(TerminalSessionViewModel? value)
+    partial void OnSelectedTabChanged(TerminalTabViewModel? value)
     {
         if (value is not null && !Tabs.Contains(value))
         {
             SelectedTab = Tabs.Count > 0 ? Tabs[^1] : null;
+            return;
         }
+        OnPropertyChanged(nameof(HasSelectedTab));
+        OnPropertyChanged(nameof(SelectedSession));
     }
 
-    public void AddTab(TerminalSessionViewModel session, bool select = true)
+    partial void OnColorSchemeChanged(TerminalColorScheme value)
+    {
+        foreach (var tab in Tabs)
+            foreach (var pane in tab.Panes) pane.Session.ColorScheme = value;
+    }
+
+    partial void OnPreferencesChanged(TerminalPreferences value)
+    {
+        foreach (var tab in Tabs)
+            foreach (var pane in tab.Panes) pane.Session.Preferences = value;
+    }
+
+    public TerminalTabViewModel AddTab(TerminalSessionViewModel session, bool select = true)
     {
         session.ColorScheme = ColorScheme;
         session.Preferences = Preferences;
-        Tabs.Add(session);
-        if (select) SelectedTab = session;
+        var tab = new TerminalTabViewModel(session);
+        tab.ActivePaneChanged += () => OnTabChanged(tab);
+        Tabs.Add(tab);
+        if (select) SelectedTab = tab;
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(SelectedSession));
+        return tab;
+    }
+
+    private void OnTabChanged(TerminalTabViewModel tab)
+    {
+        if (ReferenceEquals(tab, SelectedTab))
+        {
+            OnPropertyChanged(nameof(SelectedSession));
+            OnPropertyChanged(nameof(Subtitle));
+        }
     }
 
     /// <summary>Creates and starts a local terminal tab.</summary>
@@ -79,12 +103,69 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         return session;
     }
 
-    /// <summary>Closes one tab and its underlying session, selecting a neighbour.</summary>
-    public void CloseTab(TerminalSessionViewModel session)
+    public void SelectTab(TerminalTabViewModel tab)
     {
-        var index = Tabs.IndexOf(session);
+        if (Tabs.Contains(tab)) SelectedTab = tab;
+    }
+
+    public void SelectNextTab()
+    {
+        if (Tabs.Count == 0 || SelectedTab is null) return;
+        var index = Tabs.IndexOf(SelectedTab);
+        SelectedTab = Tabs[(index + 1) % Tabs.Count];
+    }
+
+    public void SelectPreviousTab()
+    {
+        if (Tabs.Count == 0 || SelectedTab is null) return;
+        var index = Tabs.IndexOf(SelectedTab);
+        SelectedTab = Tabs[(index - 1 + Tabs.Count) % Tabs.Count];
+    }
+
+    public bool SelectTabAt(int oneBasedIndex)
+    {
+        if (oneBasedIndex < 1 || oneBasedIndex > Tabs.Count) return false;
+        SelectedTab = Tabs[oneBasedIndex - 1];
+        return true;
+    }
+
+    /// <summary>Requests closing a tab; connected SSH tabs require confirmation first.</summary>
+    public void RequestCloseTab(TerminalTabViewModel tab)
+    {
+        if (!Tabs.Contains(tab)) return;
+        var hasConnectedSsh = tab.Panes.Any(pane => pane.Session.NeedsCloseConfirmation);
+        if (hasConnectedSsh)
+        {
+            _pendingCloseTab = tab;
+            CloseConfirmText = $"标签「{tab.TabTitle}」包含已连接的 SSH 会话（{tab.PaneCount} 个窗格），确认关闭？";
+            IsCloseConfirming = true;
+            return;
+        }
+        CloseTab(tab);
+    }
+
+    [RelayCommand]
+    private void ConfirmCloseTab()
+    {
+        var tab = _pendingCloseTab;
+        _pendingCloseTab = null;
+        IsCloseConfirming = false;
+        if (tab is not null) CloseTab(tab);
+    }
+
+    [RelayCommand]
+    private void CancelCloseTab()
+    {
+        _pendingCloseTab = null;
+        IsCloseConfirming = false;
+    }
+
+    /// <summary>Closes one tab and all its panes, selecting a neighbour.</summary>
+    public void CloseTab(TerminalTabViewModel tab)
+    {
+        var index = Tabs.IndexOf(tab);
         if (index < 0) return;
-        var wasSelected = ReferenceEquals(SelectedTab, session);
+        var wasSelected = ReferenceEquals(SelectedTab, tab);
         Tabs.RemoveAt(index);
         if (Tabs.Count == 0)
         {
@@ -94,25 +175,104 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         {
             SelectedTab = Tabs[Math.Min(index, Tabs.Count - 1)];
         }
-        try { session.Close(); } catch (Exception) { }
+        tab.CloseAll();
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(SelectedSession));
     }
 
-    public void CloseAll()
+    public void ClosePane(TerminalTabViewModel tab, TerminalPaneViewModel pane)
     {
-        foreach (var tab in Tabs.ToList())
+        if (!Tabs.Contains(tab)) return;
+        if (tab.Panes.Count <= 1)
         {
-            try { tab.Close(); } catch (Exception) { }
+            RequestCloseTab(tab);
+            return;
         }
-        Tabs.Clear();
-        SelectedTab = null;
+        tab.RemovePane(pane);
+        OnPropertyChanged(nameof(Subtitle));
+    }
+
+    [RelayCommand]
+    private void CloseSelectedTab()
+    {
+        if (SelectedTab is not null) RequestCloseTab(SelectedTab);
+    }
+
+    [RelayCommand]
+    private void CloseSelectedPane()
+    {
+        if (SelectedTab is { ActivePane: { } pane }) ClosePane(SelectedTab, pane);
     }
 
     [RelayCommand]
     private void NewLocalTab() => AddLocalTab();
 
     [RelayCommand]
-    private void CloseSelectedTab()
+    private void SplitColumns() => SplitSelected(SplitOrientation.Columns);
+
+    [RelayCommand]
+    private void SplitRows() => SplitSelected(SplitOrientation.Rows);
+
+    public void SplitSelected(SplitOrientation orientation)
     {
-        if (SelectedTab is { } tab) CloseTab(tab);
+        var tab = SelectedTab;
+        if (tab?.ActiveSession is not { } active || tab.Panes.Count >= 4) return;
+        var duplicate = active.DuplicateSession();
+        if (duplicate is null) return;
+        duplicate.ColorScheme = ColorScheme;
+        duplicate.Preferences = Preferences;
+        tab.SplitOrientation = orientation;
+        tab.IsMaximized = false;
+        tab.AddPane(duplicate, activate: true);
+        _ = duplicate.StartAsync();
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(SelectedSession));
+    }
+
+    [RelayCommand]
+    private void ToggleMaximize()
+    {
+        if (SelectedTab is not null) SelectedTab.IsMaximized = !SelectedTab.IsMaximized;
+    }
+
+    [RelayCommand]
+    private void DuplicateSelectedTab()
+    {
+        var active = SelectedTab?.ActiveSession;
+        if (active?.DuplicateSession() is not { } duplicate) return;
+        duplicate.ColorScheme = ColorScheme;
+        duplicate.Preferences = Preferences;
+        AddTab(duplicate);
+        _ = duplicate.StartAsync();
+    }
+
+    public void RenameSelectedTab(string? name)
+    {
+        if (SelectedSession is not { } session) return;
+        session.Rename(name);
+        SelectedTab?.RefreshTitle();
+        OnPropertyChanged(nameof(SelectedSession));
+    }
+
+    public void MoveTab(TerminalTabViewModel tab, int delta)
+    {
+        var index = Tabs.IndexOf(tab);
+        if (index < 0) return;
+        var next = Math.Clamp(index + delta, 0, Tabs.Count - 1);
+        if (next == index) return;
+        Tabs.Move(index, next);
+        OnPropertyChanged(nameof(Subtitle));
+    }
+
+    public void CloseAll()
+    {
+        foreach (var tab in Tabs.ToList())
+        {
+            try { tab.CloseAll(); } catch (Exception) { }
+        }
+        Tabs.Clear();
+        SelectedTab = null;
+        _pendingCloseTab = null;
+        IsCloseConfirming = false;
     }
 }

@@ -21,6 +21,8 @@ public sealed partial class NavItem : ObservableObject
     [ObservableProperty] private bool _isSelected;
 }
 
+public sealed record PaletteItem(string Title, string Subtitle, string Kind, Action Execute);
+
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly AppServices _services;
@@ -30,6 +32,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly KnownHostsPageViewModel _knownHostsPage;
     private readonly TerminalWorkspaceViewModel _terminalWorkspace;
     private Window? _window;
+    private readonly List<PaletteItem> _allPaletteItems = [];
 
     public MainWindowViewModel(AppServices services)
     {
@@ -102,6 +105,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _currentPageSubtitle = string.Empty;
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private bool _isDarkTheme;
+    [ObservableProperty] private bool _isCommandPaletteOpen;
+    [ObservableProperty] private string _commandPaletteQuery = string.Empty;
+    [ObservableProperty] private PaletteItem? _selectedPaletteItem;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isStatusVisible;
+    public ObservableCollection<PaletteItem> FilteredPaletteItems { get; } = [];
 
     public IEnumerable<NavItem> FilteredNavItems =>
         string.IsNullOrWhiteSpace(SearchQuery)
@@ -128,6 +137,143 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CurrentPageTitle = CurrentPage.Title;
         CurrentPageSubtitle = CurrentPage.Subtitle;
     }
+
+    public void OpenCommandPalette()
+    {
+        CommandPaletteQuery = string.Empty;
+        RebuildPalette();
+        IsCommandPaletteOpen = true;
+        SelectedPaletteItem = FilteredPaletteItems.FirstOrDefault();
+    }
+
+    public void CloseCommandPalette()
+    {
+        IsCommandPaletteOpen = false;
+        FilteredPaletteItems.Clear();
+        SelectedPaletteItem = null;
+        CommandPaletteQuery = string.Empty;
+    }
+
+    partial void OnCommandPaletteQueryChanged(string value)
+    {
+        if (IsCommandPaletteOpen) RebuildPalette();
+    }
+
+    public void MovePaletteSelection(int delta)
+    {
+        if (FilteredPaletteItems.Count == 0) return;
+        var index = SelectedPaletteItem is null ? -1 : FilteredPaletteItems.IndexOf(SelectedPaletteItem);
+        var next = Math.Clamp(index + delta, 0, FilteredPaletteItems.Count - 1);
+        if (index < 0 && delta < 0) next = 0;
+        SelectedPaletteItem = FilteredPaletteItems[next];
+    }
+
+    public void ExecuteSelectedPaletteItem()
+    {
+        if (SelectedPaletteItem is not { } item) return;
+        CloseCommandPalette();
+        item.Execute();
+    }
+
+    private void RebuildPalette()
+    {
+        _allPaletteItems.Clear();
+        foreach (var nav in NavItems)
+        {
+            var id = nav.Id;
+            _allPaletteItems.Add(new PaletteItem(
+                $"前往：{nav.Title}",
+                nav.Glyph,
+                "页面",
+                () => Select(id)));
+        }
+        _allPaletteItems.Add(new PaletteItem("新建本地终端", "Ctrl/Cmd+Shift+T", "终端", NewLocalTerminalShortcut));
+        _allPaletteItems.Add(new PaletteItem("左右分屏", "当前标签", "终端", () => _terminalWorkspace.SplitColumnsCommand.Execute(null)));
+        _allPaletteItems.Add(new PaletteItem("上下分屏", "当前标签", "终端", () => _terminalWorkspace.SplitRowsCommand.Execute(null)));
+        _allPaletteItems.Add(new PaletteItem("最大化 / 还原当前窗格", "当前标签", "终端", () => _terminalWorkspace.ToggleMaximizeCommand.Execute(null)));
+        _allPaletteItems.Add(new PaletteItem("关闭当前窗格", "当前标签", "终端", () => _terminalWorkspace.CloseSelectedPaneCommand.Execute(null)));
+        _allPaletteItems.Add(new PaletteItem("切换深浅色", "外观", "设置", ToggleTheme));
+        _allPaletteItems.Add(new PaletteItem("锁定保险库", "安全", "安全", () =>
+        {
+            _services.Vault?.Lock();
+            _settingsPage.RefreshVaultState();
+            ShowStatus("保险库已锁定。");
+        }));
+        _allPaletteItems.Add(new PaletteItem("刷新已知主机", "known_hosts", "安全", () =>
+        {
+            Select("known-hosts");
+            _knownHostsPage.RefreshCommand.Execute(null);
+        }));
+        foreach (var host in _services.Hosts.List().Where(h => h.Protocol == HostProtocol.Ssh))
+        {
+            var target = host;
+            _allPaletteItems.Add(new PaletteItem(
+                $"连接主机：{target.Label}",
+                $"{target.User}@{target.Address}:{target.Port}",
+                "主机",
+                () => _ = ConnectToHostAsync(target)));
+        }
+        PaletteItem? quickItem = null;
+        if (QuickConnectParser.TryParse(CommandPaletteQuery, out var quick))
+        {
+            quickItem = new PaletteItem(
+                $"快速连接：{quick.User}@{quick.Address}:{quick.Port}",
+                "ssh:// 快速连接（不保存主机）",
+                "快速连接",
+                () => _ = ConnectToHostAsync(quick));
+            _allPaletteItems.Add(quickItem);
+        }
+        var query = CommandPaletteQuery.Trim();
+        FilteredPaletteItems.Clear();
+        foreach (var item in _allPaletteItems)
+        {
+            if (ReferenceEquals(item, quickItem) || query.Length == 0 ||
+                item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                item.Subtitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                item.Kind.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredPaletteItems.Add(item);
+            }
+        }
+        if (SelectedPaletteItem is not null && !FilteredPaletteItems.Contains(SelectedPaletteItem))
+            SelectedPaletteItem = FilteredPaletteItems.FirstOrDefault();
+    }
+
+    public void ShowStatus(string message)
+    {
+        StatusMessage = message;
+        IsStatusVisible = !string.IsNullOrEmpty(message);
+    }
+
+    public void NewLocalTerminalShortcut()
+    {
+        _terminalWorkspace.AddLocalTab();
+        FocusTerminalWorkspace();
+    }
+
+    private void FocusTerminalWorkspace()
+    {
+        foreach (var item in NavItems) item.IsSelected = item.Id == "terminal";
+        CurrentPage = _terminalWorkspace;
+        CurrentPageTitle = _terminalWorkspace.Title;
+        CurrentPageSubtitle = _terminalWorkspace.Subtitle;
+    }
+
+    public void CloseTabShortcut()
+    {
+        if (_terminalWorkspace.SelectedTab is { } tab)
+            _terminalWorkspace.RequestCloseTab(tab);
+    }
+
+    public void NextTabShortcut() => _terminalWorkspace.SelectNextTab();
+    public void PreviousTabShortcut() => _terminalWorkspace.SelectPreviousTab();
+    public bool SelectTabShortcut(int oneBasedIndex) => _terminalWorkspace.SelectTabAt(oneBasedIndex);
+    public void SplitShortcut(bool rows)
+    {
+        if (rows) _terminalWorkspace.SplitRowsCommand.Execute(null);
+        else _terminalWorkspace.SplitColumnsCommand.Execute(null);
+    }
+    public void ToggleMaximizeShortcut() => _terminalWorkspace.ToggleMaximizeCommand.Execute(null);
 
     private async Task ConnectToHostAsync(Host host)
     {

@@ -16,10 +16,12 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
         StatusText = "正在启动本地 Shell…";
     }
 
-    public override string Title => "本地终端";
+    public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? "本地终端" : CustomTitle!;
     public override string Subtitle => $"{ShellName} · 本地 PTY（Porta.Pty / ConPTY）";
 
     [ObservableProperty] private string _shellName = "本地 Shell";
+
+    public override TerminalSessionViewModel DuplicateSession() => new LocalTerminalViewModel(Preferences);
 
     public override async Task StartAsync()
     {

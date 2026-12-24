@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Attoy.App.Views.TextInputDialog"
+        Width="420" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterOwner"
+        Title="重命名">
+  <StackPanel Margin="22" Spacing="8">
+    <TextBlock x:Name="PromptText" TextWrapping="Wrap" />
+    <TextBox x:Name="InputBox" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button Content="取消" Click="OnCancel" MinWidth="76" />
+      <Button Content="确定" Click="OnOk" MinWidth="76" />
+    </StackPanel>
+  </StackPanel>
+</Window>

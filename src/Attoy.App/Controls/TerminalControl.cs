@@ -54,6 +54,20 @@ public sealed class TerminalControl : Control
         Focusable = true;
         ClipToBounds = true;
         FocusAdorner = null;
+        var menu = new ContextMenu();
+        var copyItem = new MenuItem { Header = "复制" };
+        copyItem.Click += (_, _) => _ = CopySelectionAsync();
+        var pasteItem = new MenuItem { Header = "粘贴" };
+        pasteItem.Click += (_, _) => _ = PasteFromClipboardAsync();
+        var selectAllItem = new MenuItem { Header = "全选" };
+        selectAllItem.Click += (_, _) => SelectAll();
+        var clearItem = new MenuItem { Header = "清除选区" };
+        clearItem.Click += (_, _) => ClearSelection();
+        menu.Items.Add(copyItem);
+        menu.Items.Add(pasteItem);
+        menu.Items.Add(selectAllItem);
+        menu.Items.Add(clearItem);
+        ContextMenu = menu;
     }
 
     public event Action<byte[]>? Input;
@@ -464,6 +478,7 @@ public sealed class TerminalControl : Control
         if (point.Properties.IsRightButtonPressed)
         {
             if (_rightClickPaste) _ = PasteFromClipboardAsync();
+            else ContextMenu?.Open(this);
             e.Handled = true;
             return;
         }

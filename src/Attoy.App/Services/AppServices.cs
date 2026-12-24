@@ -8,8 +8,8 @@ namespace Attoy.App.Services;
 /// <summary>Owns the application's local data store, settings, host catalog and vault.</summary>
 public sealed class AppServices : IDisposable
 {
-    private AppServices(ConfigStore store, SettingsService settings, HostCatalog hosts, string dataDirectory,
-        VaultStore? vault, string? vaultError)
+    public AppServices(ConfigStore store, SettingsService settings, HostCatalog hosts, string dataDirectory,
+        VaultStore? vault = null, string? vaultError = null)
     {
         Store = store;
         Settings = settings;

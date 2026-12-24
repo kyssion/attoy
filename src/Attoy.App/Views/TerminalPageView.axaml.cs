@@ -21,6 +21,18 @@ public partial class TerminalPageView : UserControl
             Attach();
             Terminal.Focus();
         };
+        Unloaded += (_, _) => Detach();
+    }
+
+    private void Detach()
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.RedrawRequested -= OnRedraw;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel = null;
+        }
+        Terminal.Terminal = null;
     }
 
     private void Attach()

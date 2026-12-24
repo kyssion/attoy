@@ -8,7 +8,7 @@ namespace Attoy.App.ViewModels;
 public sealed class SshTerminalViewModel : TerminalSessionViewModel
 {
     private readonly Host _host;
-    private readonly SshConnectOptions _options;
+    private SshConnectOptions _options;
     private readonly ShellEncoding _encoding;
     private readonly List<string> _connectionLog = [];
     private TmdsSshSession _session;
@@ -28,7 +28,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         StatusText = $"正在准备连接 {host.Address}:{host.Port}…";
     }
 
-    public override string Title => $"SSH · {_host.Label}";
+    public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? $"SSH · {_host.Label}" : CustomTitle!;
     public override string Subtitle => $"{_host.User}@{_host.Address}:{_host.Port}" +
         (_encoding.IsUtf8 ? string.Empty : $" · {_encoding.Name}");
 
@@ -47,6 +47,15 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
 
     public override bool CanReconnect => !_isConnecting && !IsConnected && !_closed;
     public override bool CanCancel => _isConnecting;
+    public override bool NeedsCloseConfirmation => IsConnected;
+
+    public override TerminalSessionViewModel DuplicateSession()
+    {
+        SshTerminalViewModel? clone = null;
+        var cloneOptions = _options.Copy(stage => clone?.ReportStage(stage));
+        clone = new SshTerminalViewModel(_host, cloneOptions, Preferences);
+        return clone;
+    }
 
     public override string ConnectionLog
     {

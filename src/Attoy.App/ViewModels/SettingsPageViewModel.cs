@@ -313,6 +313,34 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     }
 
     [RelayCommand]
+    private void ResetTerminalDefaults()
+    {
+        try
+        {
+            foreach (var key in new[]
+                     {
+                         "terminal_font_size", "terminal_font_family", "terminal_scrollback",
+                         "terminal_scrollback_unlimited", "terminal_copy_on_select", "terminal_right_click_paste",
+                         "terminal_clipboard", "terminal_scheme_dark", "terminal_scheme_light",
+                     })
+            {
+                _settings.Reset(key);
+            }
+            SyncTerminalSchemes();
+            SyncTerminalPreferenceControls();
+            OnPropertyChanged(nameof(TerminalFontSize));
+            OnPropertyChanged(nameof(Scrollback));
+            TerminalSchemeChanged?.Invoke();
+            TerminalPreferencesChanged?.Invoke();
+            StatusMessage = "已恢复终端默认设置。";
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            StatusMessage = "恢复默认失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
     private void ReloadValues()
     {
         OnPropertyChanged(nameof(LanguageValue));
