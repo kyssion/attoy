@@ -16,7 +16,8 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var services = AppServices.OpenDefault();
-            var viewModel = new MainWindowViewModel(services);
+            var launch = AppLaunchOptions.Parse(desktop.Args ?? []);
+            var viewModel = new MainWindowViewModel(services, launch);
             var window = new MainWindow
             {
                 DataContext = viewModel,

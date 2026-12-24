@@ -10,9 +10,11 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
     private LocalPtySession? _session;
     private CancellationTokenSource? _cts;
     private Task? _readLoop;
+    private readonly AppLaunchOptions? _launch;
 
-    public LocalTerminalViewModel(TerminalPreferences? preferences = null) : base(preferences)
+    public LocalTerminalViewModel(TerminalPreferences? preferences = null, AppLaunchOptions? launch = null) : base(preferences)
     {
+        _launch = launch;
         StatusText = "正在启动本地 Shell…";
     }
 
@@ -35,10 +37,20 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
                 return;
             }
             var shell = shells[0];
+            if (!string.IsNullOrWhiteSpace(_launch?.LocalShell))
+            {
+                var requested = _launch!.LocalShell!;
+                var match = shells.FirstOrDefault(candidate =>
+                    candidate.Id.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
+                    candidate.Name.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
+                    candidate.Path.Equals(requested, StringComparison.OrdinalIgnoreCase));
+                if (match is not null) shell = match;
+            }
             var session = await LocalPtySession.StartAsync(new LocalShellOptions
             {
                 Shell = shell.Path,
                 Args = shell.Args,
+                WorkingDirectory = _launch?.Directory,
                 Columns = Engine.Columns,
                 Rows = Engine.Rows,
             });
@@ -49,6 +61,11 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
                 OnPropertyChanged(nameof(Subtitle));
                 StatusText = $"已启动 {shell.Name}（PID {session.ProcessId}）";
             });
+            if (!string.IsNullOrWhiteSpace(_launch?.Command))
+            {
+                try { await session.WriteAsync(System.Text.Encoding.UTF8.GetBytes(_launch!.Command + "\r")); }
+                catch (Exception) { }
+            }
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
             _readLoop = Task.Run(() => ReadLoopAsync(session, token));

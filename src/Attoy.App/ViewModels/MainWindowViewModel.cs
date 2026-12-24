@@ -39,10 +39,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly TerminalWorkspaceViewModel _terminalWorkspace;
     private Window? _window;
     private readonly List<PaletteItem> _allPaletteItems = [];
+    private readonly AppLaunchOptions? _launch;
 
-    public MainWindowViewModel(AppServices services)
+    public MainWindowViewModel(AppServices services, AppLaunchOptions? launch = null)
     {
         _services = services;
+        _launch = launch;
         DataDirectory = services.DataDirectory;
         NavItems =
         [
@@ -83,7 +85,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _keychainPage = new KeychainPageViewModel(services.Keychain, services.Vault);
         _connectionPlanner = new SshConnectionPlanner(services, VerifyHostKeyAsync, PromptAsync, BatchPromptAsync);
         _isAppLocked = services.Lock.IsLocked;
-        _terminalWorkspace = new TerminalWorkspaceViewModel
+        _terminalWorkspace = new TerminalWorkspaceViewModel(launch)
         {
             Preferences = TerminalPreferences.FromSettings(services.Settings),
         };
@@ -116,8 +118,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Select("hosts");
         var startPage = Environment.GetEnvironmentVariable("ATTOY_START_PAGE");
         if (startPage == "local-terminal") startPage = "terminal";
+        if (!string.IsNullOrWhiteSpace(launch?.StartPage)) startPage = launch.StartPage;
         if (!string.IsNullOrWhiteSpace(startPage) && NavItems.Any(item => item.Id == startPage))
             Select(startPage);
+        if (launch?.QuickConnect is not null && NavItems.Any(item => item.Id == "hosts"))
+            Select("hosts");
     }
 
     public string AppTitle => "Attoy";
@@ -147,7 +152,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnSearchQueryChanged(string value) => OnPropertyChanged(nameof(FilteredNavItems));
 
-    public void AttachWindow(Window window) => _window = window;
+    public void AttachWindow(Window window)
+    {
+        _window = window;
+        if (_launch?.QuickConnect is { } quick)
+            _ = ConnectToHostAsync(quick);
+    }
 
     [RelayCommand]
     private void Select(string id)

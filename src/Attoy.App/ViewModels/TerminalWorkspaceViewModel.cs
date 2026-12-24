@@ -24,12 +24,14 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     [ObservableProperty] private string _closeConfirmText = string.Empty;
     private TerminalTabViewModel? _pendingCloseTab;
     private bool _filePanelInitialized;
+    private AppLaunchOptions? _pendingLaunch;
 
     public FilePanelViewModel FilePanel { get; } = new();
     public event Action<TerminalSessionViewModel>? SessionClosed;
 
-    public TerminalWorkspaceViewModel()
+    public TerminalWorkspaceViewModel(AppLaunchOptions? launch = null)
     {
+        _pendingLaunch = launch;
         Tabs.CollectionChanged += OnTabsChanged;
     }
 
@@ -113,7 +115,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     /// <summary>Creates and starts a local terminal tab.</summary>
     public LocalTerminalViewModel AddLocalTab()
     {
-        var session = new LocalTerminalViewModel(Preferences);
+        var launch = _pendingLaunch;
+        _pendingLaunch = null;
+        var session = new LocalTerminalViewModel(Preferences, launch);
         AddTab(session);
         _ = session.StartAsync();
         return session;
