@@ -6,6 +6,7 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 
 - [功能矩阵与交互解析](docs/motty-feature-matrix.md) — 117 个编号的验收基线（含源码复核记录）
 - [迁移方案与路线图](docs/attoy-migration-plan.md) — 技术栈、模块映射、阶段 0–4 路线图与决策清单
+- [现状评估、差距分析与路线图](docs/attoy-status-and-roadmap.md) — 2026-12-24 盘点：117 项逐项状态、Motty 差距、阶段 1 收口 M1–M8 与并行工程轨
 
 ## 当前进度
 
