@@ -5,7 +5,7 @@
 | # | Spike | 状态 | 当前进展 / 下一步 |
 | --- | --- | --- | --- |
 | 1 | SSH 栈（SSH.NET vs Tmds.Ssh，含 agent/SFTP/转发/跳板/known_hosts） | **已完成**（见 `docs/spikes/ssh-stack.md`） | 15/15 场景通过（密码/加密 Ed25519/多问题 keyboard-interactive/SFTP/本地·远程·SOCKS 转发/经 direct-tcpip 跳板）；**决策：首选 Tmds.Ssh 0.91.0（MIT），SSH.NET 作为备选/PPK 解析辅助，暂不自研传输层**；待验证：PPK/FIDO2/自定义 agent/主机证书/ProxyCommand 子进程/多级跳板链/吞吐与背压 |
-| 2 | Avalonia 自绘终端 + Porta.Pty/ConPTY + 中文 IME + 空闲不重绘 | 进行中（核心链路与交互补齐） | 已完成：自绘 `TerminalControl` 网格渲染（SGR/256 色/属性/光标）、键盘输入编码、`Attoy.Terminal` 模拟核心、Porta.Pty 本地 Shell、resize 同步、本地终端页面、多标签工作区、回滚查看、鼠标选择/双击选词/复制粘贴、粘贴审查；剩余：中文 IME 候选窗口位置与预编辑、终端主题配色接入、高 DPI、空闲不重绘验证 |
+| 2 | Avalonia 自绘终端 + Porta.Pty/ConPTY + 中文 IME + 空闲不重绘 | 进行中（核心链路、交互与配色已补齐） | 已完成：自绘 `TerminalControl` 网格渲染（SGR/256 色/属性/光标）、键盘输入编码、`Attoy.Terminal` 模拟核心、Porta.Pty 本地 Shell、resize 同步、本地终端页面、多标签工作区、回滚查看、鼠标选择/双击选词/复制粘贴、粘贴审查、内置终端配色方案与深浅外观联动；剩余：中文 IME 候选窗口位置与预编辑、高 DPI、空闲不重绘验证 |
 | 3 | 终端协议一致性测试套件（Motty `internal/term/testdata`） | 未开始 | 盘点 testdata 格式，建立可重复运行的协议用例框架 |
 | 4 | RDP 路线（FreeRDP ABI vs 移植 rdpcore） | 未开始 | 评估 FreeRDP 动态库可用性/许可/包体；决定阶段 3 RDP 范围 |
 | 5 | 系统密钥库 / 应用锁三平台 PoC（Keychain / CredMan / Secret Service、Touch ID / Hello） | 未开始 | macOS 先验证 Security.framework SecItem + LocalAuthentication P/Invoke |
@@ -15,5 +15,5 @@
 ## 环境信息（2026-12-24）
 
 - macOS arm64（Darwin 27.3.0），.NET SDK 10.0.405，Avalonia 12.2.2，Microsoft.Data.Sqlite 10.0.9（SQLitePCLRaw.bundle_e_sqlite3 2.1.13，已规避 GHSA-2m69-gcr7-jv3q）
-- 构建：`export PATH="$HOME/.dotnet:$PATH"; dotnet build Attoy.slnx`，测试 97 项（默认 90 通过 + 7 SSH 集成测试待 e2esshd 环境）。
+- 构建：`export PATH="$HOME/.dotnet:$PATH"; dotnet build Attoy.slnx`，测试 103 项（默认 96 通过 + 7 SSH 集成测试待 e2esshd 环境）。
 - SSH spike：`spikes/SshSpike`（SSH.NET 2026.0.1 + Tmds.Ssh 0.91.0）15/15 通过，详见 `docs/spikes/ssh-stack.md`。

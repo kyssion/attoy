@@ -18,6 +18,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     public TerminalEmulator Engine { get; }
 
     [ObservableProperty] private string _statusText = string.Empty;
+    [ObservableProperty] private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
 
     /// <summary>Raised on the UI thread after output was fed into the emulator.</summary>
     public event Action? RedrawRequested;

@@ -11,8 +11,8 @@
         <StackPanel Spacing="10">
           <TextBlock Text="外观" FontSize="16" FontWeight="SemiBold" />
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="界面主题" Width="130" VerticalAlignment="Center" />
-            <ComboBox Width="200" ItemsSource="{Binding ThemeOptions}"
+            <TextBlock Text="界面主题" Width="160" VerticalAlignment="Center" />
+            <ComboBox Width="220" ItemsSource="{Binding ThemeOptions}"
                       SelectedItem="{Binding SelectedTheme, Mode=TwoWay}">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ThemeOption">
@@ -21,9 +21,31 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
           </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="终端配色（深色外观）" Width="160" VerticalAlignment="Center" />
+            <ComboBox Width="220" ItemsSource="{Binding TerminalSchemeOptions}"
+                      SelectedItem="{Binding SelectedDarkScheme, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:TerminalSchemeOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="终端配色（浅色外观）" Width="160" VerticalAlignment="Center" />
+            <ComboBox Width="220" ItemsSource="{Binding TerminalSchemeOptions}"
+                      SelectedItem="{Binding SelectedLightScheme, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:TerminalSchemeOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
           <TextBlock Text="{Binding StatusMessage}" FontSize="12" Opacity="0.7" Foreground="#16A34A" />
           <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                     Text="主题偏好保存在本机设备设置（device-setting）中，不随云同步上传。" />
+                     Text="界面主题保存在本机设备设置（device-setting）；终端配色分别保存在共享设置 terminal_scheme_dark / terminal_scheme_light（默认跟随当前界面外观）。" />
         </StackPanel>
       </Border>
 

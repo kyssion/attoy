@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using Attoy.Core.Hosts;
 using Attoy.Protocols.Ssh;
+using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -16,10 +17,16 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     public ObservableCollection<TerminalSessionViewModel> Tabs { get; } = [];
 
     [ObservableProperty] private TerminalSessionViewModel? _selectedTab;
+    [ObservableProperty] private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
 
     public TerminalWorkspaceViewModel()
     {
         Tabs.CollectionChanged += OnTabsChanged;
+    }
+
+    partial void OnColorSchemeChanged(TerminalColorScheme value)
+    {
+        foreach (var tab in Tabs) tab.ColorScheme = value;
     }
 
     public override string Title => "终端";
@@ -43,6 +50,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     public void AddTab(TerminalSessionViewModel session, bool select = true)
     {
+        session.ColorScheme = ColorScheme;
         Tabs.Add(session);
         if (select) SelectedTab = session;
     }

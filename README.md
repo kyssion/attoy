@@ -35,7 +35,8 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - **保险库 `Attoy.Security`（PoC）**：AES-256-GCM 加密 `vault.json`（数据密钥随机 256 位）；密钥存 macOS Keychain（`security` CLI，后续替换为 SecItem P/Invoke）或文件回退（`ATTOY_KEYSTORE=file` 可强制，权限 0600）；主密码 Argon2id 派生密钥包裹/解锁数据密钥；原子写入；连接对话框从保险库预填主机凭据，认证成功后可按勾选保存；设置页显示保险库状态并支持锁定/主密码解锁/设置/修改（验证当前主密码）/移除主密码（确认后重新写入系统密钥）
 - **终端工作区（多标签）**：`TerminalWorkspaceViewModel` + `TerminalWorkspaceView`：侧边栏「终端」打开工作区，支持同时保留多个本地/SSH 会话标签、切换、关闭单个标签、新建本地标签；切换页面后会话继续运行；退出时统一关闭
 - **终端交互补齐**：滚轮回看回滚缓冲（备用屏不滚回；Shift+PageUp/PageDown 翻页；`↑ N` 偏移指示）、鼠标拖选/双击选词（跨回滚与屏幕、宽字符整体复制、行尾空白裁剪）、选择高亮与输入时自动回到底部、复制（macOS ⌘C / 其他 Ctrl+Shift+C）与粘贴（⌘V / Ctrl+Shift+V，支持括号粘贴）、多行或含控制字符的粘贴审查对话框（可编辑后确认）
-- 97 个测试（默认 90 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 97/97 通过）
+- **终端配色方案**：移植 Motty 内置配色（`windows-terminal`、`dracula`、`nord`、`one-dark`、`tokyo-night`、`gruvbox-dark`、`monokai`、`solarized-dark`、`solarized-light`、`github-light`、`one-light`）；设置页分别为深色/浅色界面外观选择终端配色（`terminal_scheme_dark` / `terminal_scheme_light`，默认跟随外观），切换界面主题、系统外观或配色设置时所有已打开标签实时生效；选区颜色按方案深浅自动取前景色/ANSI 蓝色着色
+- 103 个测试（默认 96 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 103/103 通过）
 
 ## 开发
 

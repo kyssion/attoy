@@ -3,6 +3,7 @@ using Attoy.App.Services;
 using Attoy.App.Views;
 using Attoy.Core.Hosts;
 using Attoy.Protocols.Ssh;
+using Attoy.Terminal;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Styling;
@@ -56,6 +57,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.VaultSetPasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: false);
         _settingsPage.VaultChangePasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: true);
         _settingsPage.VaultRemovePasswordRequested += () => _ = RemoveVaultMasterPasswordAsync();
+        _settingsPage.TerminalSchemeChanged += ApplyTerminalScheme;
         _terminalWorkspace = new TerminalWorkspaceViewModel();
         _pages = new Dictionary<string, PageViewModel>
         {
@@ -75,6 +77,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _currentPage = _hostsPage;
         _currentPageTitle = _hostsPage.Title;
         _currentPageSubtitle = _hostsPage.Subtitle;
+        if (Application.Current is { } themeApp)
+            themeApp.ActualThemeVariantChanged += OnActualThemeVariantChanged;
         ApplySavedTheme();
         Select("hosts");
         var startPage = Environment.GetEnvironmentVariable("ATTOY_START_PAGE");
@@ -309,7 +313,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsDarkTheme = value == "dark";
         if (Application.Current is { } app)
             app.RequestedThemeVariant = variant;
+        ApplyTerminalScheme();
     }
 
-    public void Dispose() => _terminalWorkspace.CloseAll();
+    private void OnActualThemeVariantChanged(object? sender, EventArgs e) => ApplyTerminalScheme();
+
+    private bool IsDarkLook()
+    {
+        string stored;
+        try { stored = _services.Settings.GetString("theme"); }
+        catch (Exception) { stored = "system"; }
+        return stored switch
+        {
+            "dark" => true,
+            "light" => false,
+            _ => Application.Current?.ActualThemeVariant != ThemeVariant.Light,
+        };
+    }
+
+    private string ReadSettingOrEmpty(string key)
+    {
+        try { return _services.Settings.GetString(key); }
+        catch (Exception) { return string.Empty; }
+    }
+
+    /// <summary>Resolves the terminal scheme from the current look and shared scheme settings.</summary>
+    private void ApplyTerminalScheme()
+    {
+        if (_terminalWorkspace is null) return;
+        var darkLook = IsDarkLook();
+        var schemeId = darkLook
+            ? ReadSettingOrEmpty("terminal_scheme_dark")
+            : ReadSettingOrEmpty("terminal_scheme_light");
+        _terminalWorkspace.ColorScheme = TerminalSchemes.Resolve(schemeId, darkLook);
+    }
+
+    public void Dispose()
+    {
+        if (Application.Current is { } app)
+            app.ActualThemeVariantChanged -= OnActualThemeVariantChanged;
+        _terminalWorkspace.CloseAll();
+    }
 }

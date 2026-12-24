@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Attoy.App.ViewModels;
@@ -26,12 +27,22 @@ public partial class TerminalPageView : UserControl
         if (_viewModel is not null)
         {
             _viewModel.RedrawRequested -= OnRedraw;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel = null;
         }
         if (DataContext is not TerminalSessionViewModel vm) return;
         _viewModel = vm;
         Terminal.Terminal = vm.Engine;
+        Terminal.ColorScheme = vm.ColorScheme;
         vm.RedrawRequested += OnRedraw;
+        vm.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(TerminalSessionViewModel.ColorScheme) || _viewModel is not { } vm) return;
+        if (Dispatcher.UIThread.CheckAccess()) Terminal.ColorScheme = vm.ColorScheme;
+        else Dispatcher.UIThread.Post(() => Terminal.ColorScheme = vm.ColorScheme);
     }
 
     private void OnRedraw()

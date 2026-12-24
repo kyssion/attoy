@@ -1,10 +1,12 @@
 using Attoy.Core.Settings;
+using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
 
 public sealed record ThemeOption(string Value, string Label);
+public sealed record TerminalSchemeOption(string Value, string Label);
 
 public sealed partial class SettingsPageViewModel : PageViewModel
 {
@@ -24,15 +26,23 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new ThemeOption("light", "浅色"),
             new ThemeOption("dark", "深色"),
         ];
+        TerminalSchemeOptions =
+        [
+            new TerminalSchemeOption(string.Empty, "默认（跟随外观）"),
+            .. TerminalSchemes.BuiltIn.Select(scheme => new TerminalSchemeOption(scheme.Id, scheme.Name)),
+        ];
         _loading = true;
         var stored = settings.GetString("theme");
         _selectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == stored) ?? ThemeOptions[0];
+        _selectedDarkScheme = FindSchemeOption(settings.GetString("terminal_scheme_dark"));
+        _selectedLightScheme = FindSchemeOption(settings.GetString("terminal_scheme_light"));
         _loading = false;
     }
 
     public override string Title => "设置";
     public override string Subtitle => "外观与本地数据。";
     public IReadOnlyList<ThemeOption> ThemeOptions { get; }
+    public IReadOnlyList<TerminalSchemeOption> TerminalSchemeOptions { get; }
     public string DataDirectory { get; init; } = string.Empty;
     public string LanguageValue => _settings.GetString("language");
     public string TerminalFontSize => _settings.GetInt("terminal_font_size").ToString();
@@ -70,8 +80,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? VaultSetPasswordRequested;
     public event Action? VaultChangePasswordRequested;
     public event Action? VaultRemovePasswordRequested;
+    public event Action? TerminalSchemeChanged;
 
     [ObservableProperty] private ThemeOption _selectedTheme;
+    [ObservableProperty] private TerminalSchemeOption _selectedDarkScheme;
+    [ObservableProperty] private TerminalSchemeOption _selectedLightScheme;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isRemovePasswordConfirming;
 
@@ -88,6 +101,44 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         {
             StatusMessage = "保存主题失败：" + ex.Message;
         }
+    }
+
+    partial void OnSelectedDarkSchemeChanged(TerminalSchemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveTerminalScheme("terminal_scheme_dark", value);
+    }
+
+    partial void OnSelectedLightSchemeChanged(TerminalSchemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveTerminalScheme("terminal_scheme_light", value);
+    }
+
+    private void SaveTerminalScheme(string key, TerminalSchemeOption option)
+    {
+        try
+        {
+            _settings.Set(key, option.Value);
+            StatusMessage = $"已保存终端配色：{option.Label}";
+            TerminalSchemeChanged?.Invoke();
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            StatusMessage = "保存终端配色失败：" + ex.Message;
+        }
+    }
+
+    private TerminalSchemeOption FindSchemeOption(string? value) =>
+        TerminalSchemeOptions.FirstOrDefault(option =>
+            string.Equals(option.Value, value ?? string.Empty, StringComparison.Ordinal)) ?? TerminalSchemeOptions[0];
+
+    private void SyncTerminalSchemes()
+    {
+        _loading = true;
+        SelectedDarkScheme = FindSchemeOption(_settings.GetString("terminal_scheme_dark"));
+        SelectedLightScheme = FindSchemeOption(_settings.GetString("terminal_scheme_light"));
+        _loading = false;
     }
 
     /// <summary>Refreshes the selected theme after another surface changed it.</summary>
@@ -166,6 +217,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(LanguageValue));
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));
+        SyncTerminalSchemes();
         RefreshVaultState();
         StatusMessage = "已刷新本地设置摘要。";
     }

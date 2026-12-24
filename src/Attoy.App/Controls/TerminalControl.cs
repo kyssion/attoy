@@ -26,17 +26,6 @@ public sealed class TerminalControl : Control
     private static readonly Typeface ItalicTypeface = new(MonoFamily, FontStyle.Italic, FontWeight.Normal);
     private static readonly Typeface BoldItalicTypeface = new(MonoFamily, FontStyle.Italic, FontWeight.Bold);
 
-    private static readonly Color DefaultForeground = Color.FromRgb(0xD4, 0xD4, 0xD4);
-    private static readonly Color DefaultBackground = Color.FromRgb(0x0C, 0x0C, 0x0C);
-    private static readonly Color CursorColor = Color.FromRgb(0xE5, 0xE5, 0xE5);
-    private static readonly Color SelectionColor = Color.FromRgb(0x3B, 0x82, 0xF6);
-    private static readonly Color[] Ansi16 =
-    [
-        Color.FromRgb(0x00, 0x00, 0x00), Color.FromRgb(0xCD, 0x31, 0x31), Color.FromRgb(0x0D, 0xBC, 0x79), Color.FromRgb(0xE5, 0xE5, 0x10),
-        Color.FromRgb(0x24, 0x72, 0xC8), Color.FromRgb(0xBC, 0x3F, 0xBC), Color.FromRgb(0x11, 0xA8, 0xCD), Color.FromRgb(0xE5, 0xE5, 0xE5),
-        Color.FromRgb(0x66, 0x66, 0x66), Color.FromRgb(0xF1, 0x4C, 0x4C), Color.FromRgb(0x23, 0xD1, 0x8B), Color.FromRgb(0xF5, 0xF5, 0x43),
-        Color.FromRgb(0x3B, 0x8E, 0xEA), Color.FromRgb(0xD6, 0x70, 0xD6), Color.FromRgb(0x29, 0xB8, 0xDB), Color.FromRgb(0xFF, 0xFF, 0xFF),
-    ];
     private static readonly Dictionary<uint, IBrush> BrushCache = [];
     private static readonly HashSet<char> WordDelimiters = [' ', '\t', '(', ')', '[', ']', '{', '}', '\'', '"', ',', ';', '|'];
 
@@ -52,6 +41,7 @@ public sealed class TerminalControl : Control
     private int _anchorRow;
     private int _anchorColumn;
     private bool _lastAlternateScreen;
+    private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
 
     public TerminalControl()
     {
@@ -62,6 +52,17 @@ public sealed class TerminalControl : Control
 
     public event Action<byte[]>? Input;
     public event Action<int, int>? Resized;
+
+    public TerminalColorScheme ColorScheme
+    {
+        get => _colorScheme;
+        set
+        {
+            if (ReferenceEquals(_colorScheme, value) || _colorScheme == value) return;
+            _colorScheme = value;
+            InvalidateVisual();
+        }
+    }
 
     public TerminalEmulator? Terminal
     {
@@ -170,7 +171,7 @@ public sealed class TerminalControl : Control
     private void EnsureMetrics()
     {
         if (_cellWidth > 0) return;
-        var sample = MakeText("M", RegularTypeface, DefaultForeground);
+        var sample = MakeText("M", RegularTypeface, ToColor(_colorScheme.Foreground));
         _cellWidth = Math.Max(1, sample.WidthIncludingTrailingWhitespace);
         _cellHeight = Math.Max(1, Math.Ceiling(sample.Height));
         _textOffsetY = Math.Max(0, (_cellHeight - sample.Height) / 2);
@@ -178,6 +179,8 @@ public sealed class TerminalControl : Control
 
     private static FormattedText MakeText(string text, Typeface typeface, Color color) =>
         new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, Brush(color));
+
+    private static Color ToColor(TerminalRgb rgb) => Color.FromRgb(rgb.R, rgb.G, rgb.B);
 
     private static IBrush Brush(Color color)
     {
@@ -196,7 +199,9 @@ public sealed class TerminalControl : Control
         base.Render(context);
         var width = Bounds.Width;
         var height = Bounds.Height;
-        context.FillRectangle(Brush(DefaultBackground), new Rect(0, 0, width, height));
+        var background = ToColor(_colorScheme.Background);
+        var selectionColor = ToColor(_colorScheme.SelectionColor);
+        context.FillRectangle(Brush(background), new Rect(0, 0, width, height));
         var term = _terminal;
         if (term is null) return;
         EnsureMetrics();
@@ -229,10 +234,11 @@ public sealed class TerminalControl : Control
                     }
                     if (next.Style != style) break;
                     var nextSpan = Math.Max(1, next.Width);
-                    if (bg != DefaultBackground)
+                    if (bg != background)
                         context.FillRectangle(Brush(bg), new Rect(col * _cellWidth, y, nextSpan * _cellWidth, _cellHeight));
                     if (selectionRange is { } range && col >= range.From && col <= range.To)
-                        context.FillRectangle(Brush(SelectionColor), new Rect(col * _cellWidth, y, nextSpan * _cellWidth, _cellHeight), 0.32f);
+                        context.FillRectangle(Brush(selectionColor), new Rect(col * _cellWidth, y, nextSpan * _cellWidth, _cellHeight),
+                            (float)_colorScheme.SelectionOpacity);
                     text.Append(next.Text);
                     col += nextSpan;
                 }
@@ -256,17 +262,17 @@ public sealed class TerminalControl : Control
         {
             var x = term.CursorColumn * _cellWidth;
             var y = term.CursorRow * _cellHeight;
-            context.FillRectangle(Brush(CursorColor), new Rect(x, y, _cellWidth, _cellHeight), 0.85f);
+            context.FillRectangle(Brush(ToColor(_colorScheme.Cursor)), new Rect(x, y, _cellWidth, _cellHeight), 0.85f);
             var cell = term.GetCell(term.CursorRow, term.CursorColumn);
             var ch = cell.IsContinuation || string.IsNullOrEmpty(cell.Text) ? " " : cell.Text;
-            var text = MakeText(ch, RegularTypeface, DefaultBackground);
+            var text = MakeText(ch, RegularTypeface, background);
             context.DrawText(text, new Point(x, y + _textOffsetY));
         }
 
         if (_scrollOffset > 0)
         {
-            var indicator = MakeText($"↑ {_scrollOffset}", RegularTypeface, Color.FromRgb(0x9C, 0xA3, 0xAF));
-            context.FillRectangle(Brush(DefaultBackground), new Rect(Math.Max(0, width - indicator.Width - 12), 2, indicator.Width + 10, indicator.Height + 2));
+            var indicator = MakeText($"↑ {_scrollOffset}", RegularTypeface, ToColor(_colorScheme.Foreground));
+            context.FillRectangle(Brush(background), new Rect(Math.Max(0, width - indicator.Width - 12), 2, indicator.Width + 10, indicator.Height + 2));
             context.DrawText(indicator, new Point(Math.Max(0, width - indicator.Width - 8), 2));
         }
     }
@@ -301,16 +307,16 @@ public sealed class TerminalControl : Control
         return from <= to ? (from, to) : null;
     }
 
-    private static (Color Fg, Color Bg) ResolvePair(TerminalStyle style)
+    private (Color Fg, Color Bg) ResolvePair(TerminalStyle style)
     {
-        var fg = ResolveColor(style.Foreground, DefaultForeground);
-        var bg = ResolveColor(style.Background, DefaultBackground);
+        var fg = ResolveColor(style.Foreground, ToColor(_colorScheme.Foreground));
+        var bg = ResolveColor(style.Background, ToColor(_colorScheme.Background));
         if (style.Inverse) (fg, bg) = (bg, fg);
         if (style.Dim) fg = Color.FromArgb(180, fg.R, fg.G, fg.B);
         return (fg, bg);
     }
 
-    private static Color ResolveColor(TerminalColor color, Color fallback) =>
+    private Color ResolveColor(TerminalColor color, Color fallback) =>
         color.Kind switch
         {
             TerminalColorKind.Default => fallback,
@@ -319,9 +325,9 @@ public sealed class TerminalControl : Control
             _ => fallback,
         };
 
-    private static Color IndexedColor(byte index)
+    private Color IndexedColor(byte index)
     {
-        if (index < 16) return Ansi16[index];
+        if (index < 16) return ToColor(_colorScheme.Ansi[index]);
         if (index < 232)
         {
             var i = index - 16;

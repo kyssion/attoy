@@ -1,4 +1,5 @@
 using Attoy.App.ViewModels;
+using Attoy.Terminal;
 
 namespace Attoy.Tests.App;
 
@@ -62,6 +63,26 @@ public sealed class TerminalWorkspaceTests
         Assert.IsEmpty(workspace.Tabs);
         Assert.IsNull(workspace.SelectedTab);
         Assert.IsTrue(workspace.HasNoTabs);
+    }
+
+    [TestMethod]
+    public void Color_scheme_propagates_to_new_and_existing_tabs()
+    {
+        var workspace = new TerminalWorkspaceViewModel();
+        var dracula = TerminalSchemes.Resolve("dracula", darkLook: true);
+        workspace.ColorScheme = dracula;
+
+        var a = new FakeSession("A");
+        workspace.AddTab(a);
+        Assert.AreSame(dracula, a.ColorScheme);
+
+        var nord = TerminalSchemes.Resolve("nord", darkLook: true);
+        workspace.ColorScheme = nord;
+        Assert.AreSame(nord, a.ColorScheme);
+
+        var b = new FakeSession("B");
+        workspace.AddTab(b);
+        Assert.AreSame(nord, b.ColorScheme);
     }
 
     [TestMethod]

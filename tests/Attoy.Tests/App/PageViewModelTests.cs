@@ -248,6 +248,37 @@ public sealed class SettingsPageViewModelTests
     }
 
     [TestMethod]
+    public void Terminal_scheme_selection_persists_and_raises_event()
+    {
+        var changed = 0;
+        var vm = new SettingsPageViewModel(_settings, _ => { });
+        vm.TerminalSchemeChanged += () => changed++;
+        Assert.AreEqual(string.Empty, vm.SelectedDarkScheme.Value);
+        Assert.AreEqual(string.Empty, vm.SelectedLightScheme.Value);
+        Assert.IsGreaterThanOrEqualTo(12, vm.TerminalSchemeOptions.Count);
+
+        var dracula = vm.TerminalSchemeOptions.First(option => option.Value == "dracula");
+        vm.SelectedDarkScheme = dracula;
+        Assert.AreEqual("dracula", _settings.GetString("terminal_scheme_dark"));
+        Assert.AreEqual(string.Empty, _settings.GetString("terminal_scheme_light"));
+        Assert.AreEqual(1, changed);
+        StringAssert.Contains(vm.StatusMessage, "Dracula");
+
+        var github = vm.TerminalSchemeOptions.First(option => option.Value == "github-light");
+        vm.SelectedLightScheme = github;
+        Assert.AreEqual("github-light", _settings.GetString("terminal_scheme_light"));
+        Assert.AreEqual(2, changed);
+
+        // Reload picks up external changes and maps unknown ids to the default option.
+        _settings.Set("terminal_scheme_dark", "unknown-scheme");
+        _settings.Set("terminal_scheme_light", "solarized-light");
+        vm.ReloadValuesCommand.Execute(null);
+        Assert.AreEqual(string.Empty, vm.SelectedDarkScheme.Value);
+        Assert.AreEqual("solarized-light", vm.SelectedLightScheme.Value);
+        Assert.AreEqual(2, changed);
+    }
+
+    [TestMethod]
     public void Vault_commands_raise_events_and_refresh_state()
     {
         var vault = Attoy.Security.VaultStore.OpenOrCreate(
