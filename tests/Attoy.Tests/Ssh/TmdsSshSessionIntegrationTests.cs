@@ -235,6 +235,10 @@ public sealed class TmdsSshSessionIntegrationTests
         Assert.IsGreaterThan(0, local.BoundPort);
         var hello = await EchoAsync(local.BoundPort, "hello");
         StringAssert.Contains(hello, "HELLO");
+        await Task.Delay(50);
+        Assert.IsGreaterThanOrEqualTo(1, local.Stats.Accepted);
+        Assert.IsGreaterThanOrEqualTo(5, local.Stats.BytesUp);
+        Assert.IsGreaterThanOrEqualTo(5, local.Stats.BytesDown);
 
         // Remote forward: server listens on loopback and forwards to our echo endpoint.
         var remotePort = FreePort();
@@ -242,12 +246,20 @@ public sealed class TmdsSshSessionIntegrationTests
         Assert.IsGreaterThan(0, remote.BoundPort);
         var remoteReply = await EchoAsync(remotePort, "remote");
         StringAssert.Contains(remoteReply, "REMOTE");
+        await Task.Delay(50);
+        Assert.IsGreaterThanOrEqualTo(1, remote.Stats.Accepted);
+        Assert.IsGreaterThanOrEqualTo(6, remote.Stats.BytesUp);
+        Assert.IsGreaterThanOrEqualTo(6, remote.Stats.BytesDown);
 
         // SOCKS5 forward.
         var socksPort = FreePort();
         using var socks = await session.StartSocksForwardAsync("127.0.0.1", socksPort);
         var socksReply = await SocksEchoAsync(socksPort, "echo.gop.test", _echoPort, "socks");
         StringAssert.Contains(socksReply, "SOCKS");
+        await Task.Delay(50);
+        Assert.IsGreaterThanOrEqualTo(1, socks.Stats.Accepted);
+        Assert.IsGreaterThan(0, socks.Stats.BytesUp);
+        Assert.IsGreaterThan(0, socks.Stats.BytesDown);
     }
 
     private static int FreePort()

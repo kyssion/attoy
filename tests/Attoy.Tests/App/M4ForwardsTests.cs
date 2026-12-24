@@ -5,6 +5,7 @@ using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Attoy.Core.Forwards;
 using Attoy.Core.Hosts;
+using Attoy.Core.Settings;
 using Attoy.Infrastructure.Storage;
 using Attoy.Protocols.Ssh;
 
@@ -234,4 +235,243 @@ public sealed class ForwardsTests
         Assert.IsEmpty(vm.Rules);
         Assert.IsEmpty(_catalog.List());
     }
+
+    [TestMethod]
+    public async Task Tcp_stats_relay_counts_local_connections_and_bytes()
+    {
+        var echo = new TcpListener(IPAddress.Loopback, 0);
+        echo.Start();
+        var echoPort = ((IPEndPoint)echo.LocalEndpoint).Port;
+        using var cts = new CancellationTokenSource();
+        var echoTask = Task.Run(async () =>
+        {
+            try
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    var client = await echo.AcceptTcpClientAsync(cts.Token);
+                    _ = Task.Run(async () =>
+                    {
+                        using (client)
+                        {
+                            var stream = client.GetStream();
+                            var buffer = new byte[512];
+                            int n;
+                            while ((n = await stream.ReadAsync(buffer)) > 0)
+                                await stream.WriteAsync(buffer.AsMemory(0, n));
+                        }
+                    });
+                }
+            }
+            catch (Exception) { }
+        });
+        using var relay = TcpStatsRelay.Start(new IPEndPoint(IPAddress.Loopback, 0), "127.0.0.1", echoPort);
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, relay.BoundPort);
+        var s = tcp.GetStream();
+        await s.WriteAsync("relay-bytes"u8.ToArray());
+        var buffer = new byte[64];
+        var read = await s.ReadAsync(buffer);
+        Assert.AreEqual("relay-bytes", Encoding.UTF8.GetString(buffer, 0, read));
+        await Task.Delay(50);
+        Assert.AreEqual(1, relay.Stats.Accepted);
+        Assert.IsGreaterThanOrEqualTo(11, relay.Stats.BytesUp);
+        Assert.IsGreaterThanOrEqualTo(11, relay.Stats.BytesDown);
+        cts.Cancel();
+        echo.Stop();
+        try { await echoTask; } catch (Exception) { }
+    }
+
+    [TestMethod]
+    public async Task Forward_manager_runs_all_four_types_with_stats_over_e2esshd()
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_PORT"), out var p) ? p : 0;
+        var echoPort = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_ECHO_PORT"), out var e) ? e : 0;
+        if (port == 0 || echoPort == 0) Assert.Inconclusive("set ATTOY_SSH_IT_PORT and ATTOY_SSH_IT_ECHO_PORT to run e2esshd forward integration");
+        var knownHosts = Path.Combine(_dir, "known_hosts");
+        await using var session = new TmdsSshSession(new SshConnectOptions
+        {
+            Host = "127.0.0.1", Port = port, User = "spike", Password = "secret",
+            KnownHostsPath = knownHosts,
+            HostKeyVerifier = (_, _) => ValueTask.FromResult(SshHostKeyDecision.TrustAndSave),
+        });
+        await session.ConnectAsync();
+        using var manager = new ForwardManager();
+        var localPort = FreePort();
+        var localRule = new ForwardRule { Id = "fwd_local_it", Name = "local", HostId = _host.Id, Type = ForwardType.Local, BindPort = localPort, TargetHost = "echo.gop.test", TargetPort = echoPort };
+        var info = await manager.StartAsync(localRule, session);
+        Assert.AreEqual(ForwardState.Running, info.State);
+        var reply = await EchoLineAsync(localPort, "hello");
+        StringAssert.Contains(reply, "HELLO");
+        await Task.Delay(50);
+        Assert.IsGreaterThanOrEqualTo(1, manager.GetInfo(localRule.Id).Stats!.Accepted);
+        Assert.IsGreaterThan(0, manager.GetInfo(localRule.Id).Stats!.BytesUp);
+        manager.Stop(localRule.Id);
+        Assert.AreEqual(ForwardState.Stopped, manager.GetInfo(localRule.Id).State);
+
+        var socksPort = FreePort();
+        var socksRule = new ForwardRule { Id = "fwd_socks_it", Name = "socks", HostId = _host.Id, Type = ForwardType.Socks5, BindAddress = "127.0.0.1", BindPort = socksPort };
+        info = await manager.StartAsync(socksRule, session);
+        Assert.AreEqual(ForwardState.Running, info.State);
+        var socksReply = await SocksEchoAsync(socksPort, "echo.gop.test", echoPort, "socks");
+        StringAssert.Contains(socksReply, "SOCKS");
+        await Task.Delay(50);
+        Assert.IsGreaterThan(0, manager.GetInfo(socksRule.Id).Stats!.BytesDown);
+        manager.Stop(socksRule.Id);
+
+        var remotePort = FreePort();
+        var echoListener = new TcpListener(IPAddress.Loopback, 0);
+        echoListener.Start();
+        var localEchoPort = ((IPEndPoint)echoListener.LocalEndpoint).Port;
+        using var cts = new CancellationTokenSource();
+        var echoTask = Task.Run(async () =>
+        {
+            try
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    var client = await echoListener.AcceptTcpClientAsync(cts.Token);
+                    _ = Task.Run(async () =>
+                    {
+                        using (client)
+                        {
+                            var stream = client.GetStream();
+                            var buffer = new byte[512];
+                            int n;
+                            while ((n = await stream.ReadAsync(buffer, cts.Token)) > 0)
+                            {
+                                await stream.WriteAsync(buffer.AsMemory(0, n), cts.Token);
+                                if (Encoding.UTF8.GetString(buffer, 0, n).Contains('\n')) break;
+                            }
+                        }
+                    });
+                }
+            }
+            catch (Exception) { }
+        });
+        var remoteRule = new ForwardRule { Id = "fwd_remote_it", Name = "remote", HostId = _host.Id, Type = ForwardType.Remote, BindAddress = "127.0.0.1", BindPort = remotePort, TargetHost = "127.0.0.1", TargetPort = localEchoPort };
+        info = await manager.StartAsync(remoteRule, session);
+        Assert.AreEqual(ForwardState.Running, info.State);
+        var remoteReply = await EchoLineAsync(remotePort, "remote");
+        StringAssert.Contains(remoteReply, "remote");
+        await Task.Delay(50);
+        Assert.IsGreaterThanOrEqualTo(1, manager.GetInfo(remoteRule.Id).Stats!.Accepted);
+        Assert.IsGreaterThan(0, manager.GetInfo(remoteRule.Id).Stats!.BytesUp);
+        manager.Stop(remoteRule.Id);
+        cts.Cancel();
+        echoListener.Stop();
+        try { await echoTask; } catch (Exception) { }
+
+        var httpPort = FreePort();
+        var httpRule = new ForwardRule { Id = "fwd_http_it", Name = "http", HostId = _host.Id, Type = ForwardType.HttpConnect, BindAddress = "127.0.0.1", BindPort = httpPort };
+        info = await manager.StartAsync(httpRule, session);
+        Assert.AreEqual(ForwardState.Running, info.State);
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback, httpPort);
+            var stream = client.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"CONNECT echo.gop.test:{echoPort} HTTP/1.1\r\nHost: echo.gop.test\r\n\r\n"));
+            var header = new byte[512];
+            var n = await stream.ReadAsync(header);
+            StringAssert.Contains(Encoding.ASCII.GetString(header, 0, n), "200 Connection Established");
+            await stream.WriteAsync("hi-http\n"u8.ToArray());
+            var replyBuf = new byte[64];
+            var rn = await stream.ReadAsync(replyBuf);
+            StringAssert.Contains(Encoding.UTF8.GetString(replyBuf, 0, rn), "HI-HTTP");
+        }
+        await Task.Delay(50);
+        Assert.IsGreaterThanOrEqualTo(1, manager.GetInfo(httpRule.Id).Stats!.Accepted);
+        Assert.IsGreaterThan(0, manager.GetInfo(httpRule.Id).Stats!.BytesUp);
+        manager.Stop(httpRule.Id);
+        Assert.AreEqual(ForwardState.Stopped, manager.GetInfo(httpRule.Id).State);
+    }
+
+
+    [TestMethod]
+    public async Task Waiting_rule_starts_when_matching_ssh_session_connects_and_stops_on_close()
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_PORT"), out var p) ? p : 0;
+        var echoPort = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_ECHO_PORT"), out var e) ? e : 0;
+        if (port == 0 || echoPort == 0) Assert.Inconclusive("set ATTOY_SSH_IT_PORT and ATTOY_SSH_IT_ECHO_PORT to run e2esshd forward integration");
+        var bindPort = FreePort();
+        var rule = _catalog.Add(new ForwardRule
+        {
+            Name = "auto-local", HostId = _host.Id, Type = ForwardType.Local,
+            BindAddress = "127.0.0.1", BindPort = bindPort, TargetHost = "echo.gop.test", TargetPort = echoPort,
+        });
+        using var services = new AppServices(_store, new SettingsService(_store), _hosts, _dir);
+        var vm = new MainWindowViewModel(services);
+        try
+        {
+            vm.Forwards.MarkWaiting(rule.Id, "waiting");
+            var options = new SshConnectOptions
+            {
+                Host = "127.0.0.1", Port = port, User = "spike", Password = "secret",
+                KnownHostsPath = Path.Combine(_dir, "known_hosts_auto"),
+                HostKeyVerifier = (_, _) => ValueTask.FromResult(SshHostKeyDecision.TrustAndSave),
+            };
+            var terminal = vm.Workspace.AddSshTab(_host, options);
+            await terminal.StartAsync();
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (vm.Forwards.GetInfo(rule.Id).State != ForwardState.Running && DateTime.UtcNow < deadline)
+                await Task.Delay(20);
+            Assert.AreEqual(ForwardState.Running, vm.Forwards.GetInfo(rule.Id).State);
+            var reply = await EchoLineAsync(bindPort, "auto");
+            StringAssert.Contains(reply, "AUTO");
+            vm.Workspace.CloseAll();
+            Assert.AreEqual(ForwardState.Stopped, vm.Forwards.GetInfo(rule.Id).State);
+        }
+        finally
+        {
+            vm.Dispose();
+        }
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static async Task<string> EchoLineAsync(int port, string payload)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, port);
+        var stream = tcp.GetStream();
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(payload + "\n"));
+        var buffer = new byte[512];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var n = await stream.ReadAsync(buffer, cts.Token);
+        return Encoding.UTF8.GetString(buffer, 0, n).Trim();
+    }
+
+    private static async Task<string> SocksEchoAsync(int proxyPort, string host, int targetPort, string payload)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, proxyPort);
+        var stream = tcp.GetStream();
+        await stream.WriteAsync(new byte[] { 5, 1, 0 });
+        var greeting = new byte[2];
+        await stream.ReadExactlyAsync(greeting);
+        var hostBytes = Encoding.ASCII.GetBytes(host);
+        var request = new List<byte> { 5, 1, 0, 3, (byte)hostBytes.Length };
+        request.AddRange(hostBytes);
+        request.Add((byte)(targetPort >> 8));
+        request.Add((byte)(targetPort & 0xff));
+        await stream.WriteAsync(request.ToArray());
+        var header = new byte[4];
+        await stream.ReadExactlyAsync(header);
+        Assert.AreEqual(0, header[1]);
+        var skip = header[3] switch { 1 => 6, 4 => 18, 3 => (await ReadOne(stream)) + 2 + 2, _ => throw new InvalidOperationException() };
+        var rest = new byte[skip];
+        await stream.ReadExactlyAsync(rest);
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(payload + "\n"));
+        var buffer = new byte[512];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var n = await stream.ReadAsync(buffer, cts.Token);
+        return Encoding.UTF8.GetString(buffer, 0, n).Trim();
+        static async Task<int> ReadOne(Stream s) { var b = new byte[1]; await s.ReadExactlyAsync(b); return b[0]; }
+    }
+
 }

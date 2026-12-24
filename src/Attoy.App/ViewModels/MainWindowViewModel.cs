@@ -128,6 +128,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     public string AppTitle => "Attoy";
+    public TerminalWorkspaceViewModel Workspace => _terminalWorkspace;
+    public ForwardManager Forwards => _forwardManager;
     public string Version => "0.1.0-dev";
     public string DataDirectory { get; }
     public ObservableCollection<NavItem> NavItems { get; }

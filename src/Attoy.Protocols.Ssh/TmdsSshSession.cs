@@ -481,43 +481,93 @@ public sealed class TmdsSshSession : ISshSession
         return wrapper;
     }
 
+    private sealed class CompositeDisposable : IDisposable
+    {
+        private readonly IDisposable[] _items;
+        public CompositeDisposable(params IDisposable[] items) => _items = items;
+        public void Dispose()
+        {
+            foreach (var item in _items)
+            {
+                try { item.Dispose(); } catch (Exception) { }
+            }
+        }
+    }
+
     public async Task<SshForwardHandle> StartLocalForwardAsync(string bindHost, int bindPort, string remoteHost, int remotePort, CancellationToken cancellationToken = default)
     {
         var client = RequireClient();
-        var forward = await client.StartForwardAsync(
-            BindEndPoint(bindHost, bindPort),
+        var upstream = await client.StartForwardAsync(
+            BindEndPoint("127.0.0.1", 0),
             new RemoteHostEndPoint(remoteHost, remotePort), cancellationToken);
-        var handle = new SshForwardHandle(forward, forward.ListenEndPoint);
-        _children.Add(handle);
-        return handle;
+        if (upstream.ListenEndPoint is not IPEndPoint upstreamEndPoint)
+        {
+            upstream.Dispose();
+            throw new SshConnectionException("local forward upstream did not report a bound endpoint");
+        }
+        try
+        {
+            var relay = TcpStatsRelay.Start(BindEndPoint(bindHost, bindPort), "127.0.0.1", upstreamEndPoint.Port);
+            var handle = new SshForwardHandle(new CompositeDisposable(relay, upstream), relay.ListenEndPoint, relay.BoundPort, relay.Stats);
+            _children.Add(handle);
+            return handle;
+        }
+        catch
+        {
+            upstream.Dispose();
+            throw;
+        }
     }
 
     public async Task<SshForwardHandle> StartRemoteForwardAsync(string bindHost, int bindPort, string localHost, int localPort, CancellationToken cancellationToken = default)
     {
         var client = RequireClient();
-        var forward = await client.StartRemoteForwardAsync(
-            new RemoteIPListenEndPoint(bindHost, bindPort),
-            new IPEndPoint(ParseIP(localHost), localPort), cancellationToken);
-        EndPoint? listen = null;
-        var boundPort = bindPort;
-        if (forward.ListenEndPoint is RemoteIPListenEndPoint remote)
+        var relay = TcpStatsRelay.Start(new IPEndPoint(IPAddress.Loopback, 0), localHost, localPort);
+        try
         {
-            boundPort = remote.Port;
-            if (IPAddress.TryParse(remote.Address, out var address))
-                listen = new IPEndPoint(address, remote.Port);
+            var forward = await client.StartRemoteForwardAsync(
+                new RemoteIPListenEndPoint(bindHost, bindPort),
+                new IPEndPoint(IPAddress.Loopback, relay.BoundPort), cancellationToken);
+            EndPoint? listen = null;
+            var boundPort = bindPort;
+            if (forward.ListenEndPoint is RemoteIPListenEndPoint remote)
+            {
+                boundPort = remote.Port;
+                if (IPAddress.TryParse(remote.Address, out var address))
+                    listen = new IPEndPoint(address, remote.Port);
+            }
+            var handle = new SshForwardHandle(new CompositeDisposable(forward, relay), listen, boundPort, relay.Stats);
+            _children.Add(handle);
+            return handle;
         }
-        var handle = new SshForwardHandle(forward, listen, boundPort);
-        _children.Add(handle);
-        return handle;
+        catch
+        {
+            relay.Dispose();
+            throw;
+        }
     }
 
     public async Task<SshForwardHandle> StartSocksForwardAsync(string bindHost, int bindPort, CancellationToken cancellationToken = default)
     {
         var client = RequireClient();
-        var forward = await client.StartSocksForwardAsync(BindEndPoint(bindHost, bindPort), cancellationToken);
-        var handle = new SshForwardHandle(forward, forward.ListenEndPoint);
-        _children.Add(handle);
-        return handle;
+        var upstream = await client.StartSocksForwardAsync(BindEndPoint("127.0.0.1", 0), cancellationToken);
+        if (upstream.ListenEndPoint is not IPEndPoint upstreamEndPoint)
+        {
+            upstream.Dispose();
+            throw new SshConnectionException("SOCKS forward upstream did not report a bound endpoint");
+        }
+        try
+        {
+            var relay = TcpStatsRelay.Start(BindEndPoint(bindHost, bindPort), "127.0.0.1", upstreamEndPoint.Port);
+            var handle = new SshForwardHandle(new CompositeDisposable(relay, upstream), relay.ListenEndPoint, relay.BoundPort, relay.Stats);
+            _children.Add(handle);
+            return handle;
+        }
+        catch
+        {
+            upstream.Dispose();
+            throw;
+        }
     }
 
     public Task<SshForwardHandle> StartHttpConnectForwardAsync(string bindHost, int bindPort, CancellationToken cancellationToken = default)
