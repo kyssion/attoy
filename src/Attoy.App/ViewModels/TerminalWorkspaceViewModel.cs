@@ -23,6 +23,10 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     [ObservableProperty] private bool _isCloseConfirming;
     [ObservableProperty] private string _closeConfirmText = string.Empty;
     [ObservableProperty] private bool _isBroadcastInput;
+    [ObservableProperty] private int _maxTabs = 12;
+    [ObservableProperty] private bool _hoverSwitchTabs;
+    [ObservableProperty] private string _doubleClickAction = "rename";
+    [ObservableProperty] private string _tabStripOrientation = "Horizontal";
     private TerminalTabViewModel? _pendingCloseTab;
     private bool _filePanelInitialized;
     private AppLaunchOptions? _pendingLaunch;
@@ -34,6 +38,17 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     public event Action? NewTabPickerRequested;
     public event Action<TerminalSessionViewModel>? BellRequested;
     public event Action? SessionStateChanged;
+    public event Action<SessionTabState>? MoveTabToNewWindowRequested;
+    public event Action? TabLimitReached;
+    public bool CanAddTab => Tabs.Count < MaxTabs;
+    public int TabCount => Tabs.Count;
+    public void ApplyTabSettings(int maxTabs, bool hoverSwitch, string doubleClickAction, string orientation)
+    {
+        MaxTabs = Math.Clamp(maxTabs, 2, 32);
+        HoverSwitchTabs = hoverSwitch;
+        DoubleClickAction = doubleClickAction == "none" ? "none" : "rename";
+        TabStripOrientation = string.Equals(orientation, "vertical", StringComparison.OrdinalIgnoreCase) ? "Vertical" : "Horizontal";
+    }
 
     public TerminalWorkspaceViewModel(AppLaunchOptions? launch = null)
     {
@@ -49,10 +64,18 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     private void OnTabsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        RefreshTabIndices();
         OnPropertyChanged(nameof(HasNoTabs));
         OnPropertyChanged(nameof(HasSelectedTab));
         OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(TabCount));
         SessionStateChanged?.Invoke();
+    }
+
+    private void RefreshTabIndices()
+    {
+        for (var i = 0; i < Tabs.Count; i++)
+            Tabs[i].IndexLabel = (i + 1).ToString();
     }
 
     partial void OnSelectedTabChanged(TerminalTabViewModel? value)
@@ -145,7 +168,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         bool isMaximized,
         string? colorTag,
         bool isLocked,
-        bool select)
+        bool select,
+        double columnRatio = 0.5,
+        double rowRatio = 0.5)
     {
         if (sessions.Count == 0) throw new ArgumentException("At least one session is required", nameof(sessions));
         foreach (var session in sessions)
@@ -159,6 +184,8 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         tab.IsMaximized = isMaximized;
         tab.ColorTag = colorTag;
         tab.IsLocked = isLocked;
+        tab.ColumnRatio = columnRatio is > 0.05 and < 0.95 ? columnRatio : 0.5;
+        tab.RowRatio = rowRatio is > 0.05 and < 0.95 ? rowRatio : 0.5;
         tab.ActivePaneChanged += () => OnTabChanged(tab);
         sessions[0].BellRequested += () => NotifyBell(sessions[0]);
         for (var i = 1; i < sessions.Count; i++)
@@ -261,16 +288,46 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             }
             if (panes.Count == 0) continue;
             var activeIndex = tab.ActivePane is null ? 0 : tab.Panes.IndexOf(tab.ActivePane);
-            tabs.Add(new SessionTabState(
-                panes,
-                activeIndex,
-                tab.ColorTag,
-                tab.IsLocked,
-                tab.SplitOrientation.ToString(),
-                tab.IsMaximized));
+            tabs.Add(CaptureTabState(tab));
         }
         var selected = SelectedTab is null ? -1 : Tabs.IndexOf(SelectedTab);
         return new SessionState(tabs, selected);
+    }
+
+    public SessionTabState CaptureTabState(TerminalTabViewModel tab)
+    {
+        var panes = new List<SessionPaneState>();
+        foreach (var pane in tab.Panes)
+        {
+            if (pane.Session is SshTerminalViewModel ssh)
+                panes.Add(new SessionPaneState("ssh", HostId: ssh.HostId, Title: ssh.CustomTitle));
+            else if (pane.Session is LocalTerminalViewModel local)
+                panes.Add(new SessionPaneState("local", ShellId: local.LaunchOptions?.LocalShell,
+                    Directory: local.LaunchOptions?.Directory, Title: local.CustomTitle));
+        }
+        var activeIndex = tab.ActivePane is null ? 0 : tab.Panes.IndexOf(tab.ActivePane);
+        return new SessionTabState(
+            panes,
+            activeIndex,
+            tab.ColorTag,
+            tab.IsLocked,
+            tab.SplitOrientation.ToString(),
+            tab.IsMaximized,
+            tab.ColumnRatio,
+            tab.RowRatio);
+    }
+
+    public void RequestMoveTabToNewWindow(TerminalTabViewModel tab)
+    {
+        if (!Tabs.Contains(tab)) return;
+        if (tab.IsLocked)
+        {
+            CloseBlocked?.Invoke(tab);
+            return;
+        }
+        var state = CaptureTabState(tab);
+        CloseTab(tab);
+        MoveTabToNewWindowRequested?.Invoke(state);
     }
 
     public void SetTabColor(TerminalTabViewModel tab, string? colorTag)
@@ -294,6 +351,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         var destination = Math.Clamp(targetIndex, 0, Tabs.Count - 1);
         if (destination == index) return;
         Tabs.Move(index, destination);
+        RefreshTabIndices();
         OnPropertyChanged(nameof(Subtitle));
         SessionStateChanged?.Invoke();
     }
@@ -326,9 +384,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         return closed;
     }
 
-    public SshTerminalViewModel AddSshTab(Host host, SshConnectOptions options)
+    public SshTerminalViewModel AddSshTab(Host host, SshConnectOptions options, string? loginPassword = null)
     {
-        var session = new SshTerminalViewModel(host, options, Preferences);
+        var session = new SshTerminalViewModel(host, options, Preferences, loginPassword);
         AddTab(session);
         return session;
     }
@@ -437,6 +495,14 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         SessionStateChanged?.Invoke();
     }
 
+    public void CloseOtherPanes(TerminalTabViewModel tab, TerminalPaneViewModel keep)
+    {
+        if (!Tabs.Contains(tab) || !tab.Panes.Contains(keep)) return;
+        foreach (var pane in tab.Panes.Where(p => !ReferenceEquals(p, keep)).ToList())
+            ClosePane(tab, pane);
+        tab.ActivePane = keep;
+    }
+
     [RelayCommand]
     private void CloseSelectedTab()
     {
@@ -450,7 +516,11 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private void NewLocalTab() => AddLocalTab();
+    private void NewLocalTab()
+    {
+        if (!CanAddTab) { TabLimitReached?.Invoke(); return; }
+        AddLocalTab();
+    }
 
     [RelayCommand]
     private void SplitColumns() => SplitSelected(SplitOrientation.Columns);
@@ -485,6 +555,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     [RelayCommand]
     private void DuplicateSelectedTab()
     {
+        if (!CanAddTab) { TabLimitReached?.Invoke(); return; }
         var active = SelectedTab?.ActiveSession;
         if (active?.DuplicateSession() is not { } duplicate) return;
         duplicate.ColorScheme = ColorScheme;

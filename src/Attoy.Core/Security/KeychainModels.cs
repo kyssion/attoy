@@ -14,6 +14,8 @@ public sealed record KeychainEntry
     public string Name { get; init; } = string.Empty;
     public string KeyType { get; init; } = string.Empty;
     public string PublicKey { get; init; } = string.Empty;
+    /// <summary>Optional OpenSSH user certificate (public cert text).</summary>
+    public string? Certificate { get; init; }
     public string? Comment { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
@@ -45,6 +47,13 @@ public static class KeychainValidator
         if (string.IsNullOrWhiteSpace(entry.PublicKey)) errors.Add("公钥不能为空");
         else if (entry.PublicKey.Length > 8192 || entry.PublicKey.Any(char.IsControl)) errors.Add("公钥无效");
         if (entry.Comment is not null && (entry.Comment.Length > 256 || entry.Comment.Any(char.IsControl))) errors.Add("备注无效");
+        if (entry.Certificate is not null)
+        {
+            if (entry.Certificate.Length > 32768 || entry.Certificate.Any(char.IsControl))
+                errors.Add("证书内容无效");
+            else if (!entry.Certificate.Contains("-cert-v01@openssh.com", StringComparison.Ordinal))
+                errors.Add("证书不是 OpenSSH 用户证书格式");
+        }
         return errors;
     }
 
@@ -54,6 +63,7 @@ public static class KeychainValidator
         PublicKey = (entry.PublicKey ?? string.Empty).Trim(),
         KeyType = (entry.KeyType ?? string.Empty).Trim(),
         Comment = string.IsNullOrWhiteSpace(entry.Comment) ? null : entry.Comment.Trim(),
+        Certificate = string.IsNullOrWhiteSpace(entry.Certificate) ? null : entry.Certificate.Trim(),
     };
 
     public static string NewId() => "key_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
@@ -109,6 +119,20 @@ public sealed class KeychainCatalog
         var change = new Change { Writer = "keychain-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.KeychainEntry, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.KeychainEntry, normalized.Id)] = null;
+        _store.Commit(change);
+        return normalized;
+    }
+
+    public KeychainEntry Update(KeychainEntry entry)
+    {
+        var normalized = KeychainValidator.Normalize(entry);
+        Validate(normalized);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new KeychainValidationException(["密钥 ID 不能为空"]);
+        var record = _store.GetRecord(RecordKinds.KeychainEntry, normalized.Id);
+        if (record is null || record.Deleted || record.Payload is null) throw new KeychainNotFoundException(normalized.Id);
+        var change = new Change { Writer = "keychain-catalog" };
+        change.Put.Add(new RecordEntry { Kind = RecordKinds.KeychainEntry, Id = normalized.Id, Payload = Serialize(normalized) });
+        change.Expected[new RecordKey(RecordKinds.KeychainEntry, normalized.Id)] = record.Payload;
         _store.Commit(change);
         return normalized;
     }

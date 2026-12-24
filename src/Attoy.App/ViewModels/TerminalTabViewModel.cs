@@ -35,6 +35,9 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     [ObservableProperty] private string? _colorTag;
     [ObservableProperty] private bool _isLocked;
     [ObservableProperty] private bool _hasBellAlert;
+    [ObservableProperty] private double _columnRatio = 0.5;
+    [ObservableProperty] private double _rowRatio = 0.5;
+    [ObservableProperty] private string _indexLabel = string.Empty;
 
     public TerminalTabViewModel(TerminalSessionViewModel session)
     {

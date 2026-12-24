@@ -84,6 +84,8 @@ public sealed class SshConnectOptions
     public string? PrivateKeyData { get; init; }
     public string? PrivateKeyPassphrase { get; init; }
     public string? CertificatePath { get; init; }
+    /// <summary>Inline OpenSSH user certificate text (materialized to a temporary file during authentication).</summary>
+    public string? CertificateData { get; init; }
     public bool UseAgent { get; init; }
     public bool UseKerberos { get; init; }
 
@@ -134,6 +136,7 @@ public sealed class SshConnectOptions
         PrivateKeyData = PrivateKeyData,
         PrivateKeyPassphrase = PrivateKeyPassphrase,
         CertificatePath = CertificatePath,
+        CertificateData = CertificateData,
         UseAgent = UseAgent,
         UseKerberos = UseKerberos,
         PromptHandler = PromptHandler,

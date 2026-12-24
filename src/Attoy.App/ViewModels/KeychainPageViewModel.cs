@@ -16,6 +16,8 @@ public sealed record KeychainEntryItem(KeychainEntry Entry)
     public string Comment => Entry.Comment ?? string.Empty;
     public bool HasComment => !string.IsNullOrEmpty(Entry.Comment);
     public string Summary => string.IsNullOrEmpty(Entry.Comment) ? Entry.KeyType : $"{Entry.KeyType} · {Entry.Comment}";
+    public bool HasCertificate => !string.IsNullOrEmpty(Entry.Certificate);
+    public string CertificateSummary => HasCertificate ? "已关联 OpenSSH 用户证书" : "未关联证书";
 }
 
 public sealed partial class KeychainPageViewModel : PageViewModel
@@ -52,6 +54,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
     public string EmptyListText => "还没有保存的密钥。";
     public bool HasSelection => SelectedEntry is not null;
     public bool HasVault => _vault is { IsUnlocked: true };
+    public event Action<KeychainEntryItem>? DeployRequested;
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
@@ -196,6 +199,62 @@ public sealed partial class KeychainPageViewModel : PageViewModel
             IsDeleteConfirming = false;
             ErrorMessage = "删除密钥失败：" + ex.Message;
         }
+    }
+
+    public void RenameSelected(string? newName)
+    {
+        if (SelectedEntry is not { } selected || string.IsNullOrWhiteSpace(newName)) return;
+        try
+        {
+            _catalog.Update(selected.Entry with { Name = newName.Trim() });
+            Reload();
+            StatusMessage = $"已重命名密钥：{newName.Trim()}";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "重命名密钥失败：" + ex.Message;
+        }
+    }
+
+    public void SetCertificateForSelected(string? certificateText)
+    {
+        if (SelectedEntry is not { } selected) return;
+        if (string.IsNullOrWhiteSpace(certificateText))
+        {
+            ErrorMessage = "证书内容不能为空。";
+            return;
+        }
+        try
+        {
+            var text = certificateText.Trim();
+            _catalog.Update(selected.Entry with { Certificate = text });
+            Reload();
+            StatusMessage = "已保存 OpenSSH 用户证书。";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "导入证书失败：" + ex.Message;
+        }
+    }
+
+    public void ClearCertificateForSelected()
+    {
+        if (SelectedEntry is not { } selected) return;
+        try
+        {
+            _catalog.Update(selected.Entry with { Certificate = null });
+            Reload();
+            StatusMessage = "已清除关联证书。";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "清除证书失败：" + ex.Message;
+        }
+    }
+
+    public void RequestDeploySelected()
+    {
+        if (SelectedEntry is { } selected) DeployRequested?.Invoke(selected);
     }
 
     [RelayCommand]

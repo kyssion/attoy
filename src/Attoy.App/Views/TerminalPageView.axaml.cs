@@ -2,8 +2,11 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Attoy.App.ViewModels;
+using Attoy.Terminal;
 
 namespace Attoy.App.Views;
 
@@ -18,6 +21,11 @@ public partial class TerminalPageView : UserControl
         Terminal.Resized += OnResized;
         Terminal.SearchRequested += OpenSearch;
         Terminal.SearchStatusChanged += status => SearchStatusText.Text = status;
+        Terminal.FontSizeChanged += OnFontSizeChanged;
+        Terminal.ScrollChanged += OnScrollChanged;
+        Terminal.LinkHandler = OnLinkHandler;
+        Terminal.RemoteFileLocator = OnRemoteFileLocator;
+        TerminalScrollBar.ValueChanged += OnScrollBarValueChanged;
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) =>
         {
@@ -68,6 +76,60 @@ public partial class TerminalPageView : UserControl
         Terminal.CursorShape = preferences.CursorShape;
         Terminal.CursorBlink = preferences.CursorBlink;
         Terminal.IntenseBold = preferences.IntenseBold;
+        Terminal.BackgroundOpacity = preferences.BackgroundOpacity;
+        Terminal.BackgroundImagePath = preferences.BackgroundImagePath;
+        UpdateScrollBar(Terminal.ScrollOffset, Terminal.ScrollbackCount);
+    }
+
+    private bool _syncingScrollBar;
+
+    private void OnScrollChanged(int offset, int max)
+    {
+        if (Dispatcher.UIThread.CheckAccess()) UpdateScrollBar(offset, max);
+        else Dispatcher.UIThread.Post(() => UpdateScrollBar(offset, max));
+    }
+
+    private void UpdateScrollBar(int offset, int max)
+    {
+        _syncingScrollBar = true;
+        try
+        {
+            TerminalScrollBar.IsVisible = max > 0;
+            TerminalScrollBar.Minimum = 0;
+            TerminalScrollBar.Maximum = Math.Max(0, max);
+            TerminalScrollBar.ViewportSize = Math.Max(1, (_viewModel?.Engine.Rows ?? 24));
+            TerminalScrollBar.Value = Math.Clamp(offset, 0, Math.Max(0, max));
+        }
+        finally { _syncingScrollBar = false; }
+    }
+
+    private void OnScrollBarValueChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncingScrollBar) return;
+        Terminal.ScrollOffset = (int)Math.Round(e.NewValue);
+    }
+
+    private async Task<bool> OnLinkHandler(string link)
+    {
+        if (_viewModel is not SshTerminalViewModel { IsConnected: true }) return false;
+        if (!IsRemotePath(link)) return false;
+        return await OnRemoteFileLocator(link);
+    }
+
+    private async Task<bool> OnRemoteFileLocator(string link)
+    {
+        if (_viewModel is not SshTerminalViewModel { IsConnected: true }) return false;
+        var workspace = this.GetVisualAncestors().OfType<Control>()
+            .Select(control => control.DataContext).OfType<TerminalWorkspaceViewModel>().FirstOrDefault();
+        if (workspace is null) return false;
+        return await workspace.FilePanel.LocateRemotePathAsync(TerminalSearch.StripLineSuffix(link));
+    }
+
+    private static bool IsRemotePath(string link)
+    {
+        if (string.IsNullOrWhiteSpace(link)) return false;
+        if (link.Contains("://", StringComparison.Ordinal)) return false;
+        return link.StartsWith('/') || link.StartsWith("./", StringComparison.Ordinal) || link.StartsWith("../", StringComparison.Ordinal);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -138,7 +200,29 @@ public partial class TerminalPageView : UserControl
 
     private void OnResized(int columns, int rows) => _viewModel?.Resize(columns, rows);
 
+    private void OnFontSizeChanged(double size) => _viewModel?.ReportFontSizeChanged(size);
+
     private void OnCancelClick(object? sender, RoutedEventArgs e) => _viewModel?.CancelConnect();
+
+    private async void OnExportDiagnosticsClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not { CanExportDiagnostics: true } vm) return;
+        try
+        {
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage is null) return;
+            var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "导出 SSH 连接诊断",
+                SuggestedFileName = $"attoy-diagnostic-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
+                DefaultExtension = "txt",
+            });
+            if (file is null) return;
+            var path = file.TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path)) await vm.ExportDiagnosticsAsync(path);
+        }
+        catch (Exception) { }
+    }
 
     private void OnReconnectClick(object? sender, RoutedEventArgs e)
     {

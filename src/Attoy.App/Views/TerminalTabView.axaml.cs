@@ -63,60 +63,44 @@ public partial class TerminalTabView : UserControl
             ? new List<TerminalPaneViewModel> { _tab.ActivePane }
             : _tab.Panes.ToList();
         if (panes.Count == 0) return;
+        var columnRatio = Math.Clamp(_tab.ColumnRatio, 0.1, 0.9);
+        var rowRatio = Math.Clamp(_tab.RowRatio, 0.1, 0.9);
+        var columns = panes.Count == 1 ? 1 : 2;
+        var rows = panes.Count <= 2 && _tab.SplitOrientation == SplitOrientation.Columns ? 1
+            : panes.Count <= 1 ? 1
+            : 2;
+        if (panes.Count == 2 && _tab.SplitOrientation == SplitOrientation.Columns) rows = 1;
+        if (panes.Count == 2 && _tab.SplitOrientation == SplitOrientation.Rows) { columns = 1; rows = 2; }
 
-        int columns;
-        int rows;
-        var useSplitter = false;
-        if (panes.Count == 1)
+        if (columns == 1)
         {
-            columns = 1;
-            rows = 1;
-        }
-        else if (panes.Count == 2 && _tab.SplitOrientation == SplitOrientation.Columns)
-        {
-            columns = 2;
-            rows = 1;
-            useSplitter = true;
-            Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Pixel) });
-            Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        }
-        else if (panes.Count == 2 && _tab.SplitOrientation == SplitOrientation.Rows)
-        {
-            columns = 1;
-            rows = 2;
-            useSplitter = true;
-            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(5, GridUnitType.Pixel) });
-            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         }
         else
         {
-            columns = 2;
-            rows = (int)Math.Ceiling(panes.Count / 2.0);
-            for (var c = 0; c < columns; c++)
-                Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            for (var r = 0; r < rows; r++)
-                Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(columnRatio, GridUnitType.Star) });
+            Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Pixel) });
+            Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - columnRatio, GridUnitType.Star) });
+        }
+        if (rows == 1)
+        {
+            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        }
+        else
+        {
+            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(rowRatio, GridUnitType.Star) });
+            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(5, GridUnitType.Pixel) });
+            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1 - rowRatio, GridUnitType.Star) });
         }
 
         for (var i = 0; i < panes.Count; i++)
         {
             var pane = panes[i];
-            int column;
-            int row;
-            if (useSplitter)
-            {
-                if (_tab.SplitOrientation == SplitOrientation.Columns) { column = i == 0 ? 0 : 2; row = 0; }
-                else { column = 0; row = i == 0 ? 0 : 2; }
-            }
-            else
-            {
-                column = i % columns;
-                row = i / columns;
-            }
+            int column, row;
+            if (columns == 1) column = 0;
+            else if (panes.Count == 2 || i < 2) column = i % 2 == 0 ? 0 : 2;
+            else column = 0;
+            row = rows == 1 ? 0 : (panes.Count == 2 || i < 2 ? 0 : 2);
             var host = new Border { Background = Brushes.Transparent };
             var wrapper = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
             var header = new Border
@@ -125,6 +109,23 @@ public partial class TerminalTabView : UserControl
                 Padding = new Thickness(8, 2),
                 Child = BuildPaneHeader(pane),
             };
+            var menu = new ContextMenu();
+            var renameItem = new MenuItem { Header = "重命名窗格…" };
+            renameItem.Click += (_, _) => _ = RenamePaneAsync(pane);
+            menu.Items.Add(renameItem);
+            var closeOthers = new MenuItem { Header = "关闭其他窗格" };
+            closeOthers.Click += (_, _) =>
+            {
+                if (_tab is not null && TryFindWorkspace() is { } workspace) workspace.CloseOtherPanes(_tab, pane);
+            };
+            menu.Items.Add(closeOthers);
+            var closePane = new MenuItem { Header = "关闭窗格" };
+            closePane.Click += (_, _) =>
+            {
+                if (_tab is not null && TryFindWorkspace() is { } workspace) workspace.ClosePane(_tab, pane);
+            };
+            menu.Items.Add(closePane);
+            header.ContextMenu = menu;
             var view = new TerminalPageView { DataContext = pane.Session };
             Grid.SetRow(view, 1);
             wrapper.Children.Add(header);
@@ -133,28 +134,52 @@ public partial class TerminalTabView : UserControl
             host.AddHandler(PointerPressedEvent, (_, _) => _tab.ActivePane = pane, RoutingStrategies.Tunnel);
             Grid.SetColumn(host, column);
             Grid.SetRow(host, row);
+            if (panes.Count == 3 && i == 2)
+            {
+                Grid.SetColumnSpan(host, 3);
+                header.ContextMenu = menu;
+            }
             Root.Children.Add(host);
         }
 
-        if (useSplitter)
+        if (columns == 2 && panes.Count > 1)
         {
             var splitter = new GridSplitter
             {
                 Background = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)),
-                ResizeDirection = _tab.SplitOrientation == SplitOrientation.Columns
-                    ? GridResizeDirection.Columns
-                    : GridResizeDirection.Rows,
+                ResizeDirection = GridResizeDirection.Columns,
+                ResizeBehavior = GridResizeBehavior.PreviousAndNext,
             };
-            if (_tab.SplitOrientation == SplitOrientation.Columns)
+            Grid.SetColumn(splitter, 1);
+            Grid.SetRow(splitter, 0);
+            if (panes.Count >= 4) Grid.SetRowSpan(splitter, 3);
+            splitter.PointerReleased += (_, _) =>
             {
-                Grid.SetColumn(splitter, 1);
-                Grid.SetRow(splitter, 0);
-            }
-            else
+                if (_tab is null) return;
+                var left = Root.ColumnDefinitions[0].ActualWidth;
+                var right = Root.ColumnDefinitions[2].ActualWidth;
+                if (left + right > 0) _tab.ColumnRatio = Math.Clamp(left / (left + right), 0.1, 0.9);
+            };
+            Root.Children.Add(splitter);
+        }
+        if (rows == 2)
+        {
+            var splitter = new GridSplitter
             {
-                Grid.SetColumn(splitter, 0);
-                Grid.SetRow(splitter, 1);
-            }
+                Background = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)),
+                ResizeDirection = GridResizeDirection.Rows,
+                ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+            };
+            Grid.SetColumn(splitter, 0);
+            Grid.SetRow(splitter, 1);
+            if (columns == 2) Grid.SetColumnSpan(splitter, 3);
+            splitter.PointerReleased += (_, _) =>
+            {
+                if (_tab is null) return;
+                var top = Root.RowDefinitions[0].ActualHeight;
+                var bottom = Root.RowDefinitions[2].ActualHeight;
+                if (top + bottom > 0) _tab.RowRatio = Math.Clamp(top / (top + bottom), 0.1, 0.9);
+            };
             Root.Children.Add(splitter);
         }
     }

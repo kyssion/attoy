@@ -146,6 +146,11 @@ public sealed class TerminalEmulator
     public bool MouseAnyMotion { get; private set; }
     public bool MouseSgrEncoding { get; private set; }
     public bool MouseUrxvtEncoding { get; private set; }
+    public bool FocusReporting { get; private set; }
+    /// <summary>DECSCUSR cursor style: 0 default, 1/2 block, 3/4 underline, 5/6 bar (odd blinks).</summary>
+    public int CursorStyle { get; private set; }
+    public int KittyKeyboardFlags { get; private set; }
+    private readonly Stack<int> _kittyKeyboardStack = new();
     public TerminalStyle CurrentStyle => _style;
 
     public event Action<string>? TitleChanged;
@@ -721,7 +726,7 @@ public sealed class TerminalEmulator
     private static int[] ParseParams(string raw, out char prefix)
     {
         prefix = '\0';
-        if (raw.Length > 0 && raw[0] is '?' or '>' or '!' or '=')
+        if (raw.Length > 0 && raw[0] is '?' or '>' or '!' or '=' or '<')
         {
             prefix = raw[0];
             raw = raw[1..];
@@ -748,6 +753,24 @@ public sealed class TerminalEmulator
     private void DispatchCsi(char final, string raw)
     {
         var p = ParseParams(raw, out var prefix);
+        if (final == 'u' && prefix is '>' or '<' or '=' or '?')
+        {
+            if (prefix == '>')
+            {
+                _kittyKeyboardStack.Push(KittyKeyboardFlags);
+                KittyKeyboardFlags = RawParam(p, 0, 0);
+            }
+            else if (prefix == '<')
+            {
+                var count = Math.Max(1, RawParam(p, 0, 1));
+                while (count-- > 0 && _kittyKeyboardStack.Count > 0)
+                    KittyKeyboardFlags = _kittyKeyboardStack.Pop();
+                if (_kittyKeyboardStack.Count == 0) KittyKeyboardFlags = 0;
+            }
+            else if (prefix == '=') KittyKeyboardFlags = RawParam(p, 0, 0);
+            else QueueResponse($"\x1b[?{KittyKeyboardFlags}u");
+            return;
+        }
         if (prefix == '?' || prefix == '>' || prefix == '!')
         {
             if (final is 'h' or 'l' && prefix == '?')
@@ -820,7 +843,19 @@ public sealed class TerminalEmulator
                 if (p.Length == 0) SaveCursor();
                 break;
             case 'u':
-                RestoreCursor();
+                if (raw.Length > 0 && raw.EndsWith(' '))
+                {
+                    var style = raw.TrimEnd(' ');
+                    CursorStyle = int.TryParse(style, out var parsed) ? Math.Clamp(parsed, 0, 6) : 0;
+                }
+                else RestoreCursor();
+                break;
+            case 'q':
+                if (raw.EndsWith(' '))
+                {
+                    var value = raw.TrimEnd(' ');
+                    CursorStyle = int.TryParse(value, out var parsedStyle) ? Math.Clamp(parsedStyle, 0, 6) : 0;
+                }
                 break;
             case 'b':
                 for (var i = 0; i < Param(p, 0, 1); i++) Print(_lastPrinted);
@@ -853,6 +888,7 @@ public sealed class TerminalEmulator
             case 1003: MouseAnyMotion = on; if (on) { MouseReporting = true; MouseButtonMotion = true; } break;
             case 1006: MouseSgrEncoding = on; break;
             case 1015: MouseUrxvtEncoding = on; if (on) MouseReporting = true; break;
+            case 1004: FocusReporting = on; break;
             case 2026: SynchronizedOutput = on; break;
         }
     }

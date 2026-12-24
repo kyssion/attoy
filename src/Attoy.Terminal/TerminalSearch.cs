@@ -3,7 +3,10 @@ using System.Text.RegularExpressions;
 
 namespace Attoy.Terminal;
 
-public readonly record struct TerminalMatch(int Row, int StartColumn, int EndColumn);
+public readonly record struct TerminalMatch(int Row, int StartColumn, int EndColumn, int EndRow = -1)
+{
+    public int EffectiveEndRow => EndRow < 0 ? Row : EndRow;
+}
 
 /// <summary>Text search and HTTP link detection over terminal logical lines.</summary>
 public static class TerminalSearch
@@ -24,10 +27,10 @@ public static class TerminalSearch
             catch (ArgumentException) { return result; }
         }
         var comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        for (var row = 0; row < term.TotalLines; row++)
+        foreach (var paragraph in BuildParagraphs(term))
         {
-            var line = term.GetLogicalLine(row);
-            var (text, columns) = BuildLineText(line);
+            var text = paragraph.Text;
+            if (text.Length == 0 || paragraph.CharRows.Count == 0) continue;
             if (pattern is not null)
             {
                 try
@@ -38,8 +41,7 @@ public static class TerminalSearch
                         var found = match.Index;
                         var endChar = found + match.Length - 1;
                         if (wholeWord && !IsWholeWord(text, found, endChar)) continue;
-                        if (found < columns.Count && endChar < columns.Count)
-                            result.Add(new TerminalMatch(row, columns[found], columns[endChar]));
+                        AddParagraphMatch(result, paragraph, found, endChar);
                     }
                 }
                 catch (RegexMatchTimeoutException) { }
@@ -56,12 +58,22 @@ public static class TerminalSearch
                     index = found + 1;
                     continue;
                 }
-                if (found < columns.Count && endChar < columns.Count)
-                    result.Add(new TerminalMatch(row, columns[found], columns[endChar]));
+                AddParagraphMatch(result, paragraph, found, endChar);
                 index = found + Math.Max(1, query.Length);
             }
         }
         return result;
+    }
+
+    private static void AddParagraphMatch(List<TerminalMatch> result, TextParagraph paragraph, int startChar, int endChar)
+    {
+        startChar = Math.Clamp(startChar, 0, paragraph.CharRows.Count - 1);
+        endChar = Math.Clamp(endChar, 0, paragraph.CharRows.Count - 1);
+        result.Add(new TerminalMatch(
+            paragraph.CharRows[startChar],
+            paragraph.CharColumns[startChar],
+            paragraph.CharColumns[endChar],
+            paragraph.CharRows[endChar]));
     }
 
     private static bool IsWholeWordChar(char ch) => char.IsLetterOrDigit(ch) || ch == '_';
@@ -157,8 +169,29 @@ public static class TerminalSearch
                         return trimmed;
                 }
             }
+            if (!string.IsNullOrEmpty(term.CurrentDirectory))
+            {
+                foreach (Match match in RelativeFileRegex().Matches(paragraph.Text))
+                {
+                    var token = TrimPath(match.Value);
+                    if (charIndex < match.Index || charIndex >= match.Index + token.Length) continue;
+                    var pathOnly = StripLineSuffix(token);
+                    try
+                    {
+                        var candidate = Path.GetFullPath(Path.Combine(term.CurrentDirectory, pathOnly));
+                        if (File.Exists(candidate) || Directory.Exists(candidate)) return candidate;
+                    }
+                    catch (Exception) { }
+                }
+            }
         }
         return null;
+    }
+
+    public static string StripLineSuffix(string token)
+    {
+        var match = Regex.Match(token, @"^(.+?)(?::\d+){1,2}$");
+        return match.Success ? match.Groups[1].Value : token;
     }
 
     public static IReadOnlyList<string> FindUrls(TerminalEmulator term)
@@ -195,6 +228,7 @@ public static class TerminalSearch
     private static Regex LinkUriRegex() => new(@"(?:https?|file|vscode)://[^\s<>""']+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static Regex PosixPathRegex() => new(@"(?<![\w:/])/(?:[A-Za-z0-9._@%+\-]+/)*[A-Za-z0-9._@%+\-]+(?::\d+(?::\d+)?)?", RegexOptions.Compiled);
     private static Regex WindowsPathRegex() => new(@"[A-Za-z]:\\[^\s<>""']+", RegexOptions.Compiled);
+    private static Regex RelativeFileRegex() => new(@"(?<![\w:/.\\-])(?:[A-Za-z0-9._@%+\-]+/)*[A-Za-z0-9._@%+\-]+\.[A-Za-z0-9._@%+\-]+(?::\d+(?::\d+)?)?", RegexOptions.Compiled);
 
     public static string TrimPath(string value)
     {

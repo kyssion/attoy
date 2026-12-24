@@ -4,7 +4,7 @@ using Attoy.Protocols.Ssh;
 
 namespace Attoy.App.Services;
 
-public sealed record SshConnectionCredentials(string? Password, string? IdentityFile, string? Passphrase, bool UseAgent, string? PrivateKeyData = null, bool UseKerberos = false);
+public sealed record SshConnectionCredentials(string? Password, string? IdentityFile, string? Passphrase, bool UseAgent, string? PrivateKeyData = null, bool UseKerberos = false, string? CertificateData = null);
 
 /// <summary>
 /// Maps a saved host record and global connection settings into the SSH adapter options.
@@ -32,6 +32,7 @@ public static class SshConnectionFactory
         if (string.IsNullOrWhiteSpace(host.User)) throw new ArgumentException("host user is required", nameof(host));
 
         var timeoutSeconds = ReadInt(settings, "connection_timeout_seconds", 15, 1, 300);
+        var reconnectPolicy = ReadString(settings, "connection_reconnect", "on");
         var globalKeepAlive = ReadInt(settings, "connection_keepalive_seconds", 30, 0, 3600);
         var keepAliveSeconds = host.KeepAliveSeconds ?? globalKeepAlive;
         var keepAliveCountMax = host.KeepAliveCountMax ?? 3;
@@ -44,6 +45,7 @@ public static class SshConnectionFactory
             Password = credentials.Password,
             PrivateKeyPath = credentials.IdentityFile,
             PrivateKeyData = credentials.PrivateKeyData,
+            CertificateData = credentials.CertificateData,
             PrivateKeyPassphrase = credentials.Passphrase,
             UseAgent = credentials.UseAgent,
             UseKerberos = credentials.UseKerberos || host.AuthMethod == HostAuthMethod.KerberosGssapi,
@@ -54,7 +56,7 @@ public static class SshConnectionFactory
             ConnectTimeout = TimeSpan.FromSeconds(timeoutSeconds),
             KeepAliveInterval = TimeSpan.FromSeconds(Math.Max(0, keepAliveSeconds)),
             KeepAliveCountMax = Math.Max(1, keepAliveCountMax),
-            AutoReconnect = host.AutoReconnect,
+            AutoReconnect = host.AutoReconnect || string.Equals(reconnectPolicy, "on", StringComparison.OrdinalIgnoreCase),
             IdentitiesOnly = host.IdentitiesOnly ?? false,
             ForwardAgent = host.AgentForwarding,
             ForwardX11 = host.X11Forwarding,
@@ -64,6 +66,13 @@ public static class SshConnectionFactory
             ProxyCommand = proxyCommand ?? host.ProxyCommand,
             JumpHops = jumpHops ?? [],
         };
+    }
+
+    private static string ReadString(SettingsService? settings, string key, string fallback)
+    {
+        if (settings is null) return fallback;
+        try { return settings.GetString(key); }
+        catch (SettingException) { return fallback; }
     }
 
     private static int ReadInt(SettingsService? settings, string key, int fallback, int min, int max)

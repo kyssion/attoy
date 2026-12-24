@@ -312,6 +312,188 @@ public sealed class LinuxSecretServiceKeyStore : IKeyStore
     }
 }
 
+
+/// <summary>macOS Keychain via Security.framework SecItemAdd/CopyMatching/Delete (no CLI subprocess).</summary>
+public sealed class MacSecItemKeyStore : IKeyStore
+{
+    private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+    private const string SecurityFramework = "/System/Library/Frameworks/Security.framework/Security";
+    private const string LibSystem = "/usr/lib/libSystem.B.dylib";
+    private const int ErrSecItemNotFound = -25300;
+    private const int ErrSecDuplicateItem = -25299;
+    private const uint Utf8 = 0x08000100;
+
+    private readonly string _service;
+    private static readonly Lazy<Symbols?> Resolved = new(LoadSymbols);
+
+    private sealed class Symbols
+    {
+        public IntPtr SecClass;
+        public IntPtr SecClassGenericPassword;
+        public IntPtr SecAttrService;
+        public IntPtr SecAttrAccount;
+        public IntPtr SecValueData;
+        public IntPtr SecReturnData;
+        public IntPtr SecMatchLimit;
+        public IntPtr SecMatchLimitOne;
+        public IntPtr BooleanTrue;
+        public IntPtr KeyCallbacks;
+        public IntPtr ValueCallbacks;
+    }
+
+    public MacSecItemKeyStore(string service = "dev.attoy.app") => _service = service;
+
+    public static bool IsAvailable => OperatingSystem.IsMacOS();
+
+    [DllImport(LibSystem)] private static extern IntPtr dlopen(string path, int mode);
+    [DllImport(LibSystem)] private static extern IntPtr dlsym(IntPtr handle, string symbol);
+    [DllImport(CoreFoundation)] private static extern IntPtr CFStringCreateWithCString(IntPtr alloc, string value, uint encoding);
+    [DllImport(CoreFoundation)] private static extern IntPtr CFDataCreate(IntPtr alloc, byte[] bytes, nint length);
+    [DllImport(CoreFoundation)] private static extern IntPtr CFDictionaryCreate(IntPtr alloc, IntPtr[] keys, IntPtr[] values, nint count, IntPtr keyCallbacks, IntPtr valueCallbacks);
+    [DllImport(CoreFoundation)] private static extern void CFRelease(IntPtr value);
+    [DllImport(CoreFoundation)] private static extern nint CFDataGetLength(IntPtr data);
+    [DllImport(CoreFoundation)] private static extern IntPtr CFDataGetBytePtr(IntPtr data);
+    [DllImport(SecurityFramework)] private static extern int SecItemAdd(IntPtr attributes, IntPtr result);
+    [DllImport(SecurityFramework)] private static extern int SecItemCopyMatching(IntPtr query, out IntPtr result);
+    [DllImport(SecurityFramework)] private static extern int SecItemDelete(IntPtr query);
+
+    private static IntPtr LoadConstant(IntPtr handle, string name, bool pointerVariable)
+    {
+        var symbol = dlsym(handle, name);
+        if (symbol == IntPtr.Zero) return IntPtr.Zero;
+        return pointerVariable ? Marshal.ReadIntPtr(symbol) : symbol;
+    }
+
+    private static Symbols? LoadSymbols()
+    {
+        if (!OperatingSystem.IsMacOS()) return null;
+        try
+        {
+            var sec = dlopen(SecurityFramework, 2);
+            var cf = dlopen(CoreFoundation, 2);
+            if (sec == IntPtr.Zero || cf == IntPtr.Zero) return null;
+            var symbols = new Symbols
+            {
+                SecClass = LoadConstant(sec, "kSecClass", true),
+                SecClassGenericPassword = LoadConstant(sec, "kSecClassGenericPassword", true),
+                SecAttrService = LoadConstant(sec, "kSecAttrService", true),
+                SecAttrAccount = LoadConstant(sec, "kSecAttrAccount", true),
+                SecValueData = LoadConstant(sec, "kSecValueData", true),
+                SecReturnData = LoadConstant(sec, "kSecReturnData", true),
+                SecMatchLimit = LoadConstant(sec, "kSecMatchLimit", true),
+                SecMatchLimitOne = LoadConstant(sec, "kSecMatchLimitOne", true),
+                BooleanTrue = LoadConstant(cf, "kCFBooleanTrue", true),
+                KeyCallbacks = LoadConstant(sec, "kCFTypeDictionaryKeyCallBacks", false),
+                ValueCallbacks = LoadConstant(sec, "kCFTypeDictionaryValueCallBacks", false),
+            };
+            if (symbols.SecClass == IntPtr.Zero || symbols.KeyCallbacks == IntPtr.Zero || symbols.ValueCallbacks == IntPtr.Zero) return null;
+            return symbols;
+        }
+        catch (Exception) { return null; }
+    }
+
+    private IntPtr Query(Symbols symbols, string account, bool includeReturn, out List<IntPtr> strings)
+    {
+        strings = [];
+        var keys = new List<IntPtr> { symbols.SecClass, symbols.SecAttrService, symbols.SecAttrAccount };
+        var values = new List<IntPtr> { symbols.SecClassGenericPassword, Str(symbols, _service), Str(symbols, account) };
+        strings.AddRange(values.Skip(1));
+        if (includeReturn)
+        {
+            keys.Add(symbols.SecReturnData);
+            values.Add(symbols.BooleanTrue);
+            keys.Add(symbols.SecMatchLimit);
+            values.Add(symbols.SecMatchLimitOne);
+        }
+        return CFDictionaryCreate(IntPtr.Zero, keys.ToArray(), values.ToArray(), keys.Count, symbols.KeyCallbacks, symbols.ValueCallbacks);
+    }
+
+    private static IntPtr Str(Symbols symbols, string value) => CFStringCreateWithCString(IntPtr.Zero, value, Utf8);
+
+    private static void Release(IntPtr value)
+    {
+        if (value != IntPtr.Zero) CFRelease(value);
+    }
+
+    public byte[]? GetKey(string name)
+    {
+        if (!OperatingSystem.IsMacOS()) throw new VaultException("SecItem key store is only available on macOS");
+        var symbols = Resolved.Value ?? throw new VaultException("Security.framework symbols unavailable");
+        var query = IntPtr.Zero;
+        List<IntPtr> strings = [];
+        try
+        {
+            query = Query(symbols, name, includeReturn: true, out strings);
+            var status = SecItemCopyMatching(query, out var result);
+            if (status == ErrSecItemNotFound) return null;
+            if (status != 0) throw new VaultException($"keychain read failed (OSStatus {status})");
+            try
+            {
+                var length = (int)CFDataGetLength(result);
+                if (length <= 0) return [];
+                var bytes = new byte[length];
+                Marshal.Copy(CFDataGetBytePtr(result), bytes, 0, length);
+                return bytes;
+            }
+            finally { Release(result); }
+        }
+        finally
+        {
+            foreach (var value in strings) Release(value);
+            Release(query);
+        }
+    }
+
+    public void SetKey(string name, byte[] key)
+    {
+        if (!OperatingSystem.IsMacOS()) throw new VaultException("SecItem key store is only available on macOS");
+        var symbols = Resolved.Value ?? throw new VaultException("Security.framework symbols unavailable");
+        DeleteKey(name);
+        var keys = new[]
+        {
+            symbols.SecClass, symbols.SecAttrService, symbols.SecAttrAccount, symbols.SecValueData,
+        };
+        var service = Str(symbols, _service);
+        var account = Str(symbols, name);
+        var data = CFDataCreate(IntPtr.Zero, key, key.Length);
+        var values = new[] { symbols.SecClassGenericPassword, service, account, data };
+        var attributes = IntPtr.Zero;
+        try
+        {
+            attributes = CFDictionaryCreate(IntPtr.Zero, keys, values, keys.Length, symbols.KeyCallbacks, symbols.ValueCallbacks);
+            var status = SecItemAdd(attributes, IntPtr.Zero);
+            if (status != 0) throw new VaultException($"keychain write failed (OSStatus {status})");
+        }
+        finally
+        {
+            Release(service);
+            Release(account);
+            Release(data);
+            Release(attributes);
+        }
+    }
+
+    public void DeleteKey(string name)
+    {
+        if (!OperatingSystem.IsMacOS()) throw new VaultException("SecItem key store is only available on macOS");
+        var symbols = Resolved.Value ?? throw new VaultException("Security.framework symbols unavailable");
+        var query = IntPtr.Zero;
+        List<IntPtr> strings = [];
+        try
+        {
+            query = Query(symbols, name, includeReturn: false, out strings);
+            var status = SecItemDelete(query);
+            if (status != 0 && status != ErrSecItemNotFound && status != ErrSecDuplicateItem)
+                throw new VaultException($"keychain delete failed (OSStatus {status})");
+        }
+        finally
+        {
+            foreach (var value in strings) Release(value);
+            Release(query);
+        }
+    }
+}
+
 public static class PlatformKeyStore
 {
     /// <summary>
@@ -323,6 +505,8 @@ public static class PlatformKeyStore
     {
         if (string.Equals(Environment.GetEnvironmentVariable("ATTOY_KEYSTORE"), "file", StringComparison.OrdinalIgnoreCase))
             return new FileKeyStore(Path.Combine(dataDirectory, "keystore"));
+        if (MacSecItemKeyStore.IsAvailable)
+            return new MacSecItemKeyStore();
         if (MacKeychainKeyStore.IsAvailable)
             return new MacKeychainKeyStore();
         if (OperatingSystem.IsWindows())

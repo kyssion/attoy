@@ -339,4 +339,35 @@ public sealed class TmdsSshSessionIntegrationTests
             s.Write(data);
         }
     }
+
+    [TestMethod]
+    public async Task Batch_prompt_handler_answers_keyboard_interactive_rounds()
+    {
+        RequireFixture();
+        if (_kbiPort == 0) Assert.Inconclusive("set ATTOY_SSH_IT_KBI_PORT to exercise batch keyboard-interactive");
+        var batches = new List<IReadOnlyList<SshPrompt>>();
+        var options = new SshConnectOptions
+        {
+            Host = "127.0.0.1",
+            Port = _kbiPort,
+            User = "spike",
+            KnownHostsPath = Path.Combine(_dir, "known_hosts_kbi_batch"),
+            BatchPromptHandler = (host, port, user, prompts, attempt, _) =>
+            {
+                batches.Add(prompts);
+                IReadOnlyList<string> answers = prompts.Select(prompt =>
+                    prompt.Prompt.Contains("Verification", StringComparison.OrdinalIgnoreCase) ? "123456" : "secret").ToList();
+                return ValueTask.FromResult<IReadOnlyList<string>?>(answers);
+            },
+            HostKeyVerifier = (_, _) => ValueTask.FromResult(SshHostKeyDecision.TrustAndSave),
+        };
+        await using var session = new TmdsSshSession(options);
+        await session.ConnectAsync();
+        await AssertShellMarkerAsync(session);
+        Assert.IsNotEmpty(batches);
+        var all = batches.SelectMany(batch => batch).ToList();
+        Assert.IsGreaterThanOrEqualTo(2, all.Count);
+        Assert.IsTrue(all.Any(prompt => prompt.Prompt.Contains("Verification", StringComparison.OrdinalIgnoreCase)));
+    }
+
 }

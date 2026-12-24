@@ -45,6 +45,8 @@
         <Button Content="剪切" Command="{Binding CutSelectionCommand}" FontSize="12" Padding="8,3" />
         <Button Content="粘贴" Command="{Binding PasteCommand}" FontSize="12" Padding="8,3" />
         <Button Content="全选" Command="{Binding SelectAllCommand}" FontSize="12" Padding="8,3" />
+        <Button Content="权限…" Click="OnPermissions" FontSize="12" Padding="8,3" />
+        <Button Content="属主…" Click="OnOwner" FontSize="12" Padding="8,3" />
         <TextBlock Text="{Binding SelectionText}" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
       </StackPanel>
     </StackPanel>

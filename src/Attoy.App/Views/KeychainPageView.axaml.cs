@@ -57,4 +57,30 @@ public partial class KeychainPageView : UserControl
             Vm.ErrorMessage = "导出私钥失败：" + ex.Message;
         }
     }
+
+    private async void OnRename(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { SelectedEntry: { } selected } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var dialog = new TextInputDialog("重命名密钥", selected.Name);
+        var name = await dialog.ShowDialog<string?>(owner);
+        if (!string.IsNullOrWhiteSpace(name)) vm.RenameSelected(name);
+    }
+
+    private async void OnImportCertificate(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { SelectedEntry: not null } vm || TopLevel.GetTopLevel(this) is not { } top) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "选择 OpenSSH 用户证书（*-cert.pub）",
+            AllowMultiple = false,
+        });
+        if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+        try { vm.SetCertificateForSelected(await File.ReadAllTextAsync(path)); }
+        catch (Exception ex) { vm.ErrorMessage = "读取证书失败：" + ex.Message; }
+    }
+
+    private void OnClearCertificate(object? sender, RoutedEventArgs e) => Vm?.ClearCertificateForSelected();
+
+    private void OnDeploy(object? sender, RoutedEventArgs e) => Vm?.RequestDeploySelected();
+
 }

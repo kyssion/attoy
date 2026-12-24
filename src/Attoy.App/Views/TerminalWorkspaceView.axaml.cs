@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Attoy.App.ViewModels;
 
 namespace Attoy.App.Views;
@@ -16,6 +17,8 @@ public partial class TerminalWorkspaceView : UserControl
     private Point _pressPoint;
     private PointerPressedEventArgs? _pressArgs;
     private bool _dragStarted;
+    private DispatcherTimer? _hoverTimer;
+    private TerminalTabViewModel? _hoverTab;
 
     public TerminalWorkspaceView()
     {
@@ -47,9 +50,12 @@ public partial class TerminalWorkspaceView : UserControl
     {
         if (sender is Control { DataContext: TerminalTabViewModel tab } && Workspace is { } workspace)
         {
-            _menuTab = tab;
             workspace.SelectTab(tab);
-            _ = RenameSelectedAsync(workspace);
+            if (workspace.DoubleClickAction == "rename")
+            {
+                _menuTab = tab;
+                _ = RenameSelectedAsync(workspace);
+            }
             e.Handled = true;
         }
     }
@@ -113,6 +119,34 @@ public partial class TerminalWorkspaceView : UserControl
         var targetIndex = workspace.Tabs.IndexOf(target);
         workspace.MoveTabTo(dragged, targetIndex);
         e.Handled = true;
+    }
+
+    private void OnTabPointerEntered(object? sender, PointerEventArgs e)
+    {
+        if (sender is Control { DataContext: TerminalTabViewModel tab } && Workspace is { HoverSwitchTabs: true } workspace &&
+            !ReferenceEquals(tab, workspace.SelectedTab))
+        {
+            _hoverTab = tab;
+            _hoverTimer?.Stop();
+            _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            _hoverTimer.Tick += (_, _) =>
+            {
+                _hoverTimer?.Stop();
+                if (_hoverTab is not null && ReferenceEquals(_hoverTab, tab)) workspace.SelectTab(tab);
+            };
+            _hoverTimer.Start();
+        }
+    }
+
+    private void OnTabPointerExited(object? sender, PointerEventArgs e)
+    {
+        _hoverTimer?.Stop();
+        _hoverTab = null;
+    }
+
+    private void OnMoveNewWindowMenu(object? sender, RoutedEventArgs e)
+    {
+        if (_menuTab is not null && Workspace is { } workspace) workspace.RequestMoveTabToNewWindow(_menuTab);
     }
 
     private void ApplyMenuTabColor(string? color)

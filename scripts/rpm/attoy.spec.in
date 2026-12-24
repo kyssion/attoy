@@ -1,0 +1,23 @@
+Name: attoy
+Version: __VERSION__
+Release: 1
+Summary: Cross-platform SSH terminal workspace
+License: MIT
+BuildArch: __ARCH__
+Source0: %{name}-__RID__.tar.gz
+
+%description
+Attoy is a cross-platform SSH/terminal workspace built with .NET 10 and Avalonia.
+
+%install
+mkdir -p %{buildroot}/usr/lib/attoy %{buildroot}/usr/bin %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/64x64/apps
+cp -R %{_sourcedir}/attoy-__RID__/* %{buildroot}/usr/lib/attoy/
+ln -s /usr/lib/attoy/attoy %{buildroot}/usr/bin/attoy
+cp %{_sourcedir}/attoy.desktop %{buildroot}/usr/share/applications/attoy.desktop
+cp %{_sourcedir}/attoy.png %{buildroot}/usr/share/icons/hicolor/64x64/apps/attoy.png
+
+%files
+/usr/lib/attoy
+/usr/bin/attoy
+/usr/share/applications/attoy.desktop
+/usr/share/icons/hicolor/64x64/apps/attoy.png

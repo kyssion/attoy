@@ -1,0 +1,12 @@
+[
+  { "name": "sgr-rgb-and-bright", "input": "\u001b[38;2;10;20;30mR\u001b[1;31mB\u001b[0m", "row": 0, "expect": "RB" },
+  { "name": "cursor-move-erase", "input": "hello\r\nworld\u001b[1;1H\u001b[K", "row": 0, "expect": "" },
+  { "name": "alt-screen-restore", "input": "main\r\n\u001b[?1049halt\u001b[?1049l", "row": 0, "expect": "main" },
+  { "name": "wide-and-combining", "input": "e\u0301 中文 ok", "row": 0, "expect": "e\u0301 中文 ok" },
+  { "name": "osc8-link", "input": "\u001b]8;;https://example.test/x\u001b\\link\u001b]8;;\u001b\\", "row": 0, "expect": "link" },
+  { "name": "bracketed-paste-mode", "input": "\u001b[?2004h", "row": 0, "expect": "", "bracketedPaste": true },
+  { "name": "synchronized-output-mode", "input": "\u001b[?2026h", "row": 0, "expect": "", "synchronizedOutput": true },
+  { "name": "focus-reporting-mode", "input": "\u001b[?1004h", "row": 0, "expect": "", "focusReporting": true },
+  { "name": "decscusr-bar", "input": "\u001b[6 q", "row": 0, "expect": "", "cursorStyle": 6 },
+  { "name": "mouse-sgr-urxvt", "input": "\u001b[?1000h\u001b[?1006h\u001b[?1015h", "row": 0, "expect": "", "mouseReporting": true, "sgr": true, "urxvt": true }
+]

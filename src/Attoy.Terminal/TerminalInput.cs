@@ -100,6 +100,18 @@ public static class TerminalInput
         return $"\x1b[{tildeCode};{mods}~";
     }
 
+    /// <summary>Encodes a Kitty keyboard protocol CSI-u key event.</summary>
+    public static byte[] EncodeKittyKey(int keyCode, TerminalModifiers modifiers = TerminalModifiers.None, int eventType = 1)
+    {
+        var mods = modifiers == TerminalModifiers.None ? 0 : 1 + ((int)modifiers & 7);
+        var text = mods == 0 && eventType == 1
+            ? $"\x1b[{keyCode}u"
+            : eventType == 1
+                ? $"\x1b[{keyCode};{mods}u"
+                : $"\x1b[{keyCode};{(mods == 0 ? 1 : mods)}:{eventType}u";
+        return Encoding.ASCII.GetBytes(text);
+    }
+
     /// <summary>Encodes a control character (Ctrl+letter), with optional Alt prefix.</summary>
     public static byte[] EncodeControl(char letter, bool alt = false)
     {

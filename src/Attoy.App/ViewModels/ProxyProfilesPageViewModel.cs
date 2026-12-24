@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Net.Sockets;
 using Attoy.Core.Proxies;
 using Attoy.Core.Settings;
 using Attoy.Core.Records;
@@ -25,12 +26,15 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
     private readonly SettingsService? _settings;
     private byte[]? _editingRevision;
     private bool _loading;
+    private readonly Func<string, int, CancellationToken, Task> _probe;
 
-    public ProxyProfilesPageViewModel(ProxyProfileCatalog catalog, VaultStore? vault = null, SettingsService? settings = null)
+    public ProxyProfilesPageViewModel(ProxyProfileCatalog catalog, VaultStore? vault = null, SettingsService? settings = null,
+        Func<string, int, CancellationToken, Task>? probe = null)
     {
         _catalog = catalog;
         _vault = vault;
         _settings = settings;
+        _probe = probe ?? DefaultProbeAsync;
         GlobalProxyOptions.Add(new ProxyGlobalOption(string.Empty, "直连（未设置全局代理）"));
         _selectedGlobalProxy = GlobalProxyOptions[0];
         TypeOptions =
@@ -92,6 +96,54 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
 
     public string StatusMessage { get; private set; } = string.Empty;
     public bool HasStatus => !string.IsNullOrEmpty(StatusMessage);
+
+    private static async Task DefaultProbeAsync(string address, int port, CancellationToken cancellationToken)
+    {
+        using var client = new TcpClient();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        await client.ConnectAsync(address, port, timeout.Token);
+    }
+
+    [RelayCommand]
+    private async Task TestConnectionAsync()
+    {
+        var address = Address.Trim();
+        var port = 0;
+        if (!IsEditorOpen && SelectedProfile is { } selected)
+        {
+            address = selected.Profile.Address;
+            port = selected.Profile.Port;
+        }
+        else if (!int.TryParse(PortText.Trim(), out port) || port is < 1 or > 65535)
+        {
+            StatusMessage = "测试连接失败：代理端口必须在 1–65535 之间。";
+            OnPropertyChanged(nameof(StatusMessage));
+            OnPropertyChanged(nameof(HasStatus));
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            StatusMessage = "测试连接失败：请填写代理地址。";
+            OnPropertyChanged(nameof(StatusMessage));
+            OnPropertyChanged(nameof(HasStatus));
+            return;
+        }
+        try
+        {
+            StatusMessage = $"正在测试 {address}:{port}…";
+            OnPropertyChanged(nameof(StatusMessage));
+            OnPropertyChanged(nameof(HasStatus));
+            await _probe(address, port, CancellationToken.None);
+            StatusMessage = $"代理端点可连接：{address}:{port}（TCP 可达；完整 SOCKS5/HTTP 握手在连接主机时验证）";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"测试连接失败：{address}:{port} 不可达（{ex.Message}）";
+        }
+        OnPropertyChanged(nameof(StatusMessage));
+        OnPropertyChanged(nameof(HasStatus));
+    }
 
     [RelayCommand]
     private void BeginNew()

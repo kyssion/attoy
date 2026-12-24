@@ -55,6 +55,8 @@ jobs:
           NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
           NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
           NOTARY_APP_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: ./scripts/package.sh "$RID"
       - name: Upload release assets
         uses: softprops/action-gh-release@v2
@@ -64,3 +66,4 @@ jobs:
           files: |
             artifacts/Attoy-${{ env.RID }}.*
             artifacts/SHA256SUMS-${{ env.RID }}.txt
+            artifacts/Attoy-win-x64-setup.exe

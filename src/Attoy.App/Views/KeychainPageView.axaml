@@ -67,10 +67,15 @@
           <StackPanel IsVisible="{Binding HasSelection}" Spacing="8">
             <TextBlock Text="{Binding SelectedEntry.Name}" FontWeight="SemiBold" />
             <TextBlock Text="{Binding SelectedEntry.KeyType}" FontSize="12" Opacity="0.7" />
+            <TextBlock Text="{Binding SelectedEntry.CertificateSummary}" FontSize="12" Opacity="0.7" />
             <TextBox Text="{Binding SelectedEntry.PublicKey}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="monospace" FontSize="11" Height="72" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="复制公钥" Click="OnCopyPublicKey" />
+              <Button Content="重命名…" Click="OnRename" />
               <Button Content="导出私钥…" Click="OnExportPrivateKey" />
+              <Button Content="导入证书…" Click="OnImportCertificate" />
+              <Button Content="清除证书" Click="OnClearCertificate" />
+              <Button Content="部署到当前会话" Click="OnDeploy" />
               <Button Content="删除…" Command="{Binding RequestDeleteCommand}" />
             </StackPanel>
           </StackPanel>

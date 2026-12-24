@@ -104,6 +104,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     [ObservableProperty] private bool _showHidden;
     [ObservableProperty] private FileSortMode _sortMode = FileSortMode.Name;
     [ObservableProperty] private bool _sortDescending;
+    [ObservableProperty] private TransferConflictPolicy _pasteConflictPolicy = TransferConflictPolicy.KeepBoth;
     [ObservableProperty] private FileEntryItem? _selectedEntry;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
@@ -327,6 +328,44 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
     }
 
+    public async Task ChangePermissionsAsync(string mode)
+    {
+        var items = EffectiveSelection();
+        if (items.Count == 0) return;
+        try
+        {
+            UnixPermissionParser.ParseMode(mode);
+            ErrorMessage = string.Empty;
+            foreach (var item in items)
+                await Backend.SetPermissionsAsync(item.Entry.FullPath, mode);
+            StatusMessage = $"已修改 {items.Count} 项权限为 {mode}";
+            await RefreshCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "修改权限失败：" + ex.Message;
+        }
+    }
+
+    public async Task ChangeOwnerAsync(string owner)
+    {
+        var items = EffectiveSelection();
+        if (items.Count == 0) return;
+        try
+        {
+            UnixPermissionParser.ParseOwner(owner);
+            ErrorMessage = string.Empty;
+            foreach (var item in items)
+                await Backend.SetOwnerAsync(item.Entry.FullPath, owner);
+            StatusMessage = $"已修改 {items.Count} 项属主为 {owner}";
+            await RefreshCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "修改属主失败：" + ex.Message;
+        }
+    }
+
     public async Task DeleteSelectedAsync()
     {
         var items = EffectiveSelection();
@@ -373,21 +412,36 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
         var targetDir = Backend.Normalize(targetDirectory);
         var copied = 0;
+        var skipped = 0;
+        var moved = new List<FileEntry>();
         try
         {
             ErrorMessage = string.Empty;
             foreach (var entry in sourceEntries)
             {
-                var destination = await UniqueTargetPathAsync(targetDir, entry.Name, entry.Kind == FileEntryKind.Directory);
-                if (ReferenceEquals(sourceBackend, Backend) &&
-                    string.Equals(Backend.Normalize(entry.FullPath), destination, StringComparison.Ordinal))
+                if (entry.Kind == FileEntryKind.Link)
+                    throw new NotSupportedException($"出于安全考虑不支持复制或移动符号链接：{entry.Name}");
+                var directTarget = Backend.Combine(targetDir, entry.Name);
+                var exists = await Backend.ExistsAsync(directTarget);
+                if (string.Equals(Backend.Normalize(entry.FullPath), directTarget, StringComparison.Ordinal))
                     continue;
+                string destination;
+                if (exists && PasteConflictPolicy == TransferConflictPolicy.Skip)
+                {
+                    skipped++;
+                    continue;
+                }
+                if (exists && PasteConflictPolicy == TransferConflictPolicy.KeepBoth)
+                    destination = await UniqueTargetPathAsync(targetDir, entry.Name, entry.Kind == FileEntryKind.Directory);
+                else
+                    destination = directTarget;
                 await CopyEntryAsync(sourceBackend, entry, destination);
                 copied++;
+                if (cut) moved.Add(entry);
             }
-            if (cut)
+            if (cut && moved.Count == sourceEntries.Count)
             {
-                foreach (var entry in sourceEntries)
+                foreach (var entry in moved)
                 {
                     if (ReferenceEquals(sourceBackend, Backend) &&
                         string.Equals(Backend.Normalize(Backend.Parent(entry.FullPath)), targetDir, StringComparison.Ordinal))
@@ -396,7 +450,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
                 }
                 FileClipboard.Current.Clear();
             }
-            StatusMessage = cut ? $"已移动 {copied} 项到 {targetDir}" : $"已粘贴 {copied} 项到 {targetDir}";
+            var skipText = skipped > 0 ? $"，跳过 {skipped} 项" : string.Empty;
+            StatusMessage = cut ? $"已移动 {copied} 项到 {targetDir}{skipText}" : $"已粘贴 {copied} 项到 {targetDir}{skipText}";
             if (string.Equals(CurrentPath, targetDir, StringComparison.Ordinal)) await RefreshCoreAsync();
         }
         catch (Exception ex)
@@ -423,6 +478,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
     private async Task CopyEntryAsync(IFileBackend source, FileEntry entry, string destination)
     {
+        if (entry.Kind == FileEntryKind.Link)
+            throw new NotSupportedException($"出于安全考虑不支持复制或移动符号链接：{entry.Name}");
         if (entry.Kind == FileEntryKind.Directory)
         {
             await Backend.CreateDirectoryAsync(destination);

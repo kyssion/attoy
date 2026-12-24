@@ -7,6 +7,7 @@ using Attoy.Protocols.Ssh;
 namespace Attoy.Tests.App;
 
 [TestClass]
+[DoNotParallelize]
 public sealed class FileWorkbenchTests
 {
     private string _dir = null!;
@@ -434,10 +435,91 @@ public sealed class FileWorkbenchTests
         var settings = new SettingsService(store);
         settings.Set("sftp_terminal_follow", true);
         settings.Set("sftp_parallel", 4);
+        settings.Set("sftp_conflict_policy", "skip");
         var services = new AppServices(store, settings, new Attoy.Core.Hosts.HostCatalog(store), _dir);
         using var vm = new MainWindowViewModel(services);
         Assert.IsTrue(vm.Workspace.FilePanel.FollowTerminalDirectory);
         Assert.AreEqual(4, vm.Workspace.FilePanel.TransferQueue.Parallelism);
+        Assert.AreEqual("skip", vm.Workspace.FilePanel.ConflictPolicyValue);
+        Assert.AreEqual(TransferConflictPolicy.Skip, vm.Workspace.FilePanel.TransferQueue.ConflictPolicy);
+    }
+
+
+    [TestMethod]
+    public async Task File_permissions_owner_parsing_chmod_and_symlink_delete_are_safe()
+    {
+        var dir = Path.Combine(_dir, "perm");
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "secret.txt");
+        await File.WriteAllTextAsync(file, "data");
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, UnixPermissionParser.ParseMode("600"));
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead,
+            UnixPermissionParser.ParseMode("rw-r--r--"));
+        Assert.ThrowsExactly<ArgumentException>(() => UnixPermissionParser.ParseMode("999"));
+        var owner = UnixPermissionParser.ParseOwner("1000:100");
+        Assert.AreEqual((1000, 100), owner);
+        Assert.AreEqual((1000, null), UnixPermissionParser.ParseOwner("1000:"));
+        Assert.AreEqual((null, 50), UnixPermissionParser.ParseOwner(":50"));
+        Assert.ThrowsExactly<ArgumentException>(() => UnixPermissionParser.ParseOwner("bad"));
+
+        var browser = new FileBrowserViewModel(_local, dir);
+        await browser.InitializeAsync();
+        if (!OperatingSystem.IsWindows())
+        {
+            browser.SelectedEntry = browser.FilteredEntries.First(entry => entry.Name == "secret.txt");
+            await browser.ChangePermissionsAsync("600");
+            Assert.IsFalse(browser.HasError, browser.ErrorMessage);
+            Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        }
+        browser.SelectedEntry = browser.FilteredEntries.First(entry => entry.Name == "secret.txt");
+        await browser.ChangePermissionsAsync("bad");
+        StringAssert.Contains(browser.ErrorMessage, "权限");
+
+        if (!OperatingSystem.IsWindows())
+        {
+            var targetDir = Path.Combine(dir, "target-dir");
+            Directory.CreateDirectory(targetDir);
+            await File.WriteAllTextAsync(Path.Combine(targetDir, "keep.txt"), "keep");
+            var link = Path.Combine(dir, "link-dir");
+            File.CreateSymbolicLink(link, targetDir);
+            await browser.RefreshCommand.ExecuteAsync(null);
+            var linkEntry = browser.FilteredEntries.FirstOrDefault(entry => entry.Name == "link-dir");
+            if (linkEntry is not null)
+            {
+                Assert.AreEqual(Attoy.App.Services.FileEntryKind.Link, linkEntry.Entry.Kind);
+                browser.SelectedEntry = linkEntry;
+                await browser.DeleteSelectedAsync();
+                Assert.IsFalse(File.Exists(link));
+                Assert.IsTrue(File.Exists(Path.Combine(targetDir, "keep.txt")));
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task Paste_conflict_policy_skip_and_replace_behave_deterministically()
+    {
+        var srcDir = Path.Combine(_dir, "policy-src");
+        var dstDir = Path.Combine(_dir, "policy-dst");
+        Directory.CreateDirectory(srcDir);
+        Directory.CreateDirectory(dstDir);
+        await File.WriteAllTextAsync(Path.Combine(srcDir, "a.txt"), "NEW");
+        await File.WriteAllTextAsync(Path.Combine(dstDir, "a.txt"), "OLD");
+        var src = new FileBrowserViewModel(_local, srcDir);
+        await src.InitializeAsync();
+        var dst = new FileBrowserViewModel(_local, dstDir);
+        await dst.InitializeAsync();
+        src.SelectedEntry = src.FilteredEntries.First(entry => entry.Name == "a.txt");
+        src.CopySelected(cut: false);
+
+        dst.PasteConflictPolicy = TransferConflictPolicy.Skip;
+        await dst.PasteIntoDirectoryAsync(dstDir);
+        Assert.AreEqual("OLD", await File.ReadAllTextAsync(Path.Combine(dstDir, "a.txt")));
+        StringAssert.Contains(dst.StatusMessage, "跳过 1");
+
+        dst.PasteConflictPolicy = TransferConflictPolicy.Replace;
+        await dst.PasteIntoDirectoryAsync(dstDir);
+        Assert.AreEqual("NEW", await File.ReadAllTextAsync(Path.Combine(dstDir, "a.txt")));
+        Assert.IsFalse(File.Exists(Path.Combine(dstDir, "a (1).txt")));
     }
 
     private sealed class SlowBackend : IFileBackend

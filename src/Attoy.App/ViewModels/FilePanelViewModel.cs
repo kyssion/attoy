@@ -9,6 +9,8 @@ namespace Attoy.App.ViewModels;
 /// Side file panel bound to the active SSH terminal tab: local/remote browser toggle,
 /// upload/download into the shared transfer queue.
 /// </summary>
+public sealed record ConflictPolicyOption(string Value, string Label);
+
 public sealed partial class FilePanelViewModel : ObservableObject
 {
     private SshTerminalViewModel? _attached;
@@ -30,7 +32,56 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private double _panelWidth = 390;
     [ObservableProperty] private bool _followTerminalDirectory;
+    [ObservableProperty] private string _conflictPolicyValue = "keep_both";
     public event Action<double>? PanelWidthChanged;
+    public event Action<string>? ConflictPolicyChanged;
+    public ConflictPolicyOption? SelectedConflictPolicyOption
+    {
+        get => ConflictPolicyOptions.FirstOrDefault(option => option.Value == ConflictPolicyValue) ?? ConflictPolicyOptions[0];
+        set
+        {
+            if (value is not null) ConflictPolicyValue = value.Value;
+        }
+    }
+
+    public IReadOnlyList<ConflictPolicyOption> ConflictPolicyOptions { get; } =
+    [
+        new("keep_both", "冲突时保留两者（自动编号）"),
+        new("skip", "冲突时跳过"),
+        new("replace", "冲突时替换"),
+    ];
+
+    internal void ApplyConflictPolicy(string value)
+    {
+        var normalized = ConflictPolicyOptions.Any(option => option.Value == value) ? value : "keep_both";
+        if (ConflictPolicyValue == normalized)
+        {
+            ApplyConflictPolicyToBrowsers(normalized);
+            return;
+        }
+        ConflictPolicyValue = normalized;
+        ApplyConflictPolicyToBrowsers(normalized);
+    }
+
+    private void ApplyConflictPolicyToBrowsers(string value)
+    {
+        var policy = value switch
+        {
+            "skip" => TransferConflictPolicy.Skip,
+            "replace" => TransferConflictPolicy.Replace,
+            _ => TransferConflictPolicy.KeepBoth,
+        };
+        TransferQueue.ConflictPolicy = policy;
+        LocalBrowser.PasteConflictPolicy = policy;
+        if (RemoteBrowser is not null) RemoteBrowser.PasteConflictPolicy = policy;
+    }
+
+    partial void OnConflictPolicyValueChanged(string value)
+    {
+        ApplyConflictPolicyToBrowsers(value);
+        OnPropertyChanged(nameof(SelectedConflictPolicyOption));
+        ConflictPolicyChanged?.Invoke(value);
+    }
 
     public bool IsLocalVisible => ShowLocal;
     public bool IsRemoteVisible => !ShowLocal;
@@ -69,6 +120,38 @@ public sealed partial class FilePanelViewModel : ObservableObject
     }
 
     public void ToggleOpen() => IsOpen = !IsOpen;
+
+    /// <summary>Opens foreground file panel and navigates/selects a remote path reported by the terminal.</summary>
+    public async Task<bool> LocateRemotePathAsync(string path)
+    {
+        if (!HasRemote || RemoteBrowser is not { } browser) return false;
+        try
+        {
+            var normalized = RemotePath.Normalize(path);
+            if (normalized is "." or "/") return false;
+            var parent = RemotePath.Parent(normalized);
+            var name = RemotePath.FileName(normalized);
+            IsOpen = true;
+            ShowLocal = false;
+            await browser.NavigateAsync(parent);
+            var item = browser.FilteredEntries.FirstOrDefault(entry => string.Equals(entry.Name, name, StringComparison.Ordinal));
+            if (item is not null)
+            {
+                browser.SetSelectedEntries([item]);
+                StatusMessage = $"已定位远程文件：{normalized}";
+            }
+            else
+            {
+                StatusMessage = $"已打开远程目录：{parent}（未找到 {name}）";
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "定位远程文件失败：" + ex.Message;
+            return false;
+        }
+    }
 
     [RelayCommand]
     private void Close() => IsOpen = false;
@@ -150,6 +233,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             var client = await ssh.GetSftpAsync();
             if (!ReferenceEquals(_attached, ssh)) return;
             var browser = new FileBrowserViewModel(new SftpFileBackend(client), ".");
+            ApplyConflictPolicyToBrowsers(ConflictPolicyValue);
             await browser.NavigateAsync(".");
             if (!ReferenceEquals(_attached, ssh)) return;
             RemoteBrowser = browser;

@@ -203,4 +203,80 @@ public sealed class VaultStoreTests
             try { store.DeleteKey(name); } catch (Exception) { }
         }
     }
+
+    [TestMethod]
+    public void Mac_sec_item_store_round_trips_when_available()
+    {
+        if (!MacSecItemKeyStore.IsAvailable) Assert.Inconclusive("macOS Security.framework not available");
+        var service = "dev.attoy.test.secitem." + Guid.NewGuid().ToString("N");
+        var store = new MacSecItemKeyStore(service);
+        var name = "vault-key";
+        try
+        {
+            Assert.IsNull(store.GetKey(name));
+            store.SetKey(name, new byte[] { 5, 4, 3, 2, 1 });
+            CollectionAssert.AreEqual(new byte[] { 5, 4, 3, 2, 1 }, store.GetKey(name));
+            store.SetKey(name, new byte[] { 7, 7 });
+            CollectionAssert.AreEqual(new byte[] { 7, 7 }, store.GetKey(name));
+            store.DeleteKey(name);
+            Assert.IsNull(store.GetKey(name));
+            store.DeleteKey(name);
+        }
+        finally
+        {
+            try { store.DeleteKey(name); } catch (Exception) { }
+        }
+    }
+
+
+    [TestMethod]
+    public void Linux_secret_service_store_round_trips_with_helper_script()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Inconclusive("shell helper test runs on Unix-like hosts");
+        var dir = Path.Combine(_dir, "fake-secret");
+        Directory.CreateDirectory(dir);
+        var helper = Path.Combine(dir, "secret-tool");
+        var state = Path.Combine(dir, "state");
+        Directory.CreateDirectory(state);
+        File.WriteAllText(helper, $"""
+            #!/bin/sh
+            cmd="$1"; shift
+            last=""
+            for arg in "$@"; do last="$arg"; done
+            file="{state}/$last"
+            case "$cmd" in
+              lookup) [ -f "$file" ] && cat "$file"; exit 0 ;;
+              store) cat > "$file"; exit 0 ;;
+              clear) rm -f "$file"; exit 0 ;;
+            esac
+            exit 1
+            """);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(helper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var store = new LinuxSecretServiceKeyStore("dev.attoy.test", helper);
+        try
+        {
+            Assert.IsNull(store.GetKey("k"));
+            store.SetKey("k", new byte[] { 1, 2, 3 });
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, store.GetKey("k"));
+            store.DeleteKey("k");
+            Assert.IsNull(store.GetKey("k"));
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+
+    [TestMethod]
+    public void Windows_dpapi_store_round_trips_when_available()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Inconclusive("Windows DPAPI only available on Windows");
+        var dir = Path.Combine(_dir, "dpapi");
+        var store = new WindowsDpapiKeyStore(dir);
+        Assert.IsNull(store.GetKey("vault-key"));
+        store.SetKey("vault-key", new byte[] { 9, 8, 7 });
+        CollectionAssert.AreEqual(new byte[] { 9, 8, 7 }, store.GetKey("vault-key"));
+        store.DeleteKey("vault-key");
+        Assert.IsNull(store.GetKey("vault-key"));
+    }
+
 }

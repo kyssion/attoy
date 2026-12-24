@@ -18,6 +18,8 @@ public sealed record AppLaunchOptions
     {
         string? directory = null, shell = null, command = null, startPage = null, error = null;
         Host? quickConnect = null;
+        int? legacyPort = null;
+        string? legacyUser = null, legacyIdentity = null;
         var reuse = false;
         var newWindow = false;
         for (var i = 0; i < args.Count; i++)
@@ -51,6 +53,45 @@ public sealed record AppLaunchOptions
             if (arg is "--new-window")
             {
                 newWindow = true;
+                continue;
+            }
+            if (arg.Equals("-ssh", StringComparison.OrdinalIgnoreCase) || arg.Equals("/ssh2", StringComparison.OrdinalIgnoreCase) || arg.Equals("/ssh", StringComparison.OrdinalIgnoreCase))
+            {
+                var target = NextArg(args, ref i);
+                if (string.IsNullOrWhiteSpace(target)) { error ??= $"{arg} 缺少连接目标"; continue; }
+                if (TryParseConnectionTarget(target, out var parsedHost)) quickConnect = parsedHost;
+                else error ??= "无法解析连接目标：" + target;
+                continue;
+            }
+            if (arg is "-P" or "--port")
+            {
+                var portText = NextArg(args, ref i);
+                if (int.TryParse(portText, out var parsedPort) && parsedPort is >= 1 and <= 65535) legacyPort = parsedPort;
+                else error ??= "端口无效：" + portText;
+                continue;
+            }
+            if (arg is "-l" or "--login")
+            {
+                legacyUser = NextArg(args, ref i);
+                if (string.IsNullOrWhiteSpace(legacyUser)) error ??= $"{arg} 缺少用户名";
+                continue;
+            }
+            if (arg is "-i" or "--identity")
+            {
+                legacyIdentity = NextArg(args, ref i);
+                if (string.IsNullOrWhiteSpace(legacyIdentity)) error ??= $"{arg} 缺少私钥路径";
+                continue;
+            }
+            if (arg is "-url" or "--url")
+            {
+                var target = NextArg(args, ref i);
+                if (string.IsNullOrWhiteSpace(target)) { error ??= $"{arg} 缺少 URL"; continue; }
+                if (TryParseUrlTarget(target, out var urlHost, out var urlPage, out var urlError))
+                {
+                    if (urlHost is not null) quickConnect = urlHost;
+                    if (!string.IsNullOrWhiteSpace(urlPage)) startPage = urlPage;
+                }
+                else error ??= urlError ?? "无法解析 URL：" + target;
                 continue;
             }
             if (arg.StartsWith("--", StringComparison.Ordinal)) continue;
@@ -88,6 +129,19 @@ public sealed record AppLaunchOptions
             }
             error ??= $"无法识别的启动参数：{arg}";
         }
+        if (quickConnect is not null)
+        {
+            quickConnect = quickConnect with
+            {
+                Port = legacyPort ?? quickConnect.Port,
+                User = legacyUser ?? quickConnect.User,
+                IdentityFile = legacyIdentity ?? quickConnect.IdentityFile,
+            };
+        }
+        else if (legacyPort is not null || legacyUser is not null || legacyIdentity is not null)
+        {
+            error ??= "端口/用户/私钥参数需要配合 -ssh、ssh:// 或 attoy:// 连接目标使用";
+        }
         if (directory is not null)
         {
             try { directory = Path.GetFullPath(directory); }
@@ -109,6 +163,48 @@ public sealed record AppLaunchOptions
             QuickConnect = quickConnect,
             Error = error,
         };
+    }
+
+    private static bool TryParseConnectionTarget(string target, out Host host)
+    {
+        if (QuickConnectParser.TryParse(target, out host)) return true;
+        var trimmed = target.Trim();
+        if (trimmed.Length == 0 || trimmed.Any(char.IsWhiteSpace)) { host = new Host(); return false; }
+        var at = trimmed.LastIndexOf('@');
+        var user = at >= 0 ? trimmed[..at] : Environment.UserName;
+        var hostPart = at >= 0 ? trimmed[(at + 1)..] : trimmed;
+        var colon = hostPart.LastIndexOf(':');
+        var port = 22;
+        var address = hostPart;
+        if (colon > 0 && int.TryParse(hostPart[(colon + 1)..], out var parsedPort) && parsedPort is >= 1 and <= 65535)
+        {
+            address = hostPart[..colon];
+            port = parsedPort;
+        }
+        if (address.Length == 0) { host = new Host(); return false; }
+        host = new Host { Label = address, Protocol = HostProtocol.Ssh, Address = address, Port = port, User = user };
+        return true;
+    }
+
+    private static bool TryParseUrlTarget(string target, out Host? host, out string? page, out string? error)
+    {
+        host = null;
+        page = null;
+        error = null;
+        if (Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme.Equals("attoy", StringComparison.OrdinalIgnoreCase))
+            return DeepLink.TryParse(uri, out host, out page, out error);
+        if (QuickConnectParser.TryParse(target, out var quick))
+        {
+            host = quick;
+            return true;
+        }
+        if (TryParseConnectionTarget(target, out var legacy))
+        {
+            host = legacy;
+            return true;
+        }
+        error = "无法解析 URL：" + target;
+        return false;
     }
 
     private static bool TryOption(string arg, string name, out string? inlineValue)

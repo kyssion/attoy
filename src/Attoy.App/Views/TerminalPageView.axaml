@@ -23,8 +23,12 @@
         <Button Grid.Column="7" Content="×" Click="OnSearchClose" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="关闭查找" />
       </Grid>
     </Border>
-    <Border Grid.Row="1" Background="#0C0C0C">
-      <controls:TerminalControl x:Name="Terminal" />
+    <Border Grid.Row="1" Background="Transparent">
+      <Grid ColumnDefinitions="*,Auto">
+        <controls:TerminalControl x:Name="Terminal" Grid.Column="0" />
+        <ScrollBar x:Name="TerminalScrollBar" Grid.Column="1" Orientation="Vertical" Width="12"
+                   AllowAutoHide="True" IsVisible="False" />
+      </Grid>
     </Border>
     <Border Grid.Row="2" Padding="12,6"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
@@ -33,6 +37,7 @@
         <TextBlock Text="{Binding StatusText}" FontSize="12" Opacity="0.75" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ConnectionLog}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Content="导出诊断…" Click="OnExportDiagnosticsClick" IsVisible="{Binding CanExportDiagnostics}" FontSize="12" Padding="8,2" />
           <Button Content="取消连接" Click="OnCancelClick" IsVisible="{Binding CanCancel}" FontSize="12" Padding="8,2" />
           <Button Content="重新连接" Click="OnReconnectClick" IsVisible="{Binding CanReconnect}" FontSize="12" Padding="8,2" />
         </StackPanel>

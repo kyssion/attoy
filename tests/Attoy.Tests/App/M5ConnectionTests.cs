@@ -627,4 +627,35 @@ public sealed class JumpAndProxyTests
             _cts.Dispose();
         }
     }
+
+    [TestMethod]
+    public async Task Proxy_profile_test_connection_reports_reachable_and_unreachable()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "attoy-m5-proxy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var store = ConfigStore.Open(Path.Combine(dir, "config.db"));
+            var catalog = new ProxyProfileCatalog(store);
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            var acceptTask = listener.AcceptTcpClientAsync();
+            var vm = new ProxyProfilesPageViewModel(catalog);
+            vm.BeginNewCommand.Execute(null);
+            vm.Name = "local-proxy";
+            vm.Address = "127.0.0.1";
+            vm.PortText = port.ToString();
+            await vm.TestConnectionCommand.ExecuteAsync(null);
+            StringAssert.Contains(vm.StatusMessage, "可连接");
+            using (var accepted = await acceptTask.WaitAsync(TimeSpan.FromSeconds(2))) { }
+            listener.Stop();
+
+            vm.PortText = "1";
+            await vm.TestConnectionCommand.ExecuteAsync(null);
+            StringAssert.Contains(vm.StatusMessage, "失败");
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
 }

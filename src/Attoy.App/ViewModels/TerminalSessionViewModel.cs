@@ -47,8 +47,16 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     public virtual bool CanCancel => false;
     public virtual bool NeedsCloseConfirmation => false;
     public virtual string ConnectionLog => string.Empty;
+    public virtual bool CanExportDiagnostics => false;
+    public virtual Task ExportDiagnosticsAsync(string path) => Task.CompletedTask;
     public virtual Task ReconnectAsync() => Task.CompletedTask;
     public virtual void CancelConnect() { }
+    public virtual void ReportFontSizeChanged(double size)
+    {
+        if (Math.Abs(Preferences.FontSize - size) < 0.01) return;
+        UserFontSizeChanged?.Invoke(size);
+    }
+    public event Action<double>? UserFontSizeChanged;
 
     /// <summary>Creates another session with the same target/settings (used by duplicate/split).</summary>
     public virtual TerminalSessionViewModel? DuplicateSession() => null;

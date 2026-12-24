@@ -18,7 +18,10 @@ public sealed class LocalTerminalViewModelTests
                 markerSeen.TrySetResult(text);
         };
         await vm.StartAsync();
-        await vm.SendInputAsync(Encoding.UTF8.GetBytes("echo ATTOY_VM_$((40+2))\n"));
+        var command = OperatingSystem.IsWindows()
+            ? "echo ATTOY_VM_$((40+2))\r"
+            : "echo ATTOY_VM_$((40+2))\n";
+        await vm.SendInputAsync(Encoding.UTF8.GetBytes(command));
         var completed = await Task.WhenAny(markerSeen.Task, Task.Delay(TimeSpan.FromSeconds(8)));
         if (completed == markerSeen.Task)
         {

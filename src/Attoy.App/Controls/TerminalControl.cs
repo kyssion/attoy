@@ -5,9 +5,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation;
 using Avalonia.Input.TextInput;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Attoy.App.Views;
 using Attoy.Terminal;
@@ -69,12 +72,19 @@ public sealed class TerminalControl : Control
     private bool _intenseBold = true;
     private bool _cursorOn = true;
     private DispatcherTimer? _blinkTimer;
+    private double _backgroundOpacity = 1.0;
+    private string _backgroundImagePath = string.Empty;
+    private Bitmap? _backgroundImage;
+    private string? _contextLink;
+    private MenuItem? _openLinkItem;
+    private MenuItem? _locateLinkItem;
 
     public TerminalControl()
     {
         Focusable = true;
         ClipToBounds = true;
         FocusAdorner = null;
+        AutomationProperties.SetName(this, "Terminal");
         _imeClient = new TerminalTextInputClient(this);
         TextInputMethodClientRequested += (_, args) => args.Client = _imeClient;
         var menu = new ContextMenu();
@@ -86,6 +96,13 @@ public sealed class TerminalControl : Control
         selectAllItem.Click += (_, _) => SelectAll();
         var clearItem = new MenuItem { Header = "清除选区" };
         clearItem.Click += (_, _) => ClearSelection();
+        _openLinkItem = new MenuItem { Header = "打开链接", IsVisible = false };
+        _openLinkItem.Click += (_, _) => { if (_contextLink is { } link) _ = OpenLinkAsync(link); };
+        _locateLinkItem = new MenuItem { Header = "在文件面板定位", IsVisible = false };
+        _locateLinkItem.Click += (_, _) => { if (_contextLink is { } link && RemoteFileLocator is not null) _ = RemoteFileLocator(link); };
+        menu.Items.Add(_openLinkItem);
+        menu.Items.Add(_locateLinkItem);
+        menu.Items.Add(new Separator());
         menu.Items.Add(copyItem);
         menu.Items.Add(pasteItem);
         menu.Items.Add(selectAllItem);
@@ -97,6 +114,12 @@ public sealed class TerminalControl : Control
     public event Action<int, int>? Resized;
     public event Action? SearchRequested;
     public event Action<string>? SearchStatusChanged;
+    public event Action<double>? FontSizeChanged;
+    public event Action<int, int>? ScrollChanged;
+
+    /// <summary>Optional workspace hook: returns true when the link was handled (e.g. remote file panel).</summary>
+    public Func<string, Task<bool>>? LinkHandler { get; set; }
+    public Func<string, Task<bool>>? RemoteFileLocator { get; set; }
 
     public double FontSize
     {
@@ -107,6 +130,7 @@ public sealed class TerminalControl : Control
             if (Math.Abs(_fontSize - next) < 0.001) return;
             _fontSize = next;
             ResetMetrics();
+            FontSizeChanged?.Invoke(next);
         }
     }
 
@@ -191,6 +215,53 @@ public sealed class TerminalControl : Control
     {
         get => _clipboardPolicy;
         set => _clipboardPolicy = value is "block" or "ask" or "allow" ? value : "ask";
+    }
+
+    public double BackgroundOpacity
+    {
+        get => _backgroundOpacity;
+        set
+        {
+            var next = Math.Clamp(value, 0.2, 1.0);
+            if (Math.Abs(_backgroundOpacity - next) < 0.001) return;
+            _backgroundOpacity = next;
+            InvalidateVisual();
+        }
+    }
+
+    public string BackgroundImagePath
+    {
+        get => _backgroundImagePath;
+        set
+        {
+            var next = (value ?? string.Empty).Trim();
+            if (_backgroundImagePath == next) return;
+            _backgroundImagePath = next;
+            _backgroundImage?.Dispose();
+            _backgroundImage = null;
+            if (next.Length > 0)
+            {
+                try { _backgroundImage = new Bitmap(next); }
+                catch (Exception) { _backgroundImage = null; }
+            }
+            InvalidateVisual();
+        }
+    }
+
+    public int ScrollbackCount => _terminal?.ScrollbackCount ?? 0;
+    public int ScrollOffset
+    {
+        get => _scrollOffset;
+        set
+        {
+            var term = _terminal;
+            if (term is null) return;
+            var next = Math.Clamp(value, 0, term.ScrollbackCount);
+            if (_scrollOffset == next) return;
+            _scrollOffset = next;
+            ScrollChanged?.Invoke(_scrollOffset, term.ScrollbackCount);
+            InvalidateVisual();
+        }
     }
 
     public TerminalColorScheme ColorScheme
@@ -286,13 +357,17 @@ public sealed class TerminalControl : Control
     {
         base.OnGotFocus(e);
         UpdateBlinkTimer();
+        if (_terminal is { FocusReporting: true }) Send("\x1b[I"u8.ToArray());
         InvalidateVisual();
     }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new TerminalAutomationPeer(this);
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
         base.OnLostFocus(e);
         UpdateBlinkTimer();
+        if (_terminal is { FocusReporting: true }) Send("\x1b[O"u8.ToArray());
         InvalidateVisual();
     }
 
@@ -303,11 +378,11 @@ public sealed class TerminalControl : Control
             Dispatcher.UIThread.Post(() => OnClipboardWriteRequested(text));
             return;
         }
-        switch (_clipboardPolicy)
+        switch (Attoy.App.Services.TerminalClipboardPolicy.Decide(_clipboardPolicy))
         {
-            case "block":
+            case Attoy.App.Services.TerminalClipboardAction.Block:
                 return;
-            case "allow":
+            case Attoy.App.Services.TerminalClipboardAction.Allow:
                 _ = SetClipboardTextAsync(text);
                 return;
             default:
@@ -349,6 +424,7 @@ public sealed class TerminalControl : Control
                 _scrollOffset = 0;
             }
             _scrollOffset = Math.Clamp(_scrollOffset, 0, term.ScrollbackCount);
+            ScrollChanged?.Invoke(_scrollOffset, term.ScrollbackCount);
             if (term.SynchronizedOutput) return;
         }
         _imeClient.NotifyCursorRectangleChanged();
@@ -405,9 +481,10 @@ public sealed class TerminalControl : Control
     {
         var term = _terminal;
         if (term is null) return;
-        if (match.Row >= term.ScrollbackCount) { _scrollOffset = 0; return; }
+        if (match.Row >= term.ScrollbackCount) { _scrollOffset = 0; ScrollChanged?.Invoke(_scrollOffset, term.ScrollbackCount); return; }
         var top = Math.Clamp(match.Row - term.Rows / 2, 0, term.ScrollbackCount);
         _scrollOffset = Math.Clamp(term.ScrollbackCount - top, 0, term.ScrollbackCount);
+        ScrollChanged?.Invoke(_scrollOffset, term.ScrollbackCount);
     }
 
     public void ZoomBy(double delta) => FontSize = _fontSize + delta;
@@ -416,6 +493,7 @@ public sealed class TerminalControl : Control
     {
         try
         {
+            if (!string.IsNullOrWhiteSpace(link) && LinkHandler is not null && await LinkHandler(link)) return;
             if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || string.IsNullOrWhiteSpace(link)) return;
             if (link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                 link.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
@@ -426,22 +504,27 @@ public sealed class TerminalControl : Control
                     await launcher.LaunchUriAsync(uri);
                 return;
             }
-            var path = link;
-            var suffix = Regex.Match(path, @"^(.+?)(?::\d+){1,2}$");
-            if (suffix.Success) path = suffix.Groups[1].Value;
+            var path = TerminalSearch.StripLineSuffix(link);
             if (File.Exists(path) || Directory.Exists(path))
                 await launcher.LaunchUriAsync(new Uri(Path.GetFullPath(path)));
         }
         catch (Exception) { }
     }
 
-    private List<(int From, int To, bool Current)> SearchRangesForRow(int logicalRow)
+    private List<(int From, int To, bool Current)> SearchRangesForRow(int logicalRow, int columns)
     {
         var result = new List<(int, int, bool)>();
         for (var i = 0; i < _searchMatches.Count; i++)
         {
             var match = _searchMatches[i];
-            if (match.Row == logicalRow) result.Add((match.StartColumn, match.EndColumn, i == _searchIndex));
+            var endRow = match.EffectiveEndRow;
+            if (logicalRow < match.Row || logicalRow > endRow) continue;
+            int from, to;
+            if (match.Row == endRow) { from = match.StartColumn; to = match.EndColumn; }
+            else if (logicalRow == match.Row) { from = match.StartColumn; to = columns - 1; }
+            else if (logicalRow == endRow) { from = 0; to = match.EndColumn; }
+            else { from = 0; to = columns - 1; }
+            result.Add((from, to, i == _searchIndex));
         }
         return result;
     }
@@ -554,6 +637,11 @@ public sealed class TerminalControl : Control
         var background = ToColor(_colorScheme.Background);
         var selectionColor = ToColor(_colorScheme.SelectionColor);
         context.FillRectangle(Brush(background), new Rect(0, 0, width, height));
+        if (_backgroundImage is not null)
+        {
+            using (context.PushOpacity(_backgroundOpacity))
+                context.DrawImage(_backgroundImage, new Rect(0, 0, width, height));
+        }
         var term = _terminal;
         if (term is null) return;
         EnsureMetrics();
@@ -571,7 +659,7 @@ public sealed class TerminalControl : Control
             var y = _padding + row * _cellHeight;
             var col = 0;
             var selectionRange = SelectionColumnsForRow(logical, term.Columns);
-            var searchRanges = SearchRangesForRow(logical);
+            var searchRanges = SearchRangesForRow(logical, term.Columns);
             while (col < maxCols)
             {
                 if (line[col].IsContinuation) { col++; continue; }
@@ -774,6 +862,12 @@ public sealed class TerminalControl : Control
         var shiftHeld = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         if (point.Properties.IsRightButtonPressed)
         {
+            var (ctxLogical, ctxColumn) = CellAt(point.Position);
+            _contextLink = TerminalSearch.FindLinkAt(term, ctxLogical, ctxColumn);
+            if (_openLinkItem is not null) _openLinkItem.IsVisible = _contextLink is not null;
+            if (_locateLinkItem is not null)
+                _locateLinkItem.IsVisible = _contextLink is not null && RemoteFileLocator is not null &&
+                    (_contextLink.StartsWith('/') || _contextLink.StartsWith("./", StringComparison.Ordinal) || _contextLink.StartsWith("../", StringComparison.Ordinal));
             if (term.MouseReporting && !shiftHeld)
             {
                 var (rc, rr) = MouseCell(term, point.Position);
@@ -905,6 +999,7 @@ public sealed class TerminalControl : Control
         if (next != _scrollOffset)
         {
             _scrollOffset = next;
+            ScrollChanged?.Invoke(_scrollOffset, term.ScrollbackCount);
             InvalidateVisual();
         }
         e.Handled = true;
@@ -946,6 +1041,7 @@ public sealed class TerminalControl : Control
         var term = _terminal;
         if (term is null || term.IsAlternateScreen) return;
         _scrollOffset = Math.Clamp(_scrollOffset + lines, 0, term.ScrollbackCount);
+        ScrollChanged?.Invoke(_scrollOffset, term.ScrollbackCount);
         InvalidateVisual();
     }
 
@@ -1005,9 +1101,33 @@ public sealed class TerminalControl : Control
         if (control && e.Key >= Key.A && e.Key <= Key.Z)
         {
             var letter = (char)('A' + (e.Key - Key.A));
-            Send(TerminalInput.EncodeControl(letter, modifiers.HasFlag(TerminalModifiers.Alt)));
+            if ((term.KittyKeyboardFlags & 1) != 0 && !OperatingSystem.IsMacOS())
+                Send(TerminalInput.EncodeKittyKey(char.ToLowerInvariant(letter), modifiers));
+            else
+                Send(TerminalInput.EncodeControl(letter, modifiers.HasFlag(TerminalModifiers.Alt)));
             e.Handled = true;
             return;
+        }
+        if ((term.KittyKeyboardFlags & 1) != 0 &&
+            KittyDisambiguatedCode(e.Key, out var kittyCode))
+        {
+            if (e.Key is Key.Enter or Key.Tab or Key.Back or Key.Escape)
+            {
+                var allModifiers = modifiers;
+                if (kittyCode is 9 or 13 or 27 or 127 && allModifiers != TerminalModifiers.None)
+                    Send(TerminalInput.EncodeKittyKey(kittyCode, allModifiers));
+                else if (allModifiers == TerminalModifiers.None)
+                    Send(TerminalInput.EncodeKittyKey(kittyCode));
+                else
+                {
+                    var mappedKey = MapKey(e.Key);
+                    Send(mappedKey != TerminalKey.Unknown
+                        ? TerminalInput.EncodeKey(mappedKey, allModifiers, term.ApplicationCursorKeys)
+                        : TerminalInput.EncodeKittyKey(kittyCode, allModifiers));
+                }
+                e.Handled = true;
+                return;
+            }
         }
         var key = MapKey(e.Key);
         if (key != TerminalKey.Unknown)
@@ -1055,6 +1175,19 @@ public sealed class TerminalControl : Control
         return result;
     }
 
+    private static bool KittyDisambiguatedCode(Key key, out int code)
+    {
+        code = key switch
+        {
+            Key.Escape => 27,
+            Key.Enter => 13,
+            Key.Tab => 9,
+            Key.Back => 127,
+            _ => 0,
+        };
+        return code != 0;
+    }
+
     private static TerminalKey MapKey(Key key) => key switch
     {
         Key.Up => TerminalKey.Up,
@@ -1085,4 +1218,14 @@ public sealed class TerminalControl : Control
         Key.F12 => TerminalKey.F12,
         _ => TerminalKey.Unknown,
     };
+
+internal sealed class TerminalAutomationPeer : ControlAutomationPeer
+{
+    private readonly TerminalControl _owner;
+    public TerminalAutomationPeer(TerminalControl owner) : base(owner) => _owner = owner;
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Document;
+    protected override string? GetNameCore() => AutomationProperties.GetName(_owner) ?? "Terminal";
+    protected override string? GetHelpTextCore() => "Interactive terminal output. Use the search shortcut to search visible output.";
+}
+
 }

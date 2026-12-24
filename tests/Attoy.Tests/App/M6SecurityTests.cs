@@ -253,6 +253,19 @@ public sealed class AppLockTests
 
         var id = vm.Entries[0].Id;
         vm.SelectedEntry = vm.Entries[0];
+        vm.RenameSelected("deploy-renamed");
+        Assert.AreEqual("deploy-renamed", catalog.Get(id)!.Name);
+        vm.SelectedEntry = vm.Entries.First(e => e.Id == id);
+        vm.SetCertificateForSelected("ssh-ed25519-cert-v01@openssh.com AAAAC3NzaC1lZDI1NTE5AAAAIcomment");
+        Assert.IsNotNull(catalog.Get(id)!.Certificate);
+        vm.SelectedEntry = vm.Entries.First(e => e.Id == id);
+        Assert.IsTrue(vm.SelectedEntry.HasCertificate);
+        vm.ClearCertificateForSelected();
+        Assert.IsNull(catalog.Get(id)!.Certificate);
+        vm.SelectedEntry = vm.Entries.First(e => e.Id == id);
+        vm.SetCertificateForSelected("not-a-cert");
+        Assert.IsTrue(vm.HasError);
+        vm.SelectedEntry = vm.Entries.First(e => e.Id == id);
         vm.RequestDeleteCommand.Execute(null);
         Assert.IsTrue(vm.IsDeleteConfirming);
         vm.ConfirmDeleteCommand.Execute(null);
@@ -265,4 +278,48 @@ public sealed class AppLockTests
         Assert.IsTrue(vm.HasError);
         StringAssert.Contains(vm.ErrorMessage, "保险库");
     }
+
+    [TestMethod]
+    public async Task Authorized_keys_deployer_appends_idempotently_over_e2esshd_sftp()
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_PORT"), out var p) ? p : 0;
+        if (port == 0) Assert.Inconclusive("set ATTOY_SSH_IT_PORT to run SFTP authorized_keys deploy test");
+        await using var session = new Attoy.Protocols.Ssh.TmdsSshSession(new Attoy.Protocols.Ssh.SshConnectOptions
+        {
+            Host = "127.0.0.1", Port = port, User = "spike", Password = "secret",
+            KnownHostsPath = Path.Combine(_dir, "known_hosts_ak"),
+            HostKeyVerifier = (_, _) => ValueTask.FromResult(Attoy.Protocols.Ssh.SshHostKeyDecision.TrustAndSave),
+        });
+        await session.ConnectAsync();
+        using var sftp = await session.OpenSftpAsync();
+        var key = $"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI{Guid.NewGuid():N} attoy-test";
+        var count1 = await Attoy.App.Services.AuthorizedKeysDeployer.AppendAsync(sftp, key);
+        var count2 = await Attoy.App.Services.AuthorizedKeysDeployer.AppendAsync(sftp, key);
+        Assert.AreEqual(count1, count2);
+        var content = System.Text.Encoding.UTF8.GetString(await sftp.ReadAllBytesAsync(".ssh/authorized_keys"));
+        StringAssert.Contains(content, key);
+        Assert.AreEqual(1, content.Split(key, StringSplitOptions.None).Length - 1);
+    }
+
+    [TestMethod]
+    public void Certificate_data_is_carried_through_factory_and_copy()
+    {
+        var host = new Attoy.Core.Hosts.Host { Label = "cert", Address = "host.example", Port = 22, User = "alice", AuthMethod = Attoy.Core.Hosts.HostAuthMethod.PrivateKey };
+        var options = SshConnectionFactory.Create(
+            host,
+            new SshConnectionCredentials(null, null, null, false, "KEY", false, "ssh-ed25519-cert-v01@openssh.com CERT"),
+            _dir, null, null, null);
+        Assert.AreEqual("ssh-ed25519-cert-v01@openssh.com CERT", options.CertificateData);
+        var copy = options.Copy(null);
+        Assert.AreEqual(options.CertificateData, copy.CertificateData);
+    }
+
+    [TestMethod]
+    public void Dpapi_store_reports_platform_error_off_windows()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Inconclusive("non-Windows negative test");
+        var store = new Attoy.Security.WindowsDpapiKeyStore(Path.Combine(_dir, "dpapi"));
+        Assert.ThrowsExactly<Attoy.Security.VaultException>(() => store.SetKey("k", new byte[] { 1 }));
+    }
+
 }

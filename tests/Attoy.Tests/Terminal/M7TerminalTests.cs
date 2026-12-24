@@ -213,4 +213,68 @@ public sealed class M7TerminalTests
         Assert.AreEqual("/tmp/work dir", directory);
     }
 
+
+    [TestMethod]
+    public void Cross_line_search_and_relative_file_links_are_supported()
+    {
+        var wrapped = new TerminalEmulator(8, 4);
+        Feed(wrapped, "hello world");
+        var matches = TerminalSearch.FindMatches(wrapped, "hello world");
+        Assert.HasCount(1, matches);
+        Assert.AreEqual(0, matches[0].Row);
+        Assert.AreEqual(1, matches[0].EffectiveEndRow);
+        Assert.IsTrue(wrapped.IsRowWrapped(0));
+        // EndRow maps to the second visual row, where the match continues.
+
+        if (!OperatingSystem.IsWindows())
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "attoy-link-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var file = Path.Combine(dir, "report.txt");
+                File.WriteAllText(file, "data");
+                var term = new TerminalEmulator(80, 2);
+                Feed(term, "\x1b]7;file://localhost" + dir + "\x1b\\see report.txt:12 here");
+                var link = TerminalSearch.FindLinkAt(term, 0, 8);
+                Assert.AreEqual(file, link);
+                Assert.AreEqual("report.txt", TerminalSearch.StripLineSuffix("report.txt:12"));
+            }
+            finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+        }
+        Assert.AreEqual("report.txt", TerminalSearch.StripLineSuffix("report.txt:12"));
+    }
+
+    [TestMethod]
+    public void Decscusr_and_focus_reporting_modes_are_tracked()
+    {
+        var term = new TerminalEmulator(20, 3);
+        Feed(term, "\x1b[4 q");
+        Assert.AreEqual(4, term.CursorStyle);
+        Feed(term, "\x1b[6 q\x1b[?1004h");
+        Assert.AreEqual(6, term.CursorStyle);
+        Assert.IsTrue(term.FocusReporting);
+        Feed(term, "\x1b[?1004l\x1b[2 q");
+        Assert.IsFalse(term.FocusReporting);
+        Assert.AreEqual(2, term.CursorStyle);
+    }
+
+
+    [TestMethod]
+    public void Kitty_keyboard_protocol_flags_and_csi_u_encoding_work()
+    {
+        var term = new TerminalEmulator(20, 3);
+        Feed(term, "\x1b[>5u");
+        Assert.AreEqual(5, term.KittyKeyboardFlags);
+        Feed(term, "\x1b[?u");
+        CollectionAssert.AreEqual("\x1b[?5u"u8.ToArray(), term.TakeResponses());
+        Feed(term, "\x1b[>1u");
+        Assert.AreEqual(1, term.KittyKeyboardFlags);
+        Feed(term, "\x1b[<2u");
+        Assert.AreEqual(0, term.KittyKeyboardFlags);
+        CollectionAssert.AreEqual("\x1b[97u"u8.ToArray(), TerminalInput.EncodeKittyKey('a'));
+        CollectionAssert.AreEqual("\x1b[97;5u"u8.ToArray(), TerminalInput.EncodeKittyKey('a', TerminalModifiers.Control));
+        CollectionAssert.AreEqual("\x1b[13;1:3u"u8.ToArray(), TerminalInput.EncodeKittyKey(13, TerminalModifiers.None, 3));
+    }
+
 }

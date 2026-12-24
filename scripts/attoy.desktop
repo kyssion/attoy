@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Attoy
+Comment=Cross-platform SSH terminal workspace
+Exec=attoy %u
+Icon=attoy
+Terminal=false
+Categories=Network;TerminalEmulator;
+MimeType=x-scheme-handler/attoy;application/x-attoy-xsh;

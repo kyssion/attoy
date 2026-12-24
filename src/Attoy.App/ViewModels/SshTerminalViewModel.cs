@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using Attoy.App.Services;
 using Attoy.Core.Hosts;
 using Attoy.Protocols.Ssh;
@@ -11,6 +13,11 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     private SshConnectOptions _options;
     private readonly ShellEncoding _encoding;
     private readonly List<string> _connectionLog = [];
+    private readonly List<string> _stageTimings = [];
+    private readonly string? _loginPassword;
+    private bool _loginPromptAnswered;
+    private Stopwatch? _connectStopwatch;
+    private DateTimeOffset _connectedAt;
     private TmdsSshSession _session;
     private SshShell? _shell;
     private SshSftpClient? _sftp;
@@ -20,10 +27,11 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     private bool _closed;
     private bool _isConnected;
 
-    public SshTerminalViewModel(Host host, SshConnectOptions options, TerminalPreferences? preferences = null) : base(preferences)
+    public SshTerminalViewModel(Host host, SshConnectOptions options, TerminalPreferences? preferences = null, string? loginPassword = null) : base(preferences)
     {
         _host = host;
         _options = options;
+        _loginPassword = loginPassword;
         _session = new TmdsSshSession(options);
         _encoding = ShellEncoding.ForName(host.Encoding);
         StatusText = $"正在准备连接 {host.Address}:{host.Port}…";
@@ -51,12 +59,15 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public override bool CanReconnect => !_isConnecting && !IsConnected && !_closed;
     public override bool CanCancel => _isConnecting;
     public override bool NeedsCloseConfirmation => IsConnected;
+    public override bool CanExportDiagnostics => true;
+    public TimeSpan? ConnectionDuration { get; private set; }
+    public string HostSummary => $"{_host.Label} ({_host.Id}) {_host.User}@{_host.Address}:{_host.Port}";
 
     public override TerminalSessionViewModel DuplicateSession()
     {
         SshTerminalViewModel? clone = null;
         var cloneOptions = _options.Copy(stage => clone?.ReportStage(stage));
-        clone = new SshTerminalViewModel(_host, cloneOptions, Preferences);
+        clone = new SshTerminalViewModel(_host, cloneOptions, Preferences, _loginPassword);
         return clone;
     }
 
@@ -68,12 +79,53 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         }
     }
 
+    public string BuildDiagnosticText()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Attoy SSH Diagnostic");
+        sb.AppendLine("Version: " + AppVersion.Value);
+        sb.AppendLine("Generated: " + DateTimeOffset.Now.ToString("O"));
+        sb.AppendLine("Host: " + HostSummary);
+        sb.AppendLine("Protocol: " + _host.Protocol);
+        sb.AppendLine("AuthMethod: " + _host.AuthMethod);
+        sb.AppendLine("Encoding: " + _encoding.Name);
+        sb.AppendLine("UseAgent: " + _options.UseAgent);
+        sb.AppendLine("UseKerberos: " + _options.UseKerberos);
+        sb.AppendLine("IdentitiesOnly: " + _options.IdentitiesOnly);
+        sb.AppendLine("AutoReconnect: " + _options.AutoReconnect);
+        sb.AppendLine("StartFolder: " + (_host.StartFolder ?? string.Empty));
+        sb.AppendLine("LoginCommand: " + (_host.LoginCommand ?? string.Empty));
+        sb.AppendLine("ProxyCommand: " + (_host.ProxyCommand ?? string.Empty));
+        sb.AppendLine("JumpHostId: " + (_host.JumpHostId ?? string.Empty));
+        sb.AppendLine("ProxyProfileId: " + (_host.ProxyProfileId ?? string.Empty));
+        sb.AppendLine("Connected: " + IsConnected);
+        sb.AppendLine("ConnectedAt: " + (_connectedAt == default ? string.Empty : _connectedAt.ToString("O")));
+        sb.AppendLine("DurationMs: " + (ConnectionDuration?.TotalMilliseconds ?? 0).ToString("0"));
+        sb.AppendLine("--- Stages ---");
+        lock (_stageTimings)
+            foreach (var item in _stageTimings) sb.AppendLine(item);
+        sb.AppendLine("--- Log ---");
+        sb.AppendLine(ConnectionLog);
+        return sb.ToString();
+    }
+
+    public override async Task ExportDiagnosticsAsync(string path)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(path, BuildDiagnosticText(), Encoding.UTF8);
+    }
+
     public override async Task StartAsync()
     {
         if (_shell is not null || _isConnecting) return;
         if (_session.IsConnected)
             await ResetSessionAsync();
         _isConnecting = true;
+        _loginPromptAnswered = false;
+        _connectStopwatch = Stopwatch.StartNew();
+        lock (_stageTimings) _stageTimings.Clear();
+        ConnectionDuration = null;
         NotifyConnectionControls();
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
@@ -91,7 +143,9 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             }, token);
             _shell = shell;
             IsConnected = true;
-            ReportStage($"已连接 {_host.User}@{_host.Address}:{_host.Port}");
+            _connectedAt = DateTimeOffset.Now;
+            ConnectionDuration = _connectStopwatch?.Elapsed;
+            ReportStage($"已连接 {_host.User}@{_host.Address}:{_host.Port}（{ConnectionDuration?.TotalMilliseconds:0} ms）");
             await SendStartupCommandsAsync(shell, token);
             _readLoop = Task.Run(() => ReadLoopAsync(shell, token), CancellationToken.None);
         }
@@ -117,6 +171,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         }
         finally
         {
+            ConnectionDuration ??= _connectStopwatch?.Elapsed;
             _isConnecting = false;
             NotifyConnectionControls();
         }
@@ -147,10 +202,17 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
 
     public void ReportStage(string stage)
     {
+        var elapsed = _connectStopwatch?.ElapsedMilliseconds ?? 0;
         lock (_connectionLog)
         {
-            _connectionLog.Add($"{DateTime.Now:HH:mm:ss} {stage}");
+            var line = $"{DateTime.Now:HH:mm:ss.fff} [+{elapsed}ms] {stage}";
+            _connectionLog.Add(line);
             if (_connectionLog.Count > 200) _connectionLog.RemoveAt(0);
+        }
+        lock (_stageTimings)
+        {
+            _stageTimings.Add($"+{elapsed}ms {stage}");
+            if (_stageTimings.Count > 200) _stageTimings.RemoveAt(0);
         }
         Post(() =>
         {
@@ -228,14 +290,22 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 var read = await shell.ReadAsync(buffer, cancellationToken);
                 if (read <= 0) break;
                 var chunk = _encoding.ToEmulator(buffer.AsSpan(0, read));
+                MaybeAnswerLoginPrompt(shell, Encoding.UTF8.GetString(chunk));
                 Post(() => FeedAndRedraw(chunk));
             }
             if (ReferenceEquals(_shell, shell))
             {
-                var wasConnected = IsConnected;
                 _shell = null;
                 IsConnected = false;
-                ReportStage(wasConnected ? "SSH 会话已结束。" : "SSH 会话已断开。");
+                if (ShouldAutoReconnect())
+                {
+                    ReportStage("SSH 会话已结束，正在自动重连…");
+                    _ = AutoReconnectAsync();
+                }
+                else
+                {
+                    ReportStage("SSH 会话已结束。");
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -245,13 +315,54 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             {
                 _shell = null;
                 IsConnected = false;
-                ReportFailure("SSH 会话已断开：" + ex.Message);
+                if (ShouldAutoReconnect())
+                {
+                    ReportFailure("SSH 会话已断开：" + ex.Message + "，正在自动重连…");
+                    _ = AutoReconnectAsync();
+                }
+                else
+                {
+                    ReportFailure("SSH 会话已断开：" + ex.Message);
+                }
             }
         }
         finally
         {
             if (ReferenceEquals(_shell, shell)) _shell = null;
             NotifyConnectionControls();
+        }
+    }
+
+    private void MaybeAnswerLoginPrompt(SshShell shell, string text)
+    {
+        if (string.IsNullOrEmpty(_loginPassword) || _loginPromptAnswered) return;
+        if (!LoginPromptHelper.IsLoginPrompt(text)) return;
+        _loginPromptAnswered = true;
+        try
+        {
+            var payload = _encoding.EncodeText(_loginPassword + "\r");
+            _ = shell.WriteAsync(payload, CancellationToken.None).AsTask();
+            ReportStage("已使用登录后凭据自动应答提示。");
+        }
+        catch (Exception) { }
+    }
+
+    private bool ShouldAutoReconnect() => !_closed && !_isConnecting && _options.AutoReconnect;
+
+    private async Task AutoReconnectAsync()
+    {
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            try { await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt)); }
+            catch (Exception) { return; }
+            if (_closed || _isConnecting || _shell is not null) return;
+            ReportStage($"自动重连（第 {attempt}/3 次）…");
+            await StartAsync();
+            if (IsConnected)
+            {
+                ReportStage("自动重连成功。");
+                return;
+            }
         }
     }
 

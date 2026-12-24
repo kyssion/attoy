@@ -277,4 +277,27 @@ public sealed class UpdateServiceTests
         Assert.IsFalse(offline.HasUpdate);
         StringAssert.Contains(offline.Message, "offline");
     }
+
+    [TestMethod]
+    public void Putty_and_xshell_style_cli_arguments_map_to_quick_connect()
+    {
+        var putty = AppLaunchOptions.Parse(["-ssh", "alice@example.com", "-P", "2222", "-i", "/keys/id_ed25519", "-l", "root"]);
+        Assert.IsNull(putty.Error);
+        Assert.IsNotNull(putty.QuickConnect);
+        Assert.AreEqual("example.com", putty.QuickConnect!.Address);
+        Assert.AreEqual(2222, putty.QuickConnect.Port);
+        Assert.AreEqual("root", putty.QuickConnect.User);
+        Assert.AreEqual("/keys/id_ed25519", putty.QuickConnect.IdentityFile);
+
+        var xshell = AppLaunchOptions.Parse(["-url", "ssh://bob@host.test:2200"]);
+        Assert.IsNull(xshell.Error);
+        Assert.AreEqual("bob", xshell.QuickConnect!.User);
+        Assert.AreEqual(2200, xshell.QuickConnect.Port);
+
+        var secureCrt = AppLaunchOptions.Parse(["/SSH2", "carol@box.test:2222"]);
+        Assert.IsNull(secureCrt.Error);
+        Assert.AreEqual("carol", secureCrt.QuickConnect!.User);
+        Assert.AreEqual(2222, secureCrt.QuickConnect.Port);
+    }
+
 }

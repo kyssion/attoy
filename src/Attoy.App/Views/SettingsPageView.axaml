@@ -72,72 +72,120 @@
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </StackPanel>
-            <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                       Text="界面主题与语言保存在本机设备设置；终端配色分别保存在共享设置 terminal_scheme_dark / terminal_scheme_light。" />
-          </StackPanel>
-        </Border>
-
-        <!-- Terminal -->
-        <Border IsVisible="{Binding IsTerminalCategory}" CornerRadius="10" Padding="18"
-                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
-                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
-          <StackPanel Spacing="8">
-            <TextBlock Text="终端" FontSize="16" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="字号" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="240" ItemsSource="{Binding FontSizeOptions}" SelectedItem="{Binding SelectedFontSize, Mode=TwoWay}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:FontSizeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="字体族" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="340" Text="{Binding TerminalFontFamily, Mode=TwoWay}" PlaceholderText="留空使用等宽字体回退列表" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="内边距 / 行高" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="80" Text="{Binding TerminalPaddingText, Mode=TwoWay}" />
-              <TextBox Width="80" Text="{Binding TerminalLineHeightText, Mode=TwoWay}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="光标形状" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="160" ItemsSource="{Binding CursorShapeOptions}" SelectedItem="{Binding SelectedCursorShape, Mode=TwoWay}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:CursorShapeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-              <CheckBox Content="闪烁" IsChecked="{Binding CursorBlink, Mode=TwoWay}" />
-              <CheckBox Content="亮色加粗" IsChecked="{Binding IntenseBold, Mode=TwoWay}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="回滚行数" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="240" ItemsSource="{Binding ScrollbackOptions}" SelectedItem="{Binding SelectedScrollback, Mode=TwoWay}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ScrollbackOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </StackPanel>
-            <CheckBox Content="无限回滚（仅受内存限制）" IsChecked="{Binding UnlimitedScrollback, Mode=TwoWay}" />
-            <CheckBox Content="选中文本后自动复制" IsChecked="{Binding CopyOnSelect, Mode=TwoWay}" />
-            <CheckBox Content="右键粘贴" IsChecked="{Binding RightClickPaste, Mode=TwoWay}" />
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="远程写入剪贴板（OSC 52）" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="200" ItemsSource="{Binding ClipboardPolicyOptions}" SelectedItem="{Binding SelectedClipboardPolicy, Mode=TwoWay}">
+              <TextBlock Text="标签栏方向" Width="180" VerticalAlignment="Center" />
+              <ComboBox Width="240" ItemsSource="{Binding TabOrientationOptions}" SelectedItem="{Binding SelectedTabOrientation, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="自定义本地 Shell" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="180" Text="{Binding LocalShellPath, Mode=TwoWay}" PlaceholderText="绝对路径（留空自动探测）" />
-              <TextBox Width="80" Text="{Binding LocalShellArgs, Mode=TwoWay}" PlaceholderText="参数" />
-              <TextBox Width="180" Text="{Binding LocalShellEnv, Mode=TwoWay}" PlaceholderText="环境变量 KEY=VAL;..." />
+              <TextBlock Text="最大标签数（2–32）" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="120" Text="{Binding MaxTabsText, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="双击标签行为" Width="180" VerticalAlignment="Center" />
+              <ComboBox Width="240" ItemsSource="{Binding TabDoubleClickOptions}" SelectedItem="{Binding SelectedTabDoubleClick, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <CheckBox Content="悬停切换标签" IsChecked="{Binding TabHoverSwitch, Mode=TwoWay}" />
             </StackPanel>
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                       Text="改动立即应用到所有已打开的本地与 SSH 终端标签；回滚设置对新标签和已有标签都生效。" />
-            <Button Content="恢复终端默认设置" Command="{Binding ResetTerminalDefaultsCommand}" HorizontalAlignment="Left" />
+                       Text="界面主题与语言保存在本机设备设置；终端配色分别保存在共享设置 terminal_scheme_dark / terminal_scheme_light。" />
+          </StackPanel>
+        </Border>
+
+        <!-- Terminal with 4 subpages -->
+        <Border IsVisible="{Binding IsTerminalCategory}" CornerRadius="10" Padding="18"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+          <StackPanel Spacing="8">
+            <TextBlock Text="终端" FontSize="16" FontWeight="SemiBold" />
+            <ItemsControl ItemsSource="{Binding TerminalSubpageOptions}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SubpageOption">
+                  <Button Content="{Binding Label}" FontSize="12" Padding="10,4"
+                          Command="{Binding $parent[UserControl].((vm:SettingsPageViewModel)DataContext).SelectTerminalSubpageCommand}"
+                          CommandParameter="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel IsVisible="{Binding IsTerminalDisplay}" Spacing="8">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="字号" Width="180" VerticalAlignment="Center" />
+                <ComboBox Width="240" ItemsSource="{Binding FontSizeOptions}" SelectedItem="{Binding SelectedFontSize, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:FontSizeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="字体族" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="340" Text="{Binding TerminalFontFamily, Mode=TwoWay}" PlaceholderText="留空使用等宽字体回退列表" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="内边距 / 行高" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="80" Text="{Binding TerminalPaddingText, Mode=TwoWay}" />
+                <TextBox Width="80" Text="{Binding TerminalLineHeightText, Mode=TwoWay}" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="光标形状" Width="180" VerticalAlignment="Center" />
+                <ComboBox Width="160" ItemsSource="{Binding CursorShapeOptions}" SelectedItem="{Binding SelectedCursorShape, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:CursorShapeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <CheckBox Content="闪烁" IsChecked="{Binding CursorBlink, Mode=TwoWay}" />
+                <CheckBox Content="亮色加粗" IsChecked="{Binding IntenseBold, Mode=TwoWay}" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="背景图 / 透明度" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="260" Text="{Binding TerminalBackgroundImage, Mode=TwoWay}" PlaceholderText="背景图片绝对路径（可选）" />
+                <TextBox Width="70" Text="{Binding TerminalBackgroundOpacityText, Mode=TwoWay}" PlaceholderText="1.0" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="回滚行数" Width="180" VerticalAlignment="Center" />
+                <ComboBox Width="240" ItemsSource="{Binding ScrollbackOptions}" SelectedItem="{Binding SelectedScrollback, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScrollbackOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <CheckBox Content="无限回滚（仅受内存限制）" IsChecked="{Binding UnlimitedScrollback, Mode=TwoWay}" />
+              <Button Content="恢复终端默认设置" Command="{Binding ResetTerminalDefaultsCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding IsTerminalInput}" Spacing="8">
+              <CheckBox Content="选中文本后自动复制" IsChecked="{Binding CopyOnSelect, Mode=TwoWay}" />
+              <CheckBox Content="右键粘贴（Shift+右键始终打开菜单）" IsChecked="{Binding RightClickPaste, Mode=TwoWay}" />
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="远程写入剪贴板（OSC 52）" Width="180" VerticalAlignment="Center" />
+                <ComboBox Width="200" ItemsSource="{Binding ClipboardPolicyOptions}" SelectedItem="{Binding SelectedClipboardPolicy, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding IsTerminalShell}" Spacing="8">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="自定义本地 Shell" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="180" Text="{Binding LocalShellPath, Mode=TwoWay}" PlaceholderText="绝对路径（留空自动探测）" />
+                <TextBox Width="80" Text="{Binding LocalShellArgs, Mode=TwoWay}" PlaceholderText="参数" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="环境变量（本机）" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="340" Text="{Binding LocalShellEnv, Mode=TwoWay}" PlaceholderText="KEY=VAL;KEY2=VAL2" />
+              </StackPanel>
+              <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
+                         Text="自定义 Shell 与参数仅对本机终端生效；WSL 发行版可与 --dir 目录自动做 Windows→WSL 路径映射。" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding IsTerminalAutomation}" Spacing="8">
+              <TextBlock Text="行为与自动化" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                         Text="命令块、Shell 集成、输出触发器与 ZMODEM 属阶段 2 能力；阶段 1 已支持广播输入、粘贴审查、同步输出延迟重绘、响铃通知与字体缩放持久化。" />
+            </StackPanel>
           </StackPanel>
         </Border>
 
@@ -190,6 +238,14 @@
               <TextBlock Text="侧边文件面板宽度" Width="180" VerticalAlignment="Center" />
               <TextBox Width="110" Text="{Binding SftpPanelWidthText, Mode=TwoWay}" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="冲突处理策略" Width="180" VerticalAlignment="Center" />
+              <ComboBox Width="240" ItemsSource="{Binding ConflictPolicyOptions}" SelectedItem="{Binding SelectedConflictPolicy, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ConflictPolicyUiOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
             <CheckBox Content="SSH 连接后自动打开侧边文件面板" IsChecked="{Binding SftpAutoOpen, Mode=TwoWay}" />
             <CheckBox Content="保留文件修改时间" IsChecked="{Binding SftpKeepTimes, Mode=TwoWay}" />
             <CheckBox Content="传输目录时跟随目录结构" IsChecked="{Binding SftpFollow, Mode=TwoWay}" />
@@ -198,12 +254,12 @@
           </StackPanel>
         </Border>
 
-        <!-- Notifications / tray / session -->
-        <Border IsVisible="{Binding IsNotificationsCategory}" CornerRadius="10" Padding="18"
+        <!-- General: notifications / tray / session -->
+        <Border IsVisible="{Binding IsGeneralCategory}" CornerRadius="10" Padding="18"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="通知、托盘与会话恢复" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="通用：通知、托盘、热键与会话恢复" FontSize="16" FontWeight="SemiBold" />
             <CheckBox Content="启用桌面系统通知" IsChecked="{Binding NotificationsEnabled, Mode=TwoWay}" />
             <CheckBox Content="终端响铃时提醒（2 秒限频）" IsChecked="{Binding BellNotifications, Mode=TwoWay}" />
             <CheckBox Content="启动时恢复上次打开的标签" IsChecked="{Binding SessionRestore, Mode=TwoWay}" />
@@ -215,6 +271,32 @@
             </StackPanel>
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
                        Text="全局热键使用系统级注册：Windows RegisterHotKey / macOS Carbon / Linux X11；若被其他程序占用会静默回退。" />
+          </StackPanel>
+        </Border>
+
+        <!-- Informational categories reserved for later stages -->
+        <Border IsVisible="{Binding IsBackupSyncCategory}" CornerRadius="10" Padding="18"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+          <StackPanel Spacing="8">
+            <TextBlock Text="备份与同步" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.75" />
+          </StackPanel>
+        </Border>
+        <Border IsVisible="{Binding IsAiCategory}" CornerRadius="10" Padding="18"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+          <StackPanel Spacing="8">
+            <TextBlock Text="AI 助手" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.75" />
+          </StackPanel>
+        </Border>
+        <Border IsVisible="{Binding IsMcpCategory}" CornerRadius="10" Padding="18"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+          <StackPanel Spacing="8">
+            <TextBlock Text="MCP" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.75" />
           </StackPanel>
         </Border>
 
@@ -335,7 +417,10 @@
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding StatusMessage}" FontSize="12" Opacity="0.8" Foreground="#16A34A" TextWrapping="Wrap" />
-            <Button Content="恢复全部设置默认值…" Command="{Binding RequestResetAllCommand}" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="恢复当前分类默认值" Click="OnResetCurrentCategory" />
+              <Button Content="恢复全部设置默认值…" Command="{Binding RequestResetAllCommand}" />
+            </StackPanel>
             <Border IsVisible="{Binding IsResetAllConfirming}" Padding="12" CornerRadius="6"
                     Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
               <StackPanel Spacing="8">

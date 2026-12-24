@@ -17,7 +17,9 @@ public sealed record TerminalPreferences(
     bool IntenseBold = true,
     string LocalShellPath = "",
     string LocalShellArgs = "",
-    string LocalShellEnv = "")
+    string LocalShellEnv = "",
+    double BackgroundOpacity = 1.0,
+    string BackgroundImagePath = "")
 {
     public const int UnlimitedScrollback = int.MaxValue;
 
@@ -34,9 +36,12 @@ public sealed record TerminalPreferences(
                 : Math.Clamp(settings.GetInt("terminal_scrollback"), 1000, 100000);
             var policy = settings.GetString("terminal_clipboard");
             if (policy is not ("block" or "ask" or "allow")) policy = "ask";
-            double lineHeight;
+            double lineHeight, backgroundOpacity;
             try { lineHeight = settings.Get<double>("terminal_line_height"); }
             catch (Exception) { lineHeight = 1.0; }
+            try { backgroundOpacity = settings.Get<double>("terminal_background_opacity"); }
+            catch (Exception) { backgroundOpacity = 1.0; }
+            var backgroundImage = settings.GetString("terminal_background_image")?.Trim() ?? string.Empty;
             var cursorShape = settings.GetString("terminal_cursor_shape");
             if (cursorShape is not ("block" or "bar" or "underline")) cursorShape = "block";
             return new TerminalPreferences(
@@ -53,7 +58,9 @@ public sealed record TerminalPreferences(
                 settings.GetBool("terminal_intense_bold"),
                 settings.GetString("local_shell_path")?.Trim() ?? string.Empty,
                 settings.GetString("local_shell_args")?.Trim() ?? string.Empty,
-                settings.GetString("local_shell_env")?.Trim() ?? string.Empty);
+                settings.GetString("local_shell_env")?.Trim() ?? string.Empty,
+                Math.Clamp(backgroundOpacity, 0.2, 1.0),
+                backgroundImage);
         }
         catch (SettingException)
         {

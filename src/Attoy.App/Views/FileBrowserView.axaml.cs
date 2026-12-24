@@ -127,6 +127,25 @@ public partial class FileBrowserView : UserControl
         if (!string.IsNullOrWhiteSpace(name)) await vm.RenameSelectedAsync(name);
     }
 
+    private async void OnPermissions(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || vm.GetSelectedEntries().Count == 0) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var current = vm.GetSelectedEntries()[0].Permissions;
+        var dialog = new TextInputDialog("权限（rwxr-xr-x 或 0644）", current);
+        var value = await dialog.ShowDialog<string?>(owner);
+        if (!string.IsNullOrWhiteSpace(value)) await vm.ChangePermissionsAsync(value);
+    }
+
+    private async void OnOwner(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || vm.GetSelectedEntries().Count == 0) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var dialog = new TextInputDialog("属主（uid:gid，可省略其中一项）", string.Empty);
+        var value = await dialog.ShowDialog<string?>(owner);
+        if (!string.IsNullOrWhiteSpace(value)) await vm.ChangeOwnerAsync(value);
+    }
+
     private async void OnDelete(object? sender, RoutedEventArgs e)
     {
         if (Browser is not { } vm || vm.GetSelectedEntries() is not { Count: > 0 } items) return;

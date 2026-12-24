@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Attoy.App.Services;
 using Attoy.Core.Settings;
 using Attoy.Terminal;
@@ -14,6 +15,8 @@ public sealed record CursorShapeOption(string Value, string Label);
 public sealed record SettingCategory(string Id, string Title, string Glyph, string Keywords);
 public sealed record ShortcutHelp(string Keys, string Action);
 public sealed record ParallelOption(int Value, string Label);
+public sealed record ConflictPolicyUiOption(string Value, string Label);
+public sealed record SubpageOption(string Value, string Label);
 
 public sealed partial class SettingsPageViewModel : PageViewModel
 {
@@ -52,6 +55,16 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new ThemeOption("stable", "稳定版"),
             new ThemeOption("beta", "测试版"),
         ];
+        TabOrientationOptions =
+        [
+            new ThemeOption("horizontal", "水平标签栏"),
+            new ThemeOption("vertical", "垂直标签栏"),
+        ];
+        TabDoubleClickOptions =
+        [
+            new ThemeOption("rename", "重命名标签"),
+            new ThemeOption("none", "不操作"),
+        ];
         TerminalSchemeOptions =
         [
             new TerminalSchemeOption(string.Empty, "默认（跟随外观）"),
@@ -79,17 +92,33 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new CursorShapeOption("underline", "下划线"),
         ];
         ParallelOptions = Enumerable.Range(1, 4).Select(value => new ParallelOption(value, $"{value} 个并发任务")).ToList();
+        ConflictPolicyOptions =
+        [
+            new ConflictPolicyUiOption("keep_both", "保留两者（自动编号）"),
+            new ConflictPolicyUiOption("skip", "跳过冲突文件"),
+            new ConflictPolicyUiOption("replace", "覆盖替换"),
+        ];
         Categories =
         [
-            new SettingCategory("appearance", "外观", "🎨", "theme 主题 配色 scheme 语言 language 深色 浅色"),
-            new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard shell 自定义 shell 内边距 padding 行高"),
+            new SettingCategory("general", "通用", "⚙", "通用 general 通知 notifications 响铃 bell 托盘 tray 关闭 close 热键 hotkey 会话恢复 session restore 窗口 window"),
+            new SettingCategory("appearance", "外观", "🎨", "theme 主题 配色 scheme 语言 language 深色 浅色 标签栏 tab 最大标签 max_tabs 悬停 hover 双击 double click"),
+            new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard shell 自定义 shell 内边距 padding 行高 背景 background 透明度 opacity 补全"),
             new SettingCategory("connection", "连接", "🔌", "连接 connection 超时 timeout 保活 keepalive 重连 reconnect 代理 proxy 跳板 jump"),
-            new SettingCategory("files", "文件传输", "📁", "文件 sftp file 传输 transfer 并发 parallel 保留时间 压缩 跟随 follow 面板宽度"),
-            new SettingCategory("notifications", "通知与托盘", "🔔", "通知 notifications 响铃 bell 托盘 tray 关闭 close 热键 hotkey 会话恢复 session restore"),
+            new SettingCategory("files", "文件传输", "📁", "文件 sftp file 传输 transfer 并发 parallel 冲突 conflict 保留时间 压缩 跟随 follow 面板宽度 自动打开"),
             new SettingCategory("security", "安全与密钥", "🔐", "安全 security 应用锁 lock 保险库 vault 主密码 密钥 keychain 凭据"),
+            new SettingCategory("backup-sync", "备份与同步", "☁", "备份 backup 同步 sync 恢复 restore 导入 导出 .attoybak"),
+            new SettingCategory("ai", "AI 助手", "🤖", "AI 助手 assistant 服务商 model 模型 权限"),
+            new SettingCategory("mcp", "MCP", "🔗", "MCP 模型上下文协议 tools 令牌 token 自动化"),
             new SettingCategory("shortcuts", "快捷键", "⌨", "快捷键 shortcut 键盘 key 热键 命令面板 分屏 标签"),
             new SettingCategory("updates", "更新", "⬆", "更新 update 升级 版本 channel 自动检查"),
             new SettingCategory("about", "关于", "ℹ", "关于 about 版本 version 数据目录 运行时 许可"),
+        ];
+        TerminalSubpageOptions =
+        [
+            new SubpageOption("display", "显示"),
+            new SubpageOption("input", "输入与剪贴板"),
+            new SubpageOption("shell", "本地 Shell"),
+            new SubpageOption("automation", "行为与自动化"),
         ];
         Shortcuts =
         [
@@ -129,6 +158,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _selectedCursorShape = CursorShapeOptions.FirstOrDefault(option => option.Value == cursorShape) ?? CursorShapeOptions[0];
         _cursorBlink = settings.GetBool("terminal_cursor_blink");
         _intenseBold = settings.GetBool("terminal_intense_bold");
+        double bgOpacity;
+        try { bgOpacity = settings.Get<double>("terminal_background_opacity"); }
+        catch (Exception) { bgOpacity = 1.0; }
+        _terminalBackgroundOpacityText = bgOpacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        _terminalBackgroundImage = settings.GetString("terminal_background_image");
         _localShellPath = settings.GetString("local_shell_path");
         _localShellArgs = settings.GetString("local_shell_args");
         _localShellEnv = settings.GetString("local_shell_env");
@@ -143,6 +177,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _sftpTerminalFollow = settings.GetBool("sftp_terminal_follow");
         _sftpPanelWidthText = settings.GetInt("sftp_panel_width").ToString();
         _sftpAutoOpen = settings.GetBool("sftp_auto_open");
+        var conflictPolicy = settings.GetString("sftp_conflict_policy");
+        _selectedConflictPolicy = ConflictPolicyOptions.FirstOrDefault(option => option.Value == conflictPolicy) ?? ConflictPolicyOptions[0];
         _notificationsEnabled = settings.GetBool("notifications_enabled");
         _bellNotifications = settings.GetBool("bell_notifications");
         _sessionRestore = settings.GetBool("session_restore");
@@ -151,9 +187,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _globalHotkey = settings.GetString("global_hotkey_show");
         _selectedUpdateChannel = UpdateChannelOptions.FirstOrDefault(o => o.Value == settings.GetString("update_channel")) ?? UpdateChannelOptions[0];
         _updateAutoCheck = settings.GetBool("update_auto_check");
+        _maxTabsText = settings.GetInt("max_tabs").ToString();
+        _tabHoverSwitch = settings.GetBool("tab_hover_switch");
+        _selectedTabOrientation = TabOrientationOptions.FirstOrDefault(o => o.Value == settings.GetString("tab_orientation")) ?? TabOrientationOptions[0];
+        _selectedTabDoubleClick = TabDoubleClickOptions.FirstOrDefault(o => o.Value == settings.GetString("tab_double_click_action")) ?? TabDoubleClickOptions[0];
         _loading = false;
         RefreshFilteredCategories();
         _selectedCategory = Categories[0];
+        _terminalSubpage = TerminalSubpageOptions[0];
         NotifyCategoryVisibility();
     }
 
@@ -163,13 +204,17 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public IReadOnlyList<ThemeOption> LanguageOptions { get; }
     public IReadOnlyList<ThemeOption> ReconnectOptions { get; }
     public IReadOnlyList<ThemeOption> UpdateChannelOptions { get; }
+    public IReadOnlyList<ThemeOption> TabOrientationOptions { get; }
+    public IReadOnlyList<ThemeOption> TabDoubleClickOptions { get; }
     public IReadOnlyList<TerminalSchemeOption> TerminalSchemeOptions { get; }
     public IReadOnlyList<FontSizeOption> FontSizeOptions { get; }
     public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; }
     public IReadOnlyList<ThemeOption> ClipboardPolicyOptions { get; }
     public IReadOnlyList<CursorShapeOption> CursorShapeOptions { get; }
     public IReadOnlyList<ParallelOption> ParallelOptions { get; }
-    public IReadOnlyList<SettingCategory> Categories { get; }
+    public IReadOnlyList<ConflictPolicyUiOption> ConflictPolicyOptions { get; }
+    public ObservableCollection<SettingCategory> Categories { get; }
+    public IReadOnlyList<SubpageOption> TerminalSubpageOptions { get; }
     public IReadOnlyList<ShortcutHelp> Shortcuts { get; }
     public System.Collections.ObjectModel.ObservableCollection<SettingCategory> FilteredCategories { get; } = [];
     public string DataDirectory { get; init; } = string.Empty;
@@ -214,8 +259,23 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public bool IsTerminalCategory => SelectedCategory?.Id == "terminal";
     public bool IsConnectionCategory => SelectedCategory?.Id == "connection";
     public bool IsFilesCategory => SelectedCategory?.Id == "files";
-    public bool IsNotificationsCategory => SelectedCategory?.Id == "notifications";
+    public bool IsGeneralCategory => SelectedCategory?.Id == "general";
     public bool IsSecurityCategory => SelectedCategory?.Id == "security";
+    public bool IsBackupSyncCategory => SelectedCategory?.Id == "backup-sync";
+    public bool IsAiCategory => SelectedCategory?.Id == "ai";
+    public bool IsMcpCategory => SelectedCategory?.Id == "mcp";
+    public bool IsTerminalDisplay => IsTerminalCategory && TerminalSubpage?.Value == "display";
+    public bool IsTerminalInput => IsTerminalCategory && TerminalSubpage?.Value == "input";
+    public bool IsTerminalShell => IsTerminalCategory && TerminalSubpage?.Value == "shell";
+    public bool IsTerminalAutomation => IsTerminalCategory && TerminalSubpage?.Value == "automation";
+    public string CurrentCategoryDescription => SelectedCategory?.Id switch
+    {
+        "backup-sync" => "加密备份与多端同步属于阶段 3 能力：当前阶段的数据保存在本机 config.db/known_hosts/保险库，设置页已为后续备份/同步入口预留分类。",
+        "ai" => "AI 助手、服务商与模型权限属于阶段 2/3 能力，当前阶段未启用模型调用。",
+        "mcp" => "MCP 服务端/工具/令牌管理属于阶段 2/3 能力，当前阶段未启用 MCP。",
+        _ => string.Empty,
+    };
+    public bool HasCategoryDescription => !string.IsNullOrEmpty(CurrentCategoryDescription);
     public bool IsShortcutsCategory => SelectedCategory?.Id == "shortcuts";
     public bool IsUpdatesCategory => SelectedCategory?.Id == "updates";
     public bool IsAboutCategory => SelectedCategory?.Id == "about";
@@ -238,6 +298,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? UpdateCheckRequested;
     public event Action? SettingsResetAll;
     public event Action? SftpSettingsChanged;
+    public event Action? WorkspaceSettingsChanged;
+    public event Action? LanguageChanged;
 
     [ObservableProperty] private ThemeOption _selectedTheme;
     [ObservableProperty] private ThemeOption _selectedLanguage;
@@ -255,6 +317,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private CursorShapeOption _selectedCursorShape;
     [ObservableProperty] private bool _cursorBlink;
     [ObservableProperty] private bool _intenseBold;
+    [ObservableProperty] private string _terminalBackgroundOpacityText;
+    [ObservableProperty] private string _terminalBackgroundImage;
     [ObservableProperty] private string _localShellPath;
     [ObservableProperty] private string _localShellArgs;
     [ObservableProperty] private string _localShellEnv;
@@ -269,6 +333,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _sftpTerminalFollow;
     [ObservableProperty] private string _sftpPanelWidthText;
     [ObservableProperty] private bool _sftpAutoOpen;
+    [ObservableProperty] private ConflictPolicyUiOption _selectedConflictPolicy;
     [ObservableProperty] private bool _notificationsEnabled;
     [ObservableProperty] private bool _bellNotifications;
     [ObservableProperty] private bool _sessionRestore;
@@ -277,8 +342,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private string _globalHotkey;
     [ObservableProperty] private ThemeOption _selectedUpdateChannel;
     [ObservableProperty] private bool _updateAutoCheck;
+    [ObservableProperty] private string _maxTabsText;
+    [ObservableProperty] private bool _tabHoverSwitch;
+    [ObservableProperty] private ThemeOption _selectedTabOrientation;
+    [ObservableProperty] private ThemeOption _selectedTabDoubleClick;
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private SettingCategory? _selectedCategory;
+    [ObservableProperty] private SubpageOption _terminalSubpage;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _updateStatusText = "尚未检查更新。";
     [ObservableProperty] private bool _isRemovePasswordConfirming;
@@ -293,18 +363,94 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(SearchStatus));
     }
 
+    partial void OnTerminalSubpageChanged(SubpageOption value)
+    {
+        OnPropertyChanged(nameof(IsTerminalDisplay));
+        OnPropertyChanged(nameof(IsTerminalInput));
+        OnPropertyChanged(nameof(IsTerminalShell));
+        OnPropertyChanged(nameof(IsTerminalAutomation));
+    }
+
+    [RelayCommand]
+    private void SelectTerminalSubpage(SubpageOption? option)
+    {
+        if (option is not null) TerminalSubpage = option;
+    }
+
     private void NotifyCategoryVisibility()
     {
         OnPropertyChanged(nameof(IsAppearanceCategory));
         OnPropertyChanged(nameof(IsTerminalCategory));
         OnPropertyChanged(nameof(IsConnectionCategory));
         OnPropertyChanged(nameof(IsFilesCategory));
-        OnPropertyChanged(nameof(IsNotificationsCategory));
+        OnPropertyChanged(nameof(IsGeneralCategory));
         OnPropertyChanged(nameof(IsSecurityCategory));
+        OnPropertyChanged(nameof(IsBackupSyncCategory));
+        OnPropertyChanged(nameof(IsAiCategory));
+        OnPropertyChanged(nameof(IsMcpCategory));
         OnPropertyChanged(nameof(IsShortcutsCategory));
         OnPropertyChanged(nameof(IsUpdatesCategory));
         OnPropertyChanged(nameof(IsAboutCategory));
+        OnPropertyChanged(nameof(IsTerminalDisplay));
+        OnPropertyChanged(nameof(IsTerminalInput));
+        OnPropertyChanged(nameof(IsTerminalShell));
+        OnPropertyChanged(nameof(IsTerminalAutomation));
+        OnPropertyChanged(nameof(CurrentCategoryDescription));
+        OnPropertyChanged(nameof(HasCategoryDescription));
         OnPropertyChanged(nameof(HasCategoryResults));
+    }
+
+    /// <summary>Updates category titles when the UI language changes.</summary>
+    public void ApplyLanguage(string language)
+    {
+        var selectedId = SelectedCategory?.Id;
+        for (var i = 0; i < Categories.Count; i++)
+        {
+            var category = Categories[i];
+            var title = Localization.CategoryTitle(language, category.Id, category.Title);
+            if (category.Title != title) Categories[i] = category with { Title = title };
+        }
+        if (selectedId is not null)
+            SelectedCategory = Categories.FirstOrDefault(category => category.Id == selectedId) ?? Categories.FirstOrDefault();
+        RefreshFilteredCategories();
+        OnPropertyChanged(nameof(SearchStatus));
+    }
+
+    private static IReadOnlyList<string> KeysForCategory(string id) => id switch
+    {
+        "general" => ["notifications_enabled", "bell_notifications", "session_restore", "tray_enabled", "close_to_tray", "global_hotkey_show"],
+        "appearance" => ["theme", "language", "terminal_scheme_dark", "terminal_scheme_light", "tab_orientation", "max_tabs", "tab_hover_switch", "tab_double_click_action"],
+        "terminal" => ["terminal_font_size", "terminal_font_family", "terminal_scrollback", "terminal_scrollback_unlimited",
+            "terminal_copy_on_select", "terminal_right_click_paste", "terminal_clipboard", "terminal_padding",
+            "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink", "terminal_intense_bold",
+            "terminal_background_opacity", "terminal_background_image", "local_shell_path", "local_shell_args", "local_shell_env"],
+        "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile"],
+        "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_panel_width", "sftp_auto_open", "sftp_conflict_policy"],
+        "updates" => ["update_channel", "update_auto_check"],
+        _ => [],
+    };
+
+    /// <summary>Restores defaults for only the currently selected settings category.</summary>
+    public void ResetCurrentCategory()
+    {
+        var id = SelectedCategory?.Id ?? string.Empty;
+        var keys = KeysForCategory(id);
+        try
+        {
+            foreach (var key in keys) _settings.Reset(key);
+            SyncAllControls();
+            if (id == "appearance") _applyTheme(_settings.GetString("theme"));
+            if (id is "appearance" or "terminal") TerminalSchemeChanged?.Invoke();
+            if (id == "terminal") TerminalPreferencesChanged?.Invoke();
+            if (id == "files") SftpSettingsChanged?.Invoke();
+            if (id is "appearance" or "general") WorkspaceSettingsChanged?.Invoke();
+            SettingsResetAll?.Invoke();
+            StatusMessage = keys.Count == 0 ? "当前分类没有可恢复的本地设置项。" : $"已恢复「{SelectedCategory?.Title}」分类默认设置。";
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            StatusMessage = "恢复当前分类默认失败：" + ex.Message;
+        }
     }
 
     partial void OnSearchQueryChanged(string value)
@@ -362,6 +508,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         if (_loading || value is null) return;
         SaveSetting("language", value.Value, $"已保存语言设置：{value.Label}");
+        LanguageChanged?.Invoke();
     }
 
     partial void OnSelectedDarkSchemeChanged(TerminalSchemeOption value)
@@ -451,6 +598,20 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveTerminalPreference("terminal_intense_bold", value);
     }
 
+    partial void OnTerminalBackgroundOpacityTextChanged(string value)
+    {
+        if (_loading) return;
+        if (double.TryParse((value ?? string.Empty).Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var opacity) && opacity is >= 0.2 and <= 1.0)
+            SaveTerminalPreference("terminal_background_opacity", opacity);
+    }
+
+    partial void OnTerminalBackgroundImageChanged(string value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("terminal_background_image", (value ?? string.Empty).Trim());
+    }
+
     partial void OnLocalShellPathChanged(string value)
     {
         if (_loading) return;
@@ -538,6 +699,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveSetting("sftp_auto_open", value, "已保存自动打开文件面板设置。");
     }
 
+    partial void OnSelectedConflictPolicyChanged(ConflictPolicyUiOption value)
+    {
+        if (_loading || value is null) return;
+        SaveSetting("sftp_conflict_policy", value.Value, "已保存文件冲突策略。");
+    }
+
     partial void OnNotificationsEnabledChanged(bool value)
     {
         if (_loading) return;
@@ -586,7 +753,32 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveSetting("update_auto_check", value, "已保存自动检查更新设置。");
     }
 
-    private void SaveSetting<T>(string key, T value, string message, bool raiseTerminal = false)
+    partial void OnMaxTabsTextChanged(string value)
+    {
+        if (_loading) return;
+        if (int.TryParse((value ?? string.Empty).Trim(), out var max) && max is >= 2 and <= 32)
+            SaveSetting("max_tabs", max, "已保存标签数量上限。", workspace: true);
+    }
+
+    partial void OnTabHoverSwitchChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("tab_hover_switch", value, "已保存悬停切换标签设置。", workspace: true);
+    }
+
+    partial void OnSelectedTabOrientationChanged(ThemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveSetting("tab_orientation", value.Value, "已保存标签栏方向。", workspace: true);
+    }
+
+    partial void OnSelectedTabDoubleClickChanged(ThemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveSetting("tab_double_click_action", value.Value, "已保存双击标签行为。", workspace: true);
+    }
+
+    private void SaveSetting<T>(string key, T value, string message, bool raiseTerminal = false, bool workspace = false)
     {
         try
         {
@@ -594,6 +786,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             StatusMessage = message;
             if (raiseTerminal) TerminalPreferencesChanged?.Invoke();
             if (key.StartsWith("sftp_", StringComparison.Ordinal)) SftpSettingsChanged?.Invoke();
+            if (workspace || key.StartsWith("tab_", StringComparison.Ordinal) || key == "max_tabs") WorkspaceSettingsChanged?.Invoke();
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
@@ -637,6 +830,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SelectedCursorShape = CursorShapeOptions.FirstOrDefault(option => option.Value == cursorShape) ?? CursorShapeOptions[0];
         CursorBlink = _settings.GetBool("terminal_cursor_blink");
         IntenseBold = _settings.GetBool("terminal_intense_bold");
+        double bgOpacity;
+        try { bgOpacity = _settings.Get<double>("terminal_background_opacity"); }
+        catch (Exception) { bgOpacity = 1.0; }
+        TerminalBackgroundOpacityText = bgOpacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        TerminalBackgroundImage = _settings.GetString("terminal_background_image");
         LocalShellPath = _settings.GetString("local_shell_path");
         LocalShellArgs = _settings.GetString("local_shell_args");
         LocalShellEnv = _settings.GetString("local_shell_env");
@@ -664,6 +862,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SftpTerminalFollow = _settings.GetBool("sftp_terminal_follow");
         SftpPanelWidthText = _settings.GetInt("sftp_panel_width").ToString();
         SftpAutoOpen = _settings.GetBool("sftp_auto_open");
+        var conflictPolicy = _settings.GetString("sftp_conflict_policy");
+        SelectedConflictPolicy = ConflictPolicyOptions.FirstOrDefault(option => option.Value == conflictPolicy) ?? ConflictPolicyOptions[0];
         NotificationsEnabled = _settings.GetBool("notifications_enabled");
         BellNotifications = _settings.GetBool("bell_notifications");
         SessionRestore = _settings.GetBool("session_restore");
@@ -672,6 +872,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         GlobalHotkey = _settings.GetString("global_hotkey_show");
         SelectedUpdateChannel = UpdateChannelOptions.FirstOrDefault(o => o.Value == _settings.GetString("update_channel")) ?? UpdateChannelOptions[0];
         UpdateAutoCheck = _settings.GetBool("update_auto_check");
+        MaxTabsText = _settings.GetInt("max_tabs").ToString();
+        TabHoverSwitch = _settings.GetBool("tab_hover_switch");
+        SelectedTabOrientation = TabOrientationOptions.FirstOrDefault(o => o.Value == _settings.GetString("tab_orientation")) ?? TabOrientationOptions[0];
+        SelectedTabDoubleClick = TabDoubleClickOptions.FirstOrDefault(o => o.Value == _settings.GetString("tab_double_click_action")) ?? TabDoubleClickOptions[0];
         _loading = false;
     }
 
@@ -810,7 +1014,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
                          "terminal_scrollback_unlimited", "terminal_copy_on_select", "terminal_right_click_paste",
                          "terminal_clipboard", "terminal_scheme_dark", "terminal_scheme_light",
                          "terminal_padding", "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink",
-                         "terminal_intense_bold", "local_shell_path", "local_shell_args", "local_shell_env",
+                         "terminal_intense_bold", "terminal_background_opacity", "terminal_background_image",
+                         "local_shell_path", "local_shell_args", "local_shell_env",
                      })
             {
                 _settings.Reset(key);
@@ -827,6 +1032,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         {
             StatusMessage = "恢复默认失败：" + ex.Message;
         }
+    }
+
+    public void RefreshFromSettings()
+    {
+        SyncAllControls();
+        OnPropertyChanged(nameof(LanguageValue));
+        OnPropertyChanged(nameof(TerminalFontSize));
+        OnPropertyChanged(nameof(Scrollback));
     }
 
     [RelayCommand]

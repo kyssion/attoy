@@ -20,7 +20,9 @@ public sealed record SessionTabState(
     string? ColorTag = null,
     bool IsLocked = false,
     string SplitOrientation = "Columns",
-    bool IsMaximized = false);
+    bool IsMaximized = false,
+    double ColumnRatio = 0.5,
+    double RowRatio = 0.5);
 
 /// <summary>Persisted workspace intent: tabs in order and the selected tab index.</summary>
 public sealed record SessionState(IReadOnlyList<SessionTabState> Tabs, int SelectedIndex = -1);

@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using Attoy.Core.Hosts;
+using Attoy.Core.Proxies;
 using Attoy.Core.Records;
+using Attoy.Security;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -8,6 +10,7 @@ namespace Attoy.App.ViewModels;
 
 public sealed record ProtocolOption(HostProtocol Value, string Label);
 public sealed record AuthOption(HostAuthMethod Value, string Label);
+public sealed record HostOption(string Value, string Label);
 
 public sealed record HostListItem(Host Host)
 {
@@ -25,12 +28,18 @@ public sealed record HostListItem(Host Host)
 public sealed partial class HostsPageViewModel : PageViewModel
 {
     private readonly HostCatalog _catalog;
+    private readonly JumpRouteCatalog? _routes;
+    private readonly ProxyProfileCatalog? _proxies;
+    private readonly VaultStore? _vault;
     private byte[]? _editingRevision;
     private bool _loadingEditor;
 
-    public HostsPageViewModel(HostCatalog catalog)
+    public HostsPageViewModel(HostCatalog catalog, JumpRouteCatalog? routes = null, ProxyProfileCatalog? proxies = null, VaultStore? vault = null)
     {
         _catalog = catalog;
+        _routes = routes;
+        _proxies = proxies;
+        _vault = vault;
         ProtocolOptions =
         [
             new ProtocolOption(HostProtocol.Ssh, "SSH"),
@@ -63,6 +72,9 @@ public sealed partial class HostsPageViewModel : PageViewModel
     public IReadOnlyList<AuthOption> AuthOptions { get; }
     public ObservableCollection<HostListItem> Hosts { get; } = [];
     public ObservableCollection<HostListItem> FilteredHosts { get; } = [];
+    public ObservableCollection<HostOption> JumpOptions { get; } = [];
+    public ObservableCollection<HostOption> ProxyOptions { get; } = [];
+    public ObservableCollection<HostOption> CredentialOptions { get; } = [];
 
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private HostListItem? _selectedHost;
@@ -97,6 +109,10 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private string _icon = string.Empty;
     [ObservableProperty] private string _credentialId = string.Empty;
     [ObservableProperty] private string _loginCredentialId = string.Empty;
+    [ObservableProperty] private HostOption? _selectedJump;
+    [ObservableProperty] private HostOption? _selectedProxy;
+    [ObservableProperty] private HostOption? _selectedCredential;
+    [ObservableProperty] private HostOption? _selectedLoginCredential;
     [ObservableProperty] private bool _moshEnabled;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
@@ -127,6 +143,97 @@ public sealed partial class HostsPageViewModel : PageViewModel
         if (_loadingEditor || !IsNewHost) return;
         var defaultPort = HostDefaults.DefaultPort(value.Value);
         if (defaultPort > 0) PortText = defaultPort.ToString();
+    }
+
+    partial void OnSelectedJumpChanged(HostOption? value)
+    {
+        if (!_loadingEditor) JumpHostId = value?.Value ?? string.Empty;
+    }
+
+    partial void OnSelectedProxyChanged(HostOption? value)
+    {
+        if (!_loadingEditor) ProxyProfileId = value?.Value ?? string.Empty;
+    }
+
+    partial void OnSelectedCredentialChanged(HostOption? value)
+    {
+        if (!_loadingEditor) CredentialId = value?.Value ?? string.Empty;
+    }
+
+    partial void OnSelectedLoginCredentialChanged(HostOption? value)
+    {
+        if (!_loadingEditor) LoginCredentialId = value?.Value ?? string.Empty;
+    }
+
+    private void RefreshEditorOptions(string? currentHostId, string? jumpId, string? proxyId, string? credentialId, string? loginCredentialId)
+    {
+        _loadingEditor = true;
+        try
+        {
+            JumpOptions.Clear();
+            JumpOptions.Add(new HostOption(string.Empty, "无（直接连接）"));
+            foreach (var host in _catalog.List().Where(host => host.Id != currentHostId).OrderBy(host => host.Label, StringComparer.OrdinalIgnoreCase))
+                JumpOptions.Add(new HostOption(host.Id, $"主机 · {host.Label} ({host.Address}:{host.Port})"));
+            if (_routes is not null)
+            {
+                try
+                {
+                    foreach (var route in _routes.List().OrderBy(route => route.Name, StringComparer.OrdinalIgnoreCase))
+                        JumpOptions.Add(new HostOption(route.Id, $"路由 · {route.Name}（{route.HostIds.Count} 跳）"));
+                }
+                catch (Exception) { }
+            }
+            SelectedJump = EnsureOption(JumpOptions, jumpId, "自定义跳板 ID");
+
+            ProxyOptions.Clear();
+            ProxyOptions.Add(new HostOption(string.Empty, "继承全局默认代理"));
+            ProxyOptions.Add(new HostOption("direct", "直连（不使用代理）"));
+            if (_proxies is not null)
+            {
+                try
+                {
+                    foreach (var profile in _proxies.List().OrderBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase))
+                        ProxyOptions.Add(new HostOption(profile.Id, $"{profile.Name} · {profile.Type} {profile.Address}:{profile.Port}"));
+                }
+                catch (Exception) { }
+            }
+            SelectedProxy = EnsureOption(ProxyOptions, proxyId, "自定义代理 ID");
+
+            CredentialOptions.Clear();
+            CredentialOptions.Add(new HostOption(string.Empty, "无（使用连接对话框输入）"));
+            FillVaultOptions(CredentialOptions);
+            SelectedCredential = EnsureOption(CredentialOptions, credentialId, "自定义凭据 ID");
+
+            var loginOptions = new List<HostOption> { new(string.Empty, "无（不自动应答登录后提示）") };
+            FillVaultOptions(loginOptions);
+            LoginCredentialOptions.Clear();
+            foreach (var item in loginOptions) LoginCredentialOptions.Add(item);
+            SelectedLoginCredential = EnsureOption(LoginCredentialOptions, loginCredentialId, "自定义登录凭据 ID");
+        }
+        finally { _loadingEditor = false; }
+    }
+
+    public ObservableCollection<HostOption> LoginCredentialOptions { get; } = [];
+
+    private void FillVaultOptions(IList<HostOption> options)
+    {
+        if (_vault is not { IsUnlocked: true }) return;
+        try
+        {
+            foreach (var name in _vault.ListNames().OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
+                options.Add(new HostOption(name, "保险库 · " + name));
+        }
+        catch (Exception) { }
+    }
+
+    private static HostOption EnsureOption(ObservableCollection<HostOption> options, string? value, string label)
+    {
+        var normalized = value ?? string.Empty;
+        var found = options.FirstOrDefault(option => string.Equals(option.Value, normalized, StringComparison.Ordinal));
+        if (found is not null) return found;
+        var custom = new HostOption(normalized, string.IsNullOrEmpty(normalized) ? label : $"{label} · {normalized}");
+        options.Add(custom);
+        return custom;
     }
 
     [RelayCommand]
@@ -432,6 +539,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         LoginCredentialId = host.LoginCredentialId ?? string.Empty;
         MoshEnabled = host.MoshEnabled;
         _loadingEditor = false;
+        RefreshEditorOptions(host.Id, host.JumpHostId, host.ProxyProfileId, host.CredentialId, host.LoginCredentialId);
     }
 
     /// <summary>Parses the "KEY=VALUE" per-line environment editor (blank lines ignored).</summary>

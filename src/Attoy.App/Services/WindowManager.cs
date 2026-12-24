@@ -68,6 +68,12 @@ public sealed class WindowManager : IDisposable
         _windows.Add(entry);
         vm.NewWindowRequested += () => Dispatcher.UIThread.Post(() => OpenWindow(new AppLaunchOptions(), ownsSessionState: false));
         vm.ExitRequested += () => Dispatcher.UIThread.Post(ExitApplication);
+        vm.MoveTabToNewWindowRequested += state => Dispatcher.UIThread.Post(() =>
+        {
+            var opened = OpenWindow(new AppLaunchOptions(), ownsSessionState: false);
+            _ = opened.ViewModel.ApplySessionStateAsync(new SessionState([state], 0));
+            LogWindowEvent($"moved tab to new window count={_windows.Count}");
+        });
         vm.IntegrationSettingsChanged += RefreshIntegrationSettings;
         window.Closing += (_, args) => OnWindowClosing(entry, args);
         window.Closed += (_, _) => OnWindowClosed(entry);

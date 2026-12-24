@@ -442,8 +442,17 @@ public sealed class SettingsCenterTests
     public void Categories_and_search_find_and_select_matching_settings_group()
     {
         var vm = new SettingsPageViewModel(_settings, _ => { });
-        Assert.HasCount(9, vm.Categories);
+        Assert.HasCount(12, vm.Categories);
+        Assert.IsTrue(vm.IsGeneralCategory);
+        Assert.HasCount(4, vm.TerminalSubpageOptions);
+        vm.SelectCategoryCommand.Execute(vm.Categories.First(c => c.Id == "appearance"));
         Assert.IsTrue(vm.IsAppearanceCategory);
+        vm.SelectCategoryCommand.Execute(vm.Categories.First(c => c.Id == "terminal"));
+        Assert.IsTrue(vm.IsTerminalDisplay);
+        vm.SelectTerminalSubpageCommand.Execute(vm.TerminalSubpageOptions.First(o => o.Value == "shell"));
+        Assert.IsTrue(vm.IsTerminalShell);
+        vm.SelectTerminalSubpageCommand.Execute(vm.TerminalSubpageOptions.First(o => o.Value == "input"));
+        Assert.IsTrue(vm.IsTerminalInput);
         vm.SearchQuery = "应用锁";
         Assert.AreEqual("security", vm.SelectedCategory!.Id);
         Assert.IsTrue(vm.IsSecurityCategory);
@@ -457,7 +466,10 @@ public sealed class SettingsCenterTests
         Assert.IsEmpty(vm.FilteredCategories);
         StringAssert.Contains(vm.SearchStatus, "没有匹配");
         vm.SearchQuery = string.Empty;
-        Assert.HasCount(9, vm.FilteredCategories);
+        Assert.HasCount(12, vm.FilteredCategories);
+        vm.SearchQuery = "MCP";
+        Assert.AreEqual("mcp", vm.SelectedCategory!.Id);
+        Assert.IsTrue(vm.HasCategoryDescription);
     }
 
     [TestMethod]
@@ -542,5 +554,118 @@ public sealed class SettingsCenterTests
         Assert.AreEqual(0, _settings.GetInt("window_x"));
         Assert.AreEqual("system", vm.SelectedTheme.Value);
         Assert.AreEqual(13, vm.SelectedFontSize.Value);
+    }
+
+    [TestMethod]
+    public void Reset_current_category_only_resets_that_category()
+    {
+        _settings.Set("theme", "dark");
+        _settings.Set("terminal_font_size", 22);
+        _settings.Set("connection_timeout_seconds", 77);
+        _settings.Set("sftp_parallel", 4);
+        _settings.Set("tab_orientation", "vertical");
+        var vm = new SettingsPageViewModel(_settings, _ => { });
+        vm.SelectCategoryCommand.Execute(vm.Categories.First(c => c.Id == "terminal"));
+        vm.ResetCurrentCategory();
+        Assert.AreEqual(13, _settings.GetInt("terminal_font_size"));
+        Assert.AreEqual("dark", _settings.GetString("theme"));
+        Assert.AreEqual(77, _settings.GetInt("connection_timeout_seconds"));
+        Assert.AreEqual(4, _settings.GetInt("sftp_parallel"));
+        StringAssert.Contains(vm.StatusMessage, "终端");
+        vm.SelectCategoryCommand.Execute(vm.Categories.First(c => c.Id == "appearance"));
+        vm.ResetCurrentCategory();
+        Assert.AreEqual("system", _settings.GetString("theme"));
+        Assert.AreEqual("horizontal", _settings.GetString("tab_orientation"));
+    }
+
+    [TestMethod]
+    public void Language_switch_localizes_navigation_and_categories()
+    {
+        var hosts = new HostCatalog(_store);
+        hosts.Add(new Host { Label = "h", Address = "10.0.0.1", Port = 22, User = "u" });
+        var services = new AppServices(_store, _settings, hosts, _dir);
+        using var main = new MainWindowViewModel(services);
+        Assert.AreEqual("主机", main.NavItems.First(i => i.Id == "hosts").Title);
+        Assert.AreEqual("设置", main.NavItems.First(i => i.Id == "settings").Title);
+        main.SelectCommand.Execute("settings");
+        var settingsPage = (Attoy.App.ViewModels.SettingsPageViewModel)main.CurrentPage;
+        settingsPage.SelectedLanguage = settingsPage.LanguageOptions.First(o => o.Value == "en");
+        Assert.AreEqual("Hosts", main.NavItems.First(i => i.Id == "hosts").Title);
+        Assert.AreEqual("Settings", main.NavItems.First(i => i.Id == "settings").Title);
+        Assert.AreEqual("Settings", main.CurrentPageTitle);
+        Assert.IsTrue(settingsPage.Categories.Any(c => c.Title == "General"));
+        settingsPage.SelectedLanguage = settingsPage.LanguageOptions.First(o => o.Value == "zh-TW");
+        Assert.AreEqual("主機", main.NavItems.First(i => i.Id == "hosts").Title);
+        Assert.IsTrue(settingsPage.Categories.Any(c => c.Title == "一般"));
+    }
+
+}
+
+[TestClass]
+public sealed class WorkspaceTabSettingsTests
+{
+    private sealed class FakeSession : Attoy.App.ViewModels.TerminalSessionViewModel
+    {
+        public override string Title => "fake";
+        public override string Subtitle => "fake";
+        public override Task StartAsync() => Task.CompletedTask;
+        public override Task SendInputAsync(byte[] data) => Task.CompletedTask;
+        public override void Resize(int columns, int rows) { }
+        public override void Close() { }
+    }
+
+    [TestMethod]
+    public void Tab_settings_indices_limit_ratios_and_move_to_new_window_work()
+    {
+        var workspace = new TerminalWorkspaceViewModel();
+        workspace.ApplyTabSettings(3, true, "none", "vertical");
+        Assert.AreEqual(3, workspace.MaxTabs);
+        Assert.IsTrue(workspace.HoverSwitchTabs);
+        Assert.AreEqual("none", workspace.DoubleClickAction);
+        Assert.AreEqual("Vertical", workspace.TabStripOrientation);
+
+        var tabA = workspace.AddTab(new Attoy.App.ViewModels.LocalTerminalViewModel());
+        var tabB = workspace.AddTab(new Attoy.App.ViewModels.LocalTerminalViewModel());
+        Assert.AreEqual("1", tabA.IndexLabel);
+        Assert.AreEqual("2", tabB.IndexLabel);
+        tabA.ColumnRatio = 0.3;
+        tabA.RowRatio = 0.7;
+        var tabC = workspace.AddTab(new Attoy.App.ViewModels.LocalTerminalViewModel());
+        Assert.AreEqual("3", tabC.IndexLabel);
+        Assert.IsFalse(workspace.CanAddTab);
+        var limitHits = 0;
+        workspace.TabLimitReached += () => limitHits++;
+        workspace.NewLocalTabCommand.Execute(null);
+        workspace.DuplicateSelectedTabCommand.Execute(null);
+        Assert.AreEqual(2, limitHits);
+        Assert.HasCount(3, workspace.Tabs);
+
+        workspace.MoveTabTo(tabA, 2);
+        Assert.AreEqual("3", tabA.IndexLabel);
+        var captured = workspace.CaptureSessionState();
+        Assert.AreEqual(0.3, captured.Tabs[2].ColumnRatio);
+        Assert.AreEqual(0.7, captured.Tabs[2].RowRatio);
+
+        workspace.SelectTab(tabB);
+        Attoy.App.Services.SessionTabState? moved = null;
+        workspace.MoveTabToNewWindowRequested += state => moved = state;
+        workspace.RequestMoveTabToNewWindow(tabB);
+        Assert.IsNotNull(moved);
+        Assert.HasCount(2, workspace.Tabs);
+        CollectionAssert.DoesNotContain(workspace.Tabs.ToList(), tabB);
+
+        workspace.SetTabLocked(tabA, true);
+        var blocked = 0;
+        workspace.CloseBlocked += _ => blocked++;
+        workspace.RequestMoveTabToNewWindow(tabA);
+        Assert.AreEqual(1, blocked);
+        Assert.HasCount(2, workspace.Tabs);
+
+        var restoredWorkspace = new TerminalWorkspaceViewModel();
+        var restored = restoredWorkspace.RestoreTab([new Attoy.App.ViewModels.LocalTerminalViewModel()], 0, Attoy.App.ViewModels.SplitOrientation.Columns,
+            false, null, false, true, 0.25, 0.75);
+        Assert.AreEqual(0.25, restored.ColumnRatio);
+        Assert.AreEqual(0.75, restored.RowRatio);
+        Assert.AreEqual("1", restored.IndexLabel);
     }
 }

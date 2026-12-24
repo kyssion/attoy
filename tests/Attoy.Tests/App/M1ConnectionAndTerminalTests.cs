@@ -79,7 +79,7 @@ public sealed class SshConnectionFactoryTests
             Assert.AreEqual(TimeSpan.FromSeconds(90), options.KeepAliveInterval);
             Assert.AreEqual(3, options.KeepAliveCountMax);
             Assert.IsNull(options.Environment);
-            Assert.IsFalse(options.AutoReconnect);
+            Assert.IsTrue(options.AutoReconnect); // global connection_reconnect defaults to on
             Assert.IsFalse(options.ForwardAgent);
             Assert.IsFalse(options.ForwardX11);
         }
@@ -142,6 +142,8 @@ public sealed class TerminalPreferencesAndEncodingTests
         _settings.Set("local_shell_path", "/bin/zsh");
         _settings.Set("local_shell_args", "-l -i");
         _settings.Set("local_shell_env", "FOO=bar;BAZ=\"q u x\"");
+        _settings.Set("terminal_background_opacity", 0.65);
+        _settings.Set("terminal_background_image", "/tmp/bg.png");
         var prefs = TerminalPreferences.FromSettings(_settings);
         Assert.AreEqual(18, prefs.FontSize);
         Assert.AreEqual("JetBrains Mono", prefs.FontFamily);
@@ -157,6 +159,8 @@ public sealed class TerminalPreferencesAndEncodingTests
         Assert.AreEqual("/bin/zsh", prefs.LocalShellPath);
         Assert.AreEqual("-l -i", prefs.LocalShellArgs);
         Assert.AreEqual("FOO=bar;BAZ=\"q u x\"", prefs.LocalShellEnv);
+        Assert.AreEqual(0.65, prefs.BackgroundOpacity);
+        Assert.AreEqual("/tmp/bg.png", prefs.BackgroundImagePath);
         var env = ShellEnvironment.Parse(prefs.LocalShellEnv);
         Assert.AreEqual("bar", env["FOO"]);
         Assert.AreEqual("q u x", env["BAZ"]);
@@ -213,6 +217,8 @@ public sealed class TerminalPreferencesAndEncodingTests
         vm.LocalShellPath = "/bin/bash";
         vm.LocalShellArgs = "-l";
         vm.LocalShellEnv = "TERM=xterm";
+        vm.TerminalBackgroundOpacityText = "0.5";
+        vm.TerminalBackgroundImage = "/tmp/theme.png";
         Assert.AreEqual("JetBrains Mono", _settings.GetString("terminal_font_family"));
         Assert.AreEqual(6, _settings.GetInt("terminal_padding"));
         Assert.AreEqual(1.2, _settings.Get<double>("terminal_line_height"));
@@ -222,7 +228,9 @@ public sealed class TerminalPreferencesAndEncodingTests
         Assert.AreEqual("/bin/bash", _settings.GetString("local_shell_path"));
         Assert.AreEqual("-l", _settings.GetString("local_shell_args"));
         Assert.AreEqual("TERM=xterm", _settings.GetString("local_shell_env"));
-        Assert.AreEqual(15, changed);
+        Assert.AreEqual(0.5, _settings.Get<double>("terminal_background_opacity"));
+        Assert.AreEqual("/tmp/theme.png", _settings.GetString("terminal_background_image"));
+        Assert.AreEqual(17, changed);
 
         // External changes reload without writing or raising change events.
         _settings.Set("terminal_font_size", 20);
@@ -230,7 +238,7 @@ public sealed class TerminalPreferencesAndEncodingTests
         vm.ReloadValuesCommand.Execute(null);
         Assert.AreEqual(20, vm.SelectedFontSize.Value);
         Assert.AreEqual("block", vm.SelectedClipboardPolicy.Value);
-        Assert.AreEqual(15, changed);
+        Assert.AreEqual(17, changed);
     }
 }
 

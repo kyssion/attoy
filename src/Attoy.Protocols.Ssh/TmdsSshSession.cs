@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using Attoy.Core.Platform;
 using Tmds.Ssh;
 using TmdsClient = Tmds.Ssh.SshClient;
@@ -216,6 +217,19 @@ public sealed class SshSftpClient : IDisposable
 
     public ValueTask RenameAsync(string oldPath, string newPath, CancellationToken cancellationToken = default) =>
         _sftp.RenameAsync(oldPath, newPath, cancellationToken);
+
+    public async Task SetPermissionsAsync(string path, UnixFilePermissions permissions, CancellationToken cancellationToken = default)
+    {
+        await _sftp.SetAttributesAsync(path, permissions, null, null, null, [], cancellationToken);
+    }
+
+    public Task SetPermissionsAsync(string path, uint mode, CancellationToken cancellationToken = default) =>
+        SetPermissionsAsync(path, (UnixFilePermissions)mode, cancellationToken);
+
+    public async Task SetOwnerAsync(string path, int uid, int gid, CancellationToken cancellationToken = default)
+    {
+        await _sftp.SetAttributesAsync(path, null, null, null, (uid, gid), [], cancellationToken);
+    }
 
     public ValueTask CreateDirectoryAsync(string path, bool createParents = false, CancellationToken cancellationToken = default) =>
         _sftp.CreateDirectoryAsync(path, createParents, cancellationToken: cancellationToken);
@@ -641,7 +655,21 @@ public sealed class TmdsSshSession : ISshSession
         }
         if (keyCredential is not null)
         {
-            var certPath = _options.CertificatePath ?? (keyPathForCert is not null && File.Exists(keyPathForCert + "-cert.pub") ? keyPathForCert + "-cert.pub" : null);
+            string? certPath = _options.CertificatePath ?? (keyPathForCert is not null && File.Exists(keyPathForCert + "-cert.pub") ? keyPathForCert + "-cert.pub" : null);
+            if (string.IsNullOrEmpty(certPath) && !string.IsNullOrWhiteSpace(_options.CertificateData))
+            {
+                try
+                {
+                    var dir = Path.GetDirectoryName(_options.KnownHostsPath);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    var certDir = Path.Combine(string.IsNullOrEmpty(dir) ? Path.GetTempPath() : dir, "certificates");
+                    Directory.CreateDirectory(certDir);
+                    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_options.CertificateData)))[..16];
+                    certPath = Path.Combine(certDir, hash + "-cert.pub");
+                    if (!File.Exists(certPath)) File.WriteAllText(certPath, _options.CertificateData);
+                }
+                catch (Exception) { }
+            }
             if (!string.IsNullOrEmpty(certPath) && File.Exists(certPath))
                 list.Add(new CertificateCredential(certPath, keyCredential));
             list.Add(keyCredential);

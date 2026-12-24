@@ -18,7 +18,7 @@ namespace Attoy.App.ViewModels;
 public sealed partial class NavItem : ObservableObject
 {
     public required string Id { get; init; }
-    public required string Title { get; init; }
+    [ObservableProperty] private string _title = string.Empty;
     public required string Glyph { get; init; }
     [ObservableProperty] private bool _isSelected;
 }
@@ -80,7 +80,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new NavItem { Id = "settings", Title = "设置", Glyph = "⚙" },
         ];
 
-        _hostsPage = new HostsPageViewModel(services.Hosts);
+        _hostsPage = new HostsPageViewModel(services.Hosts, services.JumpRoutes, services.ProxyProfiles, services.Vault);
         _hostsPage.ConnectRequested += host => _ = ConnectToHostAsync(host);
         _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault, services.Lock) { DataDirectory = services.DataDirectory };
         _settingsPage.VaultUnlockRequested += () => _ = UnlockVaultAsync();
@@ -95,6 +95,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ApplySavedTheme();
             _settingsPage.RefreshAppLockState();
             ApplySftpSettings();
+            ApplyWorkspaceTabSettings();
+            ApplyLanguage();
             IntegrationSettingsChanged?.Invoke();
         };
         _settingsPage.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(silent: false);
@@ -117,6 +119,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _jumpRoutesPage = new JumpRoutesPageViewModel(services.JumpRoutes, services.Hosts);
         _proxyProfilesPage = new ProxyProfilesPageViewModel(services.ProxyProfiles, services.Vault, services.Settings);
         _keychainPage = new KeychainPageViewModel(services.Keychain, services.Vault);
+        _keychainPage.DeployRequested += item => _ = DeployKeyToActiveSessionAsync(item);
         _connectionPlanner = new SshConnectionPlanner(services, VerifyHostKeyAsync, PromptAsync, BatchPromptAsync);
         _isAppLocked = services.Lock.IsLocked;
         _terminalWorkspace = new TerminalWorkspaceViewModel(launch)
@@ -130,17 +133,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             try { services.Settings.Set("sftp_panel_width", (int)Math.Round(width)); }
             catch (Exception) { }
         };
+        _terminalWorkspace.FilePanel.ConflictPolicyChanged += value =>
+        {
+            try { services.Settings.Set("sftp_conflict_policy", value); }
+            catch (Exception) { }
+        };
         ApplySftpSettings();
         _terminalWorkspace.SessionClosed += session =>
         {
             if (session is SshTerminalViewModel ssh) _forwardManager.StopForSession(ssh.Session);
         };
         _terminalWorkspace.SessionCreated += AttachSshSessionEvents;
+        _terminalWorkspace.SessionCreated += session => session.UserFontSizeChanged += ApplyUserFontSize;
         _terminalWorkspace.OpenDualPaneRequested += OpenFileDualPane;
         _terminalWorkspace.NewTabPickerRequested += () => _ = ShowNewTabPickerAsync();
         _terminalWorkspace.BellRequested += OnBellRequested;
         _terminalWorkspace.CloseBlocked += tab =>
             ShowToast("标签已锁定", $"标签「{tab.TabTitle}」已锁定，请先解锁再关闭。");
+        _terminalWorkspace.TabLimitReached += () =>
+            ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签，可在设置中调整。");
+        _terminalWorkspace.MoveTabToNewWindowRequested += state => MoveTabToNewWindowRequested?.Invoke(state);
+        _settingsPage.WorkspaceSettingsChanged += ApplyWorkspaceTabSettings;
+        _settingsPage.LanguageChanged += ApplyLanguage;
+        ApplyWorkspaceTabSettings();
         _terminalWorkspace.SessionStateChanged += OnWorkspaceSessionStateChanged;
         _pages = new Dictionary<string, PageViewModel>
         {
@@ -177,6 +192,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (NavItems.Any(item => item.Id == "terminal"))
                 Select("terminal");
         }
+        ApplyLanguage();
     }
 
     public string AppTitle => "Attoy";
@@ -302,7 +318,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 : SplitOrientation.Columns;
             var activeIndex = Math.Clamp(tabState.ActivePaneIndex, 0, sessions.Count - 1);
             _terminalWorkspace.RestoreTab(sessions, activeIndex, orientation, tabState.IsMaximized,
-                tabState.ColorTag, tabState.IsLocked, select: false);
+                tabState.ColorTag, tabState.IsLocked, select: false, tabState.ColumnRatio, tabState.RowRatio);
             foreach (var session in sessions)
                 _ = session.StartAsync();
             restored++;
@@ -345,15 +361,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     catch (Attoy.Security.VaultException) { }
                     catch (Exception) { }
                 }
-                var identity = host.IdentityFile;
-                var useAgent = host.AuthMethod == HostAuthMethod.Agent ||
-                               (secret?.Password is null && string.IsNullOrEmpty(identity) && secret?.Passphrase is null);
-                var credentials = new SshConnectionCredentials(
-                    secret?.Password, identity, secret?.Passphrase, useAgent,
-                    UseKerberos: host.AuthMethod == HostAuthMethod.KerberosGssapi);
+                var credentials = SshConnectionPlanner.BuildCredentials(host, secret);
                 var planner = new SshConnectionPlanner(_services, VerifyHostKeyAsync, prompt: null, batch: null);
                 var options = planner.Plan(host, credentials);
-                return new SshTerminalViewModel(host, options, _terminalWorkspace.Preferences);
+                var loginPassword = TryGetLoginPassword(host, vault);
+                return new SshTerminalViewModel(host, options, _terminalWorkspace.Preferences, loginPassword);
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidOperationException)
             {
@@ -370,6 +382,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _terminalWorkspace.FilePanel.PanelWidth = Math.Clamp(_services.Settings.GetInt("sftp_panel_width"), 260, 900);
             _terminalWorkspace.FilePanel.FollowTerminalDirectory = _services.Settings.GetBool("sftp_terminal_follow");
             _terminalWorkspace.FilePanel.TransferQueue.Parallelism = Math.Clamp(_services.Settings.GetInt("sftp_parallel"), 1, 4);
+            _terminalWorkspace.FilePanel.ApplyConflictPolicy(_services.Settings.GetString("sftp_conflict_policy"));
         }
         catch (Exception) { }
     }
@@ -410,7 +423,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (id == "known-hosts")
             _knownHostsPage.RefreshCommand.Execute(null);
         CurrentPage = _pages[id];
-        CurrentPageTitle = CurrentPage.Title;
+        CurrentPageTitle = Localization.PageTitle(ReadLanguage(), id, CurrentPage.Title);
         CurrentPageSubtitle = CurrentPage.Subtitle;
     }
 
@@ -449,6 +462,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         window.Show(_window);
     }
 
+    private async Task DeployKeyToActiveSessionAsync(KeychainEntryItem item)
+    {
+        var ssh = _terminalWorkspace.SelectedSession as SshTerminalViewModel;
+        if (ssh is not { IsConnected: true })
+        {
+            ShowToast("部署公钥", "请先切换到已连接的 SSH 会话标签，再部署 authorized_keys。");
+            return;
+        }
+        try
+        {
+            var sftp = await ssh.GetSftpAsync();
+            var count = await AuthorizedKeysDeployer.AppendAsync(sftp, item.PublicKey);
+            _keychainPage.StatusMessage = $"已部署公钥到 {ssh.Subtitle} 的 ~/.ssh/authorized_keys（共 {count} 行）。";
+            ShowToast("部署公钥成功", $"已写入 {ssh.Subtitle} 的 authorized_keys。");
+        }
+        catch (Exception ex)
+        {
+            _keychainPage.ErrorMessage = "部署公钥失败：" + ex.Message;
+        }
+    }
+
     private async Task StartForwardAsync(Attoy.Core.Forwards.ForwardRule rule)
     {
         var session = FindConnectedSsh(rule.HostId);
@@ -472,6 +506,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             .SelectMany(tab => tab.Panes.Select(pane => pane.Session))
             .OfType<SshTerminalViewModel>()
             .FirstOrDefault(ssh => ssh.HostId == hostId && ssh.IsConnected);
+    }
+
+    private static string? TryGetLoginPassword(Host host, Attoy.Security.VaultStore? vault)
+    {
+        if (vault is not { IsUnlocked: true } || string.IsNullOrWhiteSpace(host.LoginCredentialId)) return null;
+        try
+        {
+            var secret = HostCredentialSecret.TryParse(vault.GetSecret(host.LoginCredentialId));
+            return secret?.Password ?? secret?.Passphrase;
+        }
+        catch (Exception) { return null; }
     }
 
     private async Task SetAppLockAsync()
@@ -654,11 +699,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     public event Action? NewWindowRequested;
+    public event Action<SessionTabState>? MoveTabToNewWindowRequested;
     public event Action? ExitRequested;
 
     public void RequestNewWindow() => NewWindowRequested?.Invoke();
     public bool HasExitHandler => ExitRequested is not null;
     public void RequestExit() => ExitRequested?.Invoke();
+
+    private void ApplyWorkspaceTabSettings()
+    {
+        try
+        {
+            _terminalWorkspace.ApplyTabSettings(
+                _services.Settings.GetInt("max_tabs"),
+                _services.Settings.GetBool("tab_hover_switch"),
+                _services.Settings.GetString("tab_double_click_action"),
+                _services.Settings.GetString("tab_orientation"));
+        }
+        catch (Exception) { }
+    }
 
     public void ApplyLaunchOptions(AppLaunchOptions options)
     {
@@ -698,6 +757,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 await ConnectToHostAsync(selection.Host);
                 break;
             default:
+                if (!_terminalWorkspace.CanAddTab) { ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签，可在设置中调整。"); break; }
                 _terminalWorkspace.AddLocalTab(selection.ShellId);
                 FocusTerminalWorkspace();
                 break;
@@ -802,6 +862,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public void NewLocalTerminalShortcut()
     {
+        if (!_terminalWorkspace.CanAddTab) { ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签，可在设置中调整。"); return; }
         _terminalWorkspace.AddLocalTab();
         FocusTerminalWorkspace();
     }
@@ -810,8 +871,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         foreach (var item in NavItems) item.IsSelected = item.Id == "terminal";
         CurrentPage = _terminalWorkspace;
-        CurrentPageTitle = _terminalWorkspace.Title;
+        CurrentPageTitle = Localization.PageTitle(ReadLanguage(), "terminal", _terminalWorkspace.Title);
         CurrentPageSubtitle = _terminalWorkspace.Subtitle;
+    }
+
+    private string ReadLanguage()
+    {
+        try { return Localization.Normalize(_services.Settings.GetString("language")); }
+        catch (Exception) { return "zh-CN"; }
+    }
+
+    public void ApplyLanguage()
+    {
+        var language = ReadLanguage();
+        foreach (var item in NavItems)
+            item.Title = Localization.NavTitle(language, item.Id);
+        _settingsPage.ApplyLanguage(language);
+        var selectedId = NavItems.FirstOrDefault(item => item.IsSelected)?.Id;
+        if (selectedId is not null)
+            CurrentPageTitle = Localization.PageTitle(language, selectedId, CurrentPage.Title);
     }
 
     public void CloseTabShortcut()
@@ -834,6 +912,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var window = _window;
         if (window is null) return;
+        if (!_terminalWorkspace.CanAddTab) { ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签，可在设置中调整。"); return; }
         if (host.Protocol != HostProtocol.Ssh)
         {
             _hostsPage.ErrorMessage = $"协议 {host.Protocol} 的连接后端尚未接入，目前仅支持 SSH。";
@@ -859,12 +938,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             try { keychainEntries = _services.Keychain.List(); }
             catch (Exception) { keychainEntries = null; }
         }
+        var loginPassword = TryGetLoginPassword(host, vaultAvailable ? vault : null);
         var dialog = new ConnectDialog(host, saved, vaultAvailable, keychainEntries);
         var credentials = await dialog.ShowDialog<SshDialogCredentials?>(window);
         if (credentials is null) return;
 
         string? privateKeyData = null;
         string? keyPassphrase = null;
+        string? certificateData = null;
         if (!string.IsNullOrEmpty(credentials.KeychainEntryId))
         {
             if (!vaultAvailable) { _hostsPage.ErrorMessage = "保险库已锁定，无法读取密钥链私钥。"; return; }
@@ -874,6 +955,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 if (secret is null) { _hostsPage.ErrorMessage = "无法读取密钥链中的私钥。"; return; }
                 privateKeyData = secret.PrivateKey;
                 keyPassphrase = secret.Passphrase;
+                certificateData = _services.Keychain.Get(credentials.KeychainEntryId)?.Certificate;
             }
             catch (Attoy.Security.VaultException ex)
             {
@@ -902,7 +984,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             options = planner.Plan(
                 host,
                 new SshConnectionCredentials(credentials.Password, credentials.IdentityFile, effectivePassphrase, credentials.UseAgent,
-                    privateKeyData, host.AuthMethod == HostAuthMethod.KerberosGssapi),
+                    privateKeyData, host.AuthMethod == HostAuthMethod.KerberosGssapi, certificateData),
                 stage => terminal?.ReportStage(stage));
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidOperationException)
@@ -910,7 +992,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _hostsPage.ErrorMessage = ex.Message;
             return;
         }
-        terminal = _terminalWorkspace.AddSshTab(host, options);
+        terminal = _terminalWorkspace.AddSshTab(host, options, loginPassword);
         foreach (var item in NavItems) item.IsSelected = item.Id == "terminal";
         CurrentPage = _terminalWorkspace;
         CurrentPageTitle = _terminalWorkspace.Title;
@@ -995,6 +1077,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return dialog.ShowDialog<IReadOnlyList<string>?>(window);
         });
         return await task;
+    }
+
+    private void ApplyUserFontSize(double size)
+    {
+        var clamped = (int)Math.Clamp(Math.Round(size), 9, 28);
+        try
+        {
+            _services.Settings.Set("terminal_font_size", clamped);
+            _terminalWorkspace.Preferences = TerminalPreferences.FromSettings(_services.Settings);
+            _settingsPage.RefreshFromSettings();
+        }
+        catch (Exception) { }
     }
 
     private void ApplyTerminalPreferences()

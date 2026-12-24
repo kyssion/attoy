@@ -96,9 +96,20 @@
               <TextBox Width="80" Text="{Binding Icon, Mode=TwoWay}" PlaceholderText="图标" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="凭据 / 登录凭据 ID" Width="120" VerticalAlignment="Center" />
-              <TextBox Width="150" Text="{Binding CredentialId, Mode=TwoWay}" PlaceholderText="保险库条目（可选）" />
-              <TextBox Width="150" Text="{Binding LoginCredentialId, Mode=TwoWay}" PlaceholderText="登录后凭据 ID" />
+              <TextBlock Text="认证凭据" Width="120" VerticalAlignment="Center" />
+              <ComboBox Width="340" ItemsSource="{Binding CredentialOptions}" SelectedItem="{Binding SelectedCredential, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HostOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="登录后凭据" Width="120" VerticalAlignment="Center" />
+              <ComboBox Width="340" ItemsSource="{Binding LoginCredentialOptions}" SelectedItem="{Binding SelectedLoginCredential, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HostOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <TextBlock Text="认证方式" Width="120" VerticalAlignment="Center" />
@@ -124,12 +135,20 @@
               <TextBox Width="340" Text="{Binding LoginCommand, Mode=TwoWay}" PlaceholderText="例如：cd /srv/app（可选）" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="跳板/路由 ID" Width="120" VerticalAlignment="Center" />
-              <TextBox Width="340" Text="{Binding JumpHostId, Mode=TwoWay}" PlaceholderText="主机 ID 或 jump_... 路由 ID（可选）" />
+              <TextBlock Text="跳板/路由" Width="120" VerticalAlignment="Center" />
+              <ComboBox Width="340" ItemsSource="{Binding JumpOptions}" SelectedItem="{Binding SelectedJump, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HostOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="代理配置 ID" Width="120" VerticalAlignment="Center" />
-              <TextBox Width="340" Text="{Binding ProxyProfileId, Mode=TwoWay}" PlaceholderText="proxy_... 或 direct（留空继承全局）" />
+              <TextBlock Text="代理配置" Width="120" VerticalAlignment="Center" />
+              <ComboBox Width="340" ItemsSource="{Binding ProxyOptions}" SelectedItem="{Binding SelectedProxy, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HostOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <TextBlock Text="ProxyCommand" Width="120" VerticalAlignment="Center" />

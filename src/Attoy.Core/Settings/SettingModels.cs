@@ -120,6 +120,16 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "terminal_background_opacity", Scope = SettingScope.Device, Type = SettingType.Number, DefaultJson = "1.0",
+            Description = "Terminal background image opacity (0.2-1.0)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_background_image", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Optional terminal background image path",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "local_shell_path", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
             Description = "Custom local shell executable path",
         });
@@ -233,6 +243,21 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "max_tabs", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "12",
+            MinInteger = 2, MaxInteger = 32, Description = "Maximum terminal tabs per window",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "tab_hover_switch", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Switch to a tab when the pointer hovers over it",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "tab_double_click_action", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"rename\"",
+            AllowedStrings = ["rename", "none"], Description = "Action when double-clicking a terminal tab",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "terminal_scheme_dark", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"\"",
         });
         registry.Register(new SettingDefinition
@@ -296,6 +321,11 @@ public sealed class SettingsRegistry
         {
             Key = "sftp_auto_open", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
             Description = "Automatically open the side file panel when an SSH session connects",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_conflict_policy", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"keep_both\"",
+            AllowedStrings = ["keep_both", "skip", "replace"], Description = "Default file transfer/paste conflict policy",
         });
         return registry;
     }

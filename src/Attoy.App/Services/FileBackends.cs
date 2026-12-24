@@ -40,6 +40,64 @@ public interface IFileBackend
     /// <summary>Download with a stable partial path and prefix-validated resume from an existing partial file.</summary>
     Task DownloadResumableAsync(string remotePath, string localPath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
         DownloadAsync(remotePath, localPath, progress, cancellationToken);
+    /// <summary>Changes Unix permissions using an octal string (e.g. 0644) or rwx string (e.g. rwxr-xr-x).</summary>
+    Task SetPermissionsAsync(string path, string permissions, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("permission editing is not supported by this backend");
+    /// <summary>Changes owner using "uid:gid" (either part may be empty to keep it).</summary>
+    Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("owner editing is not supported by this backend");
+}
+
+/// <summary>Parses Unix permission strings for local and SFTP backends.</summary>
+public static class UnixPermissionParser
+{
+    public static UnixFileMode ParseMode(string text)
+    {
+        var value = (text ?? string.Empty).Trim();
+        if (value.Length is 3 or 4 && value.All(ch => ch is >= '0' and <= '7'))
+        {
+            var mode = Convert.ToInt32(value, 8);
+            return (UnixFileMode)mode;
+        }
+        if (value.Length == 9)
+        {
+            UnixFileMode mode = 0;
+            var bits = new[]
+            {
+                UnixFileMode.UserRead, UnixFileMode.UserWrite, UnixFileMode.UserExecute,
+                UnixFileMode.GroupRead, UnixFileMode.GroupWrite, UnixFileMode.GroupExecute,
+                UnixFileMode.OtherRead, UnixFileMode.OtherWrite, UnixFileMode.OtherExecute,
+            };
+            for (var i = 0; i < 9; i++)
+            {
+                var ch = value[i];
+                var allowed = (i % 3) switch { 0 => 'r', 1 => 'w', _ => 'x' };
+                if (ch == allowed) mode |= bits[i];
+                else if (ch != '-') throw new ArgumentException("权限字符串应为 rwxr-xr-x 或 0644 形式");
+            }
+            return mode;
+        }
+        throw new ArgumentException("权限字符串应为 rwxr-xr-x 或 0644 形式");
+    }
+
+    public static (int? Uid, int? Gid) ParseOwner(string text)
+    {
+        var parts = (text ?? string.Empty).Trim().Split(':', 2);
+        if (parts.Length == 0 || (parts.Length == 1 && parts[0].Length == 0))
+            throw new ArgumentException("属主格式应为 uid:gid（可省略其中一项）");
+        int? uid = null, gid = null;
+        if (parts[0].Length > 0)
+        {
+            if (!int.TryParse(parts[0], out var parsed) || parsed < 0) throw new ArgumentException("uid 无效");
+            uid = parsed;
+        }
+        if (parts.Length > 1 && parts[1].Length > 0)
+        {
+            if (!int.TryParse(parts[1], out var parsed) || parsed < 0) throw new ArgumentException("gid 无效");
+            gid = parsed;
+        }
+        return (uid, gid);
+    }
 }
 
 /// <summary>POSIX-style path helpers for remote SFTP paths (root is "." unless absolute).</summary>
@@ -151,7 +209,13 @@ public sealed class LocalFileBackend : IFileBackend
         }, cancellationToken);
 
     public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default) =>
-        Task.FromResult(File.Exists(path) || Directory.Exists(path));
+        Task.FromResult(File.Exists(path) || Directory.Exists(path) || IsSymlink(path));
+
+    private static bool IsSymlink(string path)
+    {
+        try { return new FileInfo(path).LinkTarget is not null || new DirectoryInfo(path).LinkTarget is not null; }
+        catch (Exception) { return false; }
+    }
 
     public Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default)
     {
@@ -166,13 +230,19 @@ public sealed class LocalFileBackend : IFileBackend
         var target = Combine(Parent(path), newName.Trim());
         if (File.Exists(target) || Directory.Exists(target))
             throw new IOException("目标已存在：" + newName);
-        if (Directory.Exists(path)) Directory.Move(path, target);
+        if (!IsSymlink(path) && Directory.Exists(path)) Directory.Move(path, target);
         else File.Move(path, target);
         return Task.CompletedTask;
     }
 
     public Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default)
     {
+        // Never recurse through a symbolic link: remove only the link itself.
+        if (IsSymlink(entry.FullPath))
+        {
+            File.Delete(entry.FullPath);
+            return Task.CompletedTask;
+        }
         if (entry.Kind == FileEntryKind.Directory)
         {
             if (Directory.Exists(entry.FullPath)) Directory.Delete(entry.FullPath, recursive: true);
@@ -181,6 +251,25 @@ public sealed class LocalFileBackend : IFileBackend
         {
             File.Delete(entry.FullPath);
         }
+        return Task.CompletedTask;
+    }
+
+    public Task SetPermissionsAsync(string path, string permissions, CancellationToken cancellationToken = default)
+    {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows 暂不支持 Unix 权限编辑");
+        File.SetUnixFileMode(path, UnixPermissionParser.ParseMode(permissions));
+        return Task.CompletedTask;
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", SetLastError = true, EntryPoint = "chown")]
+    private static extern int Chown(string path, int owner, int group);
+
+    public Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default)
+    {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows 暂不支持 Unix 属主编辑");
+        var (uid, gid) = UnixPermissionParser.ParseOwner(owner);
+        if (Chown(path, uid ?? -1, gid ?? -1) != 0)
+            throw new IOException($"chown 失败（errno {System.Runtime.InteropServices.Marshal.GetLastWin32Error()}）");
         return Task.CompletedTask;
     }
 
@@ -367,10 +456,27 @@ public sealed class SftpFileBackend : IFileBackend
 
     public async Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default)
     {
+        if (entry.Kind == FileEntryKind.Link)
+        {
+            await _client.DeleteFileAsync(entry.FullPath, cancellationToken);
+            return;
+        }
         if (entry.Kind == FileEntryKind.Directory)
             await _client.DeleteDirectoryAsync(entry.FullPath, recursive: true, cancellationToken);
         else
             await _client.DeleteFileAsync(entry.FullPath, cancellationToken);
+    }
+
+    public async Task SetPermissionsAsync(string path, string permissions, CancellationToken cancellationToken = default)
+    {
+        var mode = (uint)UnixPermissionParser.ParseMode(permissions);
+        await _client.SetPermissionsAsync(Normalize(path), (Tmds.Ssh.UnixFilePermissions)mode, cancellationToken);
+    }
+
+    public async Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default)
+    {
+        var (uid, gid) = UnixPermissionParser.ParseOwner(owner);
+        await _client.SetOwnerAsync(Normalize(path), uid ?? -1, gid ?? -1, cancellationToken);
     }
 
     public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default)

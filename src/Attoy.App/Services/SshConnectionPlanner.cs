@@ -73,9 +73,16 @@ public sealed class SshConnectionPlanner
             ResolveJumpChain(hop.JumpHostId, hops, visited, stageReporter, depth);
             var credentials = LoadCredentials(hop);
             var proxy = ResolveProxy(hop.ProxyProfileId, explicitHostSelection: !string.IsNullOrWhiteSpace(hop.ProxyProfileId));
+            SshPromptHandler? prompt = _prompt;
+            SshBatchPromptHandler? batch = _batch;
+            if (_prompt is not null)
+                prompt = (p, ct) => _prompt(p with { Title = $"跳板 {hop.Label} · {p.Title}" }, ct);
+            if (_batch is not null)
+                batch = (h, p, u, prompts, attempt, ct) =>
+                    _batch(h, p, u, prompts.Select(item => item with { Title = $"跳板 {hop.Label} · {item.Title}" }).ToList(), attempt, ct);
             var options = SshConnectionFactory.Create(
                 hop, credentials, _services.DataDirectory, _services.Settings,
-                _verifier, _prompt, _batch, stageReporter, proxy, hop.ProxyCommand, []);
+                _verifier, prompt, batch, stageReporter, proxy, hop.ProxyCommand, []);
             hops.Add(options);
         }
         finally { visited.Remove("host:" + hop.Id); }
@@ -96,10 +103,32 @@ public sealed class SshConnectionPlanner
             catch (Attoy.Security.VaultException) { }
             catch (Exception) { }
         }
-        var identity = hop.IdentityFile;
-        var useAgent = hop.AuthMethod == HostAuthMethod.Agent ||
-                       (saved?.Password is null && string.IsNullOrEmpty(identity) && saved?.Passphrase is null);
-        return new SshConnectionCredentials(saved?.Password, identity, saved?.Passphrase, useAgent, UseKerberos: hop.AuthMethod == HostAuthMethod.KerberosGssapi);
+        return BuildCredentials(hop, saved);
+    }
+
+    /// <summary>Maps stored credentials + Host.AuthMethod into the adapter credential bundle.</summary>
+    public static SshConnectionCredentials BuildCredentials(Host host, HostCredentialSecret? saved)
+    {
+        var identity = host.IdentityFile;
+        return host.AuthMethod switch
+        {
+            HostAuthMethod.Password => new SshConnectionCredentials(saved?.Password, null, null, false),
+            HostAuthMethod.PrivateKey => new SshConnectionCredentials(null, identity, saved?.Passphrase, false),
+            HostAuthMethod.Agent => new SshConnectionCredentials(null, null, null, true),
+            HostAuthMethod.KerberosGssapi => new SshConnectionCredentials(null, null, null, false, UseKerberos: true),
+            _ => new SshConnectionCredentials(
+                saved?.Password,
+                identity,
+                saved?.Passphrase,
+                saved?.Password is null && string.IsNullOrEmpty(identity) && saved?.Passphrase is null,
+                UseKerberos: host.AuthMethod == HostAuthMethod.KerberosGssapi),
+        };
+    }
+
+    private SshConnectionCredentials LoadLoginFallback(Host hop)
+    {
+        // LoginCredentialId is resolved separately by the shell session (post-login prompts), not used for SSH auth.
+        return BuildCredentials(hop, null);
     }
 
     private SshOutboundProxy? ResolveProxy(string? hostProfileId, bool explicitHostSelection)
