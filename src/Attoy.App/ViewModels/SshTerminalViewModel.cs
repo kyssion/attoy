@@ -22,6 +22,9 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public override string Title => $"SSH · {_host.Label}";
     public override string Subtitle => $"{_host.User}@{_host.Address}:{_host.Port}";
 
+    /// <summary>True after the SSH transport and interactive shell were opened successfully.</summary>
+    public bool IsConnected { get; private set; }
+
     public override async Task StartAsync()
     {
         if (_shell is not null) return;
@@ -34,6 +37,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             if (token.IsCancellationRequested) return;
             var shell = await _session.OpenShellAsync(new SshShellRequest { Columns = Engine.Columns, Rows = Engine.Rows }, token);
             _shell = shell;
+            IsConnected = true;
             Post(() => StatusText = $"已连接 {_host.User}@{_host.Address}:{_host.Port}");
             _readLoop = Task.Run(() => ReadLoopAsync(shell, token));
         }
@@ -95,6 +99,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
 
     public override void Close()
     {
+        IsConnected = false;
         try { _cts?.Cancel(); } catch (Exception) { }
         try { _shell?.Dispose(); } catch (Exception) { }
         try { _ = _session.DisposeAsync().AsTask(); } catch (Exception) { }

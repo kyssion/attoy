@@ -1,25 +1,30 @@
 using Attoy.Core.Hosts;
-using Attoy.Core.Platform;
 using Attoy.Core.Settings;
 using Attoy.Infrastructure.Storage;
+using Attoy.Security;
 
 namespace Attoy.App.Services;
 
-/// <summary>Owns the application's local data store and services.</summary>
+/// <summary>Owns the application's local data store, settings, host catalog and vault.</summary>
 public sealed class AppServices : IDisposable
 {
-    private AppServices(ConfigStore store, SettingsService settings, HostCatalog hosts, string dataDirectory)
+    private AppServices(ConfigStore store, SettingsService settings, HostCatalog hosts, string dataDirectory,
+        VaultStore? vault, string? vaultError)
     {
         Store = store;
         Settings = settings;
         Hosts = hosts;
         DataDirectory = dataDirectory;
+        Vault = vault;
+        VaultError = vaultError;
     }
 
     public ConfigStore Store { get; }
     public SettingsService Settings { get; }
     public HostCatalog Hosts { get; }
     public string DataDirectory { get; }
+    public VaultStore? Vault { get; }
+    public string? VaultError { get; }
 
     public static AppServices OpenDefault()
     {
@@ -27,7 +32,19 @@ public sealed class AppServices : IDisposable
         var dir = Core.Platform.DataDirectory.EffectiveDirectory(location);
         Directory.CreateDirectory(dir);
         var store = ConfigStore.OpenShared(Path.Combine(dir, "config.db"));
-        return new AppServices(store, new SettingsService(store), new HostCatalog(store), dir);
+        var settings = new SettingsService(store);
+        var hosts = new HostCatalog(store);
+        VaultStore? vault = null;
+        string? vaultError = null;
+        try
+        {
+            vault = VaultStore.OpenOrCreate(Path.Combine(dir, "vault.json"), PlatformKeyStore.CreateDefault(dir));
+        }
+        catch (Exception ex) when (ex is VaultException or IOException or UnauthorizedAccessException)
+        {
+            vaultError = ex.Message;
+        }
+        return new AppServices(store, settings, hosts, dir, vault, vaultError);
     }
 
     public void Dispose() => Store.Dispose();

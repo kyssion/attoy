@@ -52,7 +52,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _hostsPage = new HostsPageViewModel(services.Hosts);
         _hostsPage.ConnectRequested += host => _ = ConnectToHostAsync(host);
-        _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme) { DataDirectory = services.DataDirectory };
+        _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault) { DataDirectory = services.DataDirectory };
         _pages = new Dictionary<string, PageViewModel>
         {
             ["hosts"] = _hostsPage,
@@ -122,7 +122,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var window = _window;
         if (window is null) return;
-        var dialog = new ConnectDialog(host);
+        var vault = _services.Vault;
+        HostCredentialSecret? saved = null;
+        var vaultAvailable = vault is { IsUnlocked: true };
+        if (vaultAvailable)
+        {
+            try { saved = HostCredentialSecret.TryParse(vault!.GetSecret(HostCredentialSecret.VaultName(host.Id))); }
+            catch (Attoy.Security.VaultException) { vaultAvailable = false; }
+        }
+        var dialog = new ConnectDialog(host, saved, vaultAvailable);
         var credentials = await dialog.ShowDialog<SshDialogCredentials?>(window);
         if (credentials is null) return;
 
@@ -148,6 +156,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CurrentPageTitle = terminal.Title;
         CurrentPageSubtitle = terminal.Subtitle;
         await terminal.StartAsync();
+        if (terminal.IsConnected && credentials.SaveToVault && vaultAvailable)
+        {
+            try
+            {
+                vault!.SetSecret(HostCredentialSecret.VaultName(host.Id),
+                    HostCredentialSecret.Serialize(new HostCredentialSecret(credentials.Password, credentials.Passphrase)));
+            }
+            catch (Attoy.Security.VaultException)
+            {
+                // Keep the working terminal even if the vault write fails.
+            }
+        }
     }
 
     private async ValueTask<SshHostKeyDecision> VerifyHostKeyAsync(SshHostKeyPrompt prompt, CancellationToken cancellationToken)

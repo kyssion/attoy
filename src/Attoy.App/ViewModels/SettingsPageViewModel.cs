@@ -10,12 +10,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
 {
     private readonly SettingsService _settings;
     private readonly Action<string> _applyTheme;
+    private readonly Attoy.Security.VaultStore? _vault;
     private bool _loading;
 
-    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme)
+    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null)
     {
         _settings = settings;
         _applyTheme = applyTheme;
+        _vault = vault;
         ThemeOptions =
         [
             new ThemeOption("system", "跟随系统"),
@@ -37,6 +39,16 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public string Scrollback => _settings.GetBool("terminal_scrollback_unlimited")
         ? "无限"
         : _settings.GetInt("terminal_scrollback").ToString();
+    public string VaultStatus
+    {
+        get
+        {
+            if (_vault is null) return "不可用";
+            if (!_vault.IsUnlocked) return "已锁定（需要主密码）";
+            try { return $"已解锁 · {_vault.ListNames().Count} 条加密条目"; }
+            catch (Attoy.Security.VaultException) { return "已锁定"; }
+        }
+    }
 
     [ObservableProperty] private ThemeOption _selectedTheme;
     [ObservableProperty] private string _statusMessage = string.Empty;
@@ -66,11 +78,21 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     }
 
     [RelayCommand]
+    private void LockVault()
+    {
+        if (_vault is null) return;
+        _vault.Lock();
+        OnPropertyChanged(nameof(VaultStatus));
+        StatusMessage = "保险库已锁定；重启应用会使用系统凭据重新解锁。";
+    }
+
+    [RelayCommand]
     private void ReloadValues()
     {
         OnPropertyChanged(nameof(LanguageValue));
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));
+        OnPropertyChanged(nameof(VaultStatus));
         StatusMessage = "已刷新本地设置摘要。";
     }
 }

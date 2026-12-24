@@ -32,7 +32,8 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - **本地 PTY `Attoy.Protocols.Local`**：基于 Porta.Pty（macOS/Linux PTY、Windows ConPTY）的本地 Shell 会话与 Shell 探测
 - **Avalonia 自绘终端控件与「本地终端」页面**：网格渲染、256/真彩/ANSI 16 色、粗体/斜体/下划线/反显、光标、键盘输入、窗口 resize 同步 PTY；侧边栏「本地终端」可直接打开交互 Shell（`ATTOY_START_PAGE=local-terminal` 可指定启动页）
 - **主机 SSH 连接已打通（阶段 1/2 核心路径）**：主机页「连接…」→ 凭据对话框（密码/私钥文件/私钥口令/SSH agent）→ 主机密钥确认对话框（首次/变更/撤销，信任并保存/仅本次/拒绝）→ 密码与 keyboard-interactive 提问对话框 → `SshTerminalViewModel` 通过 `TmdsSshSession` 打开 PTY shell 并渲染到 `TerminalControl`；`known_hosts` 写入数据目录
-- 82 个测试（默认 75 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 82/82 通过）
+- **保险库 `Attoy.Security`（PoC）**：AES-256-GCM 加密 `vault.json`（数据密钥随机 256 位）；密钥存 macOS Keychain（`security` CLI，后续替换为 SecItem P/Invoke）或文件回退（`ATTOY_KEYSTORE=file` 可强制，权限 0600）；可选主密码 Argon2id 派生密钥包裹/解锁数据密钥；原子写入；连接对话框从保险库预填主机凭据，认证成功后可按勾选保存；设置页显示保险库状态并支持锁定
+- 89 个测试（默认 82 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 89/89 通过）
 
 ## 开发
 
@@ -51,9 +52,10 @@ dotnet run --project src/Attoy.App
 src/Attoy.Core            记录模型、HLC、JSON 补丁、设置/主机模型、数据目录
 src/Attoy.Infrastructure  SQLite 记录存储
 src/Attoy.Terminal        终端模拟核心（VT 解析、屏幕/回滚、输入编码）
+src/Attoy.Security        保险库（AES-256-GCM、Argon2id 主密码、Keychain/文件密钥存储）
 src/Attoy.Protocols.Ssh   SSH 适配层（Tmds.Ssh 封装、known_hosts、shell/SFTP/转发）
 src/Attoy.Protocols.Local 本地 PTY 会话（Porta.Pty / ConPTY）
-src/Attoy.App             Avalonia 桌面应用（主机/设置/本地终端）
+src/Attoy.App             Avalonia 桌面应用（主机/设置/本地与 SSH 终端）
 tests/Attoy.Tests         单元测试（MSTest）
 spikes/SshSpike           SSH 栈对比验证（不在主解决方案内）
 docs/                     功能矩阵、迁移方案、阶段 0 追踪、spike 结论

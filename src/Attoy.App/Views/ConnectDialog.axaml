@@ -7,8 +7,7 @@
   <StackPanel Margin="22" Spacing="8">
     <TextBlock x:Name="HeaderText" FontSize="17" FontWeight="SemiBold" />
     <TextBlock x:Name="SubText" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-    <TextBlock Margin="0,8,0,0" FontSize="12" Opacity="0.75" TextWrapping="Wrap"
-               Text="凭据仅在本次连接中使用，不会写入主机记录（保险库将在下一步接入）。" />
+    <TextBlock x:Name="VaultHintText" Margin="0,8,0,0" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
 
     <TextBlock Text="密码（可选）" Margin="0,6,0,0" />
     <TextBox x:Name="PasswordBox" PasswordChar="●" />
@@ -20,6 +19,7 @@
     <TextBox x:Name="PassphraseBox" PasswordChar="●" />
 
     <CheckBox x:Name="AgentCheck" Content="使用 SSH agent" Margin="0,6,0,0" />
+    <CheckBox x:Name="SaveCheck" Content="保存到保险库（下次连接自动填充）" Margin="0,2,0,0" />
 
     <TextBlock x:Name="ErrorText" Foreground="#DC2626" TextWrapping="Wrap" IsVisible="False" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
