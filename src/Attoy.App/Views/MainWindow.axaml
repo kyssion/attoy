@@ -1,0 +1,79 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Attoy.App.ViewModels"
+        x:Class="Attoy.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding AppTitle}"
+        Width="1180" Height="760"
+        MinWidth="880" MinHeight="560"
+        Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+  <Grid ColumnDefinitions="220,*">
+    <!-- Left navigation rail -->
+    <Border Grid.Column="0" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="10,14">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,6,12">
+          <Border Width="30" Height="30" CornerRadius="8" Background="#2563EB">
+            <TextBlock Text="A" Foreground="White" FontWeight="Bold" FontSize="16"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="Attoy" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Version}" FontSize="11" Opacity="0.6" />
+          </StackPanel>
+        </StackPanel>
+
+        <Border DockPanel.Dock="Bottom" Margin="0,10,0,0" Padding="8" CornerRadius="6"
+                Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+          <StackPanel Spacing="4">
+            <TextBlock Text="数据目录" FontSize="11" Opacity="0.6" />
+            <TextBlock Text="{Binding DataDirectory}" FontSize="11" TextWrapping="Wrap" />
+            <Button Content="切换深浅色" HorizontalAlignment="Stretch"
+                    Command="{Binding ToggleThemeCommand}" />
+          </StackPanel>
+        </Border>
+
+        <StackPanel DockPanel.Dock="Top" Spacing="6">
+          <TextBox Text="{Binding SearchQuery}" PlaceholderText="搜索页面" />
+          <ItemsControl ItemsSource="{Binding FilteredNavItems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:NavItem">
+                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Padding="10,8" Margin="0,2"
+                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectCommand}"
+                        CommandParameter="{Binding Id}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{Binding Glyph}" />
+                    <TextBlock Text="{Binding Title}" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Main workspace -->
+    <DockPanel Grid.Column="1">
+      <Border DockPanel.Dock="Top" Padding="24,18"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding CurrentPageTitle}" FontSize="22" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding CurrentPageSubtitle}" FontSize="13" Opacity="0.65" />
+        </StackPanel>
+      </Border>
+
+      <Border Margin="24" CornerRadius="10" Padding="28"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="520">
+          <TextBlock Text="{Binding CurrentPageTitle}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.7"
+                     Text="Attoy 正在按迁移路线图阶段 1 搭建工作台。当前已完成记录存储底座（SQLite/HLC/冲突保护/同步合并），页面功能将按 Backlog 逐项接入。" />
+          <Button Content="打开命令面板（占位）" HorizontalAlignment="Center" IsEnabled="False" />
+        </StackPanel>
+      </Border>
+    </DockPanel>
+  </Grid>
+</Window>

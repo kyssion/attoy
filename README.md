@@ -1,0 +1,47 @@
+# Attoy
+
+Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标是在 .NET 技术栈上对齐 Motty `0.5.5` 的功能矩阵：终端、SFTP、端口转发、远程桌面、AI 助手、MCP、监控、笔记与同步。
+
+## 文档
+
+- [功能矩阵与交互解析](docs/motty-feature-matrix.md) — 117 个编号的验收基线（含源码复核记录）
+- [迁移方案与路线图](docs/attoy-migration-plan.md) — 技术栈、模块映射、阶段 0–4 路线图与决策清单
+
+## 当前进度
+
+**阶段 1 / S1 已开始**：
+
+- 解决方案骨架：`Attoy.Core`、`Attoy.Infrastructure`、`Attoy.App`（Avalonia 12）、`Attoy.Tests`
+- 记录存储底座（`Attoy.Infrastructure.Storage.ConfigStore`）：
+  - SQLite schema `records` / `local` / `meta`（`WITHOUT ROWID`，WAL），schema 版本与 format 检查
+  - 混合逻辑时钟（HLC）固定宽度 stamp（与 Motty configstore 同格式：`<wall:12hex>.<counter:4hex>.<device:8hex>`）
+  - `Put` / `Delete`（墓碑）/ `Patch`（对象递归 diff、数组原子冲突）/ `Expected` / `ExpectedKinds` / `Local` / `LocalPatch` / `MergeLocal` / `ExpectedLocal`
+  - 同步合并（后到 stamp 胜出、7 天未来值拒收、无效记录拒收）、`Prune`（墓碑保留期）、`Restore`（保留 `.before-restore` 副本）、`Snapshot`、`DataVersion`、`OpenShared`
+  - 数据目录解析（`ATTOY_DATA_DIR`、便携 `attoy-data`、平台默认路径）
+- 设置服务：`SettingsService` + `SettingsRegistry`（共享 `setting` / 设备 `device-setting`、默认值、类型/范围/枚举校验、并发保护、重置）
+- 主机模型与目录：`Host`（协议/认证/分组/标签/环境变量/跳板/代理等字段）、校验规范化、连接目标派生稳定 `host_` ID、`HostCatalog` 乐观并发 CRUD
+- Avalonia 桌面外壳：左侧 10 个导航页占位、页面搜索、深浅色切换、数据目录展示
+- **阶段 0 SSH 栈 spike 完成**：SSH.NET 2026.0.1 vs Tmds.Ssh 0.91.0，15/15 场景通过；结论见 `docs/spikes/ssh-stack.md`（首选 Tmds.Ssh，封装在协议适配层后）
+- 40 个单元测试全部通过（stamp/HLC、JSON 补丁、SQLite 存储、设置服务、主机目录、数据目录）
+
+## 开发
+
+需要 .NET 10 SDK（当前开发机位于 `~/.dotnet/dotnet`）：
+
+```sh
+export PATH="$HOME/.dotnet:$PATH"
+dotnet build Attoy.slnx
+dotnet test Attoy.slnx
+dotnet run --project src/Attoy.App
+```
+
+## 目录
+
+```text
+src/Attoy.Core            记录模型、HLC、JSON 补丁、数据目录
+src/Attoy.Infrastructure  SQLite 记录存储
+src/Attoy.App             Avalonia 桌面应用
+tests/Attoy.Tests         单元测试（MSTest）
+spikes/SshSpike           SSH 栈对比验证（不在主解决方案内）
+docs/                     功能矩阵、迁移方案、阶段 0 追踪、spike 结论
+```

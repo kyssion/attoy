@@ -1,0 +1,197 @@
+using System.Text.Json;
+
+namespace Attoy.Core.Settings;
+
+/// <summary>Shared settings sync between devices; device settings stay on this installation.</summary>
+public enum SettingScope
+{
+    Shared,
+    Device,
+}
+
+public enum SettingType
+{
+    Boolean,
+    Integer,
+    Number,
+    String,
+    StringArray,
+    Object,
+}
+
+/// <summary>Describes one known setting: storage scope, value type, default and optional constraints.</summary>
+public sealed record SettingDefinition
+{
+    public required string Key { get; init; }
+    public required SettingScope Scope { get; init; }
+    public required SettingType Type { get; init; }
+    /// <summary>Default value as raw JSON text (for example "5000", "false", "\"ask\"").</summary>
+    public required string DefaultJson { get; init; }
+    public IReadOnlyList<string>? AllowedStrings { get; init; }
+    public long? MinInteger { get; init; }
+    public long? MaxInteger { get; init; }
+    public string? Description { get; init; }
+}
+
+/// <summary>
+/// Registry of settings owned by Attoy. Only settings in this registry are writable
+/// through <see cref="SettingsService"/>; feature work registers new keys here as they land.
+/// Keys mirror Motty's savedState JSON names where the same setting exists.
+/// </summary>
+public sealed class SettingsRegistry
+{
+    private readonly Dictionary<string, SettingDefinition> _definitions = new(StringComparer.Ordinal);
+
+    public SettingsRegistry() { }
+
+    public SettingsRegistry(IEnumerable<SettingDefinition> definitions)
+    {
+        foreach (var definition in definitions) Register(definition);
+    }
+
+    public void Register(SettingDefinition definition)
+    {
+        if (!Records.ConfigLimits.ValidName(definition.Key))
+            throw new ArgumentException("setting key must be 1..256 bytes without NUL", nameof(definition));
+        if (!Records.ConfigLimits.IsValidJson(System.Text.Encoding.UTF8.GetBytes(definition.DefaultJson)))
+            throw new ArgumentException($"setting {definition.Key} has invalid default JSON", nameof(definition));
+        if (!_definitions.TryAdd(definition.Key, definition))
+            throw new ArgumentException($"duplicate setting key: {definition.Key}", nameof(definition));
+    }
+
+    public bool TryGet(string key, out SettingDefinition definition) => _definitions.TryGetValue(key, out definition!);
+
+    public SettingDefinition Get(string key) =>
+        _definitions.TryGetValue(key, out var definition)
+            ? definition
+            : throw new SettingException($"unknown setting: {key}");
+
+    public IReadOnlyCollection<SettingDefinition> All => _definitions.Values;
+
+    /// <summary>The initial registry used by the application shell.</summary>
+    public static SettingsRegistry CreateDefault()
+    {
+        var registry = new SettingsRegistry();
+        // Device-local appearance and language settings.
+        registry.Register(new SettingDefinition
+        {
+            Key = "language", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"zh-CN\"",
+            AllowedStrings = ["en", "zh-CN", "zh-TW"], Description = "UI language",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "theme", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"system\"",
+            AllowedStrings = ["system", "dark", "light", "custom"], Description = "Interface theme mode",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_font_size", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "13",
+            MinInteger = 9, MaxInteger = 28, Description = "Terminal font size",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_font_family", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Terminal font family",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "window_width", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "1180",
+            MinInteger = 640, Description = "Window width",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "window_height", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "760",
+            MinInteger = 480, Description = "Window height",
+        });
+        // Shared settings (eligible for cloud sync through the "设置" category).
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_scrollback", Scope = SettingScope.Shared, Type = SettingType.Integer, DefaultJson = "5000",
+            MinInteger = 1000, MaxInteger = 100000, Description = "Scrollback lines for new terminal tabs",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_scrollback_unlimited", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Keep unlimited scrollback",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_clipboard", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"ask\"",
+            AllowedStrings = ["block", "ask", "allow"], Description = "Remote clipboard (OSC 52) write policy",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_copy_on_select", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_right_click_paste", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_ligatures_off", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "tab_orientation", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"horizontal\"",
+            AllowedStrings = ["horizontal", "vertical"], Description = "Tab strip orientation",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_scheme_dark", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"\"",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_scheme_light", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"\"",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "connection_timeout_seconds", Scope = SettingScope.Shared, Type = SettingType.Integer, DefaultJson = "15",
+            MinInteger = 1, MaxInteger = 300,
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "connection_keepalive_seconds", Scope = SettingScope.Shared, Type = SettingType.Integer, DefaultJson = "30",
+            MinInteger = 0, MaxInteger = 3600,
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "connection_reconnect", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"on\"",
+            AllowedStrings = ["off", "on", "ask"], Description = "Automatic reconnect policy",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "close_on_end", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"keep\"",
+            AllowedStrings = ["keep", "clean", "always"],
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_parallel", Scope = SettingScope.Shared, Type = SettingType.Integer, DefaultJson = "2",
+            MinInteger = 1, MaxInteger = 4,
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_keep_times", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"on\"",
+            AllowedStrings = ["on", "off"],
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_compress_folders", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_follow", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"on\"",
+            AllowedStrings = ["on", "off"],
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_terminal_follow", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+        });
+        return registry;
+    }
+}
+
+public sealed class SettingException : Exception
+{
+    public SettingException(string message) : base(message) { }
+}
