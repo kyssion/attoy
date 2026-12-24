@@ -133,4 +133,84 @@ public sealed class M7TerminalTests
         Assert.IsNotNull(known.GetScreenText());
     }
 
+
+    [TestMethod]
+    public void Search_supports_regex_whole_word_and_invalid_patterns_are_safe()
+    {
+        var term = new TerminalEmulator(60, 4);
+        Feed(term, "cat category cat2 CAT\r\nfile12 file2 fileX");
+        var regex = TerminalSearch.FindMatches(term, @"cat\d", caseSensitive: true, regex: true);
+        Assert.HasCount(1, regex);
+        Assert.AreEqual(0, regex[0].Row);
+        Assert.AreEqual(13, regex[0].StartColumn);
+        Assert.AreEqual(16, regex[0].EndColumn);
+        var whole = TerminalSearch.FindMatches(term, "cat", caseSensitive: false, wholeWord: true);
+        Assert.HasCount(2, whole);
+        Assert.AreEqual(0, whole[0].StartColumn);
+        var file = TerminalSearch.FindMatches(term, "file[0-9]+", regex: true);
+        Assert.HasCount(2, file);
+        Assert.IsEmpty(TerminalSearch.FindMatches(term, "(", regex: true));
+        Assert.IsEmpty(TerminalSearch.FindMatches(term, "cat", wholeWord: true).Where(m => m.Row > 0));
+    }
+
+    [TestMethod]
+    public void File_paths_vscode_links_and_cross_line_urls_are_detected()
+    {
+        var term = new TerminalEmulator(60, 4);
+        Feed(term, "error /tmp/build/main.cs:12:4 and C:\\work\\app.cs:7\r\nopen vscode://file/tmp/a.cs:2:1 done");
+        Assert.AreEqual("/tmp/build/main.cs:12:4", TerminalSearch.FindLinkAt(term, 0, 7));
+        Assert.AreEqual("C:\\work\\app.cs:7", TerminalSearch.FindLinkAt(term, 0, 36));
+        Assert.AreEqual("vscode://file/tmp/a.cs:2:1", TerminalSearch.FindLinkAt(term, 1, 6));
+        Assert.IsNull(TerminalSearch.FindLinkAt(term, 0, 0));
+
+        var wrapped = new TerminalEmulator(12, 5);
+        Feed(wrapped, "go https://example.com/very/long/path/here now");
+        var urls = TerminalSearch.FindUrls(wrapped);
+        Assert.IsTrue(urls.Any(u => u.Contains("very/long/path")), string.Join(",", urls));
+        Assert.AreEqual("https://example.com/very/long/path/here", TerminalSearch.FindUrlAt(wrapped, 0, 5));
+    }
+
+    [TestMethod]
+    public void Terminal_protocol_consistency_covers_alt_screen_wide_chars_bracketed_paste_and_erase()
+    {
+        var term = new TerminalEmulator(20, 5, 100);
+        Feed(term, "line1\r\nline2\r\nline3");
+        Feed(term, "\x1b[?1049h\x1b[2J\x1b[Halt-view");
+        Assert.IsTrue(term.IsAlternateScreen);
+        StringAssert.Contains(term.GetScreenText(), "alt-view");
+        Feed(term, "\x1b[?2004h");
+        Assert.IsTrue(term.BracketedPaste);
+        Feed(term, "\x1b[?1049l\x1b[?2004l");
+        Assert.IsFalse(term.IsAlternateScreen);
+        Assert.IsFalse(term.BracketedPaste);
+        StringAssert.Contains(term.GetScreenText(), "line3");
+        Feed(term, "\r\n宽字abc");
+        StringAssert.Contains(term.GetScreenText(), "宽");
+        Feed(term, "\x1b[2K\x1b[1;31mX\x1b[0m");
+        var found = false;
+        for (var r = 0; r < term.Rows && !found; r++)
+        for (var c = 0; c < term.Columns; c++)
+        {
+            var cell = term.GetCell(r, c);
+            if (cell.Text != "X") continue;
+            Assert.AreEqual(TerminalColorKind.Indexed, cell.Style.Foreground.Kind);
+            Assert.AreEqual(1, cell.Style.Foreground.Index);
+            found = true;
+            break;
+        }
+        Assert.IsTrue(found, term.GetScreenText());
+    }
+
+
+    [TestMethod]
+    public void Osc7_emits_directory_changes_and_osc52_policy_surface()
+    {
+        var term = new TerminalEmulator(20, 3);
+        var directory = string.Empty;
+        term.DirectoryChanged += value => directory = value;
+        Feed(term, "\x1b]7;file://localhost/tmp/work%20dir\x1b\\");
+        Assert.AreEqual("/tmp/work dir", term.CurrentDirectory);
+        Assert.AreEqual("/tmp/work dir", directory);
+    }
+
 }

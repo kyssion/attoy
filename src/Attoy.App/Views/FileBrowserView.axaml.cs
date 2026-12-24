@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Attoy.App.ViewModels;
@@ -7,12 +9,90 @@ namespace Attoy.App.Views;
 
 public partial class FileBrowserView : UserControl
 {
+    private static readonly DataFormat<string> FileDragFormat =
+        DataFormat.CreateInProcessFormat<string>("attoy-file-drag");
+    private FileEntryItem? _dragItem;
+    private PointerPressedEventArgs? _pressArgs;
+    private Point _pressPoint;
+    private bool _dragging;
+    private bool _syncingSelection;
+
     public FileBrowserView()
     {
         InitializeComponent();
     }
 
     private FileBrowserViewModel? Browser => DataContext as FileBrowserViewModel;
+
+    private void OnEntriesSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSelection || Browser is not { } vm || sender is not ListBox list) return;
+        _syncingSelection = true;
+        try
+        {
+            vm.SetSelectedEntries(list.SelectedItems?.OfType<FileEntryItem>() ?? []);
+        }
+        finally { _syncingSelection = false; }
+    }
+
+    private void OnEntryPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Source is Visual visual && visual.GetSelfAndVisualAncestors().OfType<Control>()
+                .Select(control => control.DataContext).OfType<FileEntryItem>().FirstOrDefault() is { } item)
+        {
+            _dragItem = item;
+            _pressArgs = e;
+            _pressPoint = e.GetPosition(this);
+            _dragging = false;
+        }
+    }
+
+    private async void OnEntryPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragItem is null || _dragging || Browser is not { } vm || _pressArgs is null) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        var point = e.GetPosition(this);
+        if (Math.Abs(point.X - _pressPoint.X) < 8 && Math.Abs(point.Y - _pressPoint.Y) < 8) return;
+        _dragging = true;
+        if (!vm.GetSelectedEntries().Contains(_dragItem))
+            vm.SetSelectedEntries([_dragItem]);
+        vm.CopySelected(cut: false);
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.Create(FileDragFormat, "copy"));
+        try { await DragDrop.DoDragDropAsync(_pressArgs, transfer, DragDropEffects.Copy); }
+        catch (Exception) { }
+        _dragging = false;
+        _dragItem = null;
+        _pressArgs = null;
+    }
+
+    private void OnEntryPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_dragging) return;
+        _dragItem = null;
+        _pressArgs = null;
+    }
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Contains(FileDragFormat) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (!e.DataTransfer.Contains(FileDragFormat) || Browser is not { } vm) return;
+        var targetDirectory = vm.CurrentPath;
+        if (e.Source is Visual visual)
+        {
+            var target = visual.GetSelfAndVisualAncestors().OfType<Control>()
+                .Select(control => control.DataContext).OfType<FileEntryItem>()
+                .FirstOrDefault();
+            if (target is { IsDirectory: true }) targetDirectory = target.Entry.FullPath;
+        }
+        e.Handled = true;
+        await vm.PasteIntoDirectoryAsync(targetDirectory);
+    }
 
     private async void OnPathKeyDown(object? sender, KeyEventArgs e)
     {
@@ -49,11 +129,18 @@ public partial class FileBrowserView : UserControl
 
     private async void OnDelete(object? sender, RoutedEventArgs e)
     {
-        if (Browser is not { SelectedEntry: { } selected } vm) return;
+        if (Browser is not { } vm || vm.GetSelectedEntries() is not { Count: > 0 } items) return;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        var message = selected.IsDirectory
-            ? $"确认删除目录「{selected.Name}」及其全部内容？"
-            : $"确认删除文件「{selected.Name}」？";
+        string message;
+        if (items.Count > 1)
+            message = $"确认删除选中的 {items.Count} 项（含目录及其全部内容）？";
+        else
+        {
+            var selected = items[0];
+            message = selected.IsDirectory
+                ? $"确认删除目录「{selected.Name}」及其全部内容？"
+                : $"确认删除文件「{selected.Name}」？";
+        }
         var dialog = new ConfirmDialog("删除确认", message, "删除", "取消");
         if (await dialog.ShowDialog<bool>(owner)) await vm.DeleteSelectedAsync();
     }

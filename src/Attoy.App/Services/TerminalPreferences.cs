@@ -16,7 +16,8 @@ public sealed record TerminalPreferences(
     bool CursorBlink = false,
     bool IntenseBold = true,
     string LocalShellPath = "",
-    string LocalShellArgs = "")
+    string LocalShellArgs = "",
+    string LocalShellEnv = "")
 {
     public const int UnlimitedScrollback = int.MaxValue;
 
@@ -51,7 +52,8 @@ public sealed record TerminalPreferences(
                 settings.GetBool("terminal_cursor_blink"),
                 settings.GetBool("terminal_intense_bold"),
                 settings.GetString("local_shell_path")?.Trim() ?? string.Empty,
-                settings.GetString("local_shell_args")?.Trim() ?? string.Empty);
+                settings.GetString("local_shell_args")?.Trim() ?? string.Empty,
+                settings.GetString("local_shell_env")?.Trim() ?? string.Empty);
         }
         catch (SettingException)
         {

@@ -141,6 +141,7 @@ public sealed class TerminalPreferencesAndEncodingTests
         _settings.Set("terminal_intense_bold", false);
         _settings.Set("local_shell_path", "/bin/zsh");
         _settings.Set("local_shell_args", "-l -i");
+        _settings.Set("local_shell_env", "FOO=bar;BAZ=\"q u x\"");
         var prefs = TerminalPreferences.FromSettings(_settings);
         Assert.AreEqual(18, prefs.FontSize);
         Assert.AreEqual("JetBrains Mono", prefs.FontFamily);
@@ -155,6 +156,15 @@ public sealed class TerminalPreferencesAndEncodingTests
         Assert.IsFalse(prefs.IntenseBold);
         Assert.AreEqual("/bin/zsh", prefs.LocalShellPath);
         Assert.AreEqual("-l -i", prefs.LocalShellArgs);
+        Assert.AreEqual("FOO=bar;BAZ=\"q u x\"", prefs.LocalShellEnv);
+        var env = ShellEnvironment.Parse(prefs.LocalShellEnv);
+        Assert.AreEqual("bar", env["FOO"]);
+        Assert.AreEqual("q u x", env["BAZ"]);
+        Assert.AreEqual("/mnt/c/Users/me", WslPathMapper.ToWslPath("C:\\Users\\me"));
+        Assert.AreEqual("/home/me", WslPathMapper.ToWslPath("\\\\wsl$\\Ubuntu\\home\\me"));
+        Assert.AreEqual("/mnt/d/work", WslPathMapper.ToWslPath("D:/work"));
+        CollectionAssert.AreEqual(new[] { "-d", "Ubuntu", "--cd", "/mnt/c/work", "--", "/bin/sh", "-l" },
+            WslPathMapper.ApplyCd(["-d", "Ubuntu", "--cd", "~", "--", "/bin/sh", "-l"], "/mnt/c/work").ToArray());
         CollectionAssert.AreEqual(new[] { "-l", "-i", "a b", "c\"d" }, ShellArguments.Split("-l -i 'a b' \"c\\\"d\"").ToArray());
     }
 
@@ -202,6 +212,7 @@ public sealed class TerminalPreferencesAndEncodingTests
         vm.IntenseBold = false;
         vm.LocalShellPath = "/bin/bash";
         vm.LocalShellArgs = "-l";
+        vm.LocalShellEnv = "TERM=xterm";
         Assert.AreEqual("JetBrains Mono", _settings.GetString("terminal_font_family"));
         Assert.AreEqual(6, _settings.GetInt("terminal_padding"));
         Assert.AreEqual(1.2, _settings.Get<double>("terminal_line_height"));
@@ -210,7 +221,8 @@ public sealed class TerminalPreferencesAndEncodingTests
         Assert.IsFalse(_settings.GetBool("terminal_intense_bold"));
         Assert.AreEqual("/bin/bash", _settings.GetString("local_shell_path"));
         Assert.AreEqual("-l", _settings.GetString("local_shell_args"));
-        Assert.AreEqual(14, changed);
+        Assert.AreEqual("TERM=xterm", _settings.GetString("local_shell_env"));
+        Assert.AreEqual(15, changed);
 
         // External changes reload without writing or raising change events.
         _settings.Set("terminal_font_size", 20);
@@ -218,7 +230,7 @@ public sealed class TerminalPreferencesAndEncodingTests
         vm.ReloadValuesCommand.Execute(null);
         Assert.AreEqual(20, vm.SelectedFontSize.Value);
         Assert.AreEqual("block", vm.SelectedClipboardPolicy.Value);
-        Assert.AreEqual(14, changed);
+        Assert.AreEqual(15, changed);
     }
 }
 

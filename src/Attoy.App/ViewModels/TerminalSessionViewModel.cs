@@ -16,9 +16,11 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         _preferences = preferences ?? TerminalPreferences.Default;
         Engine = new TerminalEmulator(80, 24, _preferences.ScrollbackLines);
         Engine.Bell += () => BellRequested?.Invoke();
+        Engine.DirectoryChanged += directory => DirectoryChanged?.Invoke(directory);
     }
 
     public event Action? BellRequested;
+    public event Action<string>? DirectoryChanged;
 
     /// <summary>Optional workspace input router used for split-pane broadcast.</summary>
     public Func<TerminalSessionViewModel, byte[], Task>? InputRouter { get; set; }

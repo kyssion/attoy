@@ -94,7 +94,7 @@
       </ContentControl>
 
       </Grid>
-      <Border Grid.Column="1" Width="390" IsVisible="{Binding FilePanel.IsOpen}" Margin="1,0,0,0"
+      <Border Grid.Column="1" Width="{Binding FilePanel.PanelWidth}" IsVisible="{Binding FilePanel.IsOpen}" Margin="1,0,0,0"
               Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1,0,0,0"
               Padding="10">

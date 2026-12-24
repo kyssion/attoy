@@ -87,8 +87,14 @@ public sealed class SshConnectionPlanner
         var vault = _services.Vault;
         if (vault is { IsUnlocked: true })
         {
-            try { saved = HostCredentialSecret.TryParse(vault.GetSecret(HostCredentialSecret.VaultName(hop.Id))); }
+            try
+            {
+                saved = HostCredentialSecret.TryParse(vault.GetSecret(HostCredentialSecret.VaultName(hop.Id)));
+                if (saved is null && !string.IsNullOrWhiteSpace(hop.CredentialId))
+                    saved = HostCredentialSecret.TryParse(vault.GetSecret(hop.CredentialId));
+            }
             catch (Attoy.Security.VaultException) { }
+            catch (Exception) { }
         }
         var identity = hop.IdentityFile;
         var useAgent = hop.AuthMethod == HostAuthMethod.Agent ||

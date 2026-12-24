@@ -90,7 +90,7 @@ public partial class TerminalPageView : UserControl
         SearchBar.IsVisible = true;
         SearchBox.Focus();
         SearchBox.SelectAll();
-        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true);
+        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true, RegexCheck.IsChecked == true, WordCheck.IsChecked == true);
     }
 
     private void CloseSearch()
@@ -101,10 +101,10 @@ public partial class TerminalPageView : UserControl
     }
 
     private void OnSearchTextChanged(object? sender, TextChangedEventArgs e) =>
-        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true);
+        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true, RegexCheck.IsChecked == true, WordCheck.IsChecked == true);
 
     private void OnSearchOptionChanged(object? sender, RoutedEventArgs e) =>
-        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true);
+        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true, RegexCheck.IsChecked == true, WordCheck.IsChecked == true);
 
     private void OnSearchKeyDown(object? sender, KeyEventArgs e)
     {

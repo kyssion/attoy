@@ -7,8 +7,8 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - [功能矩阵与交互解析](docs/motty-feature-matrix.md) — 117 个编号的验收基线（含源码复核记录）
 - [迁移方案与路线图](docs/attoy-migration-plan.md) — 技术栈、模块映射、阶段 0–4 路线图与决策清单
 - [现状评估、差距分析与路线图](docs/attoy-status-and-roadmap.md) — 2026-12-24 盘点：117 项逐项状态、Motty 差距、阶段 1 收口 M1–M8 与并行工程轨
-- [打包与分发说明](docs/packaging.md) — 自包含发布脚本、CI 与后续安装器/签名/更新接入
-- [阶段 1 M1–M8 逐项复核](docs/stage1-m1-m8-audit.md) — 按子项核对源码/测试后的真实完成度（4 完成 / 28 部分 / 6 未完成）
+- [打包与分发说明](docs/packaging.md) — 自包含发布脚本（app/zip/dmg/tar.gz/deb/zip）、CI/发布 workflow、签名公证与更新检查
+- [阶段 1 M1–M8 逐项复核](docs/stage1-m1-m8-audit.md) — 补完后逐项复核（19 完成 / 19 部分 / 0 未完成，204 项测试含 e2esshd 夹具全通过）
 
 ## 当前进度
 
@@ -40,16 +40,16 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - **终端交互补齐**：滚轮回看回滚缓冲（备用屏不滚回；Shift+PageUp/PageDown 翻页；`↑ N` 偏移指示）、鼠标拖选/双击选词（跨回滚与屏幕、宽字符整体复制、行尾空白裁剪）、选择高亮与输入时自动回到底部、复制（macOS ⌘C / 其他 Ctrl+Shift+C）与粘贴（⌘V / Ctrl+Shift+V，支持括号粘贴）、多行或含控制字符的粘贴审查对话框（可编辑后确认）
 - **终端配色方案**：移植 Motty 内置配色（`windows-terminal`、`dracula`、`nord`、`one-dark`、`tokyo-night`、`gruvbox-dark`、`monokai`、`solarized-dark`、`solarized-light`、`github-light`、`one-light`）；设置页分别为深色/浅色界面外观选择终端配色（`terminal_scheme_dark` / `terminal_scheme_light`，默认跟随外观），切换界面主题、系统外观或配色设置时所有已打开标签实时生效；选区颜色按方案深浅自动取前景色/ANSI 蓝色着色
 - **已知主机管理页**：替换占位页，列出 `known_hosts` 记录（主机/通配符/哈希模式、已信任/已撤销/证书颁发机构标记、密钥类型、SHA256 指纹、备注、行号）；支持搜索过滤、查看详情、二次确认后按行精确删除（可删除哈希/通配符/@revoked 记录）；每次进入页面自动刷新，`KnownHostsStore.RemoveEntry` 校验原始行防止误删
-- **阶段 1 收口 M1–M8 主体交付**：
-  - M1：主机连接字段全量映射（环境变量/保活/自动重连/编码/IdentitiesOnly/agent/X11）、协议分发修复、连接阶段状态/取消/重连、KBI 多问题合并对话框、终端字号/字体/回滚/复制粘贴/右键粘贴/OSC 52 策略实时生效
-  - M2：命令面板（页面/命令/主机/ssh:// 快速连接）、标签增强（重命名/复制/复制标签/移动/关闭确认/上下文菜单）、分屏窗格（左右/上下、分隔条、最大化/关闭窗格）、快捷键、终端右键菜单、设置恢复默认
-  - M3：SFTP 侧边文件面板（活动 SSH 标签绑定、本地/远程切换、路径/排序/筛选/隐藏文件/新建/重命名/删除）、上传/下载传输队列（进度/取消/重试/替换·跳过·保留两者冲突策略/原子替换）
-  - M4：端口转发中心：规则记录持久化 CRUD（本地/远程/SOCKS5/HTTP CONNECT）、显式启停/状态/流量统计、HTTP CONNECT 代理实现、随标签关闭/断开停止
-  - M5：跳板链（多跳 SSH direct-tcpip）、命名跳板路由页、出站代理页（SOCKS5/HTTP CONNECT、用户名密码保险库、全局/主机/直连）、ProxyCommand 子进程桥接（%h/%p/%r/%% 安全校验）
-  - M6：密钥链页（ssh-keygen 生成 Ed25519、粘贴/文件导入、公钥推导/复制、私钥导出/保险库存储、删除）、OTP 核心（Base32/HOTP/TOTP/otpauth URI）、应用锁（Argon2id、锁屏遮罩、快捷键、设置项）、Windows DPAPI/Linux Secret Service 密钥存储提供方
-  - M7：终端查找栏（高亮/上下跳转/区分大小写/Esc）、HTTP 链接 Cmd/Ctrl+点击、鼠标上报（X10/SGR）、括号外同步输出延迟重绘、字号缩放快捷键/滚轮、Windows Git Bash/WSL 探测
-  - M8：`--dir`/`--local-shell`/`--command`/`--reuse-window`/`--start-page` 与 `ssh://` 快速连接启动参数、三平台 GitHub Actions CI、自包含发布脚本与打包说明
-- 157 个测试（默认 149 通过 + 8 个 SSH 集成测试待 e2esshd 环境；启用夹具后 157/157 通过）
+- **阶段 1 收口 M1–M8（已补完至 19 完成 / 19 部分 / 0 未完成，详见 `docs/stage1-m1-m8-audit.md`）**：
+  - M1：主机字段映射（含环境变量/保活/重连/编码/代理/跳板/认证/X11/agent/颜色图标/凭据 ID 回退）、协议分发保护、连接阶段/取消/重连、KBI 多问题合并、终端显示与自定义 Shell 设置（字体/字号/内边距/行高/光标形状闪烁/亮色加粗/回滚/剪贴板/Shell 路径参数环境）实时生效
+  - M2：命令面板、新标签选择器（主机分组/本地 Shell/协议 URL）、会话状态持久化与启动恢复（本地+SSH）、bell 标签提醒/2 秒限频/Toast/系统通知、标签颜色/图标/锁定/关闭其他/右侧/拖拽重排/双击重命名、窗格标题与广播输入、应用菜单栏、9 类可搜索设置中心与全量恢复默认
+  - M3：SFTP 侧边面板与独立双栏文件窗口、多选/复制剪切粘贴/拖放/递归目录、按名称·大小·时间排序、面板宽度/目录跟随/自动打开/并发设置、断点续传前缀校验与暂停恢复、真实 e2esshd 面板/续传测试
+  - M4：四类转发（本地/远程/SOCKS5/HTTP CONNECT）规则中心、状态机、全类型真实流量统计、Waiting 自动续启、会话生命周期清理与 e2esshd 四类集成测试
+  - M5：多跳跳板链/命名路由批量应用/两跳 e2esshd 测试、SOCKS5/HTTP CONNECT 认证代理真实测试、ProxyCommand（`nc`）真实测试、保险库凭据与全局默认代理
+  - M6：密钥链页（生成/导入口令私钥/导出/删除/OTP 生成/连接选密钥/原始私钥）、PPK v2/v3 转换测试、证书自动发现/FIDO2 agent/Kerberos 标志、OTP 生成与连接提示自动填入、Argon2id 应用锁、Windows DPAPI/Linux secret-tool 提供方
+  - M7：终端查找高亮/正则/全词、OSC 8/HTTP/文件路径/`vscode://`/跨软换行链接、urxvt/右中键鼠标编码、IME 客户端预编辑与候选光标位置、resize 软换行重排、字体族/内边距/行高/光标闪烁/亮色加粗/自定义 Shell 与 WSL 路径映射、扩展协议/fuzz 测试
+  - M8：单实例 IPC（Unix socket/Named pipe）+ 单进程多窗口 + `--reuse-window`/`--new-window`/窗口状态记忆/关闭到托盘、Avalonia 托盘菜单、三平台全局热键服务（macOS 实测注册）、系统通知、`attoy://`/`.xsh` 深链与三平台注册脚本、三 RID 自包含打包（macOS app/zip/dmg、Linux tar.gz、Windows zip）、release workflow 与 GitHub Releases 更新检查
+- **204 个测试**（默认 189 通过 + 15 个 gated SSH/SFTP/转发集成测试跳过；启用 e2esshd 夹具后 **204/204 通过**）；macOS 打包二进制已完成启动/单实例复用/新窗口/托盘/全局热键冒烟；Linux/Windows 产物已交叉发布
 
 ## 开发
 

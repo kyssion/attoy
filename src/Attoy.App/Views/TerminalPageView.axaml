@@ -8,15 +8,19 @@
     <Border x:Name="SearchBar" Grid.Row="0" IsVisible="False" Padding="8,4"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
         <TextBox x:Name="SearchBox" TextChanged="OnSearchTextChanged" KeyDown="OnSearchKeyDown"
                  PlaceholderText="查找终端输出（Enter 下一个 / Shift+Enter 上一个 / Esc 关闭）" />
         <CheckBox x:Name="CaseCheck" Grid.Column="1" Content="Aa" Margin="6,0,0,0" Click="OnSearchOptionChanged"
                   ToolTip.Tip="区分大小写" />
-        <TextBlock x:Name="SearchStatusText" Grid.Column="2" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" />
-        <Button Grid.Column="3" Content="↑" Click="OnSearchPrev" Padding="8,2" ToolTip.Tip="上一个" />
-        <Button Grid.Column="4" Content="↓" Click="OnSearchNext" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="下一个" />
-        <Button Grid.Column="5" Content="×" Click="OnSearchClose" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="关闭查找" />
+        <CheckBox x:Name="RegexCheck" Grid.Column="2" Content=".*" Margin="2,0,0,0" Click="OnSearchOptionChanged"
+                  ToolTip.Tip="正则表达式" />
+        <CheckBox x:Name="WordCheck" Grid.Column="3" Content="W" Margin="2,0,0,0" Click="OnSearchOptionChanged"
+                  ToolTip.Tip="全词匹配" />
+        <TextBlock x:Name="SearchStatusText" Grid.Column="4" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" />
+        <Button Grid.Column="5" Content="↑" Click="OnSearchPrev" Padding="8,2" ToolTip.Tip="上一个" />
+        <Button Grid.Column="6" Content="↓" Click="OnSearchNext" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="下一个" />
+        <Button Grid.Column="7" Content="×" Click="OnSearchClose" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="关闭查找" />
       </Grid>
     </Border>
     <Border Grid.Row="1" Background="#0C0C0C">

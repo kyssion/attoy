@@ -4,29 +4,90 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  build-test:
+  build-test-package:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        include:
+          - os: macos-latest
+            rid: osx-arm64
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Resolve target RID
+        shell: bash
+        run: |
+          case "$(uname -s)-$(uname -m)" in
+            Darwin-arm64) rid=osx-arm64 ;;
+            Darwin-x86_64) rid=osx-x64 ;;
+            Linux-x86_64) rid=linux-x64 ;;
+            Linux-aarch64) rid=linux-arm64 ;;
+            MINGW*|MSYS*|CYGWIN*) rid=win-x64 ;;
+            *) rid=linux-x64 ;;
+          esac
+          echo "RID=$rid" >> "$GITHUB_ENV"
       - name: Restore
         run: dotnet restore Attoy.slnx
       - name: Build
         run: dotnet build Attoy.slnx -c Release --no-restore
       - name: Test (default; e2esshd integration tests are gated)
         run: dotnet test Attoy.slnx -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+      - name: Package self-contained artifact
+        shell: bash
+        run: ./scripts/package.sh "$RID"
+      - name: Smoke launch binary (headless check)
+        shell: bash
+        run: |
+          mkdir -p smoke-data
+          BIN="artifacts/attoy-$RID/attoy"
+          if [ "$RID" = "win-x64" ]; then
+            BIN="artifacts/attoy-$RID/attoy.exe"
+            "$BIN" --version-probe
+          elif [ "$RID" = "osx-x64" ] || [ "$RID" = "osx-arm64" ]; then
+            chmod +x "$BIN"
+            ATTOY_DATA_DIR="$PWD/smoke-data" ATTOY_KEYSTORE=file ATTOY_DISABLE_UPDATE_CHECK=1 ATTOY_START_PAGE=settings \
+              "$BIN" >smoke.log 2>&1 &
+            PID=$!
+            sleep 6
+            kill "$PID" 2>/dev/null || true
+            wait "$PID" 2>/dev/null || true
+            test -f smoke-data/config.db
+          elif command -v xvfb-run >/dev/null 2>&1; then
+            chmod +x "$BIN"
+            ATTOY_DATA_DIR="$PWD/smoke-data" ATTOY_KEYSTORE=file ATTOY_DISABLE_UPDATE_CHECK=1 ATTOY_START_PAGE=settings \
+              xvfb-run -a "$BIN" >smoke.log 2>&1 &
+            PID=$!
+            sleep 6
+            kill "$PID" 2>/dev/null || true
+            wait "$PID" 2>/dev/null || true
+            test -f smoke-data/config.db
+          else
+            echo "xvfb-run unavailable; validating packaged executable with --version-probe"
+            chmod +x "$BIN"
+            "$BIN" --version-probe
+          fi
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.os }}
           path: '**/TestResults/test-results.trx'
+          if-no-files-found: ignore
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ env.RID }}
+          path: |
+            artifacts/Attoy-${{ env.RID }}.*
+            artifacts/SHA256SUMS-${{ env.RID }}.txt
           if-no-files-found: ignore

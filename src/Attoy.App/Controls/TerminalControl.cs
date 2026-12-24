@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -53,6 +54,8 @@ public sealed class TerminalControl : Control
     private IReadOnlyList<TerminalMatch> _searchMatches = [];
     private int _searchIndex = -1;
     private bool _searchCaseSensitive;
+    private bool _searchRegex;
+    private bool _searchWholeWord;
     private string _searchQuery = string.Empty;
     private bool _mouseButtonDown;
     private int _mouseButton;
@@ -354,13 +357,15 @@ public sealed class TerminalControl : Control
 
     public string SearchStatus { get; private set; } = string.Empty;
 
-    public void SetSearch(string? query, bool caseSensitive = false)
+    public void SetSearch(string? query, bool caseSensitive = false, bool regex = false, bool wholeWord = false)
     {
         _searchQuery = query ?? string.Empty;
         _searchCaseSensitive = caseSensitive;
+        _searchRegex = regex;
+        _searchWholeWord = wholeWord;
         _searchMatches = _terminal is null || _searchQuery.Length == 0
             ? []
-            : TerminalSearch.FindMatches(_terminal, _searchQuery, caseSensitive);
+            : TerminalSearch.FindMatches(_terminal, _searchQuery, caseSensitive, regex, wholeWord);
         _searchIndex = _searchMatches.Count > 0 ? 0 : -1;
         if (_searchIndex >= 0) ScrollToMatch(_searchMatches[_searchIndex]);
         UpdateSearchStatus();
@@ -407,12 +412,25 @@ public sealed class TerminalControl : Control
 
     public void ZoomBy(double delta) => FontSize = _fontSize + delta;
 
-    private async Task OpenLinkAsync(string url)
+    private async Task OpenLinkAsync(string link)
     {
         try
         {
-            if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher && Uri.TryCreate(url, UriKind.Absolute, out var uri))
-                await launcher.LaunchUriAsync(uri);
+            if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || string.IsNullOrWhiteSpace(link)) return;
+            if (link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                link.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                link.StartsWith("file://", StringComparison.OrdinalIgnoreCase) ||
+                link.StartsWith("vscode://", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Uri.TryCreate(link, UriKind.Absolute, out var uri))
+                    await launcher.LaunchUriAsync(uri);
+                return;
+            }
+            var path = link;
+            var suffix = Regex.Match(path, @"^(.+?)(?::\d+){1,2}$");
+            if (suffix.Success) path = suffix.Groups[1].Value;
+            if (File.Exists(path) || Directory.Exists(path))
+                await launcher.LaunchUriAsync(new Uri(Path.GetFullPath(path)));
         }
         catch (Exception) { }
     }
@@ -783,7 +801,7 @@ public sealed class TerminalControl : Control
         if (!point.Properties.IsLeftButtonPressed) { e.Handled = true; return; }
         var (logical, column) = CellAt(point.Position);
         var primaryModifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if ((e.KeyModifiers & primaryModifier) != 0 && TerminalSearch.FindUrlAt(term, logical, column) is { } url)
+        if ((e.KeyModifiers & primaryModifier) != 0 && TerminalSearch.FindLinkAt(term, logical, column) is { } url)
         {
             _ = OpenLinkAsync(url);
             e.Handled = true;

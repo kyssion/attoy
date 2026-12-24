@@ -1,0 +1,14 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\Classes\attoy]
+@="URL:Attoy Protocol"
+"URL Protocol"=""
+
+[HKEY_CURRENT_USER\Software\Classes\attoy\shell\open\command]
+@="\"__BINARY__\" \"%1\""
+
+[HKEY_CURRENT_USER\Software\Classes\.xsh]
+@="Attoy.Xsh"
+
+[HKEY_CURRENT_USER\Software\Classes\Attoy.Xsh\shell\open\command]
+@="\"__BINARY__\" \"%1\""

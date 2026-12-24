@@ -8,21 +8,54 @@ public readonly record struct TerminalMatch(int Row, int StartColumn, int EndCol
 /// <summary>Text search and HTTP link detection over terminal logical lines.</summary>
 public static class TerminalSearch
 {
-    public static IReadOnlyList<TerminalMatch> FindMatches(TerminalEmulator term, string query, bool caseSensitive = false)
+    public static IReadOnlyList<TerminalMatch> FindMatches(
+        TerminalEmulator term, string query, bool caseSensitive = false, bool regex = false, bool wholeWord = false)
     {
         var result = new List<TerminalMatch>();
         if (string.IsNullOrEmpty(query)) return result;
+        Regex? pattern = null;
+        if (regex)
+        {
+            try
+            {
+                pattern = new Regex(query, RegexOptions.CultureInvariant |
+                    (caseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase), TimeSpan.FromMilliseconds(250));
+            }
+            catch (ArgumentException) { return result; }
+        }
         var comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         for (var row = 0; row < term.TotalLines; row++)
         {
             var line = term.GetLogicalLine(row);
             var (text, columns) = BuildLineText(line);
+            if (pattern is not null)
+            {
+                try
+                {
+                    foreach (Match match in pattern.Matches(text))
+                    {
+                        if (match.Length <= 0) continue;
+                        var found = match.Index;
+                        var endChar = found + match.Length - 1;
+                        if (wholeWord && !IsWholeWord(text, found, endChar)) continue;
+                        if (found < columns.Count && endChar < columns.Count)
+                            result.Add(new TerminalMatch(row, columns[found], columns[endChar]));
+                    }
+                }
+                catch (RegexMatchTimeoutException) { }
+                continue;
+            }
             var index = 0;
             while (index <= text.Length - query.Length)
             {
                 var found = text.IndexOf(query, index, comparison);
                 if (found < 0) break;
                 var endChar = found + query.Length - 1;
+                if (wholeWord && !IsWholeWord(text, found, endChar))
+                {
+                    index = found + 1;
+                    continue;
+                }
                 if (found < columns.Count && endChar < columns.Count)
                     result.Add(new TerminalMatch(row, columns[found], columns[endChar]));
                 index = found + Math.Max(1, query.Length);
@@ -31,31 +64,99 @@ public static class TerminalSearch
         return result;
     }
 
-    public static string? FindUrlAt(TerminalEmulator term, int logicalRow, int column)
+    private static bool IsWholeWordChar(char ch) => char.IsLetterOrDigit(ch) || ch == '_';
+
+    private static bool IsWholeWord(string text, int start, int end) =>
+        (start == 0 || !IsWholeWordChar(text[start - 1])) &&
+        (end + 1 >= text.Length || !IsWholeWordChar(text[end + 1]));
+
+    private sealed record TextParagraph(string Text, List<int> CharRows, List<int> CharColumns);
+
+    private static List<TextParagraph> BuildParagraphs(TerminalEmulator term)
+    {
+        var paragraphs = new List<TextParagraph>();
+        var text = new StringBuilder();
+        var rows = new List<int>();
+        var columns = new List<int>();
+        for (var row = 0; row < term.TotalLines; row++)
+        {
+            var line = term.GetLogicalLine(row);
+            for (var col = 0; col < line.Count; col++)
+            {
+                var cell = line[col];
+                if (cell.IsContinuation) continue;
+                var cellText = string.IsNullOrEmpty(cell.Text) ? " " : cell.Text;
+                foreach (var ch in cellText)
+                {
+                    text.Append(ch);
+                    rows.Add(row);
+                    columns.Add(col);
+                }
+            }
+            if (!term.IsRowWrapped(row))
+            {
+                paragraphs.Add(new TextParagraph(text.ToString().TrimEnd(' '), rows, columns));
+                text.Clear();
+                rows = [];
+                columns = [];
+            }
+        }
+        if (text.Length > 0) paragraphs.Add(new TextParagraph(text.ToString().TrimEnd(' '), rows, columns));
+        return paragraphs;
+    }
+
+    public static string? FindUrlAt(TerminalEmulator term, int logicalRow, int column) =>
+        FindLinkAt(term, logicalRow, column);
+
+    /// <summary>Finds an OSC 8 link, URI (http/https/file/vscode) or absolute file path under the cell.</summary>
+    public static string? FindLinkAt(TerminalEmulator term, int logicalRow, int column)
     {
         if (logicalRow < 0 || logicalRow >= term.TotalLines) return null;
         var line = term.GetLogicalLine(logicalRow);
-        var (text, columns) = BuildLineText(line);
-        var charIndex = -1;
         var linkCell = -1;
-        for (var i = 0; i < columns.Count; i++)
+        for (var i = 0; i < line.Count; i++)
         {
-            var cell = line[columns[i]];
+            var cell = line[i];
+            if (cell.IsContinuation) continue;
             var width = Math.Max(1, cell.Width);
-            if (column >= columns[i] && column < columns[i] + width) { charIndex = i; linkCell = columns[i]; break; }
+            if (column >= i && column < i + width) { linkCell = i; break; }
         }
-        if (charIndex < 0) return null;
         if (linkCell >= 0)
         {
-            if (line[linkCell].IsContinuation && linkCell > 0) linkCell--;
             var link = line[linkCell].Link;
             if (!string.IsNullOrEmpty(link)) return link;
         }
-        foreach (Match match in HttpUrlRegex().Matches(text))
+        var paragraphs = BuildParagraphs(term);
+        foreach (var paragraph in paragraphs)
         {
-            var trimmed = TrimUrl(match.Value);
-            if (charIndex >= match.Index && charIndex < match.Index + trimmed.Length)
-                return trimmed;
+            var charIndex = -1;
+            for (var i = 0; i < paragraph.CharRows.Count; i++)
+            {
+                if (paragraph.CharRows[i] != logicalRow) continue;
+                var cellCol = paragraph.CharColumns[i];
+                var width = cellCol < line.Count ? Math.Max(1, line[cellCol].Width) : 1;
+                if (column >= cellCol && column < cellCol + width)
+                {
+                    charIndex = i;
+                    break;
+                }
+            }
+            if (charIndex < 0) continue;
+            foreach (Match match in LinkUriRegex().Matches(paragraph.Text))
+            {
+                var trimmed = TrimUrl(match.Value);
+                if (charIndex >= match.Index && charIndex < match.Index + trimmed.Length)
+                    return trimmed;
+            }
+            foreach (var regex in new[] { PosixPathRegex(), WindowsPathRegex() })
+            {
+                foreach (Match match in regex.Matches(paragraph.Text))
+                {
+                    var trimmed = TrimPath(match.Value);
+                    if (charIndex >= match.Index && charIndex < match.Index + trimmed.Length)
+                        return trimmed;
+                }
+            }
         }
         return null;
     }
@@ -63,10 +164,9 @@ public static class TerminalSearch
     public static IReadOnlyList<string> FindUrls(TerminalEmulator term)
     {
         var urls = new List<string>();
-        for (var row = 0; row < term.TotalLines; row++)
+        foreach (var paragraph in BuildParagraphs(term))
         {
-            var (text, _) = BuildLineText(term.GetLogicalLine(row));
-            foreach (Match match in HttpUrlRegex().Matches(text)) urls.Add(TrimUrl(match.Value));
+            foreach (Match match in HttpUrlRegex().Matches(paragraph.Text)) urls.Add(TrimUrl(match.Value));
         }
         return urls;
     }
@@ -92,6 +192,16 @@ public static class TerminalSearch
     }
 
     private static Regex HttpUrlRegex() => new(@"https?://[^\s<>""']+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static Regex LinkUriRegex() => new(@"(?:https?|file|vscode)://[^\s<>""']+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static Regex PosixPathRegex() => new(@"(?<![\w:/])/(?:[A-Za-z0-9._@%+\-]+/)*[A-Za-z0-9._@%+\-]+(?::\d+(?::\d+)?)?", RegexOptions.Compiled);
+    private static Regex WindowsPathRegex() => new(@"[A-Za-z]:\\[^\s<>""']+", RegexOptions.Compiled);
+
+    public static string TrimPath(string value)
+    {
+        var path = value;
+        while (path.Length > 0 && ".,;!?)]}>".Contains(path[^1])) path = path[..^1];
+        return path;
+    }
 
     public static string TrimUrl(string value)
     {

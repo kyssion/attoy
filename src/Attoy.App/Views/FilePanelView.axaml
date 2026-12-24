@@ -5,12 +5,16 @@
              x:Class="Attoy.App.Views.FilePanelView"
              x:DataType="vm:FilePanelViewModel">
   <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
-    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,8">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,8">
       <TextBlock Text="文件" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Content="本地" Command="{Binding ShowLocalPanelCommand}" FontSize="12" Padding="8,3" />
-      <Button Grid.Column="2" Content="远程" Command="{Binding ShowRemotePanelCommand}" FontSize="12" Padding="8,3" />
-      <Button Grid.Column="3" Content="刷新" Command="{Binding RefreshBothCommand}" FontSize="12" Padding="8,3" />
-      <Button Grid.Column="4" Content="×" Command="{Binding CloseCommand}" FontSize="12" Padding="8,3" />
+      <Button Grid.Column="1" Content="窄" Command="{Binding NarrowerPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="缩窄文件面板" />
+      <Button Grid.Column="2" Content="宽" Command="{Binding WiderPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="加宽文件面板" />
+      <Grid Grid.Column="3" ColumnDefinitions="Auto,Auto,Auto,Auto" Margin="4,0">
+        <Button Content="本地" Command="{Binding ShowLocalPanelCommand}" FontSize="12" Padding="8,3" />
+        <Button Grid.Column="1" Content="远程" Command="{Binding ShowRemotePanelCommand}" FontSize="12" Padding="8,3" Margin="4,0,0,0" />
+        <Button Grid.Column="2" Content="刷新" Command="{Binding RefreshBothCommand}" FontSize="12" Padding="8,3" Margin="4,0,0,0" />
+        <Button Grid.Column="3" Content="×" Command="{Binding CloseCommand}" FontSize="12" Padding="8,3" Margin="4,0,0,0" />
+      </Grid>
     </Grid>
 
     <Grid Grid.Row="1" Margin="0,0,0,6" MinHeight="18">

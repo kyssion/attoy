@@ -28,11 +28,31 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private bool _isOpen;
     [ObservableProperty] private string _connectionText = "未连接 SSH 会话";
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private double _panelWidth = 390;
+    [ObservableProperty] private bool _followTerminalDirectory;
+    public event Action<double>? PanelWidthChanged;
 
     public bool IsLocalVisible => ShowLocal;
     public bool IsRemoteVisible => !ShowLocal;
     public string RemoteConnectionText => ConnectionText;
     public bool HasStatus => !string.IsNullOrEmpty(StatusMessage);
+
+    partial void OnPanelWidthChanged(double value)
+    {
+        var clamped = Math.Clamp(value, 260, 900);
+        if (Math.Abs(clamped - value) > 0.01)
+        {
+            PanelWidth = clamped;
+            return;
+        }
+        PanelWidthChanged?.Invoke(clamped);
+    }
+
+    [RelayCommand]
+    private void NarrowerPanel() => PanelWidth -= 40;
+
+    [RelayCommand]
+    private void WiderPanel() => PanelWidth += 40;
 
     partial void OnShowLocalChanged(bool value)
     {
@@ -72,6 +92,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         }
         _attached = sshSession;
         sshSession.PropertyChanged += OnSshPropertyChanged;
+        sshSession.DirectoryChanged += OnTerminalDirectoryChanged;
         if (!sshSession.IsConnected)
         {
             HasRemote = false;
@@ -87,8 +108,25 @@ public sealed partial class FilePanelViewModel : ObservableObject
         if (_attached is not null)
         {
             _attached.PropertyChanged -= OnSshPropertyChanged;
+            _attached.DirectoryChanged -= OnTerminalDirectoryChanged;
             _attached = null;
         }
+    }
+
+    private void OnTerminalDirectoryChanged(string directory)
+    {
+        if (!FollowTerminalDirectory || !HasRemote || RemoteBrowser is null || string.IsNullOrWhiteSpace(directory)) return;
+        if (!RemotePath.Normalize(directory).StartsWith('/')) return;
+        _ = NavigateRemoteSafelyAsync(directory);
+    }
+
+    private async Task NavigateRemoteSafelyAsync(string directory)
+    {
+        try
+        {
+            if (RemoteBrowser is { } browser) await browser.NavigateAsync(directory);
+        }
+        catch (Exception) { }
     }
 
     private async void OnSshPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -148,14 +186,17 @@ public sealed partial class FilePanelViewModel : ObservableObject
             StatusMessage = "请先连接 SSH 会话后再上传。";
             return;
         }
-        if (LocalBrowser.SelectedEntry is not { } selected)
+        var selectedItems = LocalBrowser.GetSelectedEntries();
+        if (selectedItems.Count == 0)
         {
             StatusMessage = "请先在本地面板选择一个文件或目录。";
             return;
         }
         try
         {
-            var files = await CollectFilesAsync(LocalBrowser.Backend, selected.Entry);
+            var files = new List<(FileEntry Entry, string Relative)>();
+            foreach (var selected in selectedItems)
+                files.AddRange(await CollectFilesAsync(LocalBrowser.Backend, selected.Entry));
             if (files.Count == 0)
             {
                 StatusMessage = "所选目录没有可上传的文件。";
@@ -167,7 +208,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 TransferQueue.Enqueue(TransferDirection.Upload, LocalBrowser.Backend, remote.Backend,
                     entry.FullPath, target, entry.Size);
             }
-            StatusMessage = $"已加入 {files.Count} 个上传任务。";
+            StatusMessage = $"已加入 {files.Count} 个上传任务（{selectedItems.Count} 项）。";
         }
         catch (Exception ex)
         {
@@ -182,14 +223,17 @@ public sealed partial class FilePanelViewModel : ObservableObject
             StatusMessage = "请先连接 SSH 会话后再下载。";
             return;
         }
-        if (remote.SelectedEntry is not { } selected)
+        var selectedItems = remote.GetSelectedEntries();
+        if (selectedItems.Count == 0)
         {
             StatusMessage = "请先在远程面板选择一个文件或目录。";
             return;
         }
         try
         {
-            var files = await CollectFilesAsync(remote.Backend, selected.Entry);
+            var files = new List<(FileEntry Entry, string Relative)>();
+            foreach (var selected in selectedItems)
+                files.AddRange(await CollectFilesAsync(remote.Backend, selected.Entry));
             if (files.Count == 0)
             {
                 StatusMessage = "所选目录没有可下载的文件。";
@@ -201,7 +245,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 TransferQueue.Enqueue(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
                     entry.FullPath, target, entry.Size);
             }
-            StatusMessage = $"已加入 {files.Count} 个下载任务。";
+            StatusMessage = $"已加入 {files.Count} 个下载任务（{selectedItems.Count} 项）。";
         }
         catch (Exception ex)
         {

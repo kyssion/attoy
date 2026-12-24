@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Attoy.Core.Settings;
 using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -130,6 +131,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _intenseBold = settings.GetBool("terminal_intense_bold");
         _localShellPath = settings.GetString("local_shell_path");
         _localShellArgs = settings.GetString("local_shell_args");
+        _localShellEnv = settings.GetString("local_shell_env");
         _connectionTimeoutText = settings.GetInt("connection_timeout_seconds").ToString();
         _connectionKeepAliveText = settings.GetInt("connection_keepalive_seconds").ToString();
         _selectedReconnect = ReconnectOptions.FirstOrDefault(o => o.Value == settings.GetString("connection_reconnect")) ?? ReconnectOptions[1];
@@ -140,6 +142,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _sftpCompressFolders = settings.GetBool("sftp_compress_folders");
         _sftpTerminalFollow = settings.GetBool("sftp_terminal_follow");
         _sftpPanelWidthText = settings.GetInt("sftp_panel_width").ToString();
+        _sftpAutoOpen = settings.GetBool("sftp_auto_open");
         _notificationsEnabled = settings.GetBool("notifications_enabled");
         _bellNotifications = settings.GetBool("bell_notifications");
         _sessionRestore = settings.GetBool("session_restore");
@@ -170,7 +173,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public IReadOnlyList<ShortcutHelp> Shortcuts { get; }
     public System.Collections.ObjectModel.ObservableCollection<SettingCategory> FilteredCategories { get; } = [];
     public string DataDirectory { get; init; } = string.Empty;
-    public string Version => "0.1.0-dev";
+    public string Version => AppVersion.Value;
     public string LanguageValue => _settings.GetString("language");
     public string TerminalFontSize => _settings.GetInt("terminal_font_size").ToString();
     public string Scrollback => _settings.GetBool("terminal_scrollback_unlimited")
@@ -234,6 +237,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? TerminalPreferencesChanged;
     public event Action? UpdateCheckRequested;
     public event Action? SettingsResetAll;
+    public event Action? SftpSettingsChanged;
 
     [ObservableProperty] private ThemeOption _selectedTheme;
     [ObservableProperty] private ThemeOption _selectedLanguage;
@@ -253,6 +257,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _intenseBold;
     [ObservableProperty] private string _localShellPath;
     [ObservableProperty] private string _localShellArgs;
+    [ObservableProperty] private string _localShellEnv;
     [ObservableProperty] private string _connectionTimeoutText;
     [ObservableProperty] private string _connectionKeepAliveText;
     [ObservableProperty] private ThemeOption _selectedReconnect;
@@ -263,6 +268,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _sftpCompressFolders;
     [ObservableProperty] private bool _sftpTerminalFollow;
     [ObservableProperty] private string _sftpPanelWidthText;
+    [ObservableProperty] private bool _sftpAutoOpen;
     [ObservableProperty] private bool _notificationsEnabled;
     [ObservableProperty] private bool _bellNotifications;
     [ObservableProperty] private bool _sessionRestore;
@@ -457,6 +463,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveTerminalPreference("local_shell_args", (value ?? string.Empty).Trim());
     }
 
+    partial void OnLocalShellEnvChanged(string value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("local_shell_env", (value ?? string.Empty).Trim());
+    }
+
     partial void OnConnectionTimeoutTextChanged(string value)
     {
         if (_loading) return;
@@ -520,6 +532,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             SaveSetting("sftp_panel_width", width, "已保存文件面板宽度。", raiseTerminal: false);
     }
 
+    partial void OnSftpAutoOpenChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("sftp_auto_open", value, "已保存自动打开文件面板设置。");
+    }
+
     partial void OnNotificationsEnabledChanged(bool value)
     {
         if (_loading) return;
@@ -575,6 +593,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             _settings.Set(key, value);
             StatusMessage = message;
             if (raiseTerminal) TerminalPreferencesChanged?.Invoke();
+            if (key.StartsWith("sftp_", StringComparison.Ordinal)) SftpSettingsChanged?.Invoke();
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
@@ -620,6 +639,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         IntenseBold = _settings.GetBool("terminal_intense_bold");
         LocalShellPath = _settings.GetString("local_shell_path");
         LocalShellArgs = _settings.GetString("local_shell_args");
+        LocalShellEnv = _settings.GetString("local_shell_env");
         _loading = false;
     }
 
@@ -643,6 +663,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SftpCompressFolders = _settings.GetBool("sftp_compress_folders");
         SftpTerminalFollow = _settings.GetBool("sftp_terminal_follow");
         SftpPanelWidthText = _settings.GetInt("sftp_panel_width").ToString();
+        SftpAutoOpen = _settings.GetBool("sftp_auto_open");
         NotificationsEnabled = _settings.GetBool("notifications_enabled");
         BellNotifications = _settings.GetBool("bell_notifications");
         SessionRestore = _settings.GetBool("session_restore");
@@ -789,7 +810,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
                          "terminal_scrollback_unlimited", "terminal_copy_on_select", "terminal_right_click_paste",
                          "terminal_clipboard", "terminal_scheme_dark", "terminal_scheme_light",
                          "terminal_padding", "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink",
-                         "terminal_intense_bold", "local_shell_path", "local_shell_args",
+                         "terminal_intense_bold", "local_shell_path", "local_shell_args", "local_shell_env",
                      })
             {
                 _settings.Reset(key);

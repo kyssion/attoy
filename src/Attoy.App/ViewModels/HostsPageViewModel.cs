@@ -93,6 +93,11 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private string _jumpHostId = string.Empty;
     [ObservableProperty] private string _proxyProfileId = string.Empty;
     [ObservableProperty] private string _proxyCommand = string.Empty;
+    [ObservableProperty] private string _color = string.Empty;
+    [ObservableProperty] private string _icon = string.Empty;
+    [ObservableProperty] private string _credentialId = string.Empty;
+    [ObservableProperty] private string _loginCredentialId = string.Empty;
+    [ObservableProperty] private bool _moshEnabled;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
     [ObservableProperty] private string _deleteConfirmText = string.Empty;
@@ -221,18 +226,18 @@ public sealed partial class HostsPageViewModel : PageViewModel
             AgentForwarding = AgentForwarding,
             AllowMcpConnect = AllowMcpConnect,
             Environment = environment,
-            CredentialId = SelectedHost?.Host.CredentialId,
-            LoginCredentialId = SelectedHost?.Host.LoginCredentialId,
+            CredentialId = NullIfEmpty(CredentialId),
+            LoginCredentialId = NullIfEmpty(LoginCredentialId),
             JumpHostId = NullIfEmpty(JumpHostId),
             ProxyProfileId = NullIfEmpty(ProxyProfileId),
             ProxyCommand = NullIfEmpty(ProxyCommand),
-            Color = SelectedHost?.Host.Color,
-            Icon = SelectedHost?.Host.Icon,
+            Color = NullIfEmpty(Color),
+            Icon = NullIfEmpty(Icon),
             Encoding = NullIfEmpty(Encoding),
             KeepAliveSeconds = keepAliveSeconds,
             KeepAliveCountMax = keepAliveCountMax,
             IdentitiesOnly = IdentitiesOnly ? true : null,
-            MoshEnabled = SelectedHost?.Host.MoshEnabled ?? false,
+            MoshEnabled = MoshEnabled,
             AutoReconnect = AutoReconnect,
         };
         try
@@ -421,6 +426,11 @@ public sealed partial class HostsPageViewModel : PageViewModel
         JumpHostId = host.JumpHostId ?? string.Empty;
         ProxyProfileId = host.ProxyProfileId ?? string.Empty;
         ProxyCommand = host.ProxyCommand ?? string.Empty;
+        Color = host.Color ?? string.Empty;
+        Icon = host.Icon ?? string.Empty;
+        CredentialId = host.CredentialId ?? string.Empty;
+        LoginCredentialId = host.LoginCredentialId ?? string.Empty;
+        MoshEnabled = host.MoshEnabled;
         _loadingEditor = false;
     }
 

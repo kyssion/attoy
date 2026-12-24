@@ -5,6 +5,13 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
 
+public enum FileSortMode
+{
+    Name,
+    Size,
+    Modified,
+}
+
 public sealed record FileEntryItem(FileEntry Entry)
 {
     public string Name => Entry.Name;
@@ -37,10 +44,47 @@ public sealed record FileEntryItem(FileEntry Entry)
     }
 }
 
+/// <summary>Process-wide file clipboard shared between local/remote browsers and dual panes.</summary>
+public sealed class FileClipboard
+{
+    private readonly object _gate = new();
+    private List<FileEntry> _entries = [];
+    private IFileBackend? _backend;
+    private bool _cut;
+
+    public static FileClipboard Current { get; } = new();
+
+    public bool HasItems { get { lock (_gate) return _entries.Count > 0; } }
+    public int Count { get { lock (_gate) return _entries.Count; } }
+    public bool IsCut { get { lock (_gate) return _cut; } }
+
+    public void Set(IFileBackend backend, IEnumerable<FileEntry> entries, bool cut)
+    {
+        lock (_gate)
+        {
+            _backend = backend;
+            _entries = entries.ToList();
+            _cut = cut;
+        }
+    }
+
+    public (IFileBackend? Backend, IReadOnlyList<FileEntry> Entries, bool Cut) Snapshot()
+    {
+        lock (_gate) return (_backend, _entries.ToList(), _cut);
+    }
+
+    public void Clear()
+    {
+        lock (_gate) { _entries = []; _backend = null; _cut = false; }
+    }
+}
+
 /// <summary>Local or remote directory browser with sorting, hidden/search filters and basic file operations.</summary>
 public sealed partial class FileBrowserViewModel : ObservableObject
 {
     private readonly List<FileEntryItem> _all = [];
+    private readonly List<FileEntryItem> _selected = [];
+    private bool _syncingSelection;
 
     public FileBrowserViewModel(IFileBackend backend, string? initialPath = null)
     {
@@ -58,15 +102,98 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     [ObservableProperty] private string _pathInput;
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private bool _showHidden;
+    [ObservableProperty] private FileSortMode _sortMode = FileSortMode.Name;
+    [ObservableProperty] private bool _sortDescending;
     [ObservableProperty] private FileEntryItem? _selectedEntry;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasEntries => FilteredEntries.Count > 0;
+    public IReadOnlyList<FileEntryItem> SelectedItems => _selected;
+    public int SelectedCount => _selected.Count;
+    public bool HasSelection => _selected.Count > 0;
+    public string SelectionText => SelectedCount > 1 ? $"已选 {SelectedCount} 项" : string.Empty;
     public string EmptyText => _all.Count == 0 ? "目录为空" : "没有匹配的条目";
+    public string SortLabel => SortMode switch
+    {
+        FileSortMode.Size => "排序：大小",
+        FileSortMode.Modified => "排序：时间",
+        _ => "排序：名称",
+    };
+    public string SortDirectionLabel => SortDescending ? "↓" : "↑";
+
+    partial void OnSortModeChanged(FileSortMode value)
+    {
+        OnPropertyChanged(nameof(SortLabel));
+        ApplyEntries(_all.Select(item => item.Entry).ToList());
+    }
+
+    partial void OnSortDescendingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SortDirectionLabel));
+        ApplyEntries(_all.Select(item => item.Entry).ToList());
+    }
+
+    [RelayCommand]
+    private void CycleSort()
+    {
+        SortMode = SortMode switch
+        {
+            FileSortMode.Name => FileSortMode.Size,
+            FileSortMode.Size => FileSortMode.Modified,
+            _ => FileSortMode.Name,
+        };
+    }
+
+    [RelayCommand]
+    private void ToggleSortDirection() => SortDescending = !SortDescending;
+    public event Action? SelectionChanged;
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
+
+    partial void OnSelectedEntryChanged(FileEntryItem? value)
+    {
+        if (_syncingSelection) return;
+        if (value is null)
+        {
+            if (_selected.Count > 0) SetSelectedEntries([]);
+            return;
+        }
+        if (!_selected.Contains(value) || _selected.Count == 1 && ReferenceEquals(_selected[0], value)) return;
+        SetSelectedEntries([value]);
+    }
+
+    public void SetSelectedEntries(IEnumerable<FileEntryItem> items)
+    {
+        _selected.Clear();
+        foreach (var item in items.Distinct())
+        {
+            if (FilteredEntries.Contains(item)) _selected.Add(item);
+        }
+        _syncingSelection = true;
+        try
+        {
+            SelectedEntry = _selected.LastOrDefault();
+        }
+        finally { _syncingSelection = false; }
+        OnPropertyChanged(nameof(SelectedItems));
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(SelectionText));
+        SelectionChanged?.Invoke();
+    }
+
+    [RelayCommand]
+    private void SelectAll() => SetSelectedEntries(FilteredEntries);
+
+    public IReadOnlyList<FileEntryItem> GetSelectedEntries()
+    {
+        if (_selected.Count > 0) return _selected.ToList();
+        return SelectedEntry is { } single ? [single] : [];
+    }
+
+    private IReadOnlyList<FileEntryItem> EffectiveSelection() => GetSelectedEntries();
     partial void OnSearchQueryChanged(string value) => ApplyFilter();
     partial void OnShowHiddenChanged(bool value) => ApplyFilter();
 
@@ -123,12 +250,28 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     private void ApplyEntries(IReadOnlyList<FileEntry> entries)
     {
         _all.Clear();
-        var items = entries
+        var candidates = entries
             .Where(entry => entry.Kind != FileEntryKind.Directory || entry.Name is not ("." or ".."))
-            .OrderBy(entry => entry.Kind == FileEntryKind.Directory ? 0 : 1)
-            .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        IOrderedEnumerable<FileEntry> Order(IEnumerable<FileEntry> source, bool descending)
+        {
+            return SortMode switch
+            {
+                FileSortMode.Size => descending
+                    ? source.OrderByDescending(entry => entry.Size).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                    : source.OrderBy(entry => entry.Size).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
+                FileSortMode.Modified => descending
+                    ? source.OrderByDescending(entry => entry.Modified ?? DateTimeOffset.MinValue).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                    : source.OrderBy(entry => entry.Modified ?? DateTimeOffset.MinValue).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
+                _ => descending
+                    ? source.OrderByDescending(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                    : source.OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
+            };
+        }
+        var ordered = Order(candidates.Where(e => e.Kind == FileEntryKind.Directory), SortDescending)
+            .Concat(Order(candidates.Where(e => e.Kind != FileEntryKind.Directory), SortDescending))
             .Select(entry => new FileEntryItem(entry));
-        _all.AddRange(items);
+        _all.AddRange(ordered);
         ApplyFilter();
     }
 
@@ -144,6 +287,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
                 !item.Permissions.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
             FilteredEntries.Add(item);
         }
+        if (_selected.Any(item => !FilteredEntries.Contains(item)))
+            SetSelectedEntries(_selected.Where(FilteredEntries.Contains));
         if (SelectedEntry is not null && !FilteredEntries.Contains(SelectedEntry))
             SelectedEntry = null;
         OnPropertyChanged(nameof(HasEntries));
@@ -184,18 +329,150 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
     public async Task DeleteSelectedAsync()
     {
-        if (SelectedEntry is not { } item) return;
+        var items = EffectiveSelection();
+        if (items.Count == 0) return;
         try
         {
             ErrorMessage = string.Empty;
-            await Backend.DeleteAsync(item.Entry);
-            StatusMessage = $"已删除：{item.Name}";
-            SelectedEntry = null;
+            foreach (var item in items)
+                await Backend.DeleteAsync(item.Entry);
+            StatusMessage = items.Count == 1 ? $"已删除：{items[0].Name}" : $"已删除 {items.Count} 项";
+            SetSelectedEntries([]);
             await RefreshCoreAsync();
         }
         catch (Exception ex)
         {
             ErrorMessage = "删除失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void CopySelection() => CopySelected(cut: false);
+
+    [RelayCommand]
+    private void CutSelection() => CopySelected(cut: true);
+
+    public void CopySelected(bool cut)
+    {
+        var items = EffectiveSelection();
+        if (items.Count == 0) return;
+        FileClipboard.Current.Set(Backend, items.Select(item => item.Entry), cut);
+        StatusMessage = cut ? $"已剪切 {items.Count} 项" : $"已复制 {items.Count} 项";
+    }
+
+    [RelayCommand]
+    private async Task PasteAsync() => await PasteIntoDirectoryAsync(CurrentPath);
+
+    public async Task PasteIntoDirectoryAsync(string targetDirectory)
+    {
+        var (sourceBackend, sourceEntries, cut) = FileClipboard.Current.Snapshot();
+        if (sourceBackend is null || sourceEntries.Count == 0)
+        {
+            StatusMessage = "剪贴板没有可粘贴的文件。";
+            return;
+        }
+        var targetDir = Backend.Normalize(targetDirectory);
+        var copied = 0;
+        try
+        {
+            ErrorMessage = string.Empty;
+            foreach (var entry in sourceEntries)
+            {
+                var destination = await UniqueTargetPathAsync(targetDir, entry.Name, entry.Kind == FileEntryKind.Directory);
+                if (ReferenceEquals(sourceBackend, Backend) &&
+                    string.Equals(Backend.Normalize(entry.FullPath), destination, StringComparison.Ordinal))
+                    continue;
+                await CopyEntryAsync(sourceBackend, entry, destination);
+                copied++;
+            }
+            if (cut)
+            {
+                foreach (var entry in sourceEntries)
+                {
+                    if (ReferenceEquals(sourceBackend, Backend) &&
+                        string.Equals(Backend.Normalize(Backend.Parent(entry.FullPath)), targetDir, StringComparison.Ordinal))
+                        continue;
+                    await sourceBackend.DeleteAsync(entry);
+                }
+                FileClipboard.Current.Clear();
+            }
+            StatusMessage = cut ? $"已移动 {copied} 项到 {targetDir}" : $"已粘贴 {copied} 项到 {targetDir}";
+            if (string.Equals(CurrentPath, targetDir, StringComparison.Ordinal)) await RefreshCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "粘贴失败：" + ex.Message;
+            if (string.Equals(CurrentPath, targetDir, StringComparison.Ordinal)) await RefreshCoreAsync();
+        }
+    }
+
+    private async Task<string> UniqueTargetPathAsync(string directory, string name, bool directoryEntry)
+    {
+        var candidate = Backend.Combine(directory, name);
+        if (!await Backend.ExistsAsync(candidate)) return candidate;
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var extension = directoryEntry ? string.Empty : Path.GetExtension(name);
+        if (string.IsNullOrEmpty(stem)) stem = name;
+        for (var i = 1; i < 1000; i++)
+        {
+            var next = Backend.Combine(directory, $"{stem} ({i}){extension}");
+            if (!await Backend.ExistsAsync(next)) return next;
+        }
+        return Backend.Combine(directory, $"{stem} ({Guid.NewGuid():N}){extension}");
+    }
+
+    private async Task CopyEntryAsync(IFileBackend source, FileEntry entry, string destination)
+    {
+        if (entry.Kind == FileEntryKind.Directory)
+        {
+            await Backend.CreateDirectoryAsync(destination);
+            await CopyDirectoryContentsAsync(source, entry.FullPath, destination);
+        }
+        else
+        {
+            await CopyFileToSelfAsync(source, entry.FullPath, destination);
+        }
+    }
+
+    private async Task CopyDirectoryContentsAsync(IFileBackend source, string sourceDir, string targetDir)
+    {
+        IReadOnlyList<FileEntry> children;
+        try { children = await source.ListAsync(sourceDir); }
+        catch (Exception) { return; }
+        foreach (var child in children)
+        {
+            var destination = await UniqueTargetPathAsync(targetDir, child.Name, child.Kind == FileEntryKind.Directory);
+            if (child.Kind == FileEntryKind.Directory)
+            {
+                await Backend.CreateDirectoryAsync(destination);
+                await CopyDirectoryContentsAsync(source, child.FullPath, destination);
+            }
+            else
+            {
+                await CopyFileToSelfAsync(source, child.FullPath, destination);
+            }
+        }
+    }
+
+    private async Task CopyFileToSelfAsync(IFileBackend source, string sourcePath, string destination)
+    {
+        if (source.IsRemote && Backend.IsRemote)
+        {
+            var temp = Path.Combine(Path.GetTempPath(), "attoy-copy-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                await source.DownloadAsync(sourcePath, temp, null);
+                await Backend.UploadAsync(temp, destination, null);
+            }
+            finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
+        }
+        else if (source.IsRemote)
+        {
+            await source.DownloadAsync(sourcePath, destination, null);
+        }
+        else
+        {
+            await Backend.UploadAsync(sourcePath, destination, null);
         }
     }
 }

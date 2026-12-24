@@ -61,11 +61,19 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
                 }
                 args = shell.Args;
             }
+            var env = ShellEnvironment.Parse(Preferences.LocalShellEnv);
+            var workingDirectory = _launch?.Directory;
+            if (WslPathMapper.IsWslShell(shell.Path, shell.Id) && !string.IsNullOrWhiteSpace(workingDirectory))
+            {
+                var mapped = WslPathMapper.ToWslPath(workingDirectory!);
+                if (mapped.StartsWith('/')) args = WslPathMapper.ApplyCd(args, mapped);
+            }
             var session = await LocalPtySession.StartAsync(new LocalShellOptions
             {
                 Shell = shell.Path,
                 Args = args,
-                WorkingDirectory = _launch?.Directory,
+                WorkingDirectory = workingDirectory,
+                Environment = env.Count > 0 ? env : null,
                 Columns = Engine.Columns,
                 Rows = Engine.Rows,
             });

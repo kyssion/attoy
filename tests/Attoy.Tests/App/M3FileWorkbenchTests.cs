@@ -1,5 +1,7 @@
 using Attoy.App.Services;
 using Attoy.App.ViewModels;
+using Attoy.Core.Settings;
+using Attoy.Infrastructure.Storage;
 using Attoy.Protocols.Ssh;
 
 namespace Attoy.Tests.App;
@@ -278,6 +280,164 @@ public sealed class FileWorkbenchTests
         CollectionAssert.AreEqual(payload, await File.ReadAllBytesAsync(local));
         Assert.IsGreaterThan(20_000, downloadProgress[0]);
         await client.DeleteFileAsync(name);
+    }
+
+
+    [TestMethod]
+    public async Task Browser_multi_select_copy_move_directories_and_rename_conflicts()
+    {
+        var sourceDir = Path.Combine(_dir, "src");
+        var targetDir = Path.Combine(_dir, "dst");
+        Directory.CreateDirectory(sourceDir);
+        Directory.CreateDirectory(targetDir);
+        File.WriteAllText(Path.Combine(sourceDir, "a.txt"), "A");
+        File.WriteAllText(Path.Combine(sourceDir, "b.txt"), "B");
+        Directory.CreateDirectory(Path.Combine(sourceDir, "nested"));
+        File.WriteAllText(Path.Combine(sourceDir, "nested", "c.txt"), "C");
+
+        var source = new FileBrowserViewModel(_local, sourceDir);
+        await source.InitializeAsync();
+        var target = new FileBrowserViewModel(_local, targetDir);
+        await target.InitializeAsync();
+        FileClipboard.Current.Clear();
+
+        source.SetSelectedEntries(source.FilteredEntries.Where(e => e.Name is "a.txt" or "b.txt"));
+        Assert.AreEqual(2, source.SelectedCount);
+        StringAssert.Contains(source.SelectionText, "2");
+        source.CopySelected(cut: false);
+        await target.PasteIntoDirectoryAsync(targetDir);
+        Assert.AreEqual("A", File.ReadAllText(Path.Combine(targetDir, "a.txt")));
+        Assert.AreEqual("B", File.ReadAllText(Path.Combine(targetDir, "b.txt")));
+        StringAssert.Contains(target.StatusMessage, "已粘贴 2");
+
+        // Pasting again keeps both files using numbered conflict names.
+        await target.PasteIntoDirectoryAsync(targetDir);
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "a (1).txt")));
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "b (1).txt")));
+
+        // Cut/move a directory recursively and remove the source.
+        source.SetSelectedEntries(source.FilteredEntries.Where(e => e.Name == "nested"));
+        source.CopySelected(cut: true);
+        await target.PasteIntoDirectoryAsync(targetDir);
+        Assert.AreEqual("C", File.ReadAllText(Path.Combine(targetDir, "nested", "c.txt")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(sourceDir, "nested")));
+        Assert.IsFalse(FileClipboard.Current.HasItems);
+
+        // Delete multiple items at once.
+        target.SetSelectedEntries(target.FilteredEntries.Where(e => e.Name is "a.txt" or "b.txt"));
+        await target.DeleteSelectedAsync();
+        Assert.IsFalse(File.Exists(Path.Combine(targetDir, "a.txt")));
+        Assert.IsFalse(File.Exists(Path.Combine(targetDir, "b.txt")));
+        StringAssert.Contains(target.StatusMessage, "已删除 2");
+    }
+
+    [TestMethod]
+    public async Task Side_panel_width_is_clamped_adjustable_and_persisted()
+    {
+        using var store = ConfigStore.Open(Path.Combine(_dir, "config.db"));
+        var settings = new SettingsService(store);
+        settings.Set("sftp_panel_width", 500);
+        var services = new AppServices(store, settings, new Attoy.Core.Hosts.HostCatalog(store), _dir);
+        using var vm = new MainWindowViewModel(services);
+        Assert.AreEqual(500, vm.Workspace.FilePanel.PanelWidth);
+        vm.Workspace.FilePanel.WiderPanelCommand.Execute(null);
+        Assert.AreEqual(540, vm.Workspace.FilePanel.PanelWidth);
+        Assert.AreEqual(540, settings.GetInt("sftp_panel_width"));
+        vm.Workspace.FilePanel.NarrowerPanelCommand.Execute(null);
+        Assert.AreEqual(500, settings.GetInt("sftp_panel_width"));
+        vm.Workspace.FilePanel.PanelWidth = 5000;
+        Assert.AreEqual(900, vm.Workspace.FilePanel.PanelWidth);
+        Assert.AreEqual(900, settings.GetInt("sftp_panel_width"));
+        await Task.CompletedTask;
+    }
+
+    [TestMethod]
+    public async Task File_panel_browses_uploads_and_downloads_over_e2esshd()
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_PORT"), out var p) ? p : 0;
+        if (port == 0) Assert.Inconclusive("set ATTOY_SSH_IT_PORT to run e2esshd file panel test");
+        var localDir = Path.Combine(_dir, "panel-live-local");
+        Directory.CreateDirectory(localDir);
+        var uploadName = $"attoy-panel-{Guid.NewGuid():N}.txt";
+        var uploadSource = Path.Combine(localDir, uploadName);
+        await File.WriteAllTextAsync(uploadSource, "panel-live-upload");
+        var host = new Attoy.Core.Hosts.Host
+        {
+            Id = Attoy.Core.Hosts.HostId.Create(Attoy.Core.Hosts.HostProtocol.Ssh, "127.0.0.1", port, "spike"),
+            Label = "fixture", Protocol = Attoy.Core.Hosts.HostProtocol.Ssh,
+            Address = "127.0.0.1", Port = port, User = "spike",
+        };
+        var options = new SshConnectOptions
+        {
+            Host = "127.0.0.1", Port = port, User = "spike", Password = "secret",
+            KnownHostsPath = Path.Combine(_dir, "known_hosts"),
+            HostKeyVerifier = (_, _) => ValueTask.FromResult(SshHostKeyDecision.TrustAndSave),
+        };
+        var terminal = new SshTerminalViewModel(host, options);
+        await terminal.StartAsync();
+        Assert.IsTrue(terminal.IsConnected, terminal.StatusText);
+        var panel = new FilePanelViewModel(localDir);
+        await panel.InitializeAsync();
+        await panel.AttachAsync(terminal);
+        for (var i = 0; i < 100 && !panel.HasRemote; i++) await Task.Delay(50);
+        Assert.IsTrue(panel.HasRemote, panel.ConnectionText);
+        var remote = panel.RemoteBrowser!;
+        await remote.NavigateAsync(".");
+        panel.LocalBrowser.SelectedEntry = panel.LocalBrowser.FilteredEntries.First(e => e.Name == uploadName);
+        await panel.UploadSelectedAsync();
+        await panel.TransferQueue.WaitForIdleAsync();
+        Assert.AreEqual(Attoy.App.ViewModels.TransferState.Completed, panel.TransferQueue.Items[^1].State);
+        Assert.IsTrue(await remote.Backend.ExistsAsync(uploadName));
+        await remote.RefreshCommand.ExecuteAsync(null);
+        remote.SelectedEntry = remote.FilteredEntries.First(e => e.Name == uploadName);
+        // Download uses the panel's local current path; move local browser into a clean download dir.
+        var downloadDir = Path.Combine(_dir, "panel-live-download");
+        Directory.CreateDirectory(downloadDir);
+        await panel.LocalBrowser.NavigateAsync(downloadDir);
+        // Re-select the uploaded remote file after local navigation (selection independent).
+        remote.SelectedEntry = remote.FilteredEntries.First(e => e.Name == uploadName);
+        await panel.DownloadSelectedAsync();
+        await panel.TransferQueue.WaitForIdleAsync();
+        var downloaded = Path.Combine(downloadDir, uploadName);
+        Assert.IsTrue(File.Exists(downloaded));
+        Assert.AreEqual("panel-live-upload", await File.ReadAllTextAsync(downloaded));
+        try { await remote.Backend.DeleteAsync(remote.FilteredEntries.First(e => e.Name == uploadName).Entry); } catch (Exception) { }
+        terminal.Close();
+    }
+
+
+    [TestMethod]
+    public async Task Browser_sorts_by_size_and_modified_and_settings_apply_to_panel()
+    {
+        var dir = Path.Combine(_dir, "sorting");
+        Directory.CreateDirectory(dir);
+        var older = Path.Combine(dir, "small.txt");
+        var newer = Path.Combine(dir, "large.txt");
+        await File.WriteAllTextAsync(older, "x");
+        await File.WriteAllTextAsync(newer, new string('y', 100));
+        File.SetLastWriteTimeUtc(older, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(newer, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var browser = new FileBrowserViewModel(_local, dir);
+        await browser.InitializeAsync();
+        browser.CycleSortCommand.Execute(null);
+        Assert.AreEqual(FileSortMode.Size, browser.SortMode);
+        Assert.AreEqual("small.txt", browser.FilteredEntries[0].Name);
+        browser.ToggleSortDirectionCommand.Execute(null);
+        Assert.AreEqual("large.txt", browser.FilteredEntries[0].Name);
+        browser.CycleSortCommand.Execute(null);
+        Assert.AreEqual(FileSortMode.Modified, browser.SortMode);
+        Assert.AreEqual("large.txt", browser.FilteredEntries[0].Name);
+        browser.CycleSortCommand.Execute(null);
+        Assert.AreEqual(FileSortMode.Name, browser.SortMode);
+
+        using var store = ConfigStore.Open(Path.Combine(_dir, "sftp-settings.db"));
+        var settings = new SettingsService(store);
+        settings.Set("sftp_terminal_follow", true);
+        settings.Set("sftp_parallel", 4);
+        var services = new AppServices(store, settings, new Attoy.Core.Hosts.HostCatalog(store), _dir);
+        using var vm = new MainWindowViewModel(services);
+        Assert.IsTrue(vm.Workspace.FilePanel.FollowTerminalDirectory);
+        Assert.AreEqual(4, vm.Workspace.FilePanel.TransferQueue.Parallelism);
     }
 
     private sealed class SlowBackend : IFileBackend

@@ -131,8 +131,9 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="自定义本地 Shell" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="220" Text="{Binding LocalShellPath, Mode=TwoWay}" PlaceholderText="绝对路径（留空自动探测）" />
-              <TextBox Width="100" Text="{Binding LocalShellArgs, Mode=TwoWay}" PlaceholderText="参数" />
+              <TextBox Width="180" Text="{Binding LocalShellPath, Mode=TwoWay}" PlaceholderText="绝对路径（留空自动探测）" />
+              <TextBox Width="80" Text="{Binding LocalShellArgs, Mode=TwoWay}" PlaceholderText="参数" />
+              <TextBox Width="180" Text="{Binding LocalShellEnv, Mode=TwoWay}" PlaceholderText="环境变量 KEY=VAL;..." />
             </StackPanel>
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
                        Text="改动立即应用到所有已打开的本地与 SSH 终端标签；回滚设置对新标签和已有标签都生效。" />
@@ -189,6 +190,7 @@
               <TextBlock Text="侧边文件面板宽度" Width="180" VerticalAlignment="Center" />
               <TextBox Width="110" Text="{Binding SftpPanelWidthText, Mode=TwoWay}" />
             </StackPanel>
+            <CheckBox Content="SSH 连接后自动打开侧边文件面板" IsChecked="{Binding SftpAutoOpen, Mode=TwoWay}" />
             <CheckBox Content="保留文件修改时间" IsChecked="{Binding SftpKeepTimes, Mode=TwoWay}" />
             <CheckBox Content="传输目录时跟随目录结构" IsChecked="{Binding SftpFollow, Mode=TwoWay}" />
             <CheckBox Content="压缩传输目录" IsChecked="{Binding SftpCompressFolders, Mode=TwoWay}" />

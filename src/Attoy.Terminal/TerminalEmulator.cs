@@ -150,6 +150,7 @@ public sealed class TerminalEmulator
 
     public event Action<string>? TitleChanged;
     public event Action? Bell;
+    public event Action<string>? DirectoryChanged;
     /// <summary>Raised when an application requests writing text to the local clipboard via OSC 52.</summary>
     public event Action<string>? ClipboardWriteRequested;
 
@@ -164,6 +165,15 @@ public sealed class TerminalEmulator
     public TerminalCell GetCell(int row, int column) => _active.Lines[row][column];
 
     public IReadOnlyList<TerminalCell> GetRow(int row) => _active.Lines[row];
+
+    /// <summary>True when this visual row soft-wrapped into the next row.</summary>
+    public bool IsRowWrapped(int logicalRow)
+    {
+        if (logicalRow < 0 || logicalRow >= TotalLines) return false;
+        return logicalRow < _scrollback.Count
+            ? _scrollbackWrapped[logicalRow]
+            : _active.Wrapped[logicalRow - _scrollback.Count];
+    }
 
     public IReadOnlyList<TerminalCell> GetScrollbackLine(int index) => _scrollback[index];
 
@@ -1050,7 +1060,10 @@ public sealed class TerminalEmulator
                 break;
             case "7":
                 if (Uri.TryCreate(body, UriKind.Absolute, out var uri) && uri.IsFile)
+                {
                     CurrentDirectory = Uri.UnescapeDataString(uri.AbsolutePath);
+                    DirectoryChanged?.Invoke(CurrentDirectory);
+                }
                 break;
             case "52":
                 HandleOsc52(body);

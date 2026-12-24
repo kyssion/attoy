@@ -96,6 +96,17 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     public Task RefreshFilePanelAsync() => FilePanel.AttachAsync(SelectedSession);
 
+    public async Task OpenFilePanelAsync()
+    {
+        FilePanel.IsOpen = true;
+        if (!_filePanelInitialized)
+        {
+            _filePanelInitialized = true;
+            await FilePanel.InitializeAsync();
+        }
+        await FilePanel.AttachAsync(SelectedSession);
+    }
+
     partial void OnColorSchemeChanged(TerminalColorScheme value)
     {
         foreach (var tab in Tabs)

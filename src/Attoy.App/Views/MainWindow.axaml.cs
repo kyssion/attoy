@@ -111,7 +111,11 @@ public partial class MainWindow : Window
     private void OnMenuNewLocal(object? sender, RoutedEventArgs e) => Vm?.NewLocalTerminalShortcut();
     private void OnMenuNewWindow(object? sender, RoutedEventArgs e) => Vm?.RequestNewWindow();
     private void OnMenuSettings(object? sender, RoutedEventArgs e) => Vm?.SelectCommand.Execute("settings");
-    private void OnMenuExit(object? sender, RoutedEventArgs e) => Close();
+    private void OnMenuExit(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is { HasExitHandler: true } vm) vm.RequestExit();
+        else Close();
+    }
     private void OnMenuSplitColumns(object? sender, RoutedEventArgs e) => Vm?.SplitShortcut(rows: false);
     private void OnMenuSplitRows(object? sender, RoutedEventArgs e) => Vm?.SplitShortcut(rows: true);
     private void OnMenuToggleMaximize(object? sender, RoutedEventArgs e) => Vm?.ToggleMaximizeShortcut();

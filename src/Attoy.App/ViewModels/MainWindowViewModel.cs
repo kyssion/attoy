@@ -44,19 +44,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly AppLaunchOptions? _launch;
     private readonly ISystemNotifier _notifier;
     private readonly TimeProvider _time;
+    private readonly UpdateService _updates;
     private readonly Dictionary<TerminalSessionViewModel, DateTimeOffset> _lastBell = [];
     private DispatcherTimer? _toastTimer;
     private bool _sessionPersistenceEnabled;
     private bool _restoringSessions;
     private bool _sessionInitialized;
+    private readonly bool _ownsSessionState;
 
     public MainWindowViewModel(AppServices services, AppLaunchOptions? launch = null,
-        ISystemNotifier? notifier = null, TimeProvider? time = null)
+        ISystemNotifier? notifier = null, TimeProvider? time = null, UpdateService? updateService = null,
+        bool ownsSessionState = true)
     {
         _services = services;
         _launch = launch;
         _notifier = notifier ?? new SystemNotifier();
         _time = time ?? TimeProvider.System;
+        _updates = updateService ?? new UpdateService();
+        _ownsSessionState = ownsSessionState;
         DataDirectory = services.DataDirectory;
         NavItems =
         [
@@ -89,6 +94,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ApplyTerminalPreferences();
             ApplySavedTheme();
             _settingsPage.RefreshAppLockState();
+            ApplySftpSettings();
+            IntegrationSettingsChanged?.Invoke();
+        };
+        _settingsPage.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(silent: false);
+        _settingsPage.SftpSettingsChanged += ApplySftpSettings;
+        _settingsPage.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(SettingsPageViewModel.TrayEnabled)
+                or nameof(SettingsPageViewModel.CloseToTray)
+                or nameof(SettingsPageViewModel.GlobalHotkey))
+                IntegrationSettingsChanged?.Invoke();
         };
         _settingsPage.AppLockSetRequested += () => _ = SetAppLockAsync();
         _settingsPage.AppLockClearRequested += () => _ = ClearAppLockAsync();
@@ -107,6 +123,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             Preferences = TerminalPreferences.FromSettings(services.Settings),
         };
+        try { _terminalWorkspace.FilePanel.PanelWidth = Math.Clamp(services.Settings.GetInt("sftp_panel_width"), 260, 900); }
+        catch (Exception) { }
+        _terminalWorkspace.FilePanel.PanelWidthChanged += width =>
+        {
+            try { services.Settings.Set("sftp_panel_width", (int)Math.Round(width)); }
+            catch (Exception) { }
+        };
+        ApplySftpSettings();
         _terminalWorkspace.SessionClosed += session =>
         {
             if (session is SshTerminalViewModel ssh) _forwardManager.StopForSession(ssh.Session);
@@ -158,7 +182,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string AppTitle => "Attoy";
     public TerminalWorkspaceViewModel Workspace => _terminalWorkspace;
     public ForwardManager Forwards => _forwardManager;
-    public string Version => "0.1.0-dev";
+    public string Version => AppVersion.Value;
     public string DataDirectory { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     [ObservableProperty] private PageViewModel _currentPage;
@@ -188,6 +212,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnSearchQueryChanged(string value) => OnPropertyChanged(nameof(FilteredNavItems));
 
+    public event Action? IntegrationSettingsChanged;
+
     public void AttachWindow(Window window)
     {
         _window = window;
@@ -204,28 +230,53 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private async Task InitializeSessionsAndLaunchAsync()
     {
-        var restoreEnabled = ReadSettingBool("session_restore", true);
-        var saved = restoreEnabled ? _services.SessionState.Load() : null;
-        if (saved is { Tabs.Count: > 0 })
+        if (_ownsSessionState)
         {
-            var hasExplicitLocalLaunch = _launch?.Directory is not null ||
-                _launch?.LocalShell is not null || _launch?.Command is not null;
-            _restoringSessions = true;
-            try
+            var restoreEnabled = ReadSettingBool("session_restore", true);
+            var saved = restoreEnabled ? _services.SessionState.Load() : null;
+            if (saved is { Tabs.Count: > 0 })
             {
-                if (!hasExplicitLocalLaunch && _terminalWorkspace.Tabs.Count > 0)
-                    _terminalWorkspace.CloseAll();
-                await ApplySessionStateAsync(saved);
+                var hasExplicitLocalLaunch = _launch?.Directory is not null ||
+                    _launch?.LocalShell is not null || _launch?.Command is not null;
+                _restoringSessions = true;
+                try
+                {
+                    if (!hasExplicitLocalLaunch && _terminalWorkspace.Tabs.Count > 0)
+                        _terminalWorkspace.CloseAll();
+                    await ApplySessionStateAsync(saved);
+                }
+                finally
+                {
+                    _restoringSessions = false;
+                }
             }
-            finally
-            {
-                _restoringSessions = false;
-            }
+            _sessionPersistenceEnabled = true;
+            PersistSessionState();
         }
-        _sessionPersistenceEnabled = true;
-        PersistSessionState();
         if (_launch?.QuickConnect is { } quick)
             await ConnectToHostAsync(quick);
+        if (ReadSettingBool("update_auto_check", true) &&
+            Environment.GetEnvironmentVariable("ATTOY_DISABLE_UPDATE_CHECK") != "1")
+            _ = CheckForUpdatesAsync(silent: true);
+    }
+
+    public async Task<UpdateCheckResult> CheckForUpdatesAsync(bool silent)
+    {
+        var channel = "stable";
+        try { channel = _services.Settings.GetString("update_channel"); }
+        catch (Exception) { }
+        var result = await _updates.CheckAsync(channel);
+        _settingsPage.SetUpdateStatus(result.Message);
+        if (result.HasUpdate && result.Latest is { } latest)
+        {
+            ShowToast("发现新版本", $"{latest.Tag} 已发布（当前 {Version}）。");
+            if (!silent) LastNotificationText = result.Message;
+        }
+        else if (!silent)
+        {
+            ShowStatus(result.Message);
+        }
+        return result;
     }
 
     /// <summary>Restores a saved workspace using the real session factory (or an injected test factory).</summary>
@@ -285,8 +336,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 var vault = _services.Vault;
                 if (vault is { IsUnlocked: true })
                 {
-                    try { secret = HostCredentialSecret.TryParse(vault.GetSecret(HostCredentialSecret.VaultName(host.Id))); }
+                    try
+                    {
+                        secret = HostCredentialSecret.TryParse(vault.GetSecret(HostCredentialSecret.VaultName(host.Id)));
+                        if (secret is null && !string.IsNullOrWhiteSpace(host.CredentialId))
+                            secret = HostCredentialSecret.TryParse(vault.GetSecret(host.CredentialId));
+                    }
                     catch (Attoy.Security.VaultException) { }
+                    catch (Exception) { }
                 }
                 var identity = host.IdentityFile;
                 var useAgent = host.AuthMethod == HostAuthMethod.Agent ||
@@ -304,6 +361,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
         return null;
+    }
+
+    private void ApplySftpSettings()
+    {
+        try
+        {
+            _terminalWorkspace.FilePanel.PanelWidth = Math.Clamp(_services.Settings.GetInt("sftp_panel_width"), 260, 900);
+            _terminalWorkspace.FilePanel.FollowTerminalDirectory = _services.Settings.GetBool("sftp_terminal_follow");
+            _terminalWorkspace.FilePanel.TransferQueue.Parallelism = Math.Clamp(_services.Settings.GetInt("sftp_parallel"), 1, 4);
+        }
+        catch (Exception) { }
     }
 
     private void OnWorkspaceSessionStateChanged()
@@ -359,6 +427,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             else
             {
                 _ = StartWaitingForwardsAsync(ssh);
+                if (ReadSettingBool("sftp_auto_open", false))
+                    _ = _terminalWorkspace.OpenFilePanelAsync();
             }
         };
     }
@@ -584,8 +654,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     public event Action? NewWindowRequested;
+    public event Action? ExitRequested;
 
     public void RequestNewWindow() => NewWindowRequested?.Invoke();
+    public bool HasExitHandler => ExitRequested is not null;
+    public void RequestExit() => ExitRequested?.Invoke();
 
     public void ApplyLaunchOptions(AppLaunchOptions options)
     {
@@ -771,8 +844,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var vaultAvailable = vault is { IsUnlocked: true };
         if (vaultAvailable)
         {
-            try { saved = HostCredentialSecret.TryParse(vault!.GetSecret(HostCredentialSecret.VaultName(host.Id))); }
+            try
+            {
+                saved = HostCredentialSecret.TryParse(vault!.GetSecret(HostCredentialSecret.VaultName(host.Id)));
+                if (saved is null && !string.IsNullOrWhiteSpace(host.CredentialId))
+                    saved = HostCredentialSecret.TryParse(vault.GetSecret(host.CredentialId));
+            }
             catch (Attoy.Security.VaultException) { vaultAvailable = false; }
+            catch (Exception) { }
         }
         IReadOnlyList<KeychainEntry>? keychainEntries = null;
         if (vaultAvailable)
@@ -1080,7 +1159,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (Application.Current is { } app)
             app.ActualThemeVariantChanged -= OnActualThemeVariantChanged;
-        if (_sessionPersistenceEnabled) PersistSessionState();
+        if (_ownsSessionState && _sessionPersistenceEnabled) PersistSessionState();
         _sessionPersistenceEnabled = false;
         _toastTimer?.Stop();
         _terminalWorkspace.CloseAll();

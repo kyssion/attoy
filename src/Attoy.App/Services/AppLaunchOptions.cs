@@ -9,6 +9,7 @@ public sealed record AppLaunchOptions
     public string? LocalShell { get; init; }
     public string? Command { get; init; }
     public bool ReuseWindow { get; init; }
+    public bool NewWindow { get; init; }
     public string? StartPage { get; init; }
     public Host? QuickConnect { get; init; }
     public string? Error { get; init; }
@@ -18,6 +19,7 @@ public sealed record AppLaunchOptions
         string? directory = null, shell = null, command = null, startPage = null, error = null;
         Host? quickConnect = null;
         var reuse = false;
+        var newWindow = false;
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
@@ -46,10 +48,37 @@ public sealed record AppLaunchOptions
                 reuse = true;
                 continue;
             }
+            if (arg is "--new-window")
+            {
+                newWindow = true;
+                continue;
+            }
             if (arg.StartsWith("--", StringComparison.Ordinal)) continue;
+            if (arg.StartsWith("attoy://", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Uri.TryCreate(arg, UriKind.Absolute, out var uri))
+                {
+                    var parsed = DeepLink.TryParse(uri, out var deepHost, out var deepPage, out var deepError);
+                    if (parsed)
+                    {
+                        if (deepHost is not null) quickConnect = deepHost;
+                        if (!string.IsNullOrWhiteSpace(deepPage)) startPage = deepPage;
+                    }
+                    else error ??= deepError ?? "无法解析 attoy:// 链接";
+                }
+                else error ??= "无法解析 attoy:// 链接";
+                continue;
+            }
             if (QuickConnectParser.TryParse(arg, out var host))
             {
                 quickConnect = host;
+                continue;
+            }
+            if (System.IO.File.Exists(arg) && arg.EndsWith(".xsh", StringComparison.OrdinalIgnoreCase))
+            {
+                var fromFile = DeepLink.TryParseXshFile(arg, out var fileError);
+                if (fromFile is not null) quickConnect = fromFile;
+                else error ??= fileError ?? "无法解析 .xsh 会话文件：" + arg;
                 continue;
             }
             if (System.IO.Directory.Exists(arg) && directory is null)
@@ -75,6 +104,7 @@ public sealed record AppLaunchOptions
             LocalShell = string.IsNullOrWhiteSpace(shell) ? null : shell.Trim(),
             Command = string.IsNullOrWhiteSpace(command) ? null : command.Trim(),
             ReuseWindow = reuse,
+            NewWindow = newWindow,
             StartPage = string.IsNullOrWhiteSpace(startPage) ? null : startPage.Trim(),
             QuickConnect = quickConnect,
             Error = error,

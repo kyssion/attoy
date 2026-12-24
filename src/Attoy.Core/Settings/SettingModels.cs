@@ -130,6 +130,11 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "local_shell_env", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Custom local shell environment overrides (KEY=VALUE;...)",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "notifications_enabled", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
             Description = "Enable desktop notifications",
         });
@@ -286,6 +291,11 @@ public sealed class SettingsRegistry
         {
             Key = "sftp_panel_width", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "390",
             MinInteger = 260, MaxInteger = 900, Description = "Side file panel width",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_auto_open", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Automatically open the side file panel when an SSH session connects",
         });
         return registry;
     }
