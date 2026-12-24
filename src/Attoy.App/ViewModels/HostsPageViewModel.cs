@@ -223,6 +223,14 @@ public sealed partial class HostsPageViewModel : PageViewModel
         }
     }
 
+    public event Action<Host>? ConnectRequested;
+
+    [RelayCommand]
+    private void Connect()
+    {
+        if (SelectedHost is not null) ConnectRequested?.Invoke(SelectedHost.Host);
+    }
+
     [RelayCommand]
     private void CancelEdit()
     {

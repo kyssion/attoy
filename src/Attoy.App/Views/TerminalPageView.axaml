@@ -3,7 +3,7 @@
              xmlns:vm="using:Attoy.App.ViewModels"
              xmlns:controls="using:Attoy.App.Controls"
              x:Class="Attoy.App.Views.TerminalPageView"
-             x:DataType="vm:LocalTerminalViewModel">
+             x:DataType="vm:TerminalSessionViewModel">
   <Grid RowDefinitions="*,Auto">
     <Border Background="#0C0C0C">
       <controls:TerminalControl x:Name="Terminal" />

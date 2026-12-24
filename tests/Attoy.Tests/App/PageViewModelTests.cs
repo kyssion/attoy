@@ -142,6 +142,21 @@ public sealed class HostsPageViewModelTests
     }
 
     [TestMethod]
+    public void Connect_command_raises_event_with_selected_host()
+    {
+        FillNew("connect-me", "10.0.0.9");
+        _vm.SaveCommand.Execute(null);
+        Host? requested = null;
+        _vm.ConnectRequested += host => requested = host;
+        _vm.ConnectCommand.Execute(null); // nothing selected yet
+        Assert.IsNull(requested);
+        _vm.SelectedHost = _vm.Hosts[0];
+        _vm.ConnectCommand.Execute(null);
+        Assert.IsNotNull(requested);
+        Assert.AreEqual("connect-me", requested.Label);
+    }
+
+    [TestMethod]
     public void Search_filters_and_delete_requires_confirmation()
     {
         FillNew("alpha", "10.0.0.4", "ops");

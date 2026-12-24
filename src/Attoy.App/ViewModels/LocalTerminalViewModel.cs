@@ -1,35 +1,26 @@
 using Attoy.Protocols.Local;
-using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
-using TerminalEmulator = Attoy.Terminal.TerminalEmulator;
 
 namespace Attoy.App.ViewModels;
 
 /// <summary>Hosts a local interactive shell on a PTY and feeds its output into the terminal emulator.</summary>
-public sealed partial class LocalTerminalViewModel : PageViewModel
+public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
 {
-    private readonly SynchronizationContext? _ui;
     private LocalPtySession? _session;
     private CancellationTokenSource? _cts;
     private Task? _readLoop;
 
     public LocalTerminalViewModel()
     {
-        _ui = SynchronizationContext.Current;
-        Engine = new TerminalEmulator(80, 24, 5000);
+        StatusText = "正在启动本地 Shell…";
     }
 
-    public TerminalEmulator Engine { get; }
     public override string Title => "本地终端";
     public override string Subtitle => $"{ShellName} · 本地 PTY（Porta.Pty / ConPTY）";
 
-    [ObservableProperty] private string _statusText = "正在启动本地 Shell…";
     [ObservableProperty] private string _shellName = "本地 Shell";
 
-    /// <summary>Raised on the UI thread after new terminal output has been fed into the emulator.</summary>
-    public event Action? RedrawRequested;
-
-    public async Task StartAsync()
+    public override async Task StartAsync()
     {
         if (_session is not null) return;
         try
@@ -75,11 +66,7 @@ public sealed partial class LocalTerminalViewModel : PageViewModel
                 var read = await session.ReadAsync(buffer, cancellationToken);
                 if (read <= 0) break;
                 var chunk = buffer.AsSpan(0, read).ToArray();
-                Post(() =>
-                {
-                    Engine.Feed(chunk);
-                    RedrawRequested?.Invoke();
-                });
+                Post(() => FeedAndRedraw(chunk));
             }
             var exitCode = session.Exited ? session.ExitCode : -1;
             Post(() => StatusText = exitCode >= 0 ? $"Shell 已退出（代码 {exitCode}）。" : "Shell 已结束。");
@@ -92,7 +79,7 @@ public sealed partial class LocalTerminalViewModel : PageViewModel
         }
     }
 
-    public async Task SendInputAsync(byte[] data)
+    public override async Task SendInputAsync(byte[] data)
     {
         var session = _session;
         if (session is null || data.Length == 0) return;
@@ -100,24 +87,18 @@ public sealed partial class LocalTerminalViewModel : PageViewModel
         catch (Exception) { /* shell exited */ }
     }
 
-    public void Resize(int columns, int rows)
+    public override void Resize(int columns, int rows)
     {
         if (columns < 1 || rows < 1) return;
         Engine.Resize(columns, rows);
         try { _session?.Resize(columns, rows); } catch (Exception) { }
-        RedrawRequested?.Invoke();
+        NotifyRedraw();
     }
 
-    public void Close()
+    public override void Close()
     {
         try { _cts?.Cancel(); } catch (Exception) { }
         try { _session?.Kill(); } catch (Exception) { }
         try { _cts?.Dispose(); } catch (Exception) { }
-    }
-
-    private void Post(Action action)
-    {
-        if (_ui is null) action();
-        else _ui.Post(_ => action(), null);
     }
 }

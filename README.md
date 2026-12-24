@@ -31,7 +31,8 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 - **终端引擎 `Attoy.Terminal`（阶段 1）**：UTF-8 流式解码、VT/ANSI 解析（SGR 颜色/属性、光标移动、清屏/清行、插入/删除行列、滚动区域、备用屏、自动换行、宽字符/组合字符、OSC 标题/目录、DA1/DSR 应答、鼠标/括号粘贴等模式）、5000 行回滚、输入编码器（方向键应用光标模式、修饰键、Ctrl/Alt、括号粘贴）
 - **本地 PTY `Attoy.Protocols.Local`**：基于 Porta.Pty（macOS/Linux PTY、Windows ConPTY）的本地 Shell 会话与 Shell 探测
 - **Avalonia 自绘终端控件与「本地终端」页面**：网格渲染、256/真彩/ANSI 16 色、粗体/斜体/下划线/反显、光标、键盘输入、窗口 resize 同步 PTY；侧边栏「本地终端」可直接打开交互 Shell（`ATTOY_START_PAGE=local-terminal` 可指定启动页）
-- 80 个测试（默认 74 通过 + 6 个 SSH 集成测试待 e2esshd 环境；启用夹具后 80/80 通过）
+- **主机 SSH 连接已打通（阶段 1/2 核心路径）**：主机页「连接…」→ 凭据对话框（密码/私钥文件/私钥口令/SSH agent）→ 主机密钥确认对话框（首次/变更/撤销，信任并保存/仅本次/拒绝）→ 密码与 keyboard-interactive 提问对话框 → `SshTerminalViewModel` 通过 `TmdsSshSession` 打开 PTY shell 并渲染到 `TerminalControl`；`known_hosts` 写入数据目录
+- 82 个测试（默认 75 通过 + 7 个 SSH 集成测试待 e2esshd 环境；启用夹具后 82/82 通过）
 
 ## 开发
 

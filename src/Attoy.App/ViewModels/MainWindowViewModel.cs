@@ -1,7 +1,12 @@
 using System.Collections.ObjectModel;
 using Attoy.App.Services;
+using Attoy.App.Views;
+using Attoy.Core.Hosts;
+using Attoy.Protocols.Ssh;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -20,7 +25,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly AppServices _services;
     private readonly Dictionary<string, PageViewModel> _pages;
     private readonly SettingsPageViewModel _settingsPage;
+    private readonly HostsPageViewModel _hostsPage;
     private LocalTerminalViewModel? _localTerminal;
+    private SshTerminalViewModel? _sshTerminal;
+    private Window? _window;
 
     public MainWindowViewModel(AppServices services)
     {
@@ -42,11 +50,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new NavItem { Id = "settings", Title = "设置", Glyph = "⚙" },
         ];
 
-        var hostsPage = new HostsPageViewModel(services.Hosts);
+        _hostsPage = new HostsPageViewModel(services.Hosts);
+        _hostsPage.ConnectRequested += host => _ = ConnectToHostAsync(host);
         _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme) { DataDirectory = services.DataDirectory };
         _pages = new Dictionary<string, PageViewModel>
         {
-            ["hosts"] = hostsPage,
+            ["hosts"] = _hostsPage,
             ["settings"] = _settingsPage,
             ["workspaces"] = new PlaceholderPageViewModel("工作区", "保存常用的终端组合与布局，一次打开。"),
             ["monitor"] = new PlaceholderPageViewModel("监控台", "多主机 CPU、内存、磁盘与网络概览。"),
@@ -58,9 +67,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ["snippets"] = new PlaceholderPageViewModel("快捷命令", "保存并发送常用命令。"),
             ["notes"] = new PlaceholderPageViewModel("笔记", "Markdown 笔记库。"),
         };
-        _currentPage = hostsPage;
-        _currentPageTitle = hostsPage.Title;
-        _currentPageSubtitle = hostsPage.Subtitle;
+        _currentPage = _hostsPage;
+        _currentPageTitle = _hostsPage.Title;
+        _currentPageSubtitle = _hostsPage.Subtitle;
         ApplySavedTheme();
         Select("hosts");
         var startPage = Environment.GetEnvironmentVariable("ATTOY_START_PAGE");
@@ -87,6 +96,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnSearchQueryChanged(string value) => OnPropertyChanged(nameof(FilteredNavItems));
 
+    public void AttachWindow(Window window) => _window = window;
+
     [RelayCommand]
     private void Select(string id)
     {
@@ -94,6 +105,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var item in NavItems) item.IsSelected = ReferenceEquals(item, selected);
         if (id == "local-terminal")
         {
+            CloseSshTerminal();
             if (_localTerminal is null)
             {
                 _localTerminal = new LocalTerminalViewModel();
@@ -106,7 +118,75 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CurrentPageSubtitle = CurrentPage.Subtitle;
     }
 
-    public void Dispose() => _localTerminal?.Close();
+    private async Task ConnectToHostAsync(Host host)
+    {
+        var window = _window;
+        if (window is null) return;
+        var dialog = new ConnectDialog(host);
+        var credentials = await dialog.ShowDialog<SshDialogCredentials?>(window);
+        if (credentials is null) return;
+
+        var options = new SshConnectOptions
+        {
+            Host = host.Address,
+            Port = host.Port,
+            User = host.User,
+            Password = credentials.Password,
+            PrivateKeyPath = credentials.IdentityFile,
+            PrivateKeyPassphrase = credentials.Passphrase,
+            UseAgent = credentials.UseAgent,
+            KnownHostsPath = Path.Combine(_services.DataDirectory, "known_hosts"),
+            HostKeyVerifier = VerifyHostKeyAsync,
+            PromptHandler = PromptAsync,
+        };
+        CloseSshTerminal();
+        CloseLocalTerminal();
+        var terminal = new SshTerminalViewModel(host, options);
+        _sshTerminal = terminal;
+        foreach (var item in NavItems) item.IsSelected = false;
+        CurrentPage = terminal;
+        CurrentPageTitle = terminal.Title;
+        CurrentPageSubtitle = terminal.Subtitle;
+        await terminal.StartAsync();
+    }
+
+    private async ValueTask<SshHostKeyDecision> VerifyHostKeyAsync(SshHostKeyPrompt prompt, CancellationToken cancellationToken)
+    {
+        var window = _window;
+        if (window is null) return SshHostKeyDecision.Reject;
+        var task = Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var dialog = new HostKeyDialog(prompt);
+            return dialog.ShowDialog<SshHostKeyDecision?>(window);
+        });
+        var result = await task;
+        return result ?? SshHostKeyDecision.Reject;
+    }
+
+    private async ValueTask<string?> PromptAsync(SshPrompt prompt, CancellationToken cancellationToken)
+    {
+        var window = _window;
+        if (window is null) return null;
+        var task = Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var dialog = new PromptDialog(prompt);
+            return dialog.ShowDialog<string?>(window);
+        });
+        return await task;
+    }
+
+    private void CloseSshTerminal()
+    {
+        _sshTerminal?.Close();
+        _sshTerminal = null;
+    }
+
+    private void CloseLocalTerminal()
+    {
+        _localTerminal?.Close();
+        _localTerminal = null;
+        _pages.Remove("local-terminal");
+    }
 
     [RelayCommand]
     private void ToggleTheme()
@@ -143,5 +223,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsDarkTheme = value == "dark";
         if (Application.Current is { } app)
             app.RequestedThemeVariant = variant;
+    }
+
+    public void Dispose()
+    {
+        CloseSshTerminal();
+        CloseLocalTerminal();
     }
 }

@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Attoy.App.Views.HostKeyDialog"
+        Width="540" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterOwner"
+        Title="主机密钥确认">
+  <StackPanel Margin="22" Spacing="10">
+    <TextBlock x:Name="HeaderText" FontSize="17" FontWeight="SemiBold" />
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
+    <Border Padding="12" CornerRadius="6" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+      <StackPanel Spacing="6">
+        <TextBlock x:Name="HostText" FontWeight="SemiBold" />
+        <TextBlock x:Name="FingerprintText" FontFamily="monospace" FontSize="13" TextWrapping="Wrap" />
+        <TextBlock x:Name="PreviousText" FontSize="12" Foreground="#DC2626" TextWrapping="Wrap" IsVisible="False" />
+      </StackPanel>
+    </Border>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button x:Name="RejectButton" Content="拒绝" Click="OnReject" MinWidth="76" />
+      <Button x:Name="OnceButton" Content="仅本次连接" Click="OnTrustOnce" MinWidth="96" />
+      <Button x:Name="SaveButton" Content="信任并保存" Click="OnTrustAndSave" MinWidth="96" />
+    </StackPanel>
+  </StackPanel>
+</Window>

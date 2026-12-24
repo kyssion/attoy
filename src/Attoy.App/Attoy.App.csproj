@@ -22,6 +22,7 @@
     <ProjectReference Include="..\Attoy.Infrastructure\Attoy.Infrastructure.csproj" />
     <ProjectReference Include="..\Attoy.Terminal\Attoy.Terminal.csproj" />
     <ProjectReference Include="..\Attoy.Protocols.Local\Attoy.Protocols.Local.csproj" />
+    <ProjectReference Include="..\Attoy.Protocols.Ssh\Attoy.Protocols.Ssh.csproj" />
   </ItemGroup>
 
 </Project>

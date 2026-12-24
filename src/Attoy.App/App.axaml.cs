@@ -17,10 +17,12 @@ public partial class App : Application
         {
             var services = AppServices.OpenDefault();
             var viewModel = new MainWindowViewModel(services);
-            desktop.MainWindow = new MainWindow
+            var window = new MainWindow
             {
                 DataContext = viewModel,
             };
+            viewModel.AttachWindow(window);
+            desktop.MainWindow = window;
             desktop.ShutdownRequested += (_, _) =>
             {
                 viewModel.Dispose();

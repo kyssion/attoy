@@ -78,6 +78,9 @@
           <DataTemplate DataType="vm:LocalTerminalViewModel">
             <views:TerminalPageView />
           </DataTemplate>
+          <DataTemplate DataType="vm:SshTerminalViewModel">
+            <views:TerminalPageView />
+          </DataTemplate>
           <DataTemplate DataType="vm:PlaceholderPageViewModel">
             <views:PlaceholderPageView />
           </DataTemplate>

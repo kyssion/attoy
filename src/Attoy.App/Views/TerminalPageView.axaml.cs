@@ -6,7 +6,7 @@ namespace Attoy.App.Views;
 
 public partial class TerminalPageView : UserControl
 {
-    private LocalTerminalViewModel? _viewModel;
+    private TerminalSessionViewModel? _viewModel;
 
     public TerminalPageView()
     {
@@ -28,7 +28,7 @@ public partial class TerminalPageView : UserControl
             _viewModel.RedrawRequested -= OnRedraw;
             _viewModel = null;
         }
-        if (DataContext is not LocalTerminalViewModel vm) return;
+        if (DataContext is not TerminalSessionViewModel vm) return;
         _viewModel = vm;
         Terminal.Terminal = vm.Engine;
         vm.RedrawRequested += OnRedraw;
