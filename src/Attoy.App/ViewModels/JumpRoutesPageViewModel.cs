@@ -44,6 +44,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
     public override string Title => "跳板路由";
     public override string Subtitle => "命名跳板链：按顺序连接各跳板主机，每跳独立认证与主机密钥校验（主机编辑中填写跳板路由 ID 使用）。";
     public ObservableCollection<JumpHostChoice> HostChoices { get; } = [];
+    public ObservableCollection<JumpHostChoice> ApplyHostChoices { get; } = [];
     public ObservableCollection<JumpRouteItem> Routes { get; } = [];
 
     [ObservableProperty] private JumpRouteItem? _selectedRoute;
@@ -80,6 +81,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         IsDeleteConfirming = false;
         Name = string.Empty;
         foreach (var choice in HostChoices) choice.IsSelected = false;
+        foreach (var choice in ApplyHostChoices) choice.IsSelected = false;
         _loading = false;
     }
 
@@ -102,8 +104,18 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         }
         try
         {
-            if (IsNewRoute) _routes.Add(route);
-            else _routes.Update(route, _editingRevision ?? throw new ProxyValidationException(["缺少编辑版本，请重新选择路由。"]));
+            JumpRoute saved;
+            if (IsNewRoute) saved = _routes.Add(route);
+            else saved = _routes.Update(route, _editingRevision ?? throw new ProxyValidationException(["缺少编辑版本，请重新选择路由。"]));
+            foreach (var choice in ApplyHostChoices)
+            {
+                var host = _hosts.Get(choice.Id);
+                if (host is null) continue;
+                if (choice.IsSelected && host.JumpHostId != saved.Id)
+                    _hosts.Update(host with { JumpHostId = saved.Id }, _hosts.GetRevision(host.Id)!);
+                else if (!choice.IsSelected && host.JumpHostId == saved.Id)
+                    _hosts.Update(host with { JumpHostId = null }, _hosts.GetRevision(host.Id)!);
+            }
             Reload();
             IsEditorOpen = false;
             IsDeleteConfirming = false;
@@ -176,7 +188,12 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         var hosts = _hosts.List();
         _loading = true;
         HostChoices.Clear();
-        foreach (var host in hosts) HostChoices.Add(new JumpHostChoice(host));
+        ApplyHostChoices.Clear();
+        foreach (var host in hosts)
+        {
+            HostChoices.Add(new JumpHostChoice(host));
+            ApplyHostChoices.Add(new JumpHostChoice(host));
+        }
         var hostLabels = hosts.ToDictionary(host => host.Id, host => host.Label, StringComparer.Ordinal);
         Routes.Clear();
         foreach (var route in _routes.List())
@@ -201,6 +218,8 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         IsDeleteConfirming = false;
         Name = route.Name;
         foreach (var choice in HostChoices) choice.IsSelected = route.HostIds.Contains(choice.Id);
+        foreach (var choice in ApplyHostChoices)
+            choice.IsSelected = string.Equals(choice.Host.JumpHostId, route.Id, StringComparison.Ordinal);
         _loading = false;
     }
 }

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Attoy.Core.Proxies;
+using Attoy.Core.Settings;
 using Attoy.Core.Records;
 using Attoy.Security;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace Attoy.App.ViewModels;
 
 public sealed record ProxyTypeOption(ProxyType Value, string Label);
+public sealed record ProxyGlobalOption(string Value, string Label);
 public sealed record ProxyProfileItem(ProxyProfile Profile)
 {
     public string Id => Profile.Id;
@@ -20,13 +22,17 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
 {
     private readonly ProxyProfileCatalog _catalog;
     private readonly VaultStore? _vault;
+    private readonly SettingsService? _settings;
     private byte[]? _editingRevision;
     private bool _loading;
 
-    public ProxyProfilesPageViewModel(ProxyProfileCatalog catalog, VaultStore? vault = null)
+    public ProxyProfilesPageViewModel(ProxyProfileCatalog catalog, VaultStore? vault = null, SettingsService? settings = null)
     {
         _catalog = catalog;
         _vault = vault;
+        _settings = settings;
+        GlobalProxyOptions.Add(new ProxyGlobalOption(string.Empty, "直连（未设置全局代理）"));
+        _selectedGlobalProxy = GlobalProxyOptions[0];
         TypeOptions =
         [
             new ProxyTypeOption(ProxyType.Socks5, "SOCKS5"),
@@ -40,8 +46,10 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
     public override string Subtitle => "命名出站代理（SOCKS5 / HTTP CONNECT）；在主机编辑中填写代理配置 ID 或在共享设置 outbound_proxy_profile 中指定默认代理，密码保存在保险库。";
     public IReadOnlyList<ProxyTypeOption> TypeOptions { get; }
     public ObservableCollection<ProxyProfileItem> Profiles { get; } = [];
+    public ObservableCollection<ProxyGlobalOption> GlobalProxyOptions { get; } = [];
 
     [ObservableProperty] private ProxyProfileItem? _selectedProfile;
+    [ObservableProperty] private ProxyGlobalOption _selectedGlobalProxy;
     [ObservableProperty] private bool _isEditorOpen;
     [ObservableProperty] private bool _isNewProfile;
     [ObservableProperty] private string _editorTitle = "新建代理配置";
@@ -66,6 +74,24 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         if (_loading || value is null) return;
         LoadEditor(value.Profile);
     }
+
+    partial void OnSelectedGlobalProxyChanged(ProxyGlobalOption value)
+    {
+        if (_loading || value is null || _settings is null) return;
+        try
+        {
+            _settings.Set("outbound_proxy_profile", value.Value);
+            StatusMessage = value.Value.Length == 0 ? "已清除全局默认代理（主机未指定时直连）。" : $"已设置全局默认代理：{value.Label}";
+            OnPropertyChanged(nameof(HasStatus));
+        }
+        catch (Exception ex) when (ex is SettingException or ConfigConflictException)
+        {
+            StatusMessage = "保存全局代理失败：" + ex.Message;
+        }
+    }
+
+    public string StatusMessage { get; private set; } = string.Empty;
+    public bool HasStatus => !string.IsNullOrEmpty(StatusMessage);
 
     [RelayCommand]
     private void BeginNew()
@@ -170,6 +196,14 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         {
             _catalog.Delete(id);
             if (_vault is { IsUnlocked: true }) _vault.DeleteSecret(ProxyCredentialSecret.VaultName(id));
+            if (_settings is not null)
+            {
+                try
+                {
+                    if (_settings.GetString("outbound_proxy_profile") == id) _settings.Set("outbound_proxy_profile", string.Empty);
+                }
+                catch (Exception) { }
+            }
             IsDeleteConfirming = false;
             IsEditorOpen = false;
             Reload();
@@ -201,6 +235,17 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         SelectedProfile = null;
         Profiles.Clear();
         foreach (var profile in _catalog.List()) Profiles.Add(new ProxyProfileItem(profile));
+        GlobalProxyOptions.Clear();
+        GlobalProxyOptions.Add(new ProxyGlobalOption(string.Empty, "直连（未设置全局代理）"));
+        foreach (var item in Profiles)
+            GlobalProxyOptions.Add(new ProxyGlobalOption(item.Id, $"{item.Name}（{item.Summary}）"));
+        var globalId = string.Empty;
+        if (_settings is not null)
+        {
+            try { globalId = _settings.GetString("outbound_proxy_profile"); }
+            catch (SettingException) { globalId = string.Empty; }
+        }
+        SelectedGlobalProxy = GlobalProxyOptions.FirstOrDefault(option => option.Value == globalId) ?? GlobalProxyOptions[0];
         _loading = false;
         OnPropertyChanged(nameof(HasProfiles));
         OnPropertyChanged(nameof(EmptyListText));

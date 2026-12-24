@@ -81,7 +81,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _forwardsPage.StartRequested += rule => _ = StartForwardAsync(rule);
         _forwardsPage.StopRequested += rule => _forwardManager.Stop(rule.Id);
         _jumpRoutesPage = new JumpRoutesPageViewModel(services.JumpRoutes, services.Hosts);
-        _proxyProfilesPage = new ProxyProfilesPageViewModel(services.ProxyProfiles, services.Vault);
+        _proxyProfilesPage = new ProxyProfilesPageViewModel(services.ProxyProfiles, services.Vault, services.Settings);
         _keychainPage = new KeychainPageViewModel(services.Keychain, services.Vault);
         _connectionPlanner = new SshConnectionPlanner(services, VerifyHostKeyAsync, PromptAsync, BatchPromptAsync);
         _isAppLocked = services.Lock.IsLocked;

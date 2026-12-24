@@ -58,6 +58,16 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
+            <TextBlock Text="批量应用：勾选使用此路由的主机（保存时写入主机的跳板路由 ID）" Opacity="0.7" Margin="0,6,0,0" />
+            <ScrollViewer MaxHeight="140">
+              <ItemsControl ItemsSource="{Binding ApplyHostChoices}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:JumpHostChoice">
+                    <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="110,6,0,0">
               <Button Content="保存" Command="{Binding SaveCommand}" />
               <Button Content="取消" Command="{Binding CancelEditCommand}" />

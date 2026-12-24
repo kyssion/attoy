@@ -251,6 +251,266 @@ public sealed class JumpAndProxyTests
         StringAssert.Contains(output.ToString(), "ATTOY_JUMP_2");
     }
 
+
+    [TestMethod]
+    public void Jump_page_applies_route_to_hosts_and_clears_when_unchecked()
+    {
+        var vm = new JumpRoutesPageViewModel(_routes, _hosts);
+        vm.BeginNewCommand.Execute(null);
+        vm.Name = "applied-chain";
+        vm.HostChoices.First(choice => choice.Id == _hostB.Id).IsSelected = true;
+        vm.ApplyHostChoices.First(choice => choice.Id == _hostC.Id).IsSelected = true;
+        vm.SaveCommand.Execute(null);
+        Assert.IsFalse(vm.HasError, vm.ErrorMessage);
+        var saved = _routes.List().Single();
+        Assert.AreEqual(saved.Id, _hosts.Get(_hostC.Id)!.JumpHostId);
+
+        vm.SelectedRoute = vm.Routes[0];
+        vm.ApplyHostChoices.First(choice => choice.Id == _hostC.Id).IsSelected = false;
+        vm.SaveCommand.Execute(null);
+        Assert.IsFalse(vm.HasError, vm.ErrorMessage);
+        Assert.IsNull(_hosts.Get(_hostC.Id)!.JumpHostId);
+    }
+
+    [TestMethod]
+    public void Proxy_page_sets_global_default_and_clears_it_on_delete()
+    {
+        var settings = new SettingsService(_store);
+        var vm = new ProxyProfilesPageViewModel(_proxies, _vault, settings);
+        vm.BeginNewCommand.Execute(null);
+        vm.Name = "global-socks";
+        vm.Address = "127.0.0.1";
+        vm.PortText = "1080";
+        vm.SaveCommand.Execute(null);
+        Assert.IsFalse(vm.HasError, vm.ErrorMessage);
+        var profile = _proxies.List().Single();
+        Assert.IsTrue(vm.GlobalProxyOptions.Any(option => option.Value == profile.Id));
+        vm.SelectedGlobalProxy = vm.GlobalProxyOptions.First(option => option.Value == profile.Id);
+        Assert.AreEqual(profile.Id, settings.GetString("outbound_proxy_profile"));
+        StringAssert.Contains(vm.StatusMessage, "全局默认代理");
+
+        vm.SelectedProfile = vm.Profiles[0];
+        vm.RequestDeleteCommand.Execute(null);
+        vm.ConfirmDeleteCommand.Execute(null);
+        Assert.AreEqual(string.Empty, settings.GetString("outbound_proxy_profile"));
+        Assert.AreEqual(string.Empty, vm.SelectedGlobalProxy.Value);
+    }
+
+    [TestMethod]
+    public async Task Jump_chain_with_two_hops_works_through_e2esshd_fixture()
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_PORT"), out var p) ? p : 0;
+        var jumpPort = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_JUMP_PORT"), out var jp) ? jp : 0;
+        var jump2Port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_JUMP2_PORT"), out var jp2) ? jp2 : 0;
+        if (port == 0 || jumpPort == 0 || jump2Port == 0)
+            Assert.Inconclusive("set ATTOY_SSH_IT_PORT, ATTOY_SSH_IT_JUMP_PORT and ATTOY_SSH_IT_JUMP2_PORT");
+        var knownHosts = Path.Combine(_dir, "known_hosts_jump2");
+        SshConnectOptions Hop(int hopPort) => new()
+        {
+            Host = "127.0.0.1", Port = hopPort, User = "spike", Password = "secret",
+            KnownHostsPath = knownHosts,
+            HostKeyVerifier = (_, _) => ValueTask.FromResult(SshHostKeyDecision.TrustAndSave),
+        };
+        var final = new SshConnectOptions
+        {
+            Host = "127.0.0.1", Port = jumpPort, User = "spike", Password = "secret",
+            KnownHostsPath = knownHosts,
+            HostKeyVerifier = (_, _) => ValueTask.FromResult(SshHostKeyDecision.TrustAndSave),
+            JumpHops = [Hop(jump2Port), Hop(port)],
+        };
+        await using var session = new TmdsSshSession(final);
+        await session.ConnectAsync();
+        Assert.IsTrue(session.IsConnected);
+        await using var shell = await session.OpenShellAsync(new SshShellRequest { Columns = 80, Rows = 24 });
+        await shell.WriteAsync(Encoding.UTF8.GetBytes("echo ATTOY_TWO_HOPS_$((2+2))\n"));
+        var output = new StringBuilder();
+        var buffer = new byte[2048];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        while (!output.ToString().Contains("ATTOY_TWO_HOPS_4"))
+        {
+            var read = await shell.ReadAsync(buffer, cts.Token);
+            if (read <= 0) break;
+            output.Append(Encoding.UTF8.GetString(buffer, 0, read));
+        }
+        StringAssert.Contains(output.ToString(), "ATTOY_TWO_HOPS_4");
+    }
+
+    [TestMethod]
+    public async Task Proxy_command_and_outbound_http_socks_proxies_reach_e2esshd()
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_PORT"), out var p) ? p : 0;
+        if (port == 0) Assert.Inconclusive("set ATTOY_SSH_IT_PORT to run proxy SSH integration");
+        var knownHosts = Path.Combine(_dir, "known_hosts_proxy");
+        SshHostKeyVerifier verifier = (_, _) => ValueTask.FromResult(SshHostKeyDecision.TrustAndSave);
+
+        if (!OperatingSystem.IsWindows() && File.Exists("/usr/bin/nc"))
+        {
+            await using var ncSession = new TmdsSshSession(new SshConnectOptions
+            {
+                Host = "127.0.0.1", Port = port, User = "spike", Password = "secret",
+                KnownHostsPath = knownHosts, HostKeyVerifier = verifier,
+                ProxyCommand = "nc %h %p",
+            });
+            await ncSession.ConnectAsync();
+            await AssertShellEchoAsync(ncSession, "NC");
+            await ncSession.DisposeAsync();
+            File.Delete(knownHosts);
+        }
+
+        using var httpProxy = RelayProxy.Start(http: true);
+        await using (var httpSession = new TmdsSshSession(new SshConnectOptions
+        {
+            Host = "127.0.0.1", Port = port, User = "spike", Password = "secret",
+            KnownHostsPath = knownHosts, HostKeyVerifier = verifier,
+            OutboundProxy = new SshOutboundProxy(SshProxyType.HttpConnect, "127.0.0.1", httpProxy.Port, "u", "p"),
+        }))
+        {
+            await httpSession.ConnectAsync();
+            await AssertShellEchoAsync(httpSession, "HTTP");
+            await httpSession.DisposeAsync();
+            File.Delete(knownHosts);
+        }
+
+        using var socksProxy = RelayProxy.Start(http: false);
+        await using (var socksSession = new TmdsSshSession(new SshConnectOptions
+        {
+            Host = "127.0.0.1", Port = port, User = "spike", Password = "secret",
+            KnownHostsPath = knownHosts, HostKeyVerifier = verifier,
+            OutboundProxy = new SshOutboundProxy(SshProxyType.Socks5, "127.0.0.1", socksProxy.Port, "u", "p"),
+        }))
+        {
+            await socksSession.ConnectAsync();
+            await AssertShellEchoAsync(socksSession, "SOCKS");
+        }
+    }
+
+    private static async Task AssertShellEchoAsync(ISshSession session, string marker)
+    {
+        await using var shell = await session.OpenShellAsync(new SshShellRequest { Columns = 80, Rows = 24 });
+        await shell.WriteAsync(Encoding.UTF8.GetBytes($"echo ATTOY_LIVE_{marker}_$((1+1))\n"));
+        var output = new StringBuilder();
+        var buffer = new byte[2048];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        while (!output.ToString().Contains($"ATTOY_LIVE_{marker}_2"))
+        {
+            var read = await shell.ReadAsync(buffer, cts.Token);
+            if (read <= 0) break;
+            output.Append(Encoding.UTF8.GetString(buffer, 0, read));
+        }
+        StringAssert.Contains(output.ToString(), $"ATTOY_LIVE_{marker}_2");
+    }
+
+    private sealed class RelayProxy : IDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly bool _http;
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+        private RelayProxy(bool http)
+        {
+            _http = http;
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            _ = Task.Run(AcceptAsync);
+        }
+        public static RelayProxy Start(bool http) => new(http);
+        private async Task AcceptAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
+                catch (Exception) { break; }
+                _ = Task.Run(() => HandleAsync(client));
+            }
+        }
+        private async Task HandleAsync(TcpClient client)
+        {
+            using (client)
+            {
+                try
+                {
+                    var stream = client.GetStream();
+                    string host;
+                    int targetPort;
+                    if (_http)
+                    {
+                        var header = await ReadHeadersAsync(stream);
+                        var line = header.Split("\r\n")[0];
+                        var parts = line.Split(' ');
+                        if (parts.Length < 2 || parts[0] != "CONNECT") { await stream.WriteAsync("HTTP/1.1 405 Method Not Allowed\r\n\r\n"u8.ToArray()); return; }
+                        var colon = parts[1].LastIndexOf(':');
+                        host = parts[1][..colon];
+                        targetPort = int.Parse(parts[1][(colon + 1)..]);
+                        var expected = Convert.ToBase64String(Encoding.UTF8.GetBytes("u:p"));
+                        if (!header.Contains("Proxy-Authorization: Basic " + expected, StringComparison.Ordinal))
+                        {
+                            await stream.WriteAsync("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"u8.ToArray());
+                            return;
+                        }
+                        await stream.WriteAsync("HTTP/1.1 200 Connection Established\r\n\r\n"u8.ToArray(), _cts.Token);
+                    }
+                    else
+                    {
+                        var greeting = await ReadExactAsync(stream, 2);
+                        await ReadExactAsync(stream, greeting[1]);
+                        await stream.WriteAsync(new byte[] { 5, 2 }, _cts.Token);
+                        var authHead = await ReadExactAsync(stream, 2);
+                        var user = Encoding.UTF8.GetString(await ReadExactAsync(stream, authHead[1]));
+                        var passLen = (await ReadExactAsync(stream, 1))[0];
+                        var pass = Encoding.UTF8.GetString(await ReadExactAsync(stream, passLen));
+                        if (user != "u" || pass != "p") { await stream.WriteAsync(new byte[] { 1, 1 }, _cts.Token); return; }
+                        await stream.WriteAsync(new byte[] { 1, 0 }, _cts.Token);
+                        var head = await ReadExactAsync(stream, 4);
+                        if (head[3] != 3) { await stream.WriteAsync(new byte[] { 5, 8, 0, 1, 0, 0, 0, 0, 0, 0 }, _cts.Token); return; }
+                        var len = (await ReadExactAsync(stream, 1))[0];
+                        host = Encoding.UTF8.GetString(await ReadExactAsync(stream, len));
+                        var portBytes = await ReadExactAsync(stream, 2);
+                        targetPort = (portBytes[0] << 8) | portBytes[1];
+                        await stream.WriteAsync(new byte[] { 5, 0, 0, 1, 127, 0, 0, 1, 0, 0 }, _cts.Token);
+                    }
+                    using var upstream = new TcpClient();
+                    await upstream.ConnectAsync(host, targetPort, _cts.Token);
+                    var up = upstream.GetStream();
+                    var a = stream.CopyToAsync(up, _cts.Token);
+                    var b = up.CopyToAsync(stream, _cts.Token);
+                    await Task.WhenAny(a, b);
+                }
+                catch (Exception) { }
+            }
+        }
+        private static async Task<string> ReadHeadersAsync(Stream stream)
+        {
+            var bytes = new List<byte>();
+            var buf = new byte[1];
+            while (bytes.Count < 32 * 1024 && await stream.ReadAsync(buf) == 1)
+            {
+                bytes.Add(buf[0]);
+                if (bytes.Count >= 4 && bytes[^4] == (byte)'\r' && bytes[^3] == (byte)'\n' && bytes[^2] == (byte)'\r' && bytes[^1] == (byte)'\n')
+                    break;
+            }
+            return Encoding.ASCII.GetString(bytes.ToArray());
+        }
+        private static async Task<byte[]> ReadExactAsync(Stream stream, int count)
+        {
+            var result = new byte[count];
+            var offset = 0;
+            while (offset < count)
+            {
+                var read = await stream.ReadAsync(result.AsMemory(offset, count - offset));
+                if (read <= 0) throw new IOException("closed");
+                offset += read;
+            }
+            return result;
+        }
+        public void Dispose()
+        {
+            _cts.Cancel();
+            _listener.Stop();
+            _cts.Dispose();
+        }
+    }
+
     private static async Task<string> RoundTripAsync(int port, string text)
     {
         using var client = new TcpClient();

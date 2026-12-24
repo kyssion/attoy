@@ -31,7 +31,21 @@
     <Border Grid.Column="1" Margin="16,0,0,0" CornerRadius="10"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
-      <Grid>
+      <Grid RowDefinitions="Auto,*" Margin="14">
+        <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="全局默认代理" Width="110" VerticalAlignment="Center" Opacity="0.75" />
+            <ComboBox Width="320" ItemsSource="{Binding GlobalProxyOptions}" SelectedItem="{Binding SelectedGlobalProxy, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ProxyGlobalOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <TextBlock Text="{Binding StatusMessage}" Foreground="#16A34A" FontSize="11" IsVisible="{Binding HasStatus}" Margin="120,0,0,0" />
+        </StackPanel>
+        <Grid Grid.Row="1">
         <StackPanel IsVisible="{Binding !IsEditorOpen}" VerticalAlignment="Center" HorizontalAlignment="Center"
                     Spacing="10" MaxWidth="460">
           <TextBlock Text="选择左侧代理配置查看或编辑" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
@@ -93,6 +107,7 @@
             </Border>
           </StackPanel>
         </ScrollViewer>
+        </Grid>
       </Grid>
     </Border>
   </Grid>
