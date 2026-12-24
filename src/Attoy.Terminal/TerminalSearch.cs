@@ -37,13 +37,20 @@ public static class TerminalSearch
         var line = term.GetLogicalLine(logicalRow);
         var (text, columns) = BuildLineText(line);
         var charIndex = -1;
+        var linkCell = -1;
         for (var i = 0; i < columns.Count; i++)
         {
             var cell = line[columns[i]];
             var width = Math.Max(1, cell.Width);
-            if (column >= columns[i] && column < columns[i] + width) { charIndex = i; break; }
+            if (column >= columns[i] && column < columns[i] + width) { charIndex = i; linkCell = columns[i]; break; }
         }
         if (charIndex < 0) return null;
+        if (linkCell >= 0)
+        {
+            if (line[linkCell].IsContinuation && linkCell > 0) linkCell--;
+            var link = line[linkCell].Link;
+            if (!string.IsNullOrEmpty(link)) return link;
+        }
         foreach (Match match in HttpUrlRegex().Matches(text))
         {
             var trimmed = TrimUrl(match.Value);
@@ -62,6 +69,19 @@ public static class TerminalSearch
             foreach (Match match in HttpUrlRegex().Matches(text)) urls.Add(TrimUrl(match.Value));
         }
         return urls;
+    }
+
+    public static IReadOnlyList<string> FindOsc8Links(TerminalEmulator term)
+    {
+        var links = new List<string>();
+        for (var row = 0; row < term.TotalLines; row++)
+        {
+            foreach (var cell in term.GetLogicalLine(row))
+            {
+                if (!string.IsNullOrEmpty(cell.Link) && !links.Contains(cell.Link!)) links.Add(cell.Link!);
+            }
+        }
+        return links;
     }
 
     public static IReadOnlyList<string> FindUrlsInText(string text)

@@ -95,6 +95,41 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "terminal_padding", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "4",
+            MinInteger = 0, MaxInteger = 32, Description = "Terminal inner padding",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_line_height", Scope = SettingScope.Device, Type = SettingType.Number, DefaultJson = "1.0",
+            Description = "Terminal line height factor",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_cursor_shape", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"block\"",
+            AllowedStrings = ["block", "bar", "underline"], Description = "Terminal cursor shape",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_cursor_blink", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Blink terminal cursor",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_intense_bold", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Render bold ANSI colors as bright colors",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "local_shell_path", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Custom local shell executable path",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "local_shell_args", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Custom local shell arguments",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "window_width", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "1180",
             MinInteger = 640, Description = "Window width",
         });

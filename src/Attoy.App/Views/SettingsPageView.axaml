@@ -80,6 +80,32 @@
           <CheckBox Content="选中文本后自动复制" IsChecked="{Binding CopyOnSelect, Mode=TwoWay}" />
           <CheckBox Content="右键粘贴" IsChecked="{Binding RightClickPaste, Mode=TwoWay}" />
           <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="字体族" Width="160" VerticalAlignment="Center" />
+            <TextBox Width="320" Text="{Binding TerminalFontFamily, Mode=TwoWay}" PlaceholderText="留空使用等宽字体回退列表" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="内边距 / 行高" Width="160" VerticalAlignment="Center" />
+            <TextBox Width="80" Text="{Binding TerminalPaddingText, Mode=TwoWay}" />
+            <TextBox Width="80" Text="{Binding TerminalLineHeightText, Mode=TwoWay}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="光标形状" Width="160" VerticalAlignment="Center" />
+            <ComboBox Width="160" ItemsSource="{Binding CursorShapeOptions}" SelectedItem="{Binding SelectedCursorShape, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:CursorShapeOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <CheckBox Content="闪烁" IsChecked="{Binding CursorBlink, Mode=TwoWay}" />
+            <CheckBox Content="亮色加粗" IsChecked="{Binding IntenseBold, Mode=TwoWay}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="自定义本地 Shell" Width="160" VerticalAlignment="Center" />
+            <TextBox Width="220" Text="{Binding LocalShellPath, Mode=TwoWay}" PlaceholderText="绝对路径（留空自动探测）" />
+            <TextBox Width="100" Text="{Binding LocalShellArgs, Mode=TwoWay}" PlaceholderText="参数" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
             <TextBlock Text="远程写入剪贴板（OSC 52）" Width="200" VerticalAlignment="Center" />
             <ComboBox Width="200" ItemsSource="{Binding ClipboardPolicyOptions}"
                       SelectedItem="{Binding SelectedClipboardPolicy, Mode=TwoWay}">

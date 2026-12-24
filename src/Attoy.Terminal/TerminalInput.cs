@@ -138,24 +138,42 @@ public static class TerminalInput
 
     /// <summary>
     /// Encodes a mouse report. Column/row are zero-based terminal cells. Button: 0 left, 1 middle,
-    /// 2 right, 32 move, 64 wheel up, 65 wheel down. SGR mode uses CSI &lt; b ; x ; y M/m.
+    /// 2 right, 64 wheel up, 65 wheel down. SGR mode uses CSI &lt; b ; x ; y M/m.
     /// </summary>
     public static byte[] EncodeMouse(
         int button, int column, int row, bool release = false, bool sgr = false,
-        TerminalModifiers modifiers = TerminalModifiers.None)
+        TerminalModifiers modifiers = TerminalModifiers.None, bool motion = false)
     {
         var mods = ((int)modifiers & 7) << 2;
+        var code = button + (motion ? 32 : 0) + mods;
         if (sgr)
         {
-            var b = button + mods;
             var suffix = release ? 'm' : 'M';
-            return Encoding.ASCII.GetBytes($"\x1b[<{b};{column + 1};{row + 1}{suffix}");
+            return Encoding.ASCII.GetBytes($"\x1b[<{code};{column + 1};{row + 1}{suffix}");
         }
         var x10Button = release ? 3 : button;
-        var cb = 32 + x10Button + mods;
+        var cb = 32 + x10Button + (motion ? 32 : 0) + mods;
         var cx = Math.Clamp(column + 1 + 32, 32, 255);
         var cy = Math.Clamp(row + 1 + 32, 32, 255);
         return [(byte)0x1b, (byte)'[', (byte)'M', (byte)Math.Clamp(cb, 0, 255), (byte)cx, (byte)cy];
+    }
+
+    /// <summary>urxvt (1015) mouse encoding: ESC [ M + UTF-8 codepoints (32+code, 33+col, 33+row).</summary>
+    public static byte[] EncodeMouseUrxvt(
+        int button, int column, int row, bool release = false,
+        TerminalModifiers modifiers = TerminalModifiers.None, bool motion = false)
+    {
+        var mods = ((int)modifiers & 7) << 2;
+        var x10Button = release ? 3 : button;
+        var cb = 32 + x10Button + (motion ? 32 : 0) + mods;
+        var x = 33 + column;
+        var y = 33 + row;
+        var sb = new StringBuilder();
+        sb.Append("\x1b[M");
+        sb.Append(char.ConvertFromUtf32(cb));
+        sb.Append(char.ConvertFromUtf32(x));
+        sb.Append(char.ConvertFromUtf32(y));
+        return Encoding.UTF8.GetBytes(sb.ToString());
     }
 
     /// <summary>Plain typed text: newlines become CR and Alt prefixes ESC.</summary>

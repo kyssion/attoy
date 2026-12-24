@@ -9,7 +9,14 @@ public sealed record TerminalPreferences(
     int ScrollbackLines,
     bool CopyOnSelect,
     bool RightClickPaste,
-    string ClipboardPolicy)
+    string ClipboardPolicy,
+    double Padding = 4,
+    double LineHeightFactor = 1.0,
+    string CursorShape = "block",
+    bool CursorBlink = false,
+    bool IntenseBold = true,
+    string LocalShellPath = "",
+    string LocalShellArgs = "")
 {
     public const int UnlimitedScrollback = int.MaxValue;
 
@@ -26,13 +33,25 @@ public sealed record TerminalPreferences(
                 : Math.Clamp(settings.GetInt("terminal_scrollback"), 1000, 100000);
             var policy = settings.GetString("terminal_clipboard");
             if (policy is not ("block" or "ask" or "allow")) policy = "ask";
+            double lineHeight;
+            try { lineHeight = settings.Get<double>("terminal_line_height"); }
+            catch (Exception) { lineHeight = 1.0; }
+            var cursorShape = settings.GetString("terminal_cursor_shape");
+            if (cursorShape is not ("block" or "bar" or "underline")) cursorShape = "block";
             return new TerminalPreferences(
                 Math.Clamp(settings.GetInt("terminal_font_size"), 9, 28),
                 string.IsNullOrWhiteSpace(fontFamily) ? string.Empty : fontFamily.Trim(),
                 scrollback,
                 settings.GetBool("terminal_copy_on_select"),
                 settings.GetBool("terminal_right_click_paste"),
-                policy);
+                policy,
+                Math.Clamp(settings.GetInt("terminal_padding"), 0, 32),
+                Math.Clamp(lineHeight, 0.8, 2.0),
+                cursorShape,
+                settings.GetBool("terminal_cursor_blink"),
+                settings.GetBool("terminal_intense_bold"),
+                settings.GetString("local_shell_path")?.Trim() ?? string.Empty,
+                settings.GetString("local_shell_args")?.Trim() ?? string.Empty);
         }
         catch (SettingException)
         {

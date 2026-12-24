@@ -33,7 +33,7 @@ public readonly record struct TerminalStyle(
     public TerminalStyle WithoutAttributes() => new(Foreground, Background);
 }
 
-public readonly record struct TerminalCell(string Text, int Width, TerminalStyle Style)
+public readonly record struct TerminalCell(string Text, int Width, TerminalStyle Style, string? Link = null)
 {
     public static TerminalCell Blank(TerminalStyle style = default) => new(" ", 1, style);
     public static TerminalCell Continuation(TerminalStyle style = default) => new("", 0, style);

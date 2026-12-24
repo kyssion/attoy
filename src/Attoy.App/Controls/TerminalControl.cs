@@ -4,6 +4,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Input.TextInput;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Attoy.App.Views;
@@ -55,12 +57,23 @@ public sealed class TerminalControl : Control
     private bool _mouseButtonDown;
     private int _mouseButton;
     private (int Col, int Row) _lastMouseCell = (-1, -1);
+    private readonly TerminalTextInputClient _imeClient;
+    private string _preeditText = string.Empty;
+    private double _padding = 4;
+    private double _lineHeightFactor = 1.0;
+    private string _cursorShape = "block";
+    private bool _cursorBlink;
+    private bool _intenseBold = true;
+    private bool _cursorOn = true;
+    private DispatcherTimer? _blinkTimer;
 
     public TerminalControl()
     {
         Focusable = true;
         ClipToBounds = true;
         FocusAdorner = null;
+        _imeClient = new TerminalTextInputClient(this);
+        TextInputMethodClientRequested += (_, args) => args.Client = _imeClient;
         var menu = new ContextMenu();
         var copyItem = new MenuItem { Header = "复制" };
         copyItem.Click += (_, _) => _ = CopySelectionAsync();
@@ -110,6 +123,67 @@ public sealed class TerminalControl : Control
     public bool CopyOnSelect { get => _copyOnSelect; set => _copyOnSelect = value; }
     public bool RightClickPaste { get => _rightClickPaste; set => _rightClickPaste = value; }
 
+    public double Padding
+    {
+        get => _padding;
+        set
+        {
+            var next = Math.Clamp(value, 0, 32);
+            if (Math.Abs(_padding - next) < 0.001) return;
+            _padding = next;
+            ResetMetrics();
+            _imeClient.NotifyCursorRectangleChanged();
+        }
+    }
+
+    public double LineHeightFactor
+    {
+        get => _lineHeightFactor;
+        set
+        {
+            var next = Math.Clamp(value, 0.8, 2.0);
+            if (Math.Abs(_lineHeightFactor - next) < 0.001) return;
+            _lineHeightFactor = next;
+            ResetMetrics();
+            _imeClient.NotifyCursorRectangleChanged();
+        }
+    }
+
+    public string CursorShape
+    {
+        get => _cursorShape;
+        set
+        {
+            var next = value is "bar" or "underline" ? value : "block";
+            if (_cursorShape == next) return;
+            _cursorShape = next;
+            InvalidateVisual();
+        }
+    }
+
+    public bool CursorBlink
+    {
+        get => _cursorBlink;
+        set
+        {
+            if (_cursorBlink == value) return;
+            _cursorBlink = value;
+            UpdateBlinkTimer();
+            InvalidateVisual();
+        }
+    }
+
+    public bool IntenseBold
+    {
+        get => _intenseBold;
+        set
+        {
+            if (_intenseBold == value) return;
+            _intenseBold = value;
+            InvalidateVisual();
+        }
+    }
+
     public string ClipboardPolicy
     {
         get => _clipboardPolicy;
@@ -127,6 +201,23 @@ public sealed class TerminalControl : Control
         }
     }
 
+    public Rect GetImeCursorRect()
+    {
+        var term = _terminal;
+        if (term is null) return default;
+        EnsureMetrics();
+        var x = _scrollOffset == 0 ? _padding + term.CursorColumn * _cellWidth : _padding;
+        var y = _scrollOffset == 0 ? _padding + term.CursorRow * _cellHeight : _padding;
+        return new Rect(x, y, Math.Max(1, _cellWidth), Math.Max(1, _cellHeight));
+    }
+
+    public void SetPreeditText(string preeditText, int? cursorOffset)
+    {
+        _preeditText = preeditText ?? string.Empty;
+        _imeClient.NotifyCursorRectangleChanged();
+        InvalidateVisual();
+    }
+
     public TerminalEmulator? Terminal
     {
         get => _terminal;
@@ -138,7 +229,9 @@ public sealed class TerminalControl : Control
             if (_terminal is not null) _terminal.ClipboardWriteRequested += OnClipboardWriteRequested;
             _scrollOffset = 0;
             _selection = null;
+            _preeditText = string.Empty;
             _lastAlternateScreen = value?.IsAlternateScreen ?? false;
+            UpdateBlinkTimer();
             InvalidateVisual();
         }
     }
@@ -160,6 +253,43 @@ public sealed class TerminalControl : Control
         _cellHeight = 0;
         _lastCols = 0;
         _lastRows = 0;
+        InvalidateVisual();
+    }
+
+    private void UpdateBlinkTimer()
+    {
+        if (_cursorBlink && IsFocused && _terminal is not null)
+        {
+            if (_blinkTimer is null)
+            {
+                _blinkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(530) };
+                _blinkTimer.Tick += (_, _) =>
+                {
+                    _cursorOn = !_cursorOn;
+                    InvalidateVisual();
+                };
+            }
+            _cursorOn = true;
+            _blinkTimer.Start();
+        }
+        else
+        {
+            _blinkTimer?.Stop();
+            _cursorOn = true;
+        }
+    }
+
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        UpdateBlinkTimer();
+        InvalidateVisual();
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        UpdateBlinkTimer();
         InvalidateVisual();
     }
 
@@ -218,6 +348,7 @@ public sealed class TerminalControl : Control
             _scrollOffset = Math.Clamp(_scrollOffset, 0, term.ScrollbackCount);
             if (term.SynchronizedOutput) return;
         }
+        _imeClient.NotifyCursorRectangleChanged();
         InvalidateVisual();
     }
 
@@ -358,12 +489,13 @@ public sealed class TerminalControl : Control
         EnsureMetrics();
         if (_terminal is not null && _cellWidth > 0 && _cellHeight > 0)
         {
-            var cols = Math.Max(1, (int)(finalSize.Width / _cellWidth));
-            var rows = Math.Max(1, (int)(finalSize.Height / _cellHeight));
+            var cols = Math.Max(1, (int)(Math.Max(1, finalSize.Width - 2 * _padding) / _cellWidth));
+            var rows = Math.Max(1, (int)(Math.Max(1, finalSize.Height - 2 * _padding) / _cellHeight));
             if (cols != _lastCols || rows != _lastRows)
             {
                 _lastCols = cols;
                 _lastRows = rows;
+                _imeClient.NotifyCursorRectangleChanged();
                 Resized?.Invoke(cols, rows);
             }
         }
@@ -375,7 +507,7 @@ public sealed class TerminalControl : Control
         if (_cellWidth > 0) return;
         var sample = MakeText("M", _regularTypeface, ToColor(_colorScheme.Foreground));
         _cellWidth = Math.Max(1, sample.WidthIncludingTrailingWhitespace);
-        _cellHeight = Math.Max(1, Math.Ceiling(sample.Height));
+        _cellHeight = Math.Max(1, Math.Ceiling(sample.Height * _lineHeightFactor));
         _textOffsetY = Math.Max(0, (_cellHeight - sample.Height) / 2);
     }
 
@@ -407,8 +539,10 @@ public sealed class TerminalControl : Control
         var term = _terminal;
         if (term is null) return;
         EnsureMetrics();
-        var maxRows = Math.Min(term.Rows, (int)Math.Ceiling(height / _cellHeight));
-        var maxCols = Math.Min(term.Columns, (int)Math.Ceiling(width / _cellWidth));
+        var contentWidth = Math.Max(1, width - 2 * _padding);
+        var contentHeight = Math.Max(1, height - 2 * _padding);
+        var maxRows = Math.Min(term.Rows, (int)Math.Ceiling(contentHeight / _cellHeight));
+        var maxCols = Math.Min(term.Columns, (int)Math.Ceiling(contentWidth / _cellWidth));
         var top = TopLogicalLine(term);
 
         for (var row = 0; row < maxRows; row++)
@@ -416,7 +550,7 @@ public sealed class TerminalControl : Control
             var logical = top + row;
             if (logical < 0 || logical >= term.TotalLines) continue;
             var line = term.GetLogicalLine(logical);
-            var y = row * _cellHeight;
+            var y = _padding + row * _cellHeight;
             var col = 0;
             var selectionRange = SelectionColumnsForRow(logical, term.Columns);
             var searchRanges = SearchRangesForRow(logical);
@@ -437,10 +571,11 @@ public sealed class TerminalControl : Control
                     }
                     if (next.Style != style) break;
                     var nextSpan = Math.Max(1, next.Width);
+                    var x = _padding + col * _cellWidth;
                     if (bg != background)
-                        context.FillRectangle(Brush(bg), new Rect(col * _cellWidth, y, nextSpan * _cellWidth, _cellHeight));
+                        context.FillRectangle(Brush(bg), new Rect(x, y, nextSpan * _cellWidth, _cellHeight));
                     if (selectionRange is { } range && col >= range.From && col <= range.To)
-                        context.FillRectangle(Brush(selectionColor), new Rect(col * _cellWidth, y, nextSpan * _cellWidth, _cellHeight),
+                        context.FillRectangle(Brush(selectionColor), new Rect(x, y, nextSpan * _cellWidth, _cellHeight),
                             (float)_colorScheme.SelectionOpacity);
                     if (searchRanges.Count > 0)
                     {
@@ -448,7 +583,7 @@ public sealed class TerminalControl : Control
                         {
                             if (col < search.From || col > search.To) continue;
                             var highlight = search.Current ? Color.FromRgb(0xF9, 0x73, 0x16) : Color.FromRgb(0xFA, 0xCC, 0x15);
-                            context.FillRectangle(Brush(highlight), new Rect(col * _cellWidth, y, nextSpan * _cellWidth, _cellHeight), 0.5f);
+                            context.FillRectangle(Brush(highlight), new Rect(x, y, nextSpan * _cellWidth, _cellHeight), 0.5f);
                         }
                     }
                     text.Append(next.Text);
@@ -465,20 +600,44 @@ public sealed class TerminalControl : Control
                     };
                     var formatted = MakeText(text.ToString(), typeface, fg);
                     if (style.Underline) formatted.SetTextDecorations(TextDecorations.Underline);
-                    context.DrawText(formatted, new Point(startCol * _cellWidth, y + _textOffsetY));
+                    context.DrawText(formatted, new Point(_padding + startCol * _cellWidth, y + _textOffsetY));
                 }
             }
         }
 
-        if (_scrollOffset == 0 && term.CursorVisible && term.CursorRow < maxRows && term.CursorColumn < maxCols && IsFocused)
+        if (!string.IsNullOrEmpty(_preeditText) && _scrollOffset == 0)
         {
-            var x = term.CursorColumn * _cellWidth;
-            var y = term.CursorRow * _cellHeight;
-            context.FillRectangle(Brush(ToColor(_colorScheme.Cursor)), new Rect(x, y, _cellWidth, _cellHeight), 0.85f);
-            var cell = term.GetCell(term.CursorRow, term.CursorColumn);
-            var ch = cell.IsContinuation || string.IsNullOrEmpty(cell.Text) ? " " : cell.Text;
-            var text = MakeText(ch, _regularTypeface, background);
-            context.DrawText(text, new Point(x, y + _textOffsetY));
+            var px = _padding + Math.Clamp(term.CursorColumn, 0, Math.Max(0, maxCols - 1)) * _cellWidth;
+            var py = _padding + Math.Clamp(term.CursorRow, 0, Math.Max(0, maxRows - 1)) * _cellHeight;
+            var preeditFormatted = MakeText(_preeditText, _regularTypeface, background);
+            var boxWidth = Math.Min(Math.Max(_cellWidth, preeditFormatted.Width + 6), Math.Max(_cellWidth, width - px - _padding));
+            context.FillRectangle(Brush(selectionColor), new Rect(px, py, boxWidth, _cellHeight), 0.9f);
+            context.DrawText(preeditFormatted, new Point(px + 2, py + _textOffsetY));
+        }
+
+        if (_scrollOffset == 0 && term.CursorVisible && term.CursorRow < maxRows && term.CursorColumn < maxCols &&
+            IsFocused && (!_cursorBlink || _cursorOn))
+        {
+            var x = _padding + term.CursorColumn * _cellWidth;
+            var y = _padding + term.CursorRow * _cellHeight;
+            var cursorBrush = Brush(ToColor(_colorScheme.Cursor));
+            if (_cursorShape == "bar")
+            {
+                context.FillRectangle(cursorBrush, new Rect(x, y, Math.Max(2, _cellWidth * 0.15), _cellHeight), 0.9f);
+            }
+            else if (_cursorShape == "underline")
+            {
+                var thickness = Math.Max(2, _cellHeight * 0.15);
+                context.FillRectangle(cursorBrush, new Rect(x, y + _cellHeight - thickness, _cellWidth, thickness), 0.9f);
+            }
+            else
+            {
+                context.FillRectangle(cursorBrush, new Rect(x, y, _cellWidth, _cellHeight), 0.85f);
+                var cell = term.GetCell(term.CursorRow, term.CursorColumn);
+                var ch = cell.IsContinuation || string.IsNullOrEmpty(cell.Text) ? " " : cell.Text;
+                var text = MakeText(ch, _regularTypeface, background);
+                context.DrawText(text, new Point(x, y + _textOffsetY));
+            }
         }
 
         if (_scrollOffset > 0)
@@ -521,7 +680,10 @@ public sealed class TerminalControl : Control
 
     private (Color Fg, Color Bg) ResolvePair(TerminalStyle style)
     {
-        var fg = ResolveColor(style.Foreground, ToColor(_colorScheme.Foreground));
+        var foreground = style.Foreground;
+        if (_intenseBold && style.Bold && foreground.Kind == TerminalColorKind.Indexed && foreground.Index < 8)
+            foreground = TerminalColor.Indexed((byte)(foreground.Index + 8));
+        var fg = ResolveColor(foreground, ToColor(_colorScheme.Foreground));
         var bg = ResolveColor(style.Background, ToColor(_colorScheme.Background));
         if (style.Inverse) (fg, bg) = (bg, fg);
         if (style.Dim) fg = Color.FromArgb(180, fg.R, fg.G, fg.B);
@@ -557,11 +719,31 @@ public sealed class TerminalControl : Control
     {
         var term = _terminal!;
         EnsureMetrics();
-        var col = Math.Clamp((int)(point.X / _cellWidth), 0, Math.Max(0, term.Columns - 1));
-        var row = Math.Clamp((int)(point.Y / _cellHeight), 0, Math.Max(0, term.Rows - 1));
+        var col = Math.Clamp((int)((point.X - _padding) / _cellWidth), 0, Math.Max(0, term.Columns - 1));
+        var row = Math.Clamp((int)((point.Y - _padding) / _cellHeight), 0, Math.Max(0, term.Rows - 1));
         var logical = TopLogicalLine(term) + row;
         logical = Math.Clamp(logical, 0, Math.Max(0, term.TotalLines - 1));
         return (logical, col);
+    }
+
+    private (int Col, int Row) MouseCell(TerminalEmulator term, Point position)
+    {
+        EnsureMetrics();
+        var col = Math.Clamp((int)((position.X - _padding) / _cellWidth), 0, Math.Max(0, term.Columns - 1));
+        var row = Math.Clamp((int)((position.Y - _padding) / _cellHeight), 0, Math.Max(0, term.Rows - 1));
+        return (col, row);
+    }
+
+    private void SendMouse(TerminalEmulator term, int button, int col, int row, bool release = false,
+        KeyModifiers modifiers = KeyModifiers.None, bool motion = false)
+    {
+        var mods = ToModifiers(modifiers);
+        if (term.MouseSgrEncoding)
+            Send(TerminalInput.EncodeMouse(button, col, row, release, sgr: true, mods, motion));
+        else if (term.MouseUrxvtEncoding)
+            Send(TerminalInput.EncodeMouseUrxvt(button, col, row, release, mods, motion));
+        else
+            Send(TerminalInput.EncodeMouse(button, col, row, release, sgr: false, mods, motion));
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -571,10 +753,30 @@ public sealed class TerminalControl : Control
         var term = _terminal;
         if (term is null) { e.Handled = true; return; }
         var point = e.GetCurrentPoint(this);
+        var shiftHeld = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         if (point.Properties.IsRightButtonPressed)
         {
-            if (_rightClickPaste) _ = PasteFromClipboardAsync();
+            if (term.MouseReporting && !shiftHeld)
+            {
+                var (rc, rr) = MouseCell(term, point.Position);
+                _mouseButton = 2;
+                _mouseButtonDown = true;
+                SendMouse(term, 2, rc, rr, modifiers: e.KeyModifiers);
+            }
+            else if (_rightClickPaste) _ = PasteFromClipboardAsync();
             else ContextMenu?.Open(this);
+            e.Handled = true;
+            return;
+        }
+        if (point.Properties.IsMiddleButtonPressed)
+        {
+            if (term.MouseReporting && !shiftHeld)
+            {
+                var (mc, mr) = MouseCell(term, point.Position);
+                _mouseButton = 1;
+                _mouseButtonDown = true;
+                SendMouse(term, 1, mc, mr, modifiers: e.KeyModifiers);
+            }
             e.Handled = true;
             return;
         }
@@ -587,13 +789,12 @@ public sealed class TerminalControl : Control
             e.Handled = true;
             return;
         }
-        if (term.MouseReporting && (e.KeyModifiers & KeyModifiers.Shift) == 0)
+        if (term.MouseReporting && !shiftHeld)
         {
-            var col = Math.Clamp((int)(point.Position.X / _cellWidth), 0, Math.Max(0, term.Columns - 1));
-            var row = Math.Clamp((int)(point.Position.Y / _cellHeight), 0, Math.Max(0, term.Rows - 1));
+            var (col, row) = MouseCell(term, point.Position);
             _mouseButton = 0;
             _mouseButtonDown = true;
-            Send(TerminalInput.EncodeMouse(0, col, row, release: false, sgr: term.MouseSgrEncoding, modifiers: ToModifiers(e.KeyModifiers)));
+            SendMouse(term, 0, col, row, modifiers: e.KeyModifiers);
             e.Handled = true;
             return;
         }
@@ -617,13 +818,12 @@ public sealed class TerminalControl : Control
         base.OnPointerMoved(e);
         if (_terminal is { } movingTerm && movingTerm.MouseReporting && !_selecting)
         {
-            var col = Math.Clamp((int)(e.GetPosition(this).X / _cellWidth), 0, Math.Max(0, movingTerm.Columns - 1));
-            var row = Math.Clamp((int)(e.GetPosition(this).Y / _cellHeight), 0, Math.Max(0, movingTerm.Rows - 1));
+            var (col, row) = MouseCell(movingTerm, e.GetPosition(this));
             if ((_mouseButtonDown || movingTerm.MouseAnyMotion) && (_lastMouseCell != (col, row)))
             {
                 _lastMouseCell = (col, row);
-                var button = 32 + (_mouseButtonDown ? _mouseButton : 3);
-                Send(TerminalInput.EncodeMouse(button, col, row, release: false, sgr: movingTerm.MouseSgrEncoding, modifiers: ToModifiers(e.KeyModifiers)));
+                SendMouse(movingTerm, _mouseButtonDown ? _mouseButton : 3, col, row,
+                    modifiers: e.KeyModifiers, motion: true);
             }
         }
         if (!_selecting || _terminal is null) return;
@@ -645,9 +845,8 @@ public sealed class TerminalControl : Control
         if (_mouseButtonDown && _terminal is { MouseReporting: true } mouseTerm)
         {
             _mouseButtonDown = false;
-            var col = Math.Clamp((int)(e.GetPosition(this).X / _cellWidth), 0, Math.Max(0, mouseTerm.Columns - 1));
-            var row = Math.Clamp((int)(e.GetPosition(this).Y / _cellHeight), 0, Math.Max(0, mouseTerm.Rows - 1));
-            Send(TerminalInput.EncodeMouse(_mouseButton, col, row, release: true, sgr: mouseTerm.MouseSgrEncoding, modifiers: ToModifiers(e.KeyModifiers)));
+            var (col, row) = MouseCell(mouseTerm, e.GetPosition(this));
+            SendMouse(mouseTerm, _mouseButton, col, row, release: true, modifiers: e.KeyModifiers);
             e.Handled = true;
             return;
         }
@@ -676,9 +875,8 @@ public sealed class TerminalControl : Control
         }
         if (term.MouseReporting && (e.KeyModifiers & KeyModifiers.Shift) == 0)
         {
-            var col = Math.Clamp((int)(e.GetPosition(this).X / _cellWidth), 0, Math.Max(0, term.Columns - 1));
-            var row = Math.Clamp((int)(e.GetPosition(this).Y / _cellHeight), 0, Math.Max(0, term.Rows - 1));
-            Send(TerminalInput.EncodeMouse(delta > 0 ? 64 : 65, col, row, release: false, sgr: term.MouseSgrEncoding, modifiers: ToModifiers(e.KeyModifiers)));
+            var (col, row) = MouseCell(term, e.GetPosition(this));
+            SendMouse(term, delta > 0 ? 64 : 65, col, row, modifiers: e.KeyModifiers);
             e.Handled = true;
             return;
         }

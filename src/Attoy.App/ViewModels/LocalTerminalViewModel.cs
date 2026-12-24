@@ -31,25 +31,37 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
         try
         {
             var shells = LocalShellDetector.Detect();
-            if (shells.Count == 0)
+            var customPath = Preferences.LocalShellPath;
+            LocalShellInfo shell;
+            IReadOnlyList<string> args;
+            if (!string.IsNullOrWhiteSpace(customPath) && File.Exists(customPath))
             {
-                Post(() => StatusText = "未检测到可用 Shell（/bin/sh、/bin/bash 等）。");
-                return;
+                shell = new LocalShellInfo("custom", "自定义 Shell", customPath, ShellArguments.Split(Preferences.LocalShellArgs));
+                args = shell.Args;
             }
-            var shell = shells[0];
-            if (!string.IsNullOrWhiteSpace(_launch?.LocalShell))
+            else
             {
-                var requested = _launch!.LocalShell!;
-                var match = shells.FirstOrDefault(candidate =>
-                    candidate.Id.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
-                    candidate.Name.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
-                    candidate.Path.Equals(requested, StringComparison.OrdinalIgnoreCase));
-                if (match is not null) shell = match;
+                if (shells.Count == 0)
+                {
+                    Post(() => StatusText = "未检测到可用 Shell（/bin/sh、/bin/bash 等）。");
+                    return;
+                }
+                shell = shells[0];
+                if (!string.IsNullOrWhiteSpace(_launch?.LocalShell))
+                {
+                    var requested = _launch!.LocalShell!;
+                    var match = shells.FirstOrDefault(candidate =>
+                        candidate.Id.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
+                        candidate.Name.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
+                        candidate.Path.Equals(requested, StringComparison.OrdinalIgnoreCase));
+                    if (match is not null) shell = match;
+                }
+                args = shell.Args;
             }
             var session = await LocalPtySession.StartAsync(new LocalShellOptions
             {
                 Shell = shell.Path,
-                Args = shell.Args,
+                Args = args,
                 WorkingDirectory = _launch?.Directory,
                 Columns = Engine.Columns,
                 Rows = Engine.Rows,

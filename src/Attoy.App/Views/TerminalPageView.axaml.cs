@@ -63,6 +63,11 @@ public partial class TerminalPageView : UserControl
         Terminal.CopyOnSelect = preferences.CopyOnSelect;
         Terminal.RightClickPaste = preferences.RightClickPaste;
         Terminal.ClipboardPolicy = preferences.ClipboardPolicy;
+        Terminal.Padding = preferences.Padding;
+        Terminal.LineHeightFactor = preferences.LineHeightFactor;
+        Terminal.CursorShape = preferences.CursorShape;
+        Terminal.CursorBlink = preferences.CursorBlink;
+        Terminal.IntenseBold = preferences.IntenseBold;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

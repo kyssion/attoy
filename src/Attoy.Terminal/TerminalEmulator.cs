@@ -12,6 +12,7 @@ public sealed class TerminalEmulator
     private sealed class ScreenBuffer
     {
         public TerminalCell[][] Lines;
+        public bool[] Wrapped;
         public int Columns { get; private set; }
         public int Rows { get; private set; }
 
@@ -20,6 +21,7 @@ public sealed class TerminalEmulator
             Columns = columns;
             Rows = rows;
             Lines = new TerminalCell[rows][];
+            Wrapped = new bool[rows];
             for (var i = 0; i < rows; i++) Lines[i] = NewLine(columns, default);
         }
 
@@ -32,14 +34,31 @@ public sealed class TerminalEmulator
 
         public void Clear(TerminalStyle style)
         {
-            for (var i = 0; i < Rows; i++) Lines[i] = NewLine(Columns, style);
+            for (var i = 0; i < Rows; i++)
+            {
+                Lines[i] = NewLine(Columns, style);
+                Wrapped[i] = false;
+            }
         }
 
-        public void ClearLine(int row, TerminalStyle style) => Lines[row] = NewLine(Columns, style);
+        public void ClearLine(int row, TerminalStyle style)
+        {
+            Lines[row] = NewLine(Columns, style);
+            Wrapped[row] = false;
+        }
+
+        public void Replace(TerminalCell[][] lines, bool[] wrapped, int columns, int rows)
+        {
+            Lines = lines;
+            Wrapped = wrapped;
+            Columns = columns;
+            Rows = rows;
+        }
 
         public void Resize(int columns, int rows)
         {
             var next = new TerminalCell[rows][];
+            var nextWrapped = new bool[rows];
             for (var r = 0; r < rows; r++)
             {
                 var line = NewLine(columns, default);
@@ -47,10 +66,12 @@ public sealed class TerminalEmulator
                 {
                     var old = Lines[r];
                     Array.Copy(old, line, Math.Min(columns, old.Length));
+                    nextWrapped[r] = columns >= Columns && Wrapped[r];
                 }
                 next[r] = line;
             }
             Lines = next;
+            Wrapped = nextWrapped;
             Columns = columns;
             Rows = rows;
         }
@@ -71,6 +92,7 @@ public sealed class TerminalEmulator
     private readonly Decoder _decoder = new UTF8Encoding(false, false).GetDecoder();
     private readonly Queue<byte[]> _responses = new();
     private readonly List<TerminalCell[]> _scrollback = [];
+    private readonly List<bool> _scrollbackWrapped = [];
     private int _scrollbackLimit;
     private ScreenBuffer _main;
     private ScreenBuffer _alt;
@@ -89,6 +111,7 @@ public sealed class TerminalEmulator
     private readonly StringBuilder _params = new();
     private readonly StringBuilder _oscText = new();
     private Rune _lastPrinted = new(' ');
+    private string? _currentLink;
 
     public TerminalEmulator(int columns, int rows, int scrollbackLimit = 5000)
     {
@@ -122,6 +145,7 @@ public sealed class TerminalEmulator
     public bool MouseButtonMotion { get; private set; }
     public bool MouseAnyMotion { get; private set; }
     public bool MouseSgrEncoding { get; private set; }
+    public bool MouseUrxvtEncoding { get; private set; }
     public TerminalStyle CurrentStyle => _style;
 
     public event Action<string>? TitleChanged;
@@ -214,6 +238,17 @@ public sealed class TerminalEmulator
     {
         if (columns < 1) columns = 1;
         if (rows < 1) rows = 1;
+        if (!_onAlt && columns != _main.Columns)
+        {
+            ReflowMain(columns, rows);
+            _alt.Resize(columns, rows);
+            _scrollTop = 0;
+            _scrollBottom = rows - 1;
+            _pendingWrap = false;
+            _savedCursor.Row = Math.Clamp(_savedCursor.Row, 0, rows - 1);
+            _savedCursor.Col = Math.Clamp(_savedCursor.Col, 0, columns - 1);
+            return;
+        }
         _main.Resize(columns, rows);
         _alt.Resize(columns, rows);
         _scrollTop = 0;
@@ -223,6 +258,131 @@ public sealed class TerminalEmulator
         _savedCursor.Row = Math.Clamp(_savedCursor.Row, 0, rows - 1);
         _savedCursor.Col = Math.Clamp(_savedCursor.Col, 0, columns - 1);
         _pendingWrap = false;
+    }
+
+    private static bool IsDefaultBlank(TerminalCell[] line)
+    {
+        foreach (var cell in line)
+            if (!cell.IsBlank || cell.Style != default || cell.Link is not null) return false;
+        return true;
+    }
+
+    private static bool IsTrimmableBlank(TerminalCell cell) =>
+        cell.IsBlank && cell.Style == default && cell.Link is null;
+
+    private void ReflowMain(int newColumns, int newRows)
+    {
+        var oldScroll = _scrollback.Count;
+        var oldMainRows = _main.Rows;
+        var totalRows = oldScroll + oldMainRows;
+        var cursorAbs = oldScroll + _row;
+        var lastRow = totalRows - 1;
+        while (lastRow > cursorAbs)
+        {
+            var line = lastRow < oldScroll ? _scrollback[lastRow] : _main.Lines[lastRow - oldScroll];
+            var wrapped = lastRow < oldScroll ? _scrollbackWrapped[lastRow] : _main.Wrapped[lastRow - oldScroll];
+            if (!wrapped && IsDefaultBlank(line)) lastRow--;
+            else break;
+        }
+        var paragraphs = new List<List<TerminalCell>>();
+        var current = new List<TerminalCell>();
+        var cursorParagraph = -1;
+        var cursorOffsetInParagraph = 0;
+        for (var i = 0; i <= lastRow; i++)
+        {
+            var line = i < oldScroll ? _scrollback[i] : _main.Lines[i - oldScroll];
+            var wrapped = i < oldScroll ? _scrollbackWrapped[i] : _main.Wrapped[i - oldScroll];
+            var len = line.Length;
+            while (len > 0 && IsTrimmableBlank(line[len - 1])) len--;
+            if (i == cursorAbs && cursorParagraph < 0)
+            {
+                cursorParagraph = paragraphs.Count;
+                cursorOffsetInParagraph = current.Count + Math.Min(_col, len);
+            }
+            for (var c = 0; c < len; c++) current.Add(line[c]);
+            if (!wrapped)
+            {
+                paragraphs.Add(current);
+                current = new List<TerminalCell>();
+            }
+        }
+        if (current.Count > 0) paragraphs.Add(current);
+        if (paragraphs.Count == 0) paragraphs.Add([]);
+        if (cursorParagraph < 0)
+        {
+            cursorParagraph = paragraphs.Count - 1;
+            cursorOffsetInParagraph = paragraphs[^1].Count;
+        }
+
+        var newLines = new List<TerminalCell[]>();
+        var newWrapped = new List<bool>();
+        var newCursorLine = 0;
+        var newCursorCol = 0;
+        var cursorMapped = false;
+        for (var p = 0; p < paragraphs.Count; p++)
+        {
+            var cells = paragraphs[p];
+            if (cells.Count == 0)
+            {
+                newLines.Add(ScreenBuffer.NewLine(newColumns, default));
+                newWrapped.Add(false);
+                if (p == cursorParagraph)
+                {
+                    newCursorLine = newLines.Count - 1;
+                    newCursorCol = 0;
+                    cursorMapped = true;
+                }
+                continue;
+            }
+            var pos = 0;
+            while (pos < cells.Count)
+            {
+                var take = Math.Min(newColumns, cells.Count - pos);
+                if (pos + take < cells.Count && take > 0 && cells[pos + take - 1].Width == 2) take--;
+                if (take <= 0) take = 1;
+                var line = ScreenBuffer.NewLine(newColumns, default);
+                for (var c = 0; c < take; c++) line[c] = cells[pos + c];
+                newLines.Add(line);
+                var continues = pos + take < cells.Count;
+                newWrapped.Add(continues);
+                if (p == cursorParagraph && !cursorMapped && (cursorOffsetInParagraph < pos + take || !continues))
+                {
+                    newCursorLine = newLines.Count - 1;
+                    newCursorCol = Math.Clamp(cursorOffsetInParagraph - pos, 0, newColumns - 1);
+                    cursorMapped = true;
+                }
+                pos += take;
+            }
+        }
+        var totalNew = newLines.Count;
+        var screenStart = Math.Max(0, totalNew - newRows);
+        var scrollCount = Math.Min(screenStart, _scrollbackLimit);
+        var scrollSkip = screenStart - scrollCount;
+        _scrollback.Clear();
+        _scrollbackWrapped.Clear();
+        for (var i = scrollSkip; i < screenStart; i++)
+        {
+            _scrollback.Add(newLines[i]);
+            _scrollbackWrapped.Add(newWrapped[i]);
+        }
+        var screenLines = new TerminalCell[newRows][];
+        var screenWrapped = new bool[newRows];
+        for (var r = 0; r < newRows; r++)
+        {
+            var index = screenStart + r;
+            if (index < totalNew)
+            {
+                screenLines[r] = newLines[index];
+                screenWrapped[r] = newWrapped[index];
+            }
+            else
+            {
+                screenLines[r] = ScreenBuffer.NewLine(newColumns, default);
+            }
+        }
+        _main.Replace(screenLines, screenWrapped, newColumns, newRows);
+        _row = newCursorLine >= screenStart ? Math.Min(newRows - 1, newCursorLine - screenStart) : 0;
+        _col = Math.Clamp(newCursorCol, 0, newColumns - 1);
     }
 
     private void ProcessRune(Rune rune)
@@ -297,6 +457,7 @@ public sealed class TerminalEmulator
             case 0x0a: // LF
             case 0x0b:
             case 0x0c:
+                _active.Wrapped[_row] = false;
                 LineFeed();
                 return;
             case 0x0d: // CR
@@ -323,6 +484,7 @@ public sealed class TerminalEmulator
         {
             if (AutoWrap)
             {
+                _active.Wrapped[_row] = true;
                 _col = 0;
                 LineFeed();
             }
@@ -336,6 +498,7 @@ public sealed class TerminalEmulator
             if (AutoWrap)
             {
                 ClearCell(_row, _col);
+                _active.Wrapped[_row] = true;
                 _col = 0;
                 LineFeed();
             }
@@ -353,7 +516,7 @@ public sealed class TerminalEmulator
         ClearCell(_row, _col);
         if (width == 2 && _col + 1 < Columns) ClearCell(_row, _col + 1);
         line = _active.Lines[_row];
-        line[_col] = new TerminalCell(rune.ToString(), width, _style);
+        line[_col] = new TerminalCell(rune.ToString(), width, _style, _currentLink);
         if (width == 2 && _col + 1 < Columns)
             line[_col + 1] = TerminalCell.Continuation(_style);
         _lastPrinted = rune;
@@ -417,14 +580,24 @@ public sealed class TerminalEmulator
         for (var i = 0; i < count; i++)
         {
             var top = _active.Lines[_scrollTop];
+            var topWrapped = _active.Wrapped[_scrollTop];
             if (_scrollTop == 0 && !_onAlt && _scrollbackLimit > 0)
             {
                 _scrollback.Add(top);
-                if (_scrollback.Count > _scrollbackLimit) _scrollback.RemoveAt(0);
+                _scrollbackWrapped.Add(topWrapped);
+                if (_scrollback.Count > _scrollbackLimit)
+                {
+                    _scrollback.RemoveAt(0);
+                    _scrollbackWrapped.RemoveAt(0);
+                }
             }
             for (var r = _scrollTop; r < _scrollBottom; r++)
+            {
                 _active.Lines[r] = _active.Lines[r + 1];
+                _active.Wrapped[r] = _active.Wrapped[r + 1];
+            }
             _active.Lines[_scrollBottom] = ScreenBuffer.NewLine(Columns, default);
+            _active.Wrapped[_scrollBottom] = false;
         }
     }
 
@@ -434,8 +607,12 @@ public sealed class TerminalEmulator
         for (var i = 0; i < count; i++)
         {
             for (var r = _scrollBottom; r > _scrollTop; r--)
+            {
                 _active.Lines[r] = _active.Lines[r - 1];
+                _active.Wrapped[r] = _active.Wrapped[r - 1];
+            }
             _active.Lines[_scrollTop] = ScreenBuffer.NewLine(Columns, default);
+            _active.Wrapped[_scrollTop] = false;
         }
     }
 
@@ -665,6 +842,7 @@ public sealed class TerminalEmulator
             case 1002: MouseButtonMotion = on; if (on) { MouseReporting = true; MouseAnyMotion = false; } break;
             case 1003: MouseAnyMotion = on; if (on) { MouseReporting = true; MouseButtonMotion = true; } break;
             case 1006: MouseSgrEncoding = on; break;
+            case 1015: MouseUrxvtEncoding = on; if (on) MouseReporting = true; break;
             case 2026: SynchronizedOutput = on; break;
         }
     }
@@ -764,6 +942,7 @@ public sealed class TerminalEmulator
             case 3:
                 for (var r = 0; r < Rows; r++) _active.ClearLine(r, EraseStyle());
                 _scrollback.Clear();
+                _scrollbackWrapped.Clear();
                 break;
         }
     }
@@ -799,8 +978,12 @@ public sealed class TerminalEmulator
         for (var i = 0; i < count; i++)
         {
             for (var r = _scrollBottom; r > _row; r--)
+            {
                 _active.Lines[r] = _active.Lines[r - 1];
+                _active.Wrapped[r] = _active.Wrapped[r - 1];
+            }
             _active.Lines[_row] = ScreenBuffer.NewLine(Columns, default);
+            _active.Wrapped[_row] = false;
         }
         _pendingWrap = false;
     }
@@ -812,8 +995,12 @@ public sealed class TerminalEmulator
         for (var i = 0; i < count; i++)
         {
             for (var r = _row; r < _scrollBottom; r++)
+            {
                 _active.Lines[r] = _active.Lines[r + 1];
+                _active.Wrapped[r] = _active.Wrapped[r + 1];
+            }
             _active.Lines[_scrollBottom] = ScreenBuffer.NewLine(Columns, default);
+            _active.Wrapped[_scrollBottom] = false;
         }
         _pendingWrap = false;
     }
@@ -868,7 +1055,18 @@ public sealed class TerminalEmulator
             case "52":
                 HandleOsc52(body);
                 break;
+            case "8":
+                HandleOsc8(body);
+                break;
         }
+    }
+
+    private void HandleOsc8(string body)
+    {
+        var separator = body.IndexOf(';');
+        if (separator < 0) return;
+        var uri = body[(separator + 1)..].Trim();
+        _currentLink = uri.Length is > 0 and <= 2048 && !uri.Any(char.IsControl) ? uri : null;
     }
 
     private void HandleOsc52(string body)
@@ -912,7 +1110,9 @@ public sealed class TerminalEmulator
         MouseButtonMotion = false;
         MouseAnyMotion = false;
         MouseSgrEncoding = false;
+        MouseUrxvtEncoding = false;
         SynchronizedOutput = false;
+        _currentLink = null;
         Title = string.Empty;
     }
 }

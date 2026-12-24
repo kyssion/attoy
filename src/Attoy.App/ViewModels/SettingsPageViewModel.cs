@@ -9,6 +9,7 @@ public sealed record ThemeOption(string Value, string Label);
 public sealed record TerminalSchemeOption(string Value, string Label);
 public sealed record FontSizeOption(int Value, string Label);
 public sealed record ScrollbackOption(int Value, string Label);
+public sealed record CursorShapeOption(string Value, string Label);
 
 public sealed partial class SettingsPageViewModel : PageViewModel
 {
@@ -50,6 +51,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new ThemeOption("ask", "询问后写入"),
             new ThemeOption("allow", "允许写入"),
         ];
+        CursorShapeOptions =
+        [
+            new CursorShapeOption("block", "方块"),
+            new CursorShapeOption("bar", "竖线"),
+            new CursorShapeOption("underline", "下划线"),
+        ];
         _loading = true;
         var stored = settings.GetString("theme");
         _selectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == stored) ?? ThemeOptions[0];
@@ -64,6 +71,18 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _rightClickPaste = settings.GetBool("terminal_right_click_paste");
         var clipboardPolicy = settings.GetString("terminal_clipboard");
         _selectedClipboardPolicy = ClipboardPolicyOptions.FirstOrDefault(option => option.Value == clipboardPolicy) ?? ClipboardPolicyOptions[1];
+        _terminalFontFamily = settings.GetString("terminal_font_family");
+        _terminalPaddingText = settings.GetInt("terminal_padding").ToString();
+        double lineHeight;
+        try { lineHeight = settings.Get<double>("terminal_line_height"); }
+        catch (Exception) { lineHeight = 1.0; }
+        _terminalLineHeightText = lineHeight.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        var cursorShape = settings.GetString("terminal_cursor_shape");
+        _selectedCursorShape = CursorShapeOptions.FirstOrDefault(option => option.Value == cursorShape) ?? CursorShapeOptions[0];
+        _cursorBlink = settings.GetBool("terminal_cursor_blink");
+        _intenseBold = settings.GetBool("terminal_intense_bold");
+        _localShellPath = settings.GetString("local_shell_path");
+        _localShellArgs = settings.GetString("local_shell_args");
         _loading = false;
     }
 
@@ -74,6 +93,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public IReadOnlyList<FontSizeOption> FontSizeOptions { get; }
     public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; }
     public IReadOnlyList<ThemeOption> ClipboardPolicyOptions { get; }
+    public IReadOnlyList<CursorShapeOption> CursorShapeOptions { get; }
     public string DataDirectory { get; init; } = string.Empty;
     public string LanguageValue => _settings.GetString("language");
     public string TerminalFontSize => _settings.GetInt("terminal_font_size").ToString();
@@ -129,6 +149,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _copyOnSelect;
     [ObservableProperty] private bool _rightClickPaste;
     [ObservableProperty] private ThemeOption _selectedClipboardPolicy;
+    [ObservableProperty] private string _terminalFontFamily;
+    [ObservableProperty] private string _terminalPaddingText;
+    [ObservableProperty] private string _terminalLineHeightText;
+    [ObservableProperty] private CursorShapeOption _selectedCursorShape;
+    [ObservableProperty] private bool _cursorBlink;
+    [ObservableProperty] private bool _intenseBold;
+    [ObservableProperty] private string _localShellPath;
+    [ObservableProperty] private string _localShellArgs;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isRemovePasswordConfirming;
 
@@ -195,6 +223,57 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveTerminalPreference("terminal_clipboard", value.Value);
     }
 
+    partial void OnTerminalFontFamilyChanged(string value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("terminal_font_family", (value ?? string.Empty).Trim());
+    }
+
+    partial void OnTerminalPaddingTextChanged(string value)
+    {
+        if (_loading) return;
+        if (int.TryParse((value ?? string.Empty).Trim(), out var padding) && padding is >= 0 and <= 32)
+            SaveTerminalPreference("terminal_padding", padding);
+    }
+
+    partial void OnTerminalLineHeightTextChanged(string value)
+    {
+        if (_loading) return;
+        if (double.TryParse((value ?? string.Empty).Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var height) && height is >= 0.8 and <= 2.0)
+            SaveTerminalPreference("terminal_line_height", height);
+    }
+
+    partial void OnSelectedCursorShapeChanged(CursorShapeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveTerminalPreference("terminal_cursor_shape", value.Value);
+    }
+
+    partial void OnCursorBlinkChanged(bool value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("terminal_cursor_blink", value);
+    }
+
+    partial void OnIntenseBoldChanged(bool value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("terminal_intense_bold", value);
+    }
+
+    partial void OnLocalShellPathChanged(string value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("local_shell_path", (value ?? string.Empty).Trim());
+    }
+
+    partial void OnLocalShellArgsChanged(string value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("local_shell_args", (value ?? string.Empty).Trim());
+    }
+
     private void SaveTerminalPreference<T>(string key, T value)
     {
         try
@@ -221,6 +300,18 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         RightClickPaste = _settings.GetBool("terminal_right_click_paste");
         var clipboardPolicy = _settings.GetString("terminal_clipboard");
         SelectedClipboardPolicy = ClipboardPolicyOptions.FirstOrDefault(option => option.Value == clipboardPolicy) ?? ClipboardPolicyOptions[1];
+        TerminalFontFamily = _settings.GetString("terminal_font_family");
+        TerminalPaddingText = _settings.GetInt("terminal_padding").ToString();
+        double lineHeight;
+        try { lineHeight = _settings.Get<double>("terminal_line_height"); }
+        catch (Exception) { lineHeight = 1.0; }
+        TerminalLineHeightText = lineHeight.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        var cursorShape = _settings.GetString("terminal_cursor_shape");
+        SelectedCursorShape = CursorShapeOptions.FirstOrDefault(option => option.Value == cursorShape) ?? CursorShapeOptions[0];
+        CursorBlink = _settings.GetBool("terminal_cursor_blink");
+        IntenseBold = _settings.GetBool("terminal_intense_bold");
+        LocalShellPath = _settings.GetString("local_shell_path");
+        LocalShellArgs = _settings.GetString("local_shell_args");
         _loading = false;
     }
 
@@ -356,6 +447,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
                          "terminal_font_size", "terminal_font_family", "terminal_scrollback",
                          "terminal_scrollback_unlimited", "terminal_copy_on_select", "terminal_right_click_paste",
                          "terminal_clipboard", "terminal_scheme_dark", "terminal_scheme_light",
+                         "terminal_padding", "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink",
+                         "terminal_intense_bold", "local_shell_path", "local_shell_args",
                      })
             {
                 _settings.Reset(key);

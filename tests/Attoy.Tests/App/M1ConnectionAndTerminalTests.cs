@@ -134,6 +134,13 @@ public sealed class TerminalPreferencesAndEncodingTests
         _settings.Set("terminal_copy_on_select", true);
         _settings.Set("terminal_right_click_paste", true);
         _settings.Set("terminal_clipboard", "allow");
+        _settings.Set("terminal_padding", 8);
+        _settings.Set("terminal_line_height", 1.25);
+        _settings.Set("terminal_cursor_shape", "bar");
+        _settings.Set("terminal_cursor_blink", true);
+        _settings.Set("terminal_intense_bold", false);
+        _settings.Set("local_shell_path", "/bin/zsh");
+        _settings.Set("local_shell_args", "-l -i");
         var prefs = TerminalPreferences.FromSettings(_settings);
         Assert.AreEqual(18, prefs.FontSize);
         Assert.AreEqual("JetBrains Mono", prefs.FontFamily);
@@ -141,6 +148,14 @@ public sealed class TerminalPreferencesAndEncodingTests
         Assert.IsTrue(prefs.CopyOnSelect);
         Assert.IsTrue(prefs.RightClickPaste);
         Assert.AreEqual("allow", prefs.ClipboardPolicy);
+        Assert.AreEqual(8, prefs.Padding);
+        Assert.AreEqual(1.25, prefs.LineHeightFactor);
+        Assert.AreEqual("bar", prefs.CursorShape);
+        Assert.IsTrue(prefs.CursorBlink);
+        Assert.IsFalse(prefs.IntenseBold);
+        Assert.AreEqual("/bin/zsh", prefs.LocalShellPath);
+        Assert.AreEqual("-l -i", prefs.LocalShellArgs);
+        CollectionAssert.AreEqual(new[] { "-l", "-i", "a b", "c\"d" }, ShellArguments.Split("-l -i 'a b' \"c\\\"d\"").ToArray());
     }
 
     [TestMethod]
@@ -179,7 +194,23 @@ public sealed class TerminalPreferencesAndEncodingTests
         Assert.IsTrue(_settings.GetBool("terminal_right_click_paste"));
         vm.SelectedClipboardPolicy = vm.ClipboardPolicyOptions.First(option => option.Value == "allow");
         Assert.AreEqual("allow", _settings.GetString("terminal_clipboard"));
-        Assert.AreEqual(6, changed);
+        vm.TerminalFontFamily = "JetBrains Mono";
+        vm.TerminalPaddingText = "6";
+        vm.TerminalLineHeightText = "1.2";
+        vm.SelectedCursorShape = vm.CursorShapeOptions.First(option => option.Value == "underline");
+        vm.CursorBlink = true;
+        vm.IntenseBold = false;
+        vm.LocalShellPath = "/bin/bash";
+        vm.LocalShellArgs = "-l";
+        Assert.AreEqual("JetBrains Mono", _settings.GetString("terminal_font_family"));
+        Assert.AreEqual(6, _settings.GetInt("terminal_padding"));
+        Assert.AreEqual(1.2, _settings.Get<double>("terminal_line_height"));
+        Assert.AreEqual("underline", _settings.GetString("terminal_cursor_shape"));
+        Assert.IsTrue(_settings.GetBool("terminal_cursor_blink"));
+        Assert.IsFalse(_settings.GetBool("terminal_intense_bold"));
+        Assert.AreEqual("/bin/bash", _settings.GetString("local_shell_path"));
+        Assert.AreEqual("-l", _settings.GetString("local_shell_args"));
+        Assert.AreEqual(14, changed);
 
         // External changes reload without writing or raising change events.
         _settings.Set("terminal_font_size", 20);
@@ -187,7 +218,7 @@ public sealed class TerminalPreferencesAndEncodingTests
         vm.ReloadValuesCommand.Execute(null);
         Assert.AreEqual(20, vm.SelectedFontSize.Value);
         Assert.AreEqual("block", vm.SelectedClipboardPolicy.Value);
-        Assert.AreEqual(6, changed);
+        Assert.AreEqual(14, changed);
     }
 }
 
