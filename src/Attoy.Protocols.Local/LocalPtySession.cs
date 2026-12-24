@@ -102,6 +102,20 @@ public static class LocalShellDetector
             Add(result, "powershell", "PowerShell", "pwsh.exe");
             Add(result, "powershell5", "Windows PowerShell", "powershell.exe");
             Add(result, "cmd", "CMD", "cmd.exe");
+            var gitBash = new[]
+            {
+                @"C:\Program Files\Git\bin\bash.exe",
+                @"C:\Program Files (x86)\Git\bin\bash.exe",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Git", "bin", "bash.exe"),
+            }.FirstOrDefault(File.Exists);
+            if (gitBash is not null) result.Add(new LocalShellInfo("gitbash", "Git Bash", gitBash, ["--login", "-i"]));
+            if (FindOnPath("wsl.exe") is not null)
+            {
+                foreach (var distro in DetectWslDistros())
+                    result.Add(new LocalShellInfo("wsl:" + distro, "WSL · " + distro, "wsl.exe", ["-d", distro, "--cd", "~", "--", "/bin/sh", "-l"]));
+                if (!result.Any(shell => shell.Id.StartsWith("wsl:", StringComparison.Ordinal)))
+                    result.Add(new LocalShellInfo("wsl", "WSL", "wsl.exe", ["--cd", "~", "--", "/bin/sh", "-l"]));
+            }
             return result;
         }
         var envShell = Environment.GetEnvironmentVariable("SHELL");
@@ -136,6 +150,32 @@ public static class LocalShellDetector
             if (File.Exists(candidate)) return candidate;
         }
         return null;
+    }
+
+    private static IReadOnlyList<string> DetectWslDistros()
+    {
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("wsl.exe")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("-l");
+            psi.ArgumentList.Add("-q");
+            using var process = System.Diagnostics.Process.Start(psi);
+            if (process is null) return [];
+            var output = process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(3000)) { try { process.Kill(true); } catch (Exception) { } return []; }
+            if (process.ExitCode != 0) return [];
+            return output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(name => name.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+        }
+        catch (Exception) { return []; }
     }
 
     private static string Resolve(string path)

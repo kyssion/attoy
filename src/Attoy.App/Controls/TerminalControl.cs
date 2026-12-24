@@ -48,6 +48,13 @@ public sealed class TerminalControl : Control
     private int _anchorColumn;
     private bool _lastAlternateScreen;
     private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
+    private IReadOnlyList<TerminalMatch> _searchMatches = [];
+    private int _searchIndex = -1;
+    private bool _searchCaseSensitive;
+    private string _searchQuery = string.Empty;
+    private bool _mouseButtonDown;
+    private int _mouseButton;
+    private (int Col, int Row) _lastMouseCell = (-1, -1);
 
     public TerminalControl()
     {
@@ -72,6 +79,8 @@ public sealed class TerminalControl : Control
 
     public event Action<byte[]>? Input;
     public event Action<int, int>? Resized;
+    public event Action? SearchRequested;
+    public event Action<string>? SearchStatusChanged;
 
     public double FontSize
     {
@@ -207,8 +216,85 @@ public sealed class TerminalControl : Control
                 _scrollOffset = 0;
             }
             _scrollOffset = Math.Clamp(_scrollOffset, 0, term.ScrollbackCount);
+            if (term.SynchronizedOutput) return;
         }
         InvalidateVisual();
+    }
+
+    public string SearchStatus { get; private set; } = string.Empty;
+
+    public void SetSearch(string? query, bool caseSensitive = false)
+    {
+        _searchQuery = query ?? string.Empty;
+        _searchCaseSensitive = caseSensitive;
+        _searchMatches = _terminal is null || _searchQuery.Length == 0
+            ? []
+            : TerminalSearch.FindMatches(_terminal, _searchQuery, caseSensitive);
+        _searchIndex = _searchMatches.Count > 0 ? 0 : -1;
+        if (_searchIndex >= 0) ScrollToMatch(_searchMatches[_searchIndex]);
+        UpdateSearchStatus();
+        InvalidateVisual();
+    }
+
+    public void FindNext(bool forward = true)
+    {
+        if (_searchMatches.Count == 0) return;
+        _searchIndex = forward
+            ? (_searchIndex + 1) % _searchMatches.Count
+            : (_searchIndex - 1 + _searchMatches.Count) % _searchMatches.Count;
+        ScrollToMatch(_searchMatches[_searchIndex]);
+        UpdateSearchStatus();
+        InvalidateVisual();
+    }
+
+    public void ClearSearch()
+    {
+        _searchQuery = string.Empty;
+        _searchMatches = [];
+        _searchIndex = -1;
+        SearchStatus = string.Empty;
+        SearchStatusChanged?.Invoke(SearchStatus);
+        InvalidateVisual();
+    }
+
+    private void UpdateSearchStatus()
+    {
+        SearchStatus = _searchMatches.Count == 0
+            ? (_searchQuery.Length == 0 ? string.Empty : "无匹配")
+            : $"{_searchIndex + 1}/{_searchMatches.Count}";
+        SearchStatusChanged?.Invoke(SearchStatus);
+    }
+
+    private void ScrollToMatch(TerminalMatch match)
+    {
+        var term = _terminal;
+        if (term is null) return;
+        if (match.Row >= term.ScrollbackCount) { _scrollOffset = 0; return; }
+        var top = Math.Clamp(match.Row - term.Rows / 2, 0, term.ScrollbackCount);
+        _scrollOffset = Math.Clamp(term.ScrollbackCount - top, 0, term.ScrollbackCount);
+    }
+
+    public void ZoomBy(double delta) => FontSize = _fontSize + delta;
+
+    private async Task OpenLinkAsync(string url)
+    {
+        try
+        {
+            if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher && Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                await launcher.LaunchUriAsync(uri);
+        }
+        catch (Exception) { }
+    }
+
+    private List<(int From, int To, bool Current)> SearchRangesForRow(int logicalRow)
+    {
+        var result = new List<(int, int, bool)>();
+        for (var i = 0; i < _searchMatches.Count; i++)
+        {
+            var match = _searchMatches[i];
+            if (match.Row == logicalRow) result.Add((match.StartColumn, match.EndColumn, i == _searchIndex));
+        }
+        return result;
     }
 
     public string GetSelectionText()
@@ -333,6 +419,7 @@ public sealed class TerminalControl : Control
             var y = row * _cellHeight;
             var col = 0;
             var selectionRange = SelectionColumnsForRow(logical, term.Columns);
+            var searchRanges = SearchRangesForRow(logical);
             while (col < maxCols)
             {
                 if (line[col].IsContinuation) { col++; continue; }
@@ -355,6 +442,15 @@ public sealed class TerminalControl : Control
                     if (selectionRange is { } range && col >= range.From && col <= range.To)
                         context.FillRectangle(Brush(selectionColor), new Rect(col * _cellWidth, y, nextSpan * _cellWidth, _cellHeight),
                             (float)_colorScheme.SelectionOpacity);
+                    if (searchRanges.Count > 0)
+                    {
+                        foreach (var search in searchRanges)
+                        {
+                            if (col < search.From || col > search.To) continue;
+                            var highlight = search.Current ? Color.FromRgb(0xF9, 0x73, 0x16) : Color.FromRgb(0xFA, 0xCC, 0x15);
+                            context.FillRectangle(Brush(highlight), new Rect(col * _cellWidth, y, nextSpan * _cellWidth, _cellHeight), 0.5f);
+                        }
+                    }
                     text.Append(next.Text);
                     col += nextSpan;
                 }
@@ -484,6 +580,23 @@ public sealed class TerminalControl : Control
         }
         if (!point.Properties.IsLeftButtonPressed) { e.Handled = true; return; }
         var (logical, column) = CellAt(point.Position);
+        var primaryModifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if ((e.KeyModifiers & primaryModifier) != 0 && TerminalSearch.FindUrlAt(term, logical, column) is { } url)
+        {
+            _ = OpenLinkAsync(url);
+            e.Handled = true;
+            return;
+        }
+        if (term.MouseReporting && (e.KeyModifiers & KeyModifiers.Shift) == 0)
+        {
+            var col = Math.Clamp((int)(point.Position.X / _cellWidth), 0, Math.Max(0, term.Columns - 1));
+            var row = Math.Clamp((int)(point.Position.Y / _cellHeight), 0, Math.Max(0, term.Rows - 1));
+            _mouseButton = 0;
+            _mouseButtonDown = true;
+            Send(TerminalInput.EncodeMouse(0, col, row, release: false, sgr: term.MouseSgrEncoding, modifiers: ToModifiers(e.KeyModifiers)));
+            e.Handled = true;
+            return;
+        }
         if (e.ClickCount == 2)
         {
             SelectWord(logical, column);
@@ -502,6 +615,17 @@ public sealed class TerminalControl : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (_terminal is { } movingTerm && movingTerm.MouseReporting && !_selecting)
+        {
+            var col = Math.Clamp((int)(e.GetPosition(this).X / _cellWidth), 0, Math.Max(0, movingTerm.Columns - 1));
+            var row = Math.Clamp((int)(e.GetPosition(this).Y / _cellHeight), 0, Math.Max(0, movingTerm.Rows - 1));
+            if ((_mouseButtonDown || movingTerm.MouseAnyMotion) && (_lastMouseCell != (col, row)))
+            {
+                _lastMouseCell = (col, row);
+                var button = 32 + (_mouseButtonDown ? _mouseButton : 3);
+                Send(TerminalInput.EncodeMouse(button, col, row, release: false, sgr: movingTerm.MouseSgrEncoding, modifiers: ToModifiers(e.KeyModifiers)));
+            }
+        }
         if (!_selecting || _terminal is null) return;
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
@@ -518,6 +642,15 @@ public sealed class TerminalControl : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_mouseButtonDown && _terminal is { MouseReporting: true } mouseTerm)
+        {
+            _mouseButtonDown = false;
+            var col = Math.Clamp((int)(e.GetPosition(this).X / _cellWidth), 0, Math.Max(0, mouseTerm.Columns - 1));
+            var row = Math.Clamp((int)(e.GetPosition(this).Y / _cellHeight), 0, Math.Max(0, mouseTerm.Rows - 1));
+            Send(TerminalInput.EncodeMouse(_mouseButton, col, row, release: true, sgr: mouseTerm.MouseSgrEncoding, modifiers: ToModifiers(e.KeyModifiers)));
+            e.Handled = true;
+            return;
+        }
         if (!_selecting) return;
         _selecting = false;
         e.Pointer.Capture(null);
@@ -532,9 +665,24 @@ public sealed class TerminalControl : Control
         base.OnPointerWheelChanged(e);
         var term = _terminal;
         if (term is null) return;
-        if (term.IsAlternateScreen) return;
         var delta = e.Delta.Y;
         if (Math.Abs(delta) < 0.01) return;
+        var wheelPrimary = OperatingSystem.IsMacOS() ? (e.KeyModifiers & KeyModifiers.Meta) != 0 : (e.KeyModifiers & KeyModifiers.Control) != 0;
+        if (wheelPrimary)
+        {
+            ZoomBy(delta > 0 ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+        if (term.MouseReporting && (e.KeyModifiers & KeyModifiers.Shift) == 0)
+        {
+            var col = Math.Clamp((int)(e.GetPosition(this).X / _cellWidth), 0, Math.Max(0, term.Columns - 1));
+            var row = Math.Clamp((int)(e.GetPosition(this).Y / _cellHeight), 0, Math.Max(0, term.Rows - 1));
+            Send(TerminalInput.EncodeMouse(delta > 0 ? 64 : 65, col, row, release: false, sgr: term.MouseSgrEncoding, modifiers: ToModifiers(e.KeyModifiers)));
+            e.Handled = true;
+            return;
+        }
+        if (term.IsAlternateScreen) return;
         var lines = Math.Max(1, (int)Math.Round(Math.Abs(delta) * WheelLinesPerNotch));
         var next = _scrollOffset + (delta > 0 ? lines : -lines);
         next = Math.Clamp(next, 0, term.ScrollbackCount);
@@ -613,6 +761,24 @@ public sealed class TerminalControl : Control
              (!isMac && control && shift && !alt && e.Key == Key.A)))
         {
             SelectAll();
+            e.Handled = true;
+            return;
+        }
+        if (((isMac && meta && !shift && !alt) || (!isMac && control && !alt)) && e.Key == Key.F)
+        {
+            SearchRequested?.Invoke();
+            e.Handled = true;
+            return;
+        }
+        if (((isMac && meta) || (!isMac && control)) && !alt && e.Key is Key.OemPlus or Key.Add)
+        {
+            ZoomBy(1);
+            e.Handled = true;
+            return;
+        }
+        if (((isMac && meta) || (!isMac && control)) && !alt && e.Key is Key.OemMinus or Key.Subtract)
+        {
+            ZoomBy(-1);
             e.Handled = true;
             return;
         }

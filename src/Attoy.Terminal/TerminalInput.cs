@@ -136,6 +136,28 @@ public static class TerminalInput
         return result;
     }
 
+    /// <summary>
+    /// Encodes a mouse report. Column/row are zero-based terminal cells. Button: 0 left, 1 middle,
+    /// 2 right, 32 move, 64 wheel up, 65 wheel down. SGR mode uses CSI &lt; b ; x ; y M/m.
+    /// </summary>
+    public static byte[] EncodeMouse(
+        int button, int column, int row, bool release = false, bool sgr = false,
+        TerminalModifiers modifiers = TerminalModifiers.None)
+    {
+        var mods = ((int)modifiers & 7) << 2;
+        if (sgr)
+        {
+            var b = button + mods;
+            var suffix = release ? 'm' : 'M';
+            return Encoding.ASCII.GetBytes($"\x1b[<{b};{column + 1};{row + 1}{suffix}");
+        }
+        var x10Button = release ? 3 : button;
+        var cb = 32 + x10Button + mods;
+        var cx = Math.Clamp(column + 1 + 32, 32, 255);
+        var cy = Math.Clamp(row + 1 + 32, 32, 255);
+        return [(byte)0x1b, (byte)'[', (byte)'M', (byte)Math.Clamp(cb, 0, 255), (byte)cx, (byte)cy];
+    }
+
     /// <summary>Plain typed text: newlines become CR and Alt prefixes ESC.</summary>
     public static byte[] EncodeText(string text, bool alt = false)
     {

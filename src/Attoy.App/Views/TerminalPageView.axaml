@@ -4,11 +4,25 @@
              xmlns:controls="using:Attoy.App.Controls"
              x:Class="Attoy.App.Views.TerminalPageView"
              x:DataType="vm:TerminalSessionViewModel">
-  <Grid RowDefinitions="*,Auto">
-    <Border Background="#0C0C0C">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border x:Name="SearchBar" Grid.Row="0" IsVisible="False" Padding="8,4"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+        <TextBox x:Name="SearchBox" TextChanged="OnSearchTextChanged" KeyDown="OnSearchKeyDown"
+                 PlaceholderText="查找终端输出（Enter 下一个 / Shift+Enter 上一个 / Esc 关闭）" />
+        <CheckBox x:Name="CaseCheck" Grid.Column="1" Content="Aa" Margin="6,0,0,0" Click="OnSearchOptionChanged"
+                  ToolTip.Tip="区分大小写" />
+        <TextBlock x:Name="SearchStatusText" Grid.Column="2" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" />
+        <Button Grid.Column="3" Content="↑" Click="OnSearchPrev" Padding="8,2" ToolTip.Tip="上一个" />
+        <Button Grid.Column="4" Content="↓" Click="OnSearchNext" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="下一个" />
+        <Button Grid.Column="5" Content="×" Click="OnSearchClose" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="关闭查找" />
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Background="#0C0C0C">
       <controls:TerminalControl x:Name="Terminal" />
     </Border>
-    <Border Grid.Row="1" Padding="12,6"
+    <Border Grid.Row="2" Padding="12,6"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto">

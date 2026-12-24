@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Attoy.App.ViewModels;
@@ -15,6 +16,8 @@ public partial class TerminalPageView : UserControl
         InitializeComponent();
         Terminal.Input += OnInput;
         Terminal.Resized += OnResized;
+        Terminal.SearchRequested += OpenSearch;
+        Terminal.SearchStatusChanged += status => SearchStatusText.Text = status;
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) =>
         {
@@ -76,6 +79,45 @@ public partial class TerminalPageView : UserControl
             else Dispatcher.UIThread.Post(() => Terminal.ColorScheme = vm.ColorScheme);
         }
     }
+
+    private void OpenSearch()
+    {
+        SearchBar.IsVisible = true;
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true);
+    }
+
+    private void CloseSearch()
+    {
+        SearchBar.IsVisible = false;
+        Terminal.ClearSearch();
+        Terminal.Focus();
+    }
+
+    private void OnSearchTextChanged(object? sender, TextChangedEventArgs e) =>
+        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true);
+
+    private void OnSearchOptionChanged(object? sender, RoutedEventArgs e) =>
+        Terminal.SetSearch(SearchBox.Text, CaseCheck.IsChecked == true);
+
+    private void OnSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            Terminal.FindNext((e.KeyModifiers & KeyModifiers.Shift) == 0);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            CloseSearch();
+            e.Handled = true;
+        }
+    }
+
+    private void OnSearchPrev(object? sender, RoutedEventArgs e) => Terminal.FindNext(forward: false);
+    private void OnSearchNext(object? sender, RoutedEventArgs e) => Terminal.FindNext(forward: true);
+    private void OnSearchClose(object? sender, RoutedEventArgs e) => CloseSearch();
 
     private void OnRedraw()
     {
