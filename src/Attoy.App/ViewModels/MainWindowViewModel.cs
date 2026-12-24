@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Attoy.App.Services;
 using Attoy.App.Views;
 using Attoy.Core.Hosts;
+using Attoy.Core.Security;
 using Attoy.Protocols.Ssh;
 using Attoy.Terminal;
 using Avalonia;
@@ -463,17 +464,56 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             try { saved = HostCredentialSecret.TryParse(vault!.GetSecret(HostCredentialSecret.VaultName(host.Id))); }
             catch (Attoy.Security.VaultException) { vaultAvailable = false; }
         }
-        var dialog = new ConnectDialog(host, saved, vaultAvailable);
+        IReadOnlyList<KeychainEntry>? keychainEntries = null;
+        if (vaultAvailable)
+        {
+            try { keychainEntries = _services.Keychain.List(); }
+            catch (Exception) { keychainEntries = null; }
+        }
+        var dialog = new ConnectDialog(host, saved, vaultAvailable, keychainEntries);
         var credentials = await dialog.ShowDialog<SshDialogCredentials?>(window);
         if (credentials is null) return;
+
+        string? privateKeyData = null;
+        string? keyPassphrase = null;
+        if (!string.IsNullOrEmpty(credentials.KeychainEntryId))
+        {
+            if (!vaultAvailable) { _hostsPage.ErrorMessage = "保险库已锁定，无法读取密钥链私钥。"; return; }
+            try
+            {
+                var secret = KeychainValidator.ParseSecret(vault!.GetSecret(KeychainValidator.VaultName(credentials.KeychainEntryId)));
+                if (secret is null) { _hostsPage.ErrorMessage = "无法读取密钥链中的私钥。"; return; }
+                privateKeyData = secret.PrivateKey;
+                keyPassphrase = secret.Passphrase;
+            }
+            catch (Attoy.Security.VaultException ex)
+            {
+                _hostsPage.ErrorMessage = "读取密钥链私钥失败：" + ex.Message;
+                return;
+            }
+        }
+        var effectivePassphrase = credentials.Passphrase ?? keyPassphrase;
+        SshPromptHandler promptHandler = PromptAsync;
+        SshBatchPromptHandler batchHandler = BatchPromptAsync;
+        var otpSecret = credentials.OtpSecret;
+        if (!string.IsNullOrWhiteSpace(otpSecret))
+        {
+            promptHandler = (prompt, ct) =>
+                IsOtpPrompt(prompt.Prompt + " " + prompt.Title) && TryComputeOtp(otpSecret!, out var code)
+                    ? ValueTask.FromResult<string?>(code)
+                    : PromptAsync(prompt, ct);
+            batchHandler = (h, p, u, prompts, attempt, ct) => BatchPromptWithOtpAsync(otpSecret!, h, p, u, prompts, attempt, ct);
+        }
 
         SshTerminalViewModel? terminal = null;
         SshConnectOptions options;
         try
         {
-            options = _connectionPlanner.Plan(
+            var planner = new SshConnectionPlanner(_services, VerifyHostKeyAsync, promptHandler, batchHandler);
+            options = planner.Plan(
                 host,
-                new SshConnectionCredentials(credentials.Password, credentials.IdentityFile, credentials.Passphrase, credentials.UseAgent),
+                new SshConnectionCredentials(credentials.Password, credentials.IdentityFile, effectivePassphrase, credentials.UseAgent,
+                    privateKeyData, host.AuthMethod == HostAuthMethod.KerberosGssapi),
                 stage => terminal?.ReportStage(stage));
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidOperationException)
@@ -492,13 +532,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             try
             {
                 vault!.SetSecret(HostCredentialSecret.VaultName(host.Id),
-                    HostCredentialSecret.Serialize(new HostCredentialSecret(credentials.Password, credentials.Passphrase)));
+                    HostCredentialSecret.Serialize(new HostCredentialSecret(credentials.Password, effectivePassphrase, otpSecret)));
             }
             catch (Attoy.Security.VaultException)
             {
                 // Keep the working terminal even if the vault write fails.
             }
         }
+    }
+
+    private static bool IsOtpPrompt(string? text) => OtpPromptHelper.IsOtpPrompt(text);
+
+    private static bool TryComputeOtp(string secret, out string code) =>
+        OtpPromptHelper.TryCompute(secret, DateTimeOffset.UtcNow, out code);
+
+    private async ValueTask<IReadOnlyList<string>?> BatchPromptWithOtpAsync(
+        string otpSecret, string host, int port, string user, IReadOnlyList<SshPrompt> prompts, int attempt, CancellationToken cancellationToken)
+    {
+        var answers = new string?[prompts.Count];
+        var remainingPrompts = new List<SshPrompt>();
+        var remainingIndexes = new List<int>();
+        for (var i = 0; i < prompts.Count; i++)
+        {
+            if (IsOtpPrompt(prompts[i].Prompt + " " + prompts[i].Title) && TryComputeOtp(otpSecret, out var code))
+                answers[i] = code;
+            else
+            {
+                remainingIndexes.Add(i);
+                remainingPrompts.Add(prompts[i]);
+            }
+        }
+        if (remainingPrompts.Count == 0) return answers.Select(answer => answer ?? string.Empty).ToArray();
+        var otherAnswers = await BatchPromptAsync(host, port, user, remainingPrompts, attempt, cancellationToken);
+        if (otherAnswers is null) return null;
+        for (var i = 0; i < remainingIndexes.Count; i++)
+            answers[remainingIndexes[i]] = otherAnswers[i];
+        return answers.Select(answer => answer ?? string.Empty).ToArray();
     }
 
     private async ValueTask<SshHostKeyDecision> VerifyHostKeyAsync(SshHostKeyPrompt prompt, CancellationToken cancellationToken)

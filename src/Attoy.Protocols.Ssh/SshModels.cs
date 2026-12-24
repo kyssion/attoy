@@ -80,8 +80,12 @@ public sealed class SshConnectOptions
     /// <summary>Password credential. Mutually combinable with other explicit credentials for auto-auth order.</summary>
     public string? Password { get; init; }
     public string? PrivateKeyPath { get; init; }
+    /// <summary>Raw OpenSSH/PEM private key text (used for keys stored in the vault keychain).</summary>
+    public string? PrivateKeyData { get; init; }
     public string? PrivateKeyPassphrase { get; init; }
+    public string? CertificatePath { get; init; }
     public bool UseAgent { get; init; }
+    public bool UseKerberos { get; init; }
 
     /// <summary>Used for single password prompts and keyboard-interactive rounds when no explicit credential succeeds (or alone).</summary>
     public SshPromptHandler? PromptHandler { get; init; }
@@ -127,8 +131,11 @@ public sealed class SshConnectOptions
         User = User,
         Password = Password,
         PrivateKeyPath = PrivateKeyPath,
+        PrivateKeyData = PrivateKeyData,
         PrivateKeyPassphrase = PrivateKeyPassphrase,
+        CertificatePath = CertificatePath,
         UseAgent = UseAgent,
+        UseKerberos = UseKerberos,
         PromptHandler = PromptHandler,
         BatchPromptHandler = BatchPromptHandler,
         AllowInteractivePrompts = AllowInteractivePrompts,

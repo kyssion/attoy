@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:Attoy.App.Views"
         x:Class="Attoy.App.Views.ConnectDialog"
-        Width="480" SizeToContent="Height"
+        Width="500" SizeToContent="Height"
         CanResize="False" WindowStartupLocation="CenterOwner"
         Title="连接到主机">
   <StackPanel Margin="22" Spacing="8">
@@ -9,16 +10,30 @@
     <TextBlock x:Name="SubText" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
     <TextBlock x:Name="VaultHintText" Margin="0,8,0,0" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
 
+    <StackPanel x:Name="KeychainPanel" IsVisible="False">
+      <TextBlock Text="密钥链密钥（可选，保险库已保存的密钥）" Margin="0,4,0,0" />
+      <ComboBox x:Name="KeychainCombo" HorizontalAlignment="Stretch">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="views:KeychainChoice">
+            <TextBlock Text="{Binding Name}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </StackPanel>
+
     <TextBlock Text="密码（可选）" Margin="0,6,0,0" />
     <TextBox x:Name="PasswordBox" PasswordChar="●" />
 
     <TextBlock Text="私钥文件（可选）" Margin="0,4,0,0" />
-    <TextBox x:Name="IdentityBox" PlaceholderText="例如：/Users/me/.ssh/id_ed25519" />
+    <TextBox x:Name="IdentityBox" PlaceholderText="例如：/Users/me/.ssh/id_ed25519，或 FIDO2 密钥通过 SSH agent 使用" />
 
     <TextBlock Text="私钥口令（可选）" Margin="0,4,0,0" />
     <TextBox x:Name="PassphraseBox" PasswordChar="●" />
 
-    <CheckBox x:Name="AgentCheck" Content="使用 SSH agent" Margin="0,6,0,0" />
+    <TextBlock Text="OTP 密钥（可选，Base32 或 otpauth:// URI，认证提示中的验证码将自动填写）" Margin="0,4,0,0" />
+    <TextBox x:Name="OtpBox" PlaceholderText="例如：JBSWY3DPEHPK3PXP" />
+
+    <CheckBox x:Name="AgentCheck" Content="使用 SSH agent（也用于 FIDO2 安全密钥）" Margin="0,6,0,0" />
     <CheckBox x:Name="SaveCheck" Content="保存到保险库（下次连接自动填充）" Margin="0,2,0,0" />
 
     <TextBlock x:Name="ErrorText" Foreground="#DC2626" TextWrapping="Wrap" IsVisible="False" />

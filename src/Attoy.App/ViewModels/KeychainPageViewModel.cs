@@ -37,6 +37,10 @@ public sealed partial class KeychainPageViewModel : PageViewModel
     [ObservableProperty] private KeychainEntryItem? _selectedEntry;
     [ObservableProperty] private string _newName = string.Empty;
     [ObservableProperty] private string _privateKeyInput = string.Empty;
+    [ObservableProperty] private string _privateKeyPassphrase = string.Empty;
+    [ObservableProperty] private string _otpInput = string.Empty;
+    [ObservableProperty] private string _otpCode = string.Empty;
+    [ObservableProperty] private string _otpStatus = string.Empty;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
@@ -77,10 +81,11 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         if (!RequireVault()) return;
         try
         {
-            var publicKey = await SshKeyTools.DerivePublicKeyAsync(PrivateKeyInput);
+            var publicKey = await SshKeyTools.DerivePublicKeyAsync(PrivateKeyInput, PrivateKeyPassphrase);
             var name = string.IsNullOrWhiteSpace(NewName) ? "导入的密钥" : NewName.Trim();
             AddEntry(name, PrivateKeyInput, publicKey);
             PrivateKeyInput = string.Empty;
+            PrivateKeyPassphrase = string.Empty;
         }
         catch (Exception ex)
         {
@@ -95,7 +100,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         try
         {
             var text = await File.ReadAllTextAsync(path);
-            var publicKey = await SshKeyTools.DerivePublicKeyAsync(text);
+            var publicKey = await SshKeyTools.DerivePublicKeyAsync(text, PrivateKeyPassphrase);
             var name = string.IsNullOrWhiteSpace(NewName) ? Path.GetFileName(path) : NewName.Trim();
             AddEntry(name, text, publicKey.Trim());
             StatusMessage = $"已导入密钥：{name}";
@@ -115,7 +120,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
             PublicKey = publicKey,
             Comment = string.IsNullOrEmpty(SshKeyTools.CommentOf(publicKey)) ? null : SshKeyTools.CommentOf(publicKey),
         });
-        _vault!.SetSecret(KeychainValidator.VaultName(entry.Id), KeychainValidator.SerializeSecret(privateKey));
+        _vault!.SetSecret(KeychainValidator.VaultName(entry.Id), KeychainValidator.SerializeSecret(privateKey, PrivateKeyPassphrase));
         NewName = string.Empty;
         StatusMessage = $"已保存密钥：{entry.Name}";
         Reload();
@@ -126,6 +131,40 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         if (_vault is not { IsUnlocked: true }) return null;
         try { return KeychainValidator.TryParseSecret(_vault.GetSecret(KeychainValidator.VaultName(item.Id))); }
         catch (VaultException) { return null; }
+    }
+
+    public KeychainSecret? GetSecret(KeychainEntryItem item)
+    {
+        if (_vault is not { IsUnlocked: true }) return null;
+        try { return KeychainValidator.ParseSecret(_vault.GetSecret(KeychainValidator.VaultName(item.Id))); }
+        catch (VaultException) { return null; }
+    }
+
+    [RelayCommand]
+    private void GenerateOtp()
+    {
+        ErrorMessage = string.Empty;
+        var input = OtpInput.Trim();
+        if (input.Length == 0)
+        {
+            OtpCode = string.Empty;
+            OtpStatus = "请输入 Base32 密钥或 otpauth:// URI";
+            return;
+        }
+        try
+        {
+            var secret = input.StartsWith("otpauth://", StringComparison.OrdinalIgnoreCase)
+                ? OtpGenerator.ParseUri(input)
+                : new OtpSecret { Base32Secret = input.Replace(" ", string.Empty).ToUpperInvariant() };
+            var now = DateTimeOffset.UtcNow;
+            OtpCode = OtpGenerator.ComputeTotp(secret, now);
+            OtpStatus = $"{secret.Digits} 位 · 剩余 {OtpGenerator.RemainingSeconds(secret, now)} 秒";
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            OtpCode = string.Empty;
+            OtpStatus = "OTP 密钥无效：" + ex.Message;
+        }
     }
 
     [RelayCommand]

@@ -139,3 +139,35 @@ public static class Base32
         return output.ToArray();
     }
 }
+
+
+/// <summary>Heuristics and code generation for automatically answering OTP/verification prompts.</summary>
+public static class OtpPromptHelper
+{
+    public static bool IsOtpPrompt(string? text) =>
+        !string.IsNullOrWhiteSpace(text) &&
+        (text.Contains("verification", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("one-time", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("otp", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("验证码", StringComparison.Ordinal) ||
+         text.Contains("动态码", StringComparison.Ordinal) ||
+         text.Contains("动态口令", StringComparison.Ordinal));
+
+    public static bool TryCompute(string secret, DateTimeOffset now, out string code)
+    {
+        code = string.Empty;
+        if (string.IsNullOrWhiteSpace(secret)) return false;
+        try
+        {
+            var parsed = secret.Trim().StartsWith("otpauth://", StringComparison.OrdinalIgnoreCase)
+                ? OtpGenerator.ParseUri(secret.Trim())
+                : new OtpSecret { Base32Secret = secret.Replace(" ", string.Empty).Trim().ToUpperInvariant() };
+            code = OtpGenerator.ComputeTotp(parsed, now);
+            return code.Length is >= 6 and <= 8;
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            return false;
+        }
+    }
+}

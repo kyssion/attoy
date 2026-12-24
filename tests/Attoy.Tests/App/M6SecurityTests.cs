@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Attoy.Core.Security;
 using Attoy.Core.Records;
@@ -48,6 +50,20 @@ public sealed class OtpTests
         Assert.AreEqual(8, OtpGenerator.ComputeTotp(secret, DateTimeOffset.FromUnixTimeSeconds(0)).Length);
         Assert.ThrowsExactly<FormatException>(() => OtpGenerator.ParseUri("https://example.com"));
         Assert.ThrowsExactly<FormatException>(() => OtpGenerator.ParseUri("otpauth://totp/x?issuer=X"));
+    }
+
+    [TestMethod]
+    public void Otp_prompt_helper_matches_prompts_and_computes_codes()
+    {
+        Assert.IsTrue(OtpPromptHelper.IsOtpPrompt("Verification code: "));
+        Assert.IsTrue(OtpPromptHelper.IsOtpPrompt("OTP Code"));
+        Assert.IsTrue(OtpPromptHelper.IsOtpPrompt("请输入验证码"));
+        Assert.IsFalse(OtpPromptHelper.IsOtpPrompt("Password:"));
+        Assert.IsTrue(OtpPromptHelper.TryCompute("JBSWY3DPEHPK3PXP", DateTimeOffset.FromUnixTimeSeconds(59), out var code));
+        Assert.AreEqual(6, code.Length);
+        Assert.IsTrue(OtpPromptHelper.TryCompute("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&digits=8", DateTimeOffset.FromUnixTimeSeconds(59), out var code8));
+        Assert.AreEqual(8, code8.Length);
+        Assert.IsFalse(OtpPromptHelper.TryCompute("not-base32!!", DateTimeOffset.UtcNow, out _));
     }
 
     private static string Base32Encode(byte[] bytes)
@@ -121,6 +137,97 @@ public sealed class AppLockTests
         Assert.IsFalse(reopened.IsLocked);
         Assert.IsFalse(File.Exists(Path.Combine(_dir, "app-lock.json")));
         Assert.IsFalse(AppLockService.Open(_dir).IsLocked);
+    }
+
+
+    [TestMethod]
+    public async Task Keychain_handles_passphrase_protected_key_and_otp_tool()
+    {
+        if (SshKeyTools.FindSshKeygen() is null) Assert.Inconclusive("ssh-keygen not available");
+        using var store = ConfigStore.Open(Path.Combine(_dir, "config2.db"));
+        var catalog = new KeychainCatalog(store);
+        var vault = VaultStore.OpenOrCreate(Path.Combine(_dir, "vault2.json"), new MemoryKeyStore());
+        var vm = new KeychainPageViewModel(catalog, vault);
+
+        var keyDir = Path.Combine(_dir, "enc-key");
+        Directory.CreateDirectory(keyDir);
+        var keyPath = Path.Combine(keyDir, "id_ed25519");
+        var psi = new ProcessStartInfo(SshKeyTools.FindSshKeygen()!)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in new[] { "-q", "-t", "ed25519", "-N", "pass123", "-C", "enc", "-f", keyPath }) psi.ArgumentList.Add(arg);
+        using (var proc = Process.Start(psi)!) { await proc.WaitForExitAsync(); Assert.AreEqual(0, proc.ExitCode); }
+        var privateText = await File.ReadAllTextAsync(keyPath);
+        vm.NewName = "encrypted-key";
+        vm.PrivateKeyPassphrase = "pass123";
+        vm.PrivateKeyInput = privateText;
+        await vm.AddPastedCommand.ExecuteAsync(null);
+        Assert.IsFalse(vm.HasError, vm.ErrorMessage);
+        Assert.HasCount(1, vm.Entries);
+        var secret = vm.GetSecret(vm.Entries[0]);
+        Assert.IsNotNull(secret);
+        Assert.AreEqual("pass123", secret!.Passphrase);
+        StringAssert.Contains(secret.PrivateKey, "OPENSSH PRIVATE KEY");
+
+        vm.OtpInput = "otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP&digits=8";
+        vm.GenerateOtpCommand.Execute(null);
+        Assert.AreEqual(8, vm.OtpCode.Length);
+        StringAssert.Contains(vm.OtpStatus, "8 位");
+        vm.OtpInput = "not-valid-base32!!";
+        vm.GenerateOtpCommand.Execute(null);
+        Assert.AreEqual(string.Empty, vm.OtpCode);
+        StringAssert.Contains(vm.OtpStatus, "无效");
+    }
+
+    [TestMethod]
+    public void Connection_factory_carries_raw_key_data_and_kerberos_flag()
+    {
+        var host = new Attoy.Core.Hosts.Host
+        {
+            Label = "krb", Address = "host.example", Port = 22, User = "alice",
+            AuthMethod = Attoy.Core.Hosts.HostAuthMethod.KerberosGssapi,
+        };
+        var options = SshConnectionFactory.Create(
+            host,
+            new SshConnectionCredentials(null, null, "phrase", false, "-----BEGIN OPENSSH PRIVATE KEY-----", true),
+            _dir, null, null, null);
+        Assert.IsTrue(options.UseKerberos);
+        Assert.AreEqual("-----BEGIN OPENSSH PRIVATE KEY-----", options.PrivateKeyData);
+    }
+
+    [TestMethod]
+    public async Task Keychain_raw_private_key_connects_to_e2esshd_fixture()
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("ATTOY_SSH_IT_PORT"), out var p) ? p : 0;
+        var identityPath = Environment.GetEnvironmentVariable("ATTOY_SSH_IT_IDENTITY") ?? string.Empty;
+        if (port == 0 || identityPath.Length == 0 || !File.Exists(identityPath))
+            Assert.Inconclusive("set ATTOY_SSH_IT_PORT and ATTOY_SSH_IT_IDENTITY to run keychain SSH integration");
+        var keyText = await File.ReadAllTextAsync(identityPath);
+        var options = new Attoy.Protocols.Ssh.SshConnectOptions
+        {
+            Host = "127.0.0.1", Port = port, User = "spike",
+            PrivateKeyData = keyText, PrivateKeyPassphrase = "key-secret",
+            KnownHostsPath = Path.Combine(_dir, "known_hosts_kc"),
+            HostKeyVerifier = (_, _) => ValueTask.FromResult(Attoy.Protocols.Ssh.SshHostKeyDecision.TrustAndSave),
+        };
+        await using var session = new Attoy.Protocols.Ssh.TmdsSshSession(options);
+        await session.ConnectAsync();
+        await using var shell = await session.OpenShellAsync(new Attoy.Protocols.Ssh.SshShellRequest());
+        await shell.WriteAsync("echo ATTOY_KEYCHAIN_$((20+2))\n"u8.ToArray());
+        var output = new System.Text.StringBuilder();
+        var buffer = new byte[2048];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        while (!output.ToString().Contains("ATTOY_KEYCHAIN_22"))
+        {
+            var read = await shell.ReadAsync(buffer, cts.Token);
+            if (read <= 0) break;
+            output.Append(System.Text.Encoding.UTF8.GetString(buffer, 0, read));
+        }
+        StringAssert.Contains(output.ToString(), "ATTOY_KEYCHAIN_22");
     }
 
     [TestMethod]

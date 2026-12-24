@@ -93,7 +93,7 @@ public sealed class SshConnectionPlanner
         var identity = hop.IdentityFile;
         var useAgent = hop.AuthMethod == HostAuthMethod.Agent ||
                        (saved?.Password is null && string.IsNullOrEmpty(identity) && saved?.Passphrase is null);
-        return new SshConnectionCredentials(saved?.Password, identity, saved?.Passphrase, useAgent);
+        return new SshConnectionCredentials(saved?.Password, identity, saved?.Passphrase, useAgent, UseKerberos: hop.AuthMethod == HostAuthMethod.KerberosGssapi);
     }
 
     private SshOutboundProxy? ResolveProxy(string? hostProfileId, bool explicitHostSelection)

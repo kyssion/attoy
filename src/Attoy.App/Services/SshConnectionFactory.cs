@@ -4,7 +4,7 @@ using Attoy.Protocols.Ssh;
 
 namespace Attoy.App.Services;
 
-public sealed record SshConnectionCredentials(string? Password, string? IdentityFile, string? Passphrase, bool UseAgent);
+public sealed record SshConnectionCredentials(string? Password, string? IdentityFile, string? Passphrase, bool UseAgent, string? PrivateKeyData = null, bool UseKerberos = false);
 
 /// <summary>
 /// Maps a saved host record and global connection settings into the SSH adapter options.
@@ -43,8 +43,10 @@ public static class SshConnectionFactory
             User = host.User,
             Password = credentials.Password,
             PrivateKeyPath = credentials.IdentityFile,
+            PrivateKeyData = credentials.PrivateKeyData,
             PrivateKeyPassphrase = credentials.Passphrase,
             UseAgent = credentials.UseAgent,
+            UseKerberos = credentials.UseKerberos || host.AuthMethod == HostAuthMethod.KerberosGssapi,
             PromptHandler = promptHandler,
             BatchPromptHandler = batchPromptHandler,
             KnownHostsPath = Path.Combine(dataDirectory, "known_hosts"),

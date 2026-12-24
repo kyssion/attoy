@@ -18,20 +18,23 @@ public sealed record KeychainEntry
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 
-public sealed record KeychainSecret(string PrivateKey);
+public sealed record KeychainSecret(string PrivateKey, string? Passphrase = null);
 
 public static class KeychainValidator
 {
     public static string VaultName(string entryId) => "keychain:" + entryId;
 
-    public static string SerializeSecret(string privateKey) => JsonSerializer.Serialize(new KeychainSecret(privateKey), AttoyJson.Options);
+    public static string SerializeSecret(string privateKey, string? passphrase = null) =>
+        JsonSerializer.Serialize(new KeychainSecret(privateKey, string.IsNullOrEmpty(passphrase) ? null : passphrase), AttoyJson.Options);
 
-    public static string? TryParseSecret(string? json)
+    public static KeychainSecret? ParseSecret(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
-        try { return JsonSerializer.Deserialize<KeychainSecret>(json, AttoyJson.Options)?.PrivateKey; }
+        try { return JsonSerializer.Deserialize<KeychainSecret>(json, AttoyJson.Options); }
         catch (JsonException) { return null; }
     }
+
+    public static string? TryParseSecret(string? json) => ParseSecret(json)?.PrivateKey;
 
     public static IReadOnlyList<string> Validate(KeychainEntry entry)
     {

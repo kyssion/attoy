@@ -38,7 +38,7 @@ public static class SshKeyTools
         }
     }
 
-    public static async Task<string> DerivePublicKeyAsync(string privateKeyText)
+    public static async Task<string> DerivePublicKeyAsync(string privateKeyText, string? passphrase = null)
     {
         if (string.IsNullOrWhiteSpace(privateKeyText) || !privateKeyText.Contains("PRIVATE KEY", StringComparison.Ordinal))
             throw new InvalidOperationException("不是有效的 OpenSSH 私钥文本");
@@ -50,7 +50,7 @@ public static class SshKeyTools
         {
             await File.WriteAllTextAsync(keyPath, privateKeyText);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            var (code, stdout, stderr) = await RunAsync(keygen, ["-y", "-P", string.Empty, "-f", keyPath], null);
+            var (code, stdout, stderr) = await RunAsync(keygen, ["-y", "-P", passphrase ?? string.Empty, "-f", keyPath], null);
             if (code != 0) throw new InvalidOperationException("解析私钥失败（可能带口令或格式不受支持）：" + stderr.Trim());
             var publicKey = stdout.Trim().Split('\n').FirstOrDefault()?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(publicKey)) throw new InvalidOperationException("无法推导公钥");

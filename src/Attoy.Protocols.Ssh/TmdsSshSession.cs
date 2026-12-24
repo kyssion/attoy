@@ -595,9 +595,35 @@ public sealed class TmdsSshSession : ISshSession
     private List<Credential> BuildCredentials()
     {
         var list = new List<Credential>();
-        if (!string.IsNullOrEmpty(_options.PrivateKeyPath))
+        PrivateKeyCredential? keyCredential = null;
+        string? keyPathForCert = null;
+        if (!string.IsNullOrEmpty(_options.PrivateKeyData))
         {
-            list.Add(new PrivateKeyCredential(_options.PrivateKeyPath, _options.PrivateKeyPassphrase ?? string.Empty, "attoy"));
+            var keyText = _options.PrivateKeyData;
+            if (PpkKeyConverter.LooksLikePpk(keyText))
+            {
+                try { keyText = PpkKeyConverter.ConvertToOpenSshOrPem(keyText, _options.PrivateKeyPassphrase); }
+                catch (PpkException ex) { throw new SshConnectionException("解析 PPK 密钥失败：" + ex.Message, ex); }
+            }
+            keyCredential = new PrivateKeyCredential(keyText.ToCharArray(), _options.PrivateKeyPassphrase ?? string.Empty, "attoy-keychain");
+        }
+        else if (!string.IsNullOrEmpty(_options.PrivateKeyPath))
+        {
+            if (_options.PrivateKeyPath.EndsWith(".ppk", StringComparison.OrdinalIgnoreCase))
+            {
+                string ppkText;
+                try { ppkText = File.ReadAllText(_options.PrivateKeyPath); }
+                catch (Exception ex) { throw new SshConnectionException("读取 PPK 私钥文件失败：" + ex.Message, ex); }
+                string converted;
+                try { converted = PpkKeyConverter.ConvertToOpenSshOrPem(ppkText, _options.PrivateKeyPassphrase); }
+                catch (PpkException ex) { throw new SshConnectionException("解析 PPK 密钥失败：" + ex.Message, ex); }
+                keyCredential = new PrivateKeyCredential(converted.ToCharArray(), string.Empty, "attoy-ppk");
+            }
+            else
+            {
+                keyCredential = new PrivateKeyCredential(_options.PrivateKeyPath, _options.PrivateKeyPassphrase ?? string.Empty, "attoy");
+                keyPathForCert = _options.PrivateKeyPath;
+            }
         }
         else if (!_options.IdentitiesOnly)
         {
@@ -606,12 +632,24 @@ public sealed class TmdsSshSession : ISshSession
             foreach (var name in new[] { "id_ed25519", "id_ecdsa", "id_rsa" })
             {
                 var path = Path.Combine(home, ".ssh", name);
-                if (File.Exists(path))
-                    list.Add(new PrivateKeyCredential(path, string.Empty, "attoy-default"));
+                if (!File.Exists(path)) continue;
+                var defaultKey = new PrivateKeyCredential(path, string.Empty, "attoy-default");
+                var cert = path + "-cert.pub";
+                if (File.Exists(cert)) list.Add(new CertificateCredential(cert, defaultKey));
+                else list.Add(defaultKey);
             }
+        }
+        if (keyCredential is not null)
+        {
+            var certPath = _options.CertificatePath ?? (keyPathForCert is not null && File.Exists(keyPathForCert + "-cert.pub") ? keyPathForCert + "-cert.pub" : null);
+            if (!string.IsNullOrEmpty(certPath) && File.Exists(certPath))
+                list.Add(new CertificateCredential(certPath, keyCredential));
+            list.Add(keyCredential);
         }
         if (_options.UseAgent)
             list.Add(new SshAgentCredentials());
+        if (_options.UseKerberos)
+            list.Add(new KerberosCredential(new System.Net.NetworkCredential(_options.User, _options.Password ?? string.Empty), false, null));
         if (_options.Password is not null)
             list.Add(new PasswordCredential(_options.Password));
         if (_options.AllowInteractivePrompts && (_options.PromptHandler is not null || _options.BatchPromptHandler is not null))
