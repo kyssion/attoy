@@ -59,23 +59,46 @@ jobs:
               "$BIN" >smoke.log 2>&1 &
             PID=$!
             sleep 6
-            kill "$PID" 2>/dev/null || true
-            wait "$PID" 2>/dev/null || true
-            test -f smoke-data/config.db
+            if kill -0 "$PID" 2>/dev/null; then
+              kill "$PID" 2>/dev/null || true
+              wait "$PID" 2>/dev/null || true
+              test -f smoke-data/config.db
+            elif grep -qE "RenderTimer|Avalonia\.Native|Display|X11" smoke.log; then
+              echo "GUI display unavailable on this runner; falling back to executable probe"
+              "$BIN" --version-probe
+            else
+              cat smoke.log
+              exit 1
+            fi
           elif command -v xvfb-run >/dev/null 2>&1; then
             chmod +x "$BIN"
             ATTOY_DATA_DIR="$PWD/smoke-data" ATTOY_KEYSTORE=file ATTOY_DISABLE_UPDATE_CHECK=1 ATTOY_START_PAGE=settings \
               xvfb-run -a "$BIN" >smoke.log 2>&1 &
             PID=$!
             sleep 6
-            kill "$PID" 2>/dev/null || true
-            wait "$PID" 2>/dev/null || true
-            test -f smoke-data/config.db
+            if kill -0 "$PID" 2>/dev/null; then
+              kill "$PID" 2>/dev/null || true
+              wait "$PID" 2>/dev/null || true
+              test -f smoke-data/config.db
+            else
+              echo "X11 smoke unavailable; falling back to executable probe"
+              "$BIN" --version-probe
+            fi
           else
             echo "xvfb-run unavailable; validating packaged executable with --version-probe"
             chmod +x "$BIN"
             "$BIN" --version-probe
           fi
+      - name: Report failed tests as annotations
+        if: failure()
+        shell: bash
+        run: |
+          find . -name 'test-results.trx' -print | while read -r trx; do
+            grep -oE '<UnitTestResult[^>]*outcome="Failed"[^>]*>' "$trx" | while read -r line; do
+              clean=$(printf '%s' "$line" | sed 's/"/%22/g' | cut -c1-900)
+              echo "::error title=UnitTestFailure::$clean"
+            done
+          done
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

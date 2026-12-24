@@ -19,6 +19,7 @@ public sealed class SingleInstanceListener : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private Socket? _socket;
     private Task? _acceptLoop;
+    private readonly ManualResetEventSlim _pipeReady = new(false);
     private bool _disposed;
 
     internal SingleInstanceListener(string endpoint, bool usePipe, Action<IReadOnlyList<string>> onArgs)
@@ -39,6 +40,7 @@ public sealed class SingleInstanceListener : IDisposable
     internal void StartPipe()
     {
         _acceptLoop = Task.Run(AcceptPipeAsync);
+        _pipeReady.Wait(TimeSpan.FromSeconds(2));
     }
 
     private async Task AcceptUnixAsync()
@@ -80,6 +82,7 @@ public sealed class SingleInstanceListener : IDisposable
             {
                 await using var server = new NamedPipeServerStream(
                     _endpoint, PipeDirection.InOut, 8, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                _pipeReady.Set();
                 await server.WaitForConnectionAsync(_cts.Token);
                 var args = await SingleInstanceProtocol.ReadAsync(server, _cts.Token);
                 if (args is not null) _onArgs(args);
@@ -103,6 +106,7 @@ public sealed class SingleInstanceListener : IDisposable
             try { if (File.Exists(_endpoint)) File.Delete(_endpoint); } catch (Exception) { }
         }
         try { _cts.Dispose(); } catch (Exception) { }
+        try { _pipeReady.Dispose(); } catch (Exception) { }
     }
 }
 
