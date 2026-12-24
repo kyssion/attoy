@@ -109,12 +109,13 @@ public static class LocalShellDetector
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Git", "bin", "bash.exe"),
             }.FirstOrDefault(File.Exists);
             if (gitBash is not null) result.Add(new LocalShellInfo("gitbash", "Git Bash", gitBash, ["--login", "-i"]));
-            if (FindOnPath("wsl.exe") is not null)
+            var wslExe = FindOnPath("wsl.exe");
+            if (wslExe is not null)
             {
                 foreach (var distro in DetectWslDistros())
-                    result.Add(new LocalShellInfo("wsl:" + distro, "WSL · " + distro, "wsl.exe", ["-d", distro, "--cd", "~", "--", "/bin/sh", "-l"]));
+                    result.Add(new LocalShellInfo("wsl:" + distro, "WSL · " + distro, wslExe, ["-d", distro, "--cd", "~", "--", "/bin/sh", "-l"]));
                 if (!result.Any(shell => shell.Id.StartsWith("wsl:", StringComparison.Ordinal)))
-                    result.Add(new LocalShellInfo("wsl", "WSL", "wsl.exe", ["--cd", "~", "--", "/bin/sh", "-l"]));
+                    result.Add(new LocalShellInfo("wsl", "WSL", wslExe, ["--cd", "~", "--", "/bin/sh", "-l"]));
             }
             return result;
         }

@@ -342,7 +342,7 @@ public sealed class HostAdvancedFieldsTests
         Assert.AreEqual("bar", host.Environment["FOO"]);
 
         _vm.SelectedHost = _vm.Hosts.Single();
-        Assert.AreEqual("LANG=zh_CN.UTF-8", _vm.EnvironmentText.Split('\n')[0]);
+        Assert.AreEqual("LANG=zh_CN.UTF-8", _vm.EnvironmentText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)[0]);
         Assert.AreEqual("gbk", _vm.Encoding);
         Assert.AreEqual("45", _vm.KeepAliveSecondsText);
         Assert.IsTrue(_vm.AutoReconnect);
