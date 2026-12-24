@@ -71,7 +71,7 @@ public sealed class TerminalEmulator
     private readonly Decoder _decoder = new UTF8Encoding(false, false).GetDecoder();
     private readonly Queue<byte[]> _responses = new();
     private readonly List<TerminalCell[]> _scrollback = [];
-    private readonly int _scrollbackLimit;
+    private int _scrollbackLimit;
     private ScreenBuffer _main;
     private ScreenBuffer _alt;
     private ScreenBuffer _active;
@@ -126,6 +126,16 @@ public sealed class TerminalEmulator
 
     public event Action<string>? TitleChanged;
     public event Action? Bell;
+    /// <summary>Raised when an application requests writing text to the local clipboard via OSC 52.</summary>
+    public event Action<string>? ClipboardWriteRequested;
+
+    /// <summary>Updates the scrollback limit (int.MaxValue keeps unlimited lines); trims existing history if needed.</summary>
+    public void SetScrollbackLimit(int limit)
+    {
+        _scrollbackLimit = Math.Max(0, limit);
+        if (_scrollback.Count > _scrollbackLimit)
+            _scrollback.RemoveRange(0, _scrollback.Count - _scrollbackLimit);
+    }
 
     public TerminalCell GetCell(int row, int column) => _active.Lines[row][column];
 
@@ -855,7 +865,28 @@ public sealed class TerminalEmulator
                 if (Uri.TryCreate(body, UriKind.Absolute, out var uri) && uri.IsFile)
                     CurrentDirectory = Uri.UnescapeDataString(uri.AbsolutePath);
                 break;
+            case "52":
+                HandleOsc52(body);
+                break;
         }
+    }
+
+    private void HandleOsc52(string body)
+    {
+        var separator = body.IndexOf(';');
+        if (separator < 0) return;
+        var selection = body[..separator];
+        var payload = body[(separator + 1)..].Trim();
+        if (payload.Length == 0 || payload == "?") return; // clipboard read is always refused
+        if (!selection.Contains('c', StringComparison.Ordinal)) return;
+        try
+        {
+            var raw = Convert.FromBase64String(payload);
+            if (raw.Length > 1024 * 1024) return;
+            var text = Encoding.UTF8.GetString(raw);
+            if (text.Length > 0) ClipboardWriteRequested?.Invoke(text);
+        }
+        catch (FormatException) { }
     }
 
     private void QueueResponse(string response) => _responses.Enqueue(Encoding.ASCII.GetBytes(response));

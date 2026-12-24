@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Attoy.App.Views;
 using Attoy.Terminal;
 using TerminalEmulator = Attoy.Terminal.TerminalEmulator;
@@ -17,14 +18,19 @@ namespace Attoy.App.Controls;
 /// </summary>
 public sealed class TerminalControl : Control
 {
-    private const double FontSize = 14;
     private const int WheelLinesPerNotch = 3;
     private static readonly FontFamily MonoFamily =
         new("Menlo, Monaco, Consolas, DejaVu Sans Mono, Liberation Mono, monospace");
-    private static readonly Typeface RegularTypeface = new(MonoFamily, FontStyle.Normal, FontWeight.Normal);
-    private static readonly Typeface BoldTypeface = new(MonoFamily, FontStyle.Normal, FontWeight.Bold);
-    private static readonly Typeface ItalicTypeface = new(MonoFamily, FontStyle.Italic, FontWeight.Normal);
-    private static readonly Typeface BoldItalicTypeface = new(MonoFamily, FontStyle.Italic, FontWeight.Bold);
+    private double _fontSize = 13;
+    private string _fontFamilyName = string.Empty;
+    private FontFamily _fontFamily = MonoFamily;
+    private Typeface _regularTypeface = new(MonoFamily, FontStyle.Normal, FontWeight.Normal);
+    private Typeface _boldTypeface = new(MonoFamily, FontStyle.Normal, FontWeight.Bold);
+    private Typeface _italicTypeface = new(MonoFamily, FontStyle.Italic, FontWeight.Normal);
+    private Typeface _boldItalicTypeface = new(MonoFamily, FontStyle.Italic, FontWeight.Bold);
+    private bool _copyOnSelect;
+    private bool _rightClickPaste;
+    private string _clipboardPolicy = "ask";
 
     private static readonly Dictionary<uint, IBrush> BrushCache = [];
     private static readonly HashSet<char> WordDelimiters = [' ', '\t', '(', ')', '[', ']', '{', '}', '\'', '"', ',', ';', '|'];
@@ -53,6 +59,40 @@ public sealed class TerminalControl : Control
     public event Action<byte[]>? Input;
     public event Action<int, int>? Resized;
 
+    public double FontSize
+    {
+        get => _fontSize;
+        set
+        {
+            var next = Math.Clamp(value, 6, 48);
+            if (Math.Abs(_fontSize - next) < 0.001) return;
+            _fontSize = next;
+            ResetMetrics();
+        }
+    }
+
+    public string FontFamilyName
+    {
+        get => _fontFamilyName;
+        set
+        {
+            value ??= string.Empty;
+            if (_fontFamilyName == value) return;
+            _fontFamilyName = value;
+            UpdateTypefaces();
+            ResetMetrics();
+        }
+    }
+
+    public bool CopyOnSelect { get => _copyOnSelect; set => _copyOnSelect = value; }
+    public bool RightClickPaste { get => _rightClickPaste; set => _rightClickPaste = value; }
+
+    public string ClipboardPolicy
+    {
+        get => _clipboardPolicy;
+        set => _clipboardPolicy = value is "block" or "ask" or "allow" ? value : "ask";
+    }
+
     public TerminalColorScheme ColorScheme
     {
         get => _colorScheme;
@@ -70,12 +110,74 @@ public sealed class TerminalControl : Control
         set
         {
             if (ReferenceEquals(_terminal, value)) return;
+            if (_terminal is not null) _terminal.ClipboardWriteRequested -= OnClipboardWriteRequested;
             _terminal = value;
+            if (_terminal is not null) _terminal.ClipboardWriteRequested += OnClipboardWriteRequested;
             _scrollOffset = 0;
             _selection = null;
             _lastAlternateScreen = value?.IsAlternateScreen ?? false;
             InvalidateVisual();
         }
+    }
+
+    private void UpdateTypefaces()
+    {
+        _fontFamily = string.IsNullOrWhiteSpace(_fontFamilyName)
+            ? MonoFamily
+            : new FontFamily(_fontFamilyName + ", Menlo, Monaco, Consolas, DejaVu Sans Mono, monospace");
+        _regularTypeface = new(_fontFamily, FontStyle.Normal, FontWeight.Normal);
+        _boldTypeface = new(_fontFamily, FontStyle.Normal, FontWeight.Bold);
+        _italicTypeface = new(_fontFamily, FontStyle.Italic, FontWeight.Normal);
+        _boldItalicTypeface = new(_fontFamily, FontStyle.Italic, FontWeight.Bold);
+    }
+
+    private void ResetMetrics()
+    {
+        _cellWidth = 0;
+        _cellHeight = 0;
+        _lastCols = 0;
+        _lastRows = 0;
+        InvalidateVisual();
+    }
+
+    private void OnClipboardWriteRequested(string text)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnClipboardWriteRequested(text));
+            return;
+        }
+        switch (_clipboardPolicy)
+        {
+            case "block":
+                return;
+            case "allow":
+                _ = SetClipboardTextAsync(text);
+                return;
+            default:
+                if (TopLevel.GetTopLevel(this) is Window owner)
+                    _ = ConfirmClipboardWriteAsync(owner, text);
+                return;
+        }
+    }
+
+    private async Task ConfirmClipboardWriteAsync(Window owner, string text)
+    {
+        var preview = text.Length > 120 ? text[..120] + "…" : text;
+        var dialog = new ConfirmDialog(
+            "远程剪贴板写入请求",
+            $"远程程序请求将以下内容写入本机剪贴板（{text.Length} 字符）：\n\n{preview}",
+            "允许写入",
+            "拒绝");
+        if (await dialog.ShowDialog<bool>(owner)) await SetClipboardTextAsync(text);
+    }
+
+    private async Task SetClipboardTextAsync(string text)
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null) return;
+        try { await clipboard.SetTextAsync(text); }
+        catch (Exception) { }
     }
 
     /// <summary>Called on the UI thread after new output was fed into the emulator.</summary>
@@ -171,14 +273,14 @@ public sealed class TerminalControl : Control
     private void EnsureMetrics()
     {
         if (_cellWidth > 0) return;
-        var sample = MakeText("M", RegularTypeface, ToColor(_colorScheme.Foreground));
+        var sample = MakeText("M", _regularTypeface, ToColor(_colorScheme.Foreground));
         _cellWidth = Math.Max(1, sample.WidthIncludingTrailingWhitespace);
         _cellHeight = Math.Max(1, Math.Ceiling(sample.Height));
         _textOffsetY = Math.Max(0, (_cellHeight - sample.Height) / 2);
     }
 
-    private static FormattedText MakeText(string text, Typeface typeface, Color color) =>
-        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, Brush(color));
+    private FormattedText MakeText(string text, Typeface typeface, Color color) =>
+        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, _fontSize, Brush(color));
 
     private static Color ToColor(TerminalRgb rgb) => Color.FromRgb(rgb.R, rgb.G, rgb.B);
 
@@ -246,10 +348,10 @@ public sealed class TerminalControl : Control
                 {
                     var typeface = (style.Bold, style.Italic) switch
                     {
-                        (true, true) => BoldItalicTypeface,
-                        (true, false) => BoldTypeface,
-                        (false, true) => ItalicTypeface,
-                        _ => RegularTypeface,
+                        (true, true) => _boldItalicTypeface,
+                        (true, false) => _boldTypeface,
+                        (false, true) => _italicTypeface,
+                        _ => _regularTypeface,
                     };
                     var formatted = MakeText(text.ToString(), typeface, fg);
                     if (style.Underline) formatted.SetTextDecorations(TextDecorations.Underline);
@@ -265,13 +367,13 @@ public sealed class TerminalControl : Control
             context.FillRectangle(Brush(ToColor(_colorScheme.Cursor)), new Rect(x, y, _cellWidth, _cellHeight), 0.85f);
             var cell = term.GetCell(term.CursorRow, term.CursorColumn);
             var ch = cell.IsContinuation || string.IsNullOrEmpty(cell.Text) ? " " : cell.Text;
-            var text = MakeText(ch, RegularTypeface, background);
+            var text = MakeText(ch, _regularTypeface, background);
             context.DrawText(text, new Point(x, y + _textOffsetY));
         }
 
         if (_scrollOffset > 0)
         {
-            var indicator = MakeText($"↑ {_scrollOffset}", RegularTypeface, ToColor(_colorScheme.Foreground));
+            var indicator = MakeText($"↑ {_scrollOffset}", _regularTypeface, ToColor(_colorScheme.Foreground));
             context.FillRectangle(Brush(background), new Rect(Math.Max(0, width - indicator.Width - 12), 2, indicator.Width + 10, indicator.Height + 2));
             context.DrawText(indicator, new Point(Math.Max(0, width - indicator.Width - 8), 2));
         }
@@ -359,6 +461,12 @@ public sealed class TerminalControl : Control
         var term = _terminal;
         if (term is null) { e.Handled = true; return; }
         var point = e.GetCurrentPoint(this);
+        if (point.Properties.IsRightButtonPressed)
+        {
+            if (_rightClickPaste) _ = PasteFromClipboardAsync();
+            e.Handled = true;
+            return;
+        }
         if (!point.Properties.IsLeftButtonPressed) { e.Handled = true; return; }
         var (logical, column) = CellAt(point.Position);
         if (e.ClickCount == 2)
@@ -399,6 +507,7 @@ public sealed class TerminalControl : Control
         _selecting = false;
         e.Pointer.Capture(null);
         if (_selection is { IsEmpty: true }) _selection = null;
+        if (_selection is { IsEmpty: false } && _copyOnSelect) _ = CopySelectionAsync();
         InvalidateVisual();
         e.Handled = true;
     }

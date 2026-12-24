@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TerminalEmulator = Attoy.Terminal.TerminalEmulator;
@@ -9,16 +10,36 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
 {
     private readonly SynchronizationContext? _ui;
 
-    protected TerminalSessionViewModel()
+    protected TerminalSessionViewModel(TerminalPreferences? preferences = null)
     {
         _ui = SynchronizationContext.Current;
-        Engine = new TerminalEmulator(80, 24, 5000);
+        _preferences = preferences ?? TerminalPreferences.Default;
+        Engine = new TerminalEmulator(80, 24, _preferences.ScrollbackLines);
     }
 
     public TerminalEmulator Engine { get; }
 
     [ObservableProperty] private string _statusText = string.Empty;
     [ObservableProperty] private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
+    [ObservableProperty] private TerminalPreferences _preferences;
+
+    partial void OnPreferencesChanged(TerminalPreferences value)
+    {
+        Engine.SetScrollbackLimit(value.ScrollbackLines);
+        NotifyRedraw();
+    }
+
+    public virtual bool CanReconnect => false;
+    public virtual bool CanCancel => false;
+    public virtual string ConnectionLog => string.Empty;
+    public virtual Task ReconnectAsync() => Task.CompletedTask;
+    public virtual void CancelConnect() { }
+
+    protected void NotifyConnectionControls()
+    {
+        OnPropertyChanged(nameof(CanReconnect));
+        OnPropertyChanged(nameof(CanCancel));
+    }
 
     /// <summary>Raised on the UI thread after output was fed into the emulator.</summary>
     public event Action? RedrawRequested;
@@ -37,6 +58,8 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     protected void FeedAndRedraw(byte[] chunk)
     {
         Engine.Feed(chunk);
+        var responses = Engine.TakeResponses();
+        if (responses.Length > 0) _ = SendInputAsync(responses);
         NotifyRedraw();
     }
 

@@ -7,6 +7,8 @@ namespace Attoy.App.ViewModels;
 
 public sealed record ThemeOption(string Value, string Label);
 public sealed record TerminalSchemeOption(string Value, string Label);
+public sealed record FontSizeOption(int Value, string Label);
+public sealed record ScrollbackOption(int Value, string Label);
 
 public sealed partial class SettingsPageViewModel : PageViewModel
 {
@@ -31,11 +33,35 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new TerminalSchemeOption(string.Empty, "默认（跟随外观）"),
             .. TerminalSchemes.BuiltIn.Select(scheme => new TerminalSchemeOption(scheme.Id, scheme.Name)),
         ];
+        FontSizeOptions = Enumerable.Range(9, 20).Select(value => new FontSizeOption(value, value.ToString())).ToList();
+        ScrollbackOptions =
+        [
+            new ScrollbackOption(1000, "1000 行"),
+            new ScrollbackOption(5000, "5000 行"),
+            new ScrollbackOption(10000, "10000 行"),
+            new ScrollbackOption(50000, "50000 行"),
+            new ScrollbackOption(100000, "100000 行"),
+        ];
+        ClipboardPolicyOptions =
+        [
+            new ThemeOption("block", "阻止远程写入"),
+            new ThemeOption("ask", "询问后写入"),
+            new ThemeOption("allow", "允许写入"),
+        ];
         _loading = true;
         var stored = settings.GetString("theme");
         _selectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == stored) ?? ThemeOptions[0];
         _selectedDarkScheme = FindSchemeOption(settings.GetString("terminal_scheme_dark"));
         _selectedLightScheme = FindSchemeOption(settings.GetString("terminal_scheme_light"));
+        _selectedFontSize = FontSizeOptions.FirstOrDefault(option => option.Value == settings.GetInt("terminal_font_size"))
+            ?? FontSizeOptions.First(option => option.Value == 13);
+        var scrollback = settings.GetInt("terminal_scrollback");
+        _selectedScrollback = ScrollbackOptions.FirstOrDefault(option => option.Value == scrollback) ?? ScrollbackOptions[1];
+        _unlimitedScrollback = settings.GetBool("terminal_scrollback_unlimited");
+        _copyOnSelect = settings.GetBool("terminal_copy_on_select");
+        _rightClickPaste = settings.GetBool("terminal_right_click_paste");
+        var clipboardPolicy = settings.GetString("terminal_clipboard");
+        _selectedClipboardPolicy = ClipboardPolicyOptions.FirstOrDefault(option => option.Value == clipboardPolicy) ?? ClipboardPolicyOptions[1];
         _loading = false;
     }
 
@@ -43,6 +69,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public override string Subtitle => "外观与本地数据。";
     public IReadOnlyList<ThemeOption> ThemeOptions { get; }
     public IReadOnlyList<TerminalSchemeOption> TerminalSchemeOptions { get; }
+    public IReadOnlyList<FontSizeOption> FontSizeOptions { get; }
+    public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; }
+    public IReadOnlyList<ThemeOption> ClipboardPolicyOptions { get; }
     public string DataDirectory { get; init; } = string.Empty;
     public string LanguageValue => _settings.GetString("language");
     public string TerminalFontSize => _settings.GetInt("terminal_font_size").ToString();
@@ -81,10 +110,17 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? VaultChangePasswordRequested;
     public event Action? VaultRemovePasswordRequested;
     public event Action? TerminalSchemeChanged;
+    public event Action? TerminalPreferencesChanged;
 
     [ObservableProperty] private ThemeOption _selectedTheme;
     [ObservableProperty] private TerminalSchemeOption _selectedDarkScheme;
     [ObservableProperty] private TerminalSchemeOption _selectedLightScheme;
+    [ObservableProperty] private FontSizeOption _selectedFontSize;
+    [ObservableProperty] private ScrollbackOption _selectedScrollback;
+    [ObservableProperty] private bool _unlimitedScrollback;
+    [ObservableProperty] private bool _copyOnSelect;
+    [ObservableProperty] private bool _rightClickPaste;
+    [ObservableProperty] private ThemeOption _selectedClipboardPolicy;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isRemovePasswordConfirming;
 
@@ -113,6 +149,71 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         if (_loading || value is null) return;
         SaveTerminalScheme("terminal_scheme_light", value);
+    }
+
+    partial void OnSelectedFontSizeChanged(FontSizeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveTerminalPreference("terminal_font_size", value.Value);
+    }
+
+    partial void OnSelectedScrollbackChanged(ScrollbackOption value)
+    {
+        if (_loading || value is null) return;
+        SaveTerminalPreference("terminal_scrollback", value.Value);
+    }
+
+    partial void OnUnlimitedScrollbackChanged(bool value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("terminal_scrollback_unlimited", value);
+    }
+
+    partial void OnCopyOnSelectChanged(bool value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("terminal_copy_on_select", value);
+    }
+
+    partial void OnRightClickPasteChanged(bool value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("terminal_right_click_paste", value);
+    }
+
+    partial void OnSelectedClipboardPolicyChanged(ThemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveTerminalPreference("terminal_clipboard", value.Value);
+    }
+
+    private void SaveTerminalPreference<T>(string key, T value)
+    {
+        try
+        {
+            _settings.Set(key, value);
+            StatusMessage = "已保存终端设置。";
+            TerminalPreferencesChanged?.Invoke();
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            StatusMessage = "保存终端设置失败：" + ex.Message;
+        }
+    }
+
+    private void SyncTerminalPreferenceControls()
+    {
+        _loading = true;
+        var fontSize = _settings.GetInt("terminal_font_size");
+        SelectedFontSize = FontSizeOptions.FirstOrDefault(option => option.Value == fontSize) ?? FontSizeOptions[0];
+        var scrollback = _settings.GetInt("terminal_scrollback");
+        SelectedScrollback = ScrollbackOptions.FirstOrDefault(option => option.Value == scrollback) ?? ScrollbackOptions[1];
+        UnlimitedScrollback = _settings.GetBool("terminal_scrollback_unlimited");
+        CopyOnSelect = _settings.GetBool("terminal_copy_on_select");
+        RightClickPaste = _settings.GetBool("terminal_right_click_paste");
+        var clipboardPolicy = _settings.GetString("terminal_clipboard");
+        SelectedClipboardPolicy = ClipboardPolicyOptions.FirstOrDefault(option => option.Value == clipboardPolicy) ?? ClipboardPolicyOptions[1];
+        _loading = false;
     }
 
     private void SaveTerminalScheme(string key, TerminalSchemeOption option)
@@ -218,6 +319,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));
         SyncTerminalSchemes();
+        SyncTerminalPreferenceControls();
         RefreshVaultState();
         StatusMessage = "已刷新本地设置摘要。";
     }

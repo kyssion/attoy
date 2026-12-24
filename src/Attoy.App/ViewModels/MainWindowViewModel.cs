@@ -59,8 +59,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.VaultChangePasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: true);
         _settingsPage.VaultRemovePasswordRequested += () => _ = RemoveVaultMasterPasswordAsync();
         _settingsPage.TerminalSchemeChanged += ApplyTerminalScheme;
+        _settingsPage.TerminalPreferencesChanged += ApplyTerminalPreferences;
         _knownHostsPage = new KnownHostsPageViewModel(new KnownHostsStore(Path.Combine(services.DataDirectory, "known_hosts")));
-        _terminalWorkspace = new TerminalWorkspaceViewModel();
+        _terminalWorkspace = new TerminalWorkspaceViewModel
+        {
+            Preferences = TerminalPreferences.FromSettings(services.Settings),
+        };
         _pages = new Dictionary<string, PageViewModel>
         {
             ["hosts"] = _hostsPage,
@@ -129,6 +133,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var window = _window;
         if (window is null) return;
+        if (host.Protocol != HostProtocol.Ssh)
+        {
+            _hostsPage.ErrorMessage = $"协议 {host.Protocol} 的连接后端尚未接入，目前仅支持 SSH。";
+            return;
+        }
         var vault = _services.Vault;
         HostCredentialSecret? saved = null;
         var vaultAvailable = vault is { IsUnlocked: true };
@@ -141,20 +150,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var credentials = await dialog.ShowDialog<SshDialogCredentials?>(window);
         if (credentials is null) return;
 
-        var options = new SshConnectOptions
+        SshTerminalViewModel? terminal = null;
+        SshConnectOptions options;
+        try
         {
-            Host = host.Address,
-            Port = host.Port,
-            User = host.User,
-            Password = credentials.Password,
-            PrivateKeyPath = credentials.IdentityFile,
-            PrivateKeyPassphrase = credentials.Passphrase,
-            UseAgent = credentials.UseAgent,
-            KnownHostsPath = Path.Combine(_services.DataDirectory, "known_hosts"),
-            HostKeyVerifier = VerifyHostKeyAsync,
-            PromptHandler = PromptAsync,
-        };
-        var terminal = _terminalWorkspace.AddSshTab(host, options);
+            options = SshConnectionFactory.Create(
+                host,
+                new SshConnectionCredentials(credentials.Password, credentials.IdentityFile, credentials.Passphrase, credentials.UseAgent),
+                _services.DataDirectory,
+                _services.Settings,
+                VerifyHostKeyAsync,
+                PromptAsync,
+                BatchPromptAsync,
+                stage => terminal?.ReportStage(stage));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            _hostsPage.ErrorMessage = ex.Message;
+            return;
+        }
+        terminal = _terminalWorkspace.AddSshTab(host, options);
         foreach (var item in NavItems) item.IsSelected = item.Id == "terminal";
         CurrentPage = _terminalWorkspace;
         CurrentPageTitle = _terminalWorkspace.Title;
@@ -197,6 +212,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return dialog.ShowDialog<string?>(window);
         });
         return await task;
+    }
+
+    private async ValueTask<IReadOnlyList<string>?> BatchPromptAsync(
+        string host, int port, string user, IReadOnlyList<SshPrompt> prompts, int attempt, CancellationToken cancellationToken)
+    {
+        var window = _window;
+        if (window is null) return null;
+        var task = Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var dialog = new KbiPromptDialog(host, port, user, prompts, attempt);
+            return dialog.ShowDialog<IReadOnlyList<string>?>(window);
+        });
+        return await task;
+    }
+
+    private void ApplyTerminalPreferences()
+    {
+        _terminalWorkspace.Preferences = TerminalPreferences.FromSettings(_services.Settings);
     }
 
     private async Task UnlockVaultAsync()

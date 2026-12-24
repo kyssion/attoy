@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Attoy.App.Views.KbiPromptDialog"
+        Width="500" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterOwner"
+        Title="身份验证">
+  <StackPanel Margin="22" Spacing="8">
+    <TextBlock x:Name="HeaderText" FontSize="16" FontWeight="SemiBold" />
+    <TextBlock x:Name="InstructionText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" IsVisible="False" />
+    <StackPanel x:Name="FieldsPanel" Spacing="6" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button Content="取消" Click="OnCancel" MinWidth="76" />
+      <Button Content="确定" Click="OnOk" MinWidth="76" />
+    </StackPanel>
+  </StackPanel>
+</Window>

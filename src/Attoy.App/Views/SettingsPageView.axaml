@@ -53,6 +53,52 @@
               Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
         <StackPanel Spacing="8">
+          <TextBlock Text="终端" FontSize="16" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="字号" Width="160" VerticalAlignment="Center" />
+            <ComboBox Width="220" ItemsSource="{Binding FontSizeOptions}"
+                      SelectedItem="{Binding SelectedFontSize, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:FontSizeOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="回滚行数" Width="160" VerticalAlignment="Center" />
+            <ComboBox Width="220" ItemsSource="{Binding ScrollbackOptions}"
+                      SelectedItem="{Binding SelectedScrollback, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ScrollbackOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <CheckBox Content="无限回滚（仅受内存限制）" IsChecked="{Binding UnlimitedScrollback, Mode=TwoWay}" />
+          <CheckBox Content="选中文本后自动复制" IsChecked="{Binding CopyOnSelect, Mode=TwoWay}" />
+          <CheckBox Content="右键粘贴" IsChecked="{Binding RightClickPaste, Mode=TwoWay}" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="远程写入剪贴板（OSC 52）" Width="200" VerticalAlignment="Center" />
+            <ComboBox Width="200" ItemsSource="{Binding ClipboardPolicyOptions}"
+                      SelectedItem="{Binding SelectedClipboardPolicy, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ThemeOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
+                     Text="改动立即应用到所有已打开的本地与 SSH 终端标签；回滚设置对新标签和已有标签都生效。" />
+        </StackPanel>
+      </Border>
+
+      <Border CornerRadius="10" Padding="18"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <StackPanel Spacing="8">
           <TextBlock Text="本地数据与设置摘要" FontSize="16" FontWeight="SemiBold" />
           <TextBlock Text="{Binding DataDirectory}" FontSize="12" TextWrapping="Wrap" Opacity="0.8" />
           <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0,6,0,0">

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using Attoy.App.Services;
 using Attoy.Core.Hosts;
 using Attoy.Protocols.Ssh;
 using Attoy.Terminal;
@@ -18,6 +19,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     [ObservableProperty] private TerminalSessionViewModel? _selectedTab;
     [ObservableProperty] private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
+    [ObservableProperty] private TerminalPreferences _preferences = TerminalPreferences.Default;
 
     public TerminalWorkspaceViewModel()
     {
@@ -27,6 +29,11 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     partial void OnColorSchemeChanged(TerminalColorScheme value)
     {
         foreach (var tab in Tabs) tab.ColorScheme = value;
+    }
+
+    partial void OnPreferencesChanged(TerminalPreferences value)
+    {
+        foreach (var tab in Tabs) tab.Preferences = value;
     }
 
     public override string Title => "终端";
@@ -51,6 +58,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     public void AddTab(TerminalSessionViewModel session, bool select = true)
     {
         session.ColorScheme = ColorScheme;
+        session.Preferences = Preferences;
         Tabs.Add(session);
         if (select) SelectedTab = session;
     }
@@ -58,7 +66,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     /// <summary>Creates and starts a local terminal tab.</summary>
     public LocalTerminalViewModel AddLocalTab()
     {
-        var session = new LocalTerminalViewModel();
+        var session = new LocalTerminalViewModel(Preferences);
         AddTab(session);
         _ = session.StartAsync();
         return session;
@@ -66,7 +74,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     public SshTerminalViewModel AddSshTab(Host host, SshConnectOptions options)
     {
-        var session = new SshTerminalViewModel(host, options);
+        var session = new SshTerminalViewModel(host, options, Preferences);
         AddTab(session);
         return session;
     }

@@ -11,7 +11,14 @@
     <Border Grid.Row="1" Padding="12,6"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,0">
-      <TextBlock Text="{Binding StatusText}" FontSize="12" Opacity="0.75" />
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding StatusText}" FontSize="12" Opacity="0.75" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ConnectionLog}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Content="取消连接" Click="OnCancelClick" IsVisible="{Binding CanCancel}" FontSize="12" Padding="8,2" />
+          <Button Content="重新连接" Click="OnReconnectClick" IsVisible="{Binding CanReconnect}" FontSize="12" Padding="8,2" />
+        </StackPanel>
+      </Grid>
     </Border>
   </Grid>
 </UserControl>

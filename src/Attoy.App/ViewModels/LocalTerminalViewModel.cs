@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Attoy.Protocols.Local;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -10,7 +11,7 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
     private CancellationTokenSource? _cts;
     private Task? _readLoop;
 
-    public LocalTerminalViewModel()
+    public LocalTerminalViewModel(TerminalPreferences? preferences = null) : base(preferences)
     {
         StatusText = "正在启动本地 Shell…";
     }

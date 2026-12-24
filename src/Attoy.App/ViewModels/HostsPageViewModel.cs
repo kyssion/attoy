@@ -84,6 +84,12 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private bool _x11Forwarding;
     [ObservableProperty] private bool _agentForwarding;
     [ObservableProperty] private bool _allowMcpConnect;
+    [ObservableProperty] private bool _autoReconnect;
+    [ObservableProperty] private bool _identitiesOnly;
+    [ObservableProperty] private string _encoding = string.Empty;
+    [ObservableProperty] private string _keepAliveSecondsText = string.Empty;
+    [ObservableProperty] private string _keepAliveCountMaxText = string.Empty;
+    [ObservableProperty] private string _environmentText = string.Empty;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
     [ObservableProperty] private string _deleteConfirmText = string.Empty;
@@ -141,6 +147,12 @@ public sealed partial class HostsPageViewModel : PageViewModel
         X11Forwarding = false;
         AgentForwarding = false;
         AllowMcpConnect = false;
+        AutoReconnect = false;
+        IdentitiesOnly = false;
+        Encoding = string.Empty;
+        KeepAliveSecondsText = string.Empty;
+        KeepAliveCountMaxText = string.Empty;
+        EnvironmentText = string.Empty;
         _loadingEditor = false;
     }
 
@@ -153,8 +165,37 @@ public sealed partial class HostsPageViewModel : PageViewModel
             ErrorMessage = "端口必须是 1–65535 的整数。";
             return;
         }
+        Dictionary<string, string> environment;
+        try
+        {
+            environment = ParseEnvironment(EnvironmentText);
+        }
+        catch (FormatException ex)
+        {
+            ErrorMessage = ex.Message;
+            return;
+        }
+        int? keepAliveSeconds = null;
+        if (!string.IsNullOrWhiteSpace(KeepAliveSecondsText))
+        {
+            if (!int.TryParse(KeepAliveSecondsText.Trim(), out var parsed) || parsed < 0 || parsed > 86400)
+            {
+                ErrorMessage = "保活间隔必须为 0–86400 的整数。";
+                return;
+            }
+            keepAliveSeconds = parsed;
+        }
+        int? keepAliveCountMax = null;
+        if (!string.IsNullOrWhiteSpace(KeepAliveCountMaxText))
+        {
+            if (!int.TryParse(KeepAliveCountMaxText.Trim(), out var parsed) || parsed < 0 || parsed > 100)
+            {
+                ErrorMessage = "保活次数必须为 0–100 的整数。";
+                return;
+            }
+            keepAliveCountMax = parsed;
+        }
         var tags = TagsText.Split([',', '，', ';', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var environment = SelectedHost?.Host.Environment ?? new Dictionary<string, string>();
         var host = new Host
         {
             Id = IsNewHost ? string.Empty : SelectedHost?.Id ?? string.Empty,
@@ -180,11 +221,12 @@ public sealed partial class HostsPageViewModel : PageViewModel
             ProxyProfileId = SelectedHost?.Host.ProxyProfileId,
             Color = SelectedHost?.Host.Color,
             Icon = SelectedHost?.Host.Icon,
-            Encoding = SelectedHost?.Host.Encoding,
-            KeepAliveSeconds = SelectedHost?.Host.KeepAliveSeconds,
-            KeepAliveCountMax = SelectedHost?.Host.KeepAliveCountMax,
-            IdentitiesOnly = SelectedHost?.Host.IdentitiesOnly,
+            Encoding = NullIfEmpty(Encoding),
+            KeepAliveSeconds = keepAliveSeconds,
+            KeepAliveCountMax = keepAliveCountMax,
+            IdentitiesOnly = IdentitiesOnly ? true : null,
             MoshEnabled = SelectedHost?.Host.MoshEnabled ?? false,
+            AutoReconnect = AutoReconnect,
         };
         try
         {
@@ -228,7 +270,14 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [RelayCommand]
     private void Connect()
     {
-        if (SelectedHost is not null) ConnectRequested?.Invoke(SelectedHost.Host);
+        if (SelectedHost is null) return;
+        if (SelectedHost.Host.Protocol != HostProtocol.Ssh)
+        {
+            ErrorMessage = $"协议 {SelectedHost.Host.Protocol} 的连接后端尚未接入，目前仅支持 SSH。";
+            return;
+        }
+        ErrorMessage = string.Empty;
+        ConnectRequested?.Invoke(SelectedHost.Host);
     }
 
     [RelayCommand]
@@ -356,7 +405,33 @@ public sealed partial class HostsPageViewModel : PageViewModel
         X11Forwarding = host.X11Forwarding;
         AgentForwarding = host.AgentForwarding;
         AllowMcpConnect = host.AllowMcpConnect;
+        AutoReconnect = host.AutoReconnect;
+        IdentitiesOnly = host.IdentitiesOnly == true;
+        Encoding = host.Encoding ?? string.Empty;
+        KeepAliveSecondsText = host.KeepAliveSeconds?.ToString() ?? string.Empty;
+        KeepAliveCountMaxText = host.KeepAliveCountMax?.ToString() ?? string.Empty;
+        EnvironmentText = string.Join(Environment.NewLine, host.Environment.Select(pair => $"{pair.Key}={pair.Value}"));
         _loadingEditor = false;
+    }
+
+    /// <summary>Parses the "KEY=VALUE" per-line environment editor (blank lines ignored).</summary>
+    public static Dictionary<string, string> ParseEnvironment(string? text)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(text)) return result;
+        foreach (var rawLine in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0) continue;
+            var index = line.IndexOf('=');
+            if (index <= 0)
+                throw new FormatException("环境变量格式应为 KEY=VALUE（每行一个）。");
+            var key = line[..index].Trim();
+            var value = line[(index + 1)..].Trim();
+            if (key.Length == 0) throw new FormatException("环境变量名不能为空。");
+            result[key] = value;
+        }
+        return result;
     }
 
     private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

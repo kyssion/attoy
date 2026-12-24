@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Attoy.App.ViewModels;
 
@@ -34,15 +35,34 @@ public partial class TerminalPageView : UserControl
         _viewModel = vm;
         Terminal.Terminal = vm.Engine;
         Terminal.ColorScheme = vm.ColorScheme;
+        ApplyPreferences(vm);
         vm.RedrawRequested += OnRedraw;
         vm.PropertyChanged += OnViewModelPropertyChanged;
     }
 
+    private void ApplyPreferences(TerminalSessionViewModel vm)
+    {
+        var preferences = vm.Preferences;
+        Terminal.FontSize = preferences.FontSize;
+        Terminal.FontFamilyName = preferences.FontFamily;
+        Terminal.CopyOnSelect = preferences.CopyOnSelect;
+        Terminal.RightClickPaste = preferences.RightClickPaste;
+        Terminal.ClipboardPolicy = preferences.ClipboardPolicy;
+    }
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(TerminalSessionViewModel.ColorScheme) || _viewModel is not { } vm) return;
-        if (Dispatcher.UIThread.CheckAccess()) Terminal.ColorScheme = vm.ColorScheme;
-        else Dispatcher.UIThread.Post(() => Terminal.ColorScheme = vm.ColorScheme);
+        if (_viewModel is not { } vm) return;
+        if (e.PropertyName == nameof(TerminalSessionViewModel.Preferences))
+        {
+            if (Dispatcher.UIThread.CheckAccess()) ApplyPreferences(vm);
+            else Dispatcher.UIThread.Post(() => ApplyPreferences(vm));
+        }
+        else if (e.PropertyName == nameof(TerminalSessionViewModel.ColorScheme))
+        {
+            if (Dispatcher.UIThread.CheckAccess()) Terminal.ColorScheme = vm.ColorScheme;
+            else Dispatcher.UIThread.Post(() => Terminal.ColorScheme = vm.ColorScheme);
+        }
     }
 
     private void OnRedraw()
@@ -58,4 +78,11 @@ public partial class TerminalPageView : UserControl
     }
 
     private void OnResized(int columns, int rows) => _viewModel?.Resize(columns, rows);
+
+    private void OnCancelClick(object? sender, RoutedEventArgs e) => _viewModel?.CancelConnect();
+
+    private void OnReconnectClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null) _ = _viewModel.ReconnectAsync();
+    }
 }

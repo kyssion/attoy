@@ -1,0 +1,73 @@
+using Attoy.Core.Hosts;
+using Attoy.Core.Settings;
+using Attoy.Protocols.Ssh;
+
+namespace Attoy.App.Services;
+
+public sealed record SshConnectionCredentials(string? Password, string? IdentityFile, string? Passphrase, bool UseAgent);
+
+/// <summary>
+/// Maps a saved host record and global connection settings into the SSH adapter options.
+/// Kept separate from the UI so the mapping is independently testable.
+/// </summary>
+public static class SshConnectionFactory
+{
+    public static SshConnectOptions Create(
+        Host host,
+        SshConnectionCredentials credentials,
+        string dataDirectory,
+        SettingsService? settings,
+        SshHostKeyVerifier? hostKeyVerifier,
+        SshPromptHandler? promptHandler,
+        SshBatchPromptHandler? batchPromptHandler = null,
+        Action<string>? stageReporter = null)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        if (host.Protocol != HostProtocol.Ssh)
+            throw new NotSupportedException($"protocol {host.Protocol} is not available yet; only SSH is supported");
+        if (string.IsNullOrWhiteSpace(host.Address)) throw new ArgumentException("host address is required", nameof(host));
+        if (string.IsNullOrWhiteSpace(host.User)) throw new ArgumentException("host user is required", nameof(host));
+
+        var timeoutSeconds = ReadInt(settings, "connection_timeout_seconds", 15, 1, 300);
+        var globalKeepAlive = ReadInt(settings, "connection_keepalive_seconds", 30, 0, 3600);
+        var keepAliveSeconds = host.KeepAliveSeconds ?? globalKeepAlive;
+        var keepAliveCountMax = host.KeepAliveCountMax ?? 3;
+
+        return new SshConnectOptions
+        {
+            Host = host.Address,
+            Port = host.Port,
+            User = host.User,
+            Password = credentials.Password,
+            PrivateKeyPath = credentials.IdentityFile,
+            PrivateKeyPassphrase = credentials.Passphrase,
+            UseAgent = credentials.UseAgent,
+            PromptHandler = promptHandler,
+            BatchPromptHandler = batchPromptHandler,
+            KnownHostsPath = Path.Combine(dataDirectory, "known_hosts"),
+            HostKeyVerifier = hostKeyVerifier,
+            ConnectTimeout = TimeSpan.FromSeconds(timeoutSeconds),
+            KeepAliveInterval = TimeSpan.FromSeconds(Math.Max(0, keepAliveSeconds)),
+            KeepAliveCountMax = Math.Max(1, keepAliveCountMax),
+            AutoReconnect = host.AutoReconnect,
+            IdentitiesOnly = host.IdentitiesOnly ?? false,
+            ForwardAgent = host.AgentForwarding,
+            ForwardX11 = host.X11Forwarding,
+            StageReporter = stageReporter,
+            Environment = host.Environment.Count > 0 ? new Dictionary<string, string>(host.Environment, StringComparer.Ordinal) : null,
+        };
+    }
+
+    private static int ReadInt(SettingsService? settings, string key, int fallback, int min, int max)
+    {
+        if (settings is null) return fallback;
+        try
+        {
+            return Math.Clamp(settings.GetInt(key), min, max);
+        }
+        catch (SettingException)
+        {
+            return fallback;
+        }
+    }
+}

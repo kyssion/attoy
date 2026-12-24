@@ -110,6 +110,25 @@
               <TextBlock Text="登录后命令" Width="120" VerticalAlignment="Center" />
               <TextBox Width="340" Text="{Binding LoginCommand, Mode=TwoWay}" PlaceholderText="例如：cd /srv/app（可选）" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="连接编码" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="240" Text="{Binding Encoding, Mode=TwoWay}" PlaceholderText="例如：utf-8 / gbk（可选）" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="保活间隔（秒）" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="120" Text="{Binding KeepAliveSecondsText, Mode=TwoWay}" PlaceholderText="默认 30" />
+              <TextBlock Text="保活次数" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <TextBox Width="100" Text="{Binding KeepAliveCountMaxText, Mode=TwoWay}" PlaceholderText="默认 3" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="环境变量" Width="120" VerticalAlignment="Top" Margin="0,4,0,0" />
+              <TextBox Width="340" Height="64" AcceptsReturn="True" TextWrapping="Wrap"
+                       Text="{Binding EnvironmentText, Mode=TwoWay}" PlaceholderText="每行一个 KEY=VALUE（SetEnv，可选）" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="18" Margin="120,2,0,0">
+              <CheckBox Content="自动重连" IsChecked="{Binding AutoReconnect, Mode=TwoWay}" />
+              <CheckBox Content="仅使用指定密钥/agent" IsChecked="{Binding IdentitiesOnly, Mode=TwoWay}" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="18" Margin="120,2,0,0">
               <CheckBox Content="转发 X11" IsChecked="{Binding X11Forwarding, Mode=TwoWay}" />
               <CheckBox Content="转发 SSH agent" IsChecked="{Binding AgentForwarding, Mode=TwoWay}" />

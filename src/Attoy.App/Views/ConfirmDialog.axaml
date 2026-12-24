@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Attoy.App.Views.ConfirmDialog"
+        Width="520" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="10">
+    <TextBlock x:Name="HeaderText" FontSize="17" FontWeight="SemiBold" />
+    <TextBlock x:Name="MessageText" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button x:Name="CancelButton" Click="OnCancel" MinWidth="76" />
+      <Button x:Name="ConfirmButton" Click="OnConfirm" MinWidth="84" />
+    </StackPanel>
+  </StackPanel>
+</Window>

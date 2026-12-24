@@ -193,6 +193,7 @@ public sealed class TmdsSshSession : ISshSession
         if (credentials.Count == 0)
             throw new InvalidOperationException("no SSH credentials configured (provide password, private key, agent or prompt handler)");
 
+        Report($"正在连接 {_options.Host}:{_options.Port}…");
         var settings = new SshClientSettings
         {
             HostName = _options.Host,
@@ -202,6 +203,8 @@ public sealed class TmdsSshSession : ISshSession
             KeepAliveInterval = _options.KeepAliveInterval,
             KeepAliveCountMax = _options.KeepAliveCountMax,
             AutoReconnect = _options.AutoReconnect,
+            ForwardAgent = _options.ForwardAgent ? ForwardMode.Request : ForwardMode.Off,
+            ForwardX11 = _options.ForwardX11 ? ForwardMode.Request : ForwardMode.Off,
             UserKnownHostsFilePaths = [_knownHosts.Path],
             GlobalKnownHostsFilePaths = [],
             UpdateKnownHostsFileAfterAuthentication = false,
@@ -241,11 +244,13 @@ public sealed class TmdsSshSession : ISshSession
         }
         _client = client;
         _connected = true;
+        Report("SSH 认证成功");
     }
 
     public async Task<SshShell> OpenShellAsync(SshShellRequest request, CancellationToken cancellationToken = default)
     {
         var client = RequireClient();
+        Report("正在打开 Shell…");
         RemoteProcess process;
         try
         {
@@ -262,12 +267,14 @@ public sealed class TmdsSshSession : ISshSession
         }
         var shell = new SshShell(process);
         _children.Add(shell);
+        Report("Shell 已就绪");
         return shell;
     }
 
     public async Task<SshSftpClient> OpenSftpAsync(CancellationToken cancellationToken = default)
     {
         var client = RequireClient();
+        Report("正在打开 SFTP…");
         var sftp = await client.OpenSftpClientAsync(cancellationToken);
         var wrapper = new SshSftpClient(sftp);
         _children.Add(wrapper);
@@ -327,12 +334,25 @@ public sealed class TmdsSshSession : ISshSession
     {
         var list = new List<Credential>();
         if (!string.IsNullOrEmpty(_options.PrivateKeyPath))
+        {
             list.Add(new PrivateKeyCredential(_options.PrivateKeyPath, _options.PrivateKeyPassphrase ?? string.Empty, "attoy"));
+        }
+        else if (!_options.IdentitiesOnly)
+        {
+            // Auto mode: try the usual OpenSSH default keys unless IdentitiesOnly is set.
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var name in new[] { "id_ed25519", "id_ecdsa", "id_rsa" })
+            {
+                var path = Path.Combine(home, ".ssh", name);
+                if (File.Exists(path))
+                    list.Add(new PrivateKeyCredential(path, string.Empty, "attoy-default"));
+            }
+        }
         if (_options.UseAgent)
             list.Add(new SshAgentCredentials());
         if (_options.Password is not null)
             list.Add(new PasswordCredential(_options.Password));
-        if (_options.AllowInteractivePrompts && _options.PromptHandler is not null)
+        if (_options.AllowInteractivePrompts && (_options.PromptHandler is not null || _options.BatchPromptHandler is not null))
         {
             list.Add(new PasswordCredential(async (ctx, ct) =>
             {
@@ -341,26 +361,48 @@ public sealed class TmdsSshSession : ISshSession
             }));
             list.Add(new KeyboardInteractiveCredential(async (ctx, ct) =>
             {
-                var answers = new List<string>(ctx.Prompts.Count);
+                var prompts = new List<SshPrompt>(ctx.Prompts.Count);
                 foreach (var prompt in ctx.Prompts)
                 {
-                    var item = new SshPrompt(_options.Host, _options.Port, _options.User, prompt.Text, prompt.IsSecret,
-                        ctx.Attempt, ctx.Instruction, ctx.Title);
-                    var answer = await AskAsync(item, ct);
-                    if (answer is null) throw new OperationCanceledException("authentication cancelled");
-                    answers.Add(answer);
+                    prompts.Add(new SshPrompt(_options.Host, _options.Port, _options.User, prompt.Text, prompt.IsSecret,
+                        ctx.Attempt, ctx.Instruction, ctx.Title));
                 }
-                IReadOnlyList<string>? result = answers;
-                return result;
+                IReadOnlyList<string>? result;
+                if (_options.BatchPromptHandler is not null)
+                {
+                    result = await _options.BatchPromptHandler(_options.Host, _options.Port, _options.User, prompts, ctx.Attempt, ct);
+                }
+                else
+                {
+                    var answers = new List<string>(prompts.Count);
+                    foreach (var prompt in prompts)
+                    {
+                        var answer = await AskAsync(prompt, ct);
+                        if (answer is null) throw new OperationCanceledException("authentication cancelled");
+                        answers.Add(answer);
+                    }
+                    result = answers;
+                }
+                return result ?? throw new OperationCanceledException("authentication cancelled");
             }));
         }
         return list;
     }
 
+    private void Report(string stage) => _options.StageReporter?.Invoke(stage);
+
     private async ValueTask<string?> AskAsync(SshPrompt prompt, CancellationToken cancellationToken)
     {
-        if (_options.PromptHandler is null) return null;
-        return await _options.PromptHandler(prompt, cancellationToken);
+        Report("等待身份验证输入…");
+        if (_options.PromptHandler is not null)
+            return await _options.PromptHandler(prompt, cancellationToken);
+        if (_options.BatchPromptHandler is not null)
+        {
+            var result = await _options.BatchPromptHandler(_options.Host, _options.Port, _options.User,
+                [prompt], prompt.Attempt, cancellationToken);
+            return result is { Count: > 0 } ? result[0] : null;
+        }
+        return null;
     }
 
     private async ValueTask<bool> VerifyHostKeyAsync(HostAuthenticationContext ctx, CancellationToken cancellationToken)
@@ -387,6 +429,7 @@ public sealed class TmdsSshSession : ISshSession
             status, match.KeyType, match.Fingerprint);
         if (status == KnownHostStatus.Trusted) return true;
 
+        Report($"等待主机密钥确认 {prompt.Host}:{prompt.Port}…");
         SshHostKeyDecision decision;
         if (_options.HostKeyVerifier is null)
         {
@@ -403,6 +446,7 @@ public sealed class TmdsSshSession : ISshSession
         }
         if (decision == SshHostKeyDecision.TrustAndSave)
             _pendingTrust = (keyType, keyData);
+        Report("主机密钥已确认");
         return true;
     }
 

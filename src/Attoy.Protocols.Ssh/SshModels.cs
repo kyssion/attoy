@@ -41,6 +41,15 @@ public sealed record SshPrompt(
 
 public delegate ValueTask<string?> SshPromptHandler(SshPrompt prompt, CancellationToken cancellationToken);
 
+/// <summary>Asks all questions of one keyboard-interactive round in a single dialog.</summary>
+public delegate ValueTask<IReadOnlyList<string>?> SshBatchPromptHandler(
+    string host,
+    int port,
+    string user,
+    IReadOnlyList<SshPrompt> prompts,
+    int attempt,
+    CancellationToken cancellationToken);
+
 public sealed record SshShellRequest
 {
     public int Columns { get; init; } = 80;
@@ -65,9 +74,11 @@ public sealed class SshConnectOptions
     public string? PrivateKeyPassphrase { get; init; }
     public bool UseAgent { get; init; }
 
-    /// <summary>Used for password prompts and keyboard-interactive rounds when no explicit credential succeeds (or alone).</summary>
+    /// <summary>Used for single password prompts and keyboard-interactive rounds when no explicit credential succeeds (or alone).</summary>
     public SshPromptHandler? PromptHandler { get; init; }
-    /// <summary>When false, only explicit credentials are offered; when true (default) %PromptHandler% credentials are appended.</summary>
+    /// <summary>Optional combined prompt handler; keyboard-interactive rounds ask all questions in one dialog.</summary>
+    public SshBatchPromptHandler? BatchPromptHandler { get; init; }
+    /// <summary>When false, only explicit credentials are offered; when true (default) prompt credentials are appended.</summary>
     public bool AllowInteractivePrompts { get; init; } = true;
 
     /// <summary>OpenSSH-format known_hosts file. Defaults to known_hosts in the Attoy data directory.</summary>
@@ -83,6 +94,11 @@ public sealed class SshConnectOptions
     public TimeSpan KeepAliveInterval { get; init; } = TimeSpan.FromSeconds(30);
     public int KeepAliveCountMax { get; init; } = 3;
     public bool AutoReconnect { get; init; }
+    public bool IdentitiesOnly { get; init; }
+    public bool ForwardAgent { get; init; }
+    public bool ForwardX11 { get; init; }
+    /// <summary>Receives human-readable connection stages for status/diagnostics.</summary>
+    public Action<string>? StageReporter { get; init; }
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
 }
 

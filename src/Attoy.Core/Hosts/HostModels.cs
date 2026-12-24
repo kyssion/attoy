@@ -69,6 +69,7 @@ public sealed record Host
     public bool AgentForwarding { get; init; }
     public bool AllowMcpConnect { get; init; }
     public bool MoshEnabled { get; init; }
+    public bool AutoReconnect { get; init; }
 }
 
 public static class HostDefaults
