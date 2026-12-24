@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Attoy.App.ViewModels"
+        xmlns:views="using:Attoy.App.Views"
         x:Class="Attoy.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding AppTitle}"
@@ -35,45 +36,50 @@
 
         <StackPanel DockPanel.Dock="Top" Spacing="6">
           <TextBox Text="{Binding SearchQuery}" PlaceholderText="搜索页面" />
-          <ItemsControl ItemsSource="{Binding FilteredNavItems}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:NavItem">
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Padding="10,8" Margin="0,2"
-                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectCommand}"
-                        CommandParameter="{Binding Id}">
-                  <StackPanel Orientation="Horizontal" Spacing="10">
-                    <TextBlock Text="{Binding Glyph}" />
-                    <TextBlock Text="{Binding Title}" />
-                  </StackPanel>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding FilteredNavItems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:NavItem">
+                  <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                          Padding="10,8" Margin="0,2"
+                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectCommand}"
+                          CommandParameter="{Binding Id}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <TextBlock Text="{Binding Glyph}" />
+                      <TextBlock Text="{Binding Title}" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
         </StackPanel>
       </DockPanel>
     </Border>
 
     <!-- Main workspace -->
     <DockPanel Grid.Column="1">
-      <Border DockPanel.Dock="Top" Padding="24,18"
+      <Border DockPanel.Dock="Top" Padding="24,16"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
-        <StackPanel Spacing="4">
+        <StackPanel Spacing="3">
           <TextBlock Text="{Binding CurrentPageTitle}" FontSize="22" FontWeight="SemiBold" />
           <TextBlock Text="{Binding CurrentPageSubtitle}" FontSize="13" Opacity="0.65" />
         </StackPanel>
       </Border>
 
-      <Border Margin="24" CornerRadius="10" Padding="28"
-              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
-              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="520">
-          <TextBlock Text="{Binding CurrentPageTitle}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
-          <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.7"
-                     Text="Attoy 正在按迁移路线图阶段 1 搭建工作台。当前已完成记录存储底座（SQLite/HLC/冲突保护/同步合并），页面功能将按 Backlog 逐项接入。" />
-          <Button Content="打开命令面板（占位）" HorizontalAlignment="Center" IsEnabled="False" />
-        </StackPanel>
-      </Border>
+      <ContentControl Content="{Binding CurrentPage}">
+        <ContentControl.DataTemplates>
+          <DataTemplate DataType="vm:HostsPageViewModel">
+            <views:HostsPageView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:SettingsPageViewModel">
+            <views:SettingsPageView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:PlaceholderPageViewModel">
+            <views:PlaceholderPageView />
+          </DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
     </DockPanel>
   </Grid>
 </Window>

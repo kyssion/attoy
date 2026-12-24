@@ -139,89 +139,89 @@ public static class HostValidator
     {
         var errors = new List<string>();
         if (host.Version != Host.CurrentModelVersion)
-            errors.Add($"unsupported host version {host.Version}");
-        if (host.Label is null || host.Label.Trim().Length == 0) errors.Add("label is required");
+            errors.Add($"不支持的主机版本：{host.Version}");
+        if (host.Label is null || host.Label.Trim().Length == 0) errors.Add("名称不能为空");
         else
         {
-            if (host.Label.Length > MaxLabelLength) errors.Add($"label must be at most {MaxLabelLength} characters");
-            if (HasControl(host.Label)) errors.Add("label cannot contain control characters");
+            if (host.Label.Length > MaxLabelLength) errors.Add($"名称不能超过 {MaxLabelLength} 个字符");
+            if (HasControl(host.Label)) errors.Add("名称不能包含控制字符");
         }
 
-        if (host.Address is null) errors.Add("address is required");
+        if (host.Address is null) errors.Add("地址不能为空");
         else
         {
-            if (host.Address.Length > MaxAddressLength) errors.Add($"address must be at most {MaxAddressLength} characters");
-            if (host.Address.Any(char.IsWhiteSpace) || HasControl(host.Address)) errors.Add("address cannot contain whitespace or control characters");
+            if (host.Address.Length > MaxAddressLength) errors.Add($"地址不能超过 {MaxAddressLength} 个字符");
+            if (host.Address.Any(char.IsWhiteSpace) || HasControl(host.Address)) errors.Add("地址不能包含空白或控制字符");
             if (host.Protocol != HostProtocol.Local && host.Address.Trim().Length == 0)
-                errors.Add("address is required for this protocol");
+                errors.Add("此协议需要填写地址");
         }
 
-        if (host.Port < 1 || host.Port > 65535) errors.Add("port must be between 1 and 65535");
+        if (host.Port < 1 || host.Port > 65535) errors.Add("端口必须在 1–65535 之间");
 
-        if (host.User is null) errors.Add("user cannot be null");
+        if (host.User is null) errors.Add("用户名不能为空值");
         else
         {
-            if (host.User.Length > 256) errors.Add("user must be at most 256 characters");
-            if (HasControl(host.User) || host.User.Any(char.IsWhiteSpace)) errors.Add("user cannot contain whitespace or control characters");
+            if (host.User.Length > 256) errors.Add("用户名不能超过 256 个字符");
+            if (HasControl(host.User) || host.User.Any(char.IsWhiteSpace)) errors.Add("用户名不能包含空白或控制字符");
         }
 
-        if (host.Notes is null) errors.Add("notes cannot be null");
+        if (host.Notes is null) errors.Add("备注不能为空值");
         else
         {
-            if (host.Notes.Length > MaxNotesLength) errors.Add($"notes must be at most {MaxNotesLength} characters");
-            if (HasControl(host.Notes)) errors.Add("notes cannot contain control characters");
+            if (host.Notes.Length > MaxNotesLength) errors.Add($"备注不能超过 {MaxNotesLength} 个字符");
+            if (HasControl(host.Notes)) errors.Add("备注不能包含控制字符");
         }
 
-        if (host.Group is null) errors.Add("group cannot be null");
+        if (host.Group is null) errors.Add("分组不能为空值");
         else
         {
-            if (host.Group.Length > MaxGroupLength) errors.Add($"group must be at most {MaxGroupLength} characters");
-            if (HasControl(host.Group)) errors.Add("group cannot contain control characters");
+            if (host.Group.Length > MaxGroupLength) errors.Add($"分组不能超过 {MaxGroupLength} 个字符");
+            if (HasControl(host.Group)) errors.Add("分组不能包含控制字符");
         }
 
-        if (host.Tags is null) errors.Add("tags cannot be null");
+        if (host.Tags is null) errors.Add("标签不能为空值");
         else
         {
-            if (host.Tags.Count > MaxTags) errors.Add($"at most {MaxTags} tags are allowed");
+            if (host.Tags.Count > MaxTags) errors.Add($"最多允许 {MaxTags} 个标签");
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var tag in host.Tags)
             {
-                if (string.IsNullOrWhiteSpace(tag) || tag.Length > MaxTagLength) errors.Add("each tag must be 1..64 visible characters");
-                else if (HasControl(tag)) errors.Add("tags cannot contain control characters");
-                else if (!seen.Add(tag)) errors.Add($"duplicate tag: {tag}");
+                if (string.IsNullOrWhiteSpace(tag) || tag.Length > MaxTagLength) errors.Add("每个标签需为 1–64 个可见字符");
+                else if (HasControl(tag)) errors.Add("标签不能包含控制字符");
+                else if (!seen.Add(tag)) errors.Add($"标签重复：{tag}");
             }
         }
 
-        if (host.Environment is null) errors.Add("environment cannot be null");
+        if (host.Environment is null) errors.Add("环境变量不能为空值");
         else
         {
             foreach (var (name, value) in host.Environment)
             {
-                if (!IsValidEnvName(name)) errors.Add($"invalid environment variable name: {name}");
-                if (value is null || HasControl(value)) errors.Add($"invalid environment value for {name}");
-                if (value is not null && value.Length > 4096) errors.Add($"environment value for {name} is too long");
+                if (!IsValidEnvName(name)) errors.Add($"环境变量名无效：{name}");
+                if (value is null || HasControl(value)) errors.Add($"环境变量 {name} 的值无效");
+                if (value is not null && value.Length > 4096) errors.Add($"环境变量 {name} 的值过长");
             }
         }
 
         if (host.LoginCommand is not null)
         {
-            if (host.LoginCommand.Length > 1000) errors.Add("login command must be at most 1000 characters");
+            if (host.LoginCommand.Length > 1000) errors.Add("登录后命令不能超过 1000 个字符");
             if (HasControl(host.LoginCommand.Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal)))
-                errors.Add("login command contains invalid control characters");
+                errors.Add("登录后命令包含无效控制字符");
         }
 
         if (host.IdentityFile is not null && (host.IdentityFile.Length > 4096 || HasControl(host.IdentityFile)))
-            errors.Add("identity file path is invalid");
+            errors.Add("私钥文件路径无效");
         if (host.StartFolder is not null && (host.StartFolder.Length > 4096 || HasControl(host.StartFolder)))
-            errors.Add("start folder is invalid");
+            errors.Add("起始目录无效");
         if (host.JumpHostId is not null && host.JumpHostId.Length > 256)
-            errors.Add("jump host id is invalid");
+            errors.Add("跳板主机 ID 无效");
         if (host.ProxyProfileId is not null && host.ProxyProfileId.Length > 256)
-            errors.Add("proxy profile id is invalid");
+            errors.Add("代理配置 ID 无效");
         if (host.Encoding is not null && (host.Encoding.Length > 64 || HasControl(host.Encoding)))
-            errors.Add("encoding is invalid");
-        if (host.KeepAliveSeconds is < 0 or > 86400) errors.Add("keepalive interval must be 0..86400 seconds");
-        if (host.KeepAliveCountMax is < 0 or > 100) errors.Add("keepalive count must be 0..100");
+            errors.Add("编码无效");
+        if (host.KeepAliveSeconds is < 0 or > 86400) errors.Add("保活间隔必须为 0–86400 秒");
+        if (host.KeepAliveCountMax is < 0 or > 100) errors.Add("保活次数必须为 0–100");
 
         return errors;
     }

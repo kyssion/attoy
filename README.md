@@ -20,9 +20,11 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
   - 数据目录解析（`ATTOY_DATA_DIR`、便携 `attoy-data`、平台默认路径）
 - 设置服务：`SettingsService` + `SettingsRegistry`（共享 `setting` / 设备 `device-setting`、默认值、类型/范围/枚举校验、并发保护、重置）
 - 主机模型与目录：`Host`（协议/认证/分组/标签/环境变量/跳板/代理等字段）、校验规范化、连接目标派生稳定 `host_` ID、`HostCatalog` 乐观并发 CRUD
-- Avalonia 桌面外壳：左侧 10 个导航页占位、页面搜索、深浅色切换、数据目录展示
+- Avalonia 桌面外壳：左侧导航（11 页）、页面搜索、数据目录展示
+- 主机页已接入真实数据：主机列表/搜索、新建/编辑/删除（二次确认）、字段校验中文提示、乐观并发冲突处理；数据持久化到 `config.db`
+- 设置页：界面主题（跟随系统/浅色/深色）持久化到设备设置；展示语言/字号/回滚摘要
 - **阶段 0 SSH 栈 spike 完成**：SSH.NET 2026.0.1 vs Tmds.Ssh 0.91.0，15/15 场景通过；结论见 `docs/spikes/ssh-stack.md`（首选 Tmds.Ssh，封装在协议适配层后）
-- 40 个单元测试全部通过（stamp/HLC、JSON 补丁、SQLite 存储、设置服务、主机目录、数据目录）
+- 49 个单元测试全部通过（stamp/HLC、JSON 补丁、SQLite 存储、设置服务、主机目录、页面 ViewModel、数据目录）
 
 ## 开发
 

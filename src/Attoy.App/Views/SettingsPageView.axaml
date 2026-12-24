@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.SettingsPageView"
+             x:DataType="vm:SettingsPageViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="24" Spacing="16" MaxWidth="720" HorizontalAlignment="Left">
+      <Border CornerRadius="10" Padding="18"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <StackPanel Spacing="10">
+          <TextBlock Text="外观" FontSize="16" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="界面主题" Width="130" VerticalAlignment="Center" />
+            <ComboBox Width="200" ItemsSource="{Binding ThemeOptions}"
+                      SelectedItem="{Binding SelectedTheme, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ThemeOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <TextBlock Text="{Binding StatusMessage}" FontSize="12" Opacity="0.7" Foreground="#16A34A" />
+          <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
+                     Text="主题偏好保存在本机设备设置（device-setting）中，不随云同步上传。" />
+        </StackPanel>
+      </Border>
+
+      <Border CornerRadius="10" Padding="18"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <StackPanel Spacing="8">
+          <TextBlock Text="本地数据与设置摘要" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding DataDirectory}" FontSize="12" TextWrapping="Wrap" Opacity="0.8" />
+          <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto" Margin="0,6,0,0">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="语言" Opacity="0.7" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding LanguageValue}" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="终端字号" Opacity="0.7" Margin="0,4,0,0" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TerminalFontSize}" Margin="0,4,0,0" />
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="回滚行数" Opacity="0.7" Margin="0,4,0,0" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Scrollback}" Margin="0,4,0,0" />
+          </Grid>
+          <Button Content="刷新摘要" Command="{Binding ReloadValuesCommand}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

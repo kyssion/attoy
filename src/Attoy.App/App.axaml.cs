@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Attoy.App.Views;
 
@@ -14,10 +15,12 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            var services = AppServices.OpenDefault();
             desktop.MainWindow = new MainWindow
             {
-                DataContext = new MainWindowViewModel(),
+                DataContext = new MainWindowViewModel(services),
             };
+            desktop.ShutdownRequested += (_, _) => services.Dispose();
         }
         base.OnFrameworkInitializationCompleted();
     }
