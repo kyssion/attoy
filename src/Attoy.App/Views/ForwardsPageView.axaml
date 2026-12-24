@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.ForwardsPageView"
+             x:DataType="vm:ForwardsPageViewModel">
+  <Grid ColumnDefinitions="360,*" Margin="20">
+    <Border Grid.Column="0" CornerRadius="10" Padding="12"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+          <TextBlock Text="转发规则" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="新建规则" Command="{Binding BeginNewCommand}" />
+        </Grid>
+        <TextBox DockPanel.Dock="Top" Margin="0,0,0,8" PlaceholderText="搜索名称、主机、地址或类型"
+                 Text="{Binding SearchQuery, Mode=TwoWay}" />
+        <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                   IsVisible="{Binding !HasRules}" Text="{Binding EmptyListText}" />
+        <ListBox ItemsSource="{Binding FilteredRules}" SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ForwardRuleItem">
+              <StackPanel Spacing="2" Margin="2,4">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding StatusText}" FontSize="11" Opacity="0.75" />
+                <TextBlock Text="{Binding StatsText}" FontSize="10" Opacity="0.55" />
+                <TextBlock Text="{Binding Error}" FontSize="10" Foreground="#DC2626" TextWrapping="Wrap"
+                           IsVisible="{Binding HasError}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Column="1" Margin="16,0,0,0" CornerRadius="10"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <Grid>
+        <StackPanel IsVisible="{Binding !IsEditorOpen}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Spacing="10" MaxWidth="460">
+          <TextBlock Text="选择左侧转发规则查看、编辑或启停" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.65"
+                     Text="支持本地转发（-L）、远程转发（-R）、SOCKS5 与 HTTP CONNECT。规则保存后不会自动启动，需显式点击「启动」并保持所属 SSH 主机已连接；监听地址默认 127.0.0.1。" />
+        </StackPanel>
+
+        <ScrollViewer IsVisible="{Binding IsEditorOpen}">
+          <StackPanel Margin="22" Spacing="8">
+            <TextBlock Text="{Binding EditorTitle}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" TextWrapping="Wrap"
+                       IsVisible="{Binding HasError}" Margin="0,0,0,4" />
+
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="名称" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="340" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="例如：本地 Web 调试" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="所属主机" Width="120" VerticalAlignment="Center" />
+              <ComboBox Width="340" ItemsSource="{Binding HostOptions}"
+                        SelectedItem="{Binding SelectedHost, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ForwardHostOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="转发类型" Width="120" VerticalAlignment="Center" />
+              <ComboBox Width="260" ItemsSource="{Binding TypeOptions}"
+                        SelectedItem="{Binding SelectedType, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ForwardTypeOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="监听地址" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="200" Text="{Binding BindAddress, Mode=TwoWay}" PlaceholderText="127.0.0.1" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="监听端口" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="120" Text="{Binding BindPortText, Mode=TwoWay}" />
+            </StackPanel>
+            <TextBlock Text="{Binding BindWarning}" Foreground="#D97706" FontSize="12" TextWrapping="Wrap"
+                       Margin="120,0,0,0" IsVisible="{Binding HasBindWarning}" />
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowTargetFields}">
+              <TextBlock Text="目标主机" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="260" Text="{Binding TargetHost, Mode=TwoWay}" PlaceholderText="例如：127.0.0.1 / db.internal" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowTargetFields}">
+              <TextBlock Text="目标端口" Width="120" VerticalAlignment="Center" />
+              <TextBox Width="120" Text="{Binding TargetPortText, Mode=TwoWay}" />
+            </StackPanel>
+            <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap" Margin="120,2,0,0"
+                       Text="本地/远程转发需要目标主机与端口；SOCKS5 与 HTTP CONNECT 为动态代理，不需要目标。远程转发的目标从本机拨出，监听在服务器侧。" />
+
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="120,6,0,0">
+              <Button Content="保存" Command="{Binding SaveCommand}" />
+              <Button Content="取消" Command="{Binding CancelEditCommand}" />
+              <Button Content="启动" Command="{Binding StartSelectedCommand}" IsVisible="{Binding !IsNewRule}" />
+              <Button Content="停止" Command="{Binding StopSelectedCommand}" IsVisible="{Binding !IsNewRule}" />
+              <Button Content="删除…" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewRule}" />
+            </StackPanel>
+
+            <Border IsVisible="{Binding IsDeleteConfirming}" Margin="120,8,0,0" Padding="12" CornerRadius="6"
+                    Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="确认删除" Command="{Binding ConfirmDeleteCommand}" />
+                  <Button Content="取消" Command="{Binding CancelDeleteCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

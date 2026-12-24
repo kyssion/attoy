@@ -1,3 +1,4 @@
+using Attoy.Core.Forwards;
 using Attoy.Core.Hosts;
 using Attoy.Core.Settings;
 using Attoy.Infrastructure.Storage;
@@ -14,6 +15,7 @@ public sealed class AppServices : IDisposable
         Store = store;
         Settings = settings;
         Hosts = hosts;
+        Forwards = new ForwardCatalog(store);
         DataDirectory = dataDirectory;
         Vault = vault;
         VaultError = vaultError;
@@ -22,6 +24,7 @@ public sealed class AppServices : IDisposable
     public ConfigStore Store { get; }
     public SettingsService Settings { get; }
     public HostCatalog Hosts { get; }
+    public ForwardCatalog Forwards { get; }
     public string DataDirectory { get; }
     public VaultStore? Vault { get; }
     public string? VaultError { get; }

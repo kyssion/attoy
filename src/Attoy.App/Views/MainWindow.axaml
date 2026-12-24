@@ -88,6 +88,9 @@
           <DataTemplate DataType="vm:KnownHostsPageViewModel">
             <views:KnownHostsPageView />
           </DataTemplate>
+          <DataTemplate DataType="vm:ForwardsPageViewModel">
+            <views:ForwardsPageView />
+          </DataTemplate>
           <DataTemplate DataType="vm:PlaceholderPageViewModel">
             <views:PlaceholderPageView />
           </DataTemplate>

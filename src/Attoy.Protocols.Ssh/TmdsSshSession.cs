@@ -137,16 +137,18 @@ public sealed class SshForwardHandle : IDisposable
     private readonly IDisposable _forward;
     private int _disposed;
 
-    internal SshForwardHandle(IDisposable forward, EndPoint? listenEndPoint = null, int boundPort = 0)
+    internal SshForwardHandle(IDisposable forward, EndPoint? listenEndPoint = null, int boundPort = 0, ForwardStats? stats = null)
     {
         _forward = forward;
         ListenEndPoint = listenEndPoint;
         BoundPort = listenEndPoint is IPEndPoint ip ? ip.Port : boundPort;
+        Stats = stats ?? new ForwardStats();
     }
 
     public EndPoint? ListenEndPoint { get; }
 
     public int BoundPort { get; }
+    public ForwardStats Stats { get; }
 
     public void Dispose()
     {
@@ -164,6 +166,7 @@ public interface ISshSession : IAsyncDisposable
     Task<SshForwardHandle> StartLocalForwardAsync(string bindHost, int bindPort, string remoteHost, int remotePort, CancellationToken cancellationToken = default);
     Task<SshForwardHandle> StartRemoteForwardAsync(string bindHost, int bindPort, string localHost, int localPort, CancellationToken cancellationToken = default);
     Task<SshForwardHandle> StartSocksForwardAsync(string bindHost, int bindPort, CancellationToken cancellationToken = default);
+    Task<SshForwardHandle> StartHttpConnectForwardAsync(string bindHost, int bindPort, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -333,6 +336,18 @@ public sealed class TmdsSshSession : ISshSession
         var handle = new SshForwardHandle(forward, forward.ListenEndPoint);
         _children.Add(handle);
         return handle;
+    }
+
+    public Task<SshForwardHandle> StartHttpConnectForwardAsync(string bindHost, int bindPort, CancellationToken cancellationToken = default)
+    {
+        var client = RequireClient();
+        var endpoint = BindEndPoint(bindHost, bindPort);
+        var server = HttpConnectForward.Start(endpoint, async (host, port, token) =>
+            await client.OpenTcpConnectionAsync(host, port, token));
+        var handle = new SshForwardHandle(server, server.ListenEndPoint,
+            server.ListenEndPoint is IPEndPoint ip ? ip.Port : 0, server.Stats);
+        _children.Add(handle);
+        return Task.FromResult(handle);
     }
 
     private TmdsClient RequireClient() =>

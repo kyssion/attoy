@@ -29,6 +29,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         StatusText = $"正在准备连接 {host.Address}:{host.Port}…";
     }
 
+    public string HostId => _host.Id;
+    public ISshSession Session => _session;
     public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? $"SSH · {_host.Label}" : CustomTitle!;
     public override string Subtitle => $"{_host.User}@{_host.Address}:{_host.Port}" +
         (_encoding.IsUtf8 ? string.Empty : $" · {_encoding.Name}");

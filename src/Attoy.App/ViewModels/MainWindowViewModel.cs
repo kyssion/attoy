@@ -30,6 +30,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly SettingsPageViewModel _settingsPage;
     private readonly HostsPageViewModel _hostsPage;
     private readonly KnownHostsPageViewModel _knownHostsPage;
+    private readonly ForwardManager _forwardManager;
+    private readonly ForwardsPageViewModel _forwardsPage;
     private readonly TerminalWorkspaceViewModel _terminalWorkspace;
     private Window? _window;
     private readonly List<PaletteItem> _allPaletteItems = [];
@@ -64,9 +66,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.TerminalSchemeChanged += ApplyTerminalScheme;
         _settingsPage.TerminalPreferencesChanged += ApplyTerminalPreferences;
         _knownHostsPage = new KnownHostsPageViewModel(new KnownHostsStore(Path.Combine(services.DataDirectory, "known_hosts")));
+        _forwardManager = new ForwardManager();
+        _forwardsPage = new ForwardsPageViewModel(services.Forwards, services.Hosts, _forwardManager);
+        _forwardsPage.StartRequested += rule => _ = StartForwardAsync(rule);
+        _forwardsPage.StopRequested += rule => _forwardManager.Stop(rule.Id);
         _terminalWorkspace = new TerminalWorkspaceViewModel
         {
             Preferences = TerminalPreferences.FromSettings(services.Settings),
+        };
+        _terminalWorkspace.SessionClosed += session =>
+        {
+            if (session is SshTerminalViewModel ssh) _forwardManager.StopForSession(ssh.Session);
         };
         _pages = new Dictionary<string, PageViewModel>
         {
@@ -78,7 +88,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ["session-logs"] = new PlaceholderPageViewModel("会话日志", "本机会话审计与输入时间线。"),
             ["keychain"] = new PlaceholderPageViewModel("密钥链", "管理保存在 Attoy 中的密钥与证书。"),
             ["proxies"] = new PlaceholderPageViewModel("跳板路由", "配置并批量应用跳板路由。"),
-            ["forwards"] = new PlaceholderPageViewModel("端口转发", "本地、远程、SOCKS5 与 HTTP CONNECT 规则。"),
+            ["forwards"] = _forwardsPage,
             ["known-hosts"] = _knownHostsPage,
             ["snippets"] = new PlaceholderPageViewModel("快捷命令", "保存并发送常用命令。"),
             ["notes"] = new PlaceholderPageViewModel("笔记", "Markdown 笔记库。"),
@@ -136,6 +146,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CurrentPage = _pages[id];
         CurrentPageTitle = CurrentPage.Title;
         CurrentPageSubtitle = CurrentPage.Subtitle;
+    }
+
+    private async Task StartForwardAsync(Attoy.Core.Forwards.ForwardRule rule)
+    {
+        var session = FindConnectedSsh(rule.HostId);
+        if (session is null)
+        {
+            _forwardManager.MarkWaiting(rule.Id, "等待 SSH 连接（请先连接所属主机）");
+            return;
+        }
+        await _forwardManager.StartAsync(rule, session.Session);
+    }
+
+    private SshTerminalViewModel? FindConnectedSsh(string hostId)
+    {
+        if (_terminalWorkspace.SelectedTab is { } selected)
+        {
+            var active = selected.Panes.Select(pane => pane.Session).OfType<SshTerminalViewModel>()
+                .FirstOrDefault(ssh => ssh.HostId == hostId && ssh.IsConnected);
+            if (active is not null) return active;
+        }
+        return _terminalWorkspace.Tabs
+            .SelectMany(tab => tab.Panes.Select(pane => pane.Session))
+            .OfType<SshTerminalViewModel>()
+            .FirstOrDefault(ssh => ssh.HostId == hostId && ssh.IsConnected);
     }
 
     public void OpenCommandPalette()
@@ -316,6 +351,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
         terminal = _terminalWorkspace.AddSshTab(host, options);
+        terminal.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SshTerminalViewModel.IsConnected) && !terminal.IsConnected)
+                _forwardManager.StopForSession(terminal.Session);
+        };
         foreach (var item in NavItems) item.IsSelected = item.Id == "terminal";
         CurrentPage = _terminalWorkspace;
         CurrentPageTitle = _terminalWorkspace.Title;
@@ -536,5 +576,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (Application.Current is { } app)
             app.ActualThemeVariantChanged -= OnActualThemeVariantChanged;
         _terminalWorkspace.CloseAll();
+        _forwardManager.Dispose();
     }
 }

@@ -26,6 +26,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     private bool _filePanelInitialized;
 
     public FilePanelViewModel FilePanel { get; } = new();
+    public event Action<TerminalSessionViewModel>? SessionClosed;
 
     public TerminalWorkspaceViewModel()
     {
@@ -197,7 +198,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         {
             SelectedTab = Tabs[Math.Min(index, Tabs.Count - 1)];
         }
+        var closedSessions = tab.Panes.Select(pane => pane.Session).ToList();
         tab.CloseAll();
+        foreach (var session in closedSessions) SessionClosed?.Invoke(session);
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(SelectedSession));
     }
@@ -210,7 +213,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             RequestCloseTab(tab);
             return;
         }
+        var paneSession = pane.Session;
         tab.RemovePane(pane);
+        SessionClosed?.Invoke(paneSession);
         OnPropertyChanged(nameof(Subtitle));
     }
 
@@ -288,10 +293,12 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     public void CloseAll()
     {
+        var sessions = Tabs.SelectMany(tab => tab.Panes.Select(pane => pane.Session)).ToList();
         foreach (var tab in Tabs.ToList())
         {
             try { tab.CloseAll(); } catch (Exception) { }
         }
+        foreach (var session in sessions) SessionClosed?.Invoke(session);
         Tabs.Clear();
         SelectedTab = null;
         _pendingCloseTab = null;
