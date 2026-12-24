@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Attoy.App.ViewModels;
@@ -11,9 +12,16 @@ public enum SplitOrientation
 
 public sealed partial class TerminalPaneViewModel : ObservableObject
 {
-    public TerminalPaneViewModel(TerminalSessionViewModel session) => Session = session;
+    public TerminalPaneViewModel(TerminalSessionViewModel session)
+    {
+        Session = session;
+        _title = session.Title;
+    }
     public TerminalSessionViewModel Session { get; }
     [ObservableProperty] private bool _isActive;
+    [ObservableProperty] private string _title;
+
+    public void RefreshTitle() => Title = Session.Title;
 }
 
 /// <summary>One workspace tab; holds one or more split terminal panes and the active pane.</summary>
@@ -24,6 +32,9 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     [ObservableProperty] private TerminalPaneViewModel? _activePane;
     [ObservableProperty] private SplitOrientation _splitOrientation = SplitOrientation.Columns;
     [ObservableProperty] private bool _isMaximized;
+    [ObservableProperty] private string? _colorTag;
+    [ObservableProperty] private bool _isLocked;
+    [ObservableProperty] private bool _hasBellAlert;
 
     public TerminalTabViewModel(TerminalSessionViewModel session)
     {
@@ -33,9 +44,33 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     public TerminalSessionViewModel? ActiveSession => ActivePane?.Session;
     public string TabTitle => ActiveSession?.Title ?? "终端";
     public string TabSubtitle => ActiveSession?.Subtitle ?? string.Empty;
+    public string TabIcon => ActiveSession is SshTerminalViewModel ? "🖥" : ">_";
     public int PaneCount => Panes.Count;
 
     public event Action? ActivePaneChanged;
+
+    public bool HasColor => !string.IsNullOrEmpty(ColorTag);
+    public bool IsBellVisible => HasBellAlert && !IsActiveTab;
+    [ObservableProperty] private bool _isActiveTab;
+    public IBrush AccentBrush => ColorTag switch
+    {
+        "red" => new SolidColorBrush(Color.Parse("#DC2626")),
+        "orange" => new SolidColorBrush(Color.Parse("#EA580C")),
+        "green" => new SolidColorBrush(Color.Parse("#16A34A")),
+        "blue" => new SolidColorBrush(Color.Parse("#2563EB")),
+        "purple" => new SolidColorBrush(Color.Parse("#7C3AED")),
+        "gray" => new SolidColorBrush(Color.Parse("#6B7280")),
+        _ => Brushes.Transparent,
+    };
+
+    partial void OnColorTagChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasColor));
+        OnPropertyChanged(nameof(AccentBrush));
+    }
+
+    partial void OnHasBellAlertChanged(bool value) => OnPropertyChanged(nameof(IsBellVisible));
+    partial void OnIsActiveTabChanged(bool value) => OnPropertyChanged(nameof(IsBellVisible));
 
     public void AddPane(TerminalSessionViewModel session, bool activate = true)
     {
@@ -52,13 +87,16 @@ public sealed partial class TerminalTabViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveSession));
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(TabSubtitle));
+        OnPropertyChanged(nameof(TabIcon));
         ActivePaneChanged?.Invoke();
     }
 
     public void RefreshTitle()
     {
+        foreach (var pane in Panes) pane.RefreshTitle();
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(TabSubtitle));
+        OnPropertyChanged(nameof(TabIcon));
         ActivePaneChanged?.Invoke();
     }
 

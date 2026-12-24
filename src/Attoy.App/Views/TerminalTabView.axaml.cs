@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Attoy.App.ViewModels;
 
@@ -117,7 +118,18 @@ public partial class TerminalTabView : UserControl
                 row = i / columns;
             }
             var host = new Border { Background = Brushes.Transparent };
-            host.Child = new TerminalPageView { DataContext = pane.Session };
+            var wrapper = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+            var header = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(22, 128, 128, 128)),
+                Padding = new Thickness(8, 2),
+                Child = BuildPaneHeader(pane),
+            };
+            var view = new TerminalPageView { DataContext = pane.Session };
+            Grid.SetRow(view, 1);
+            wrapper.Children.Add(header);
+            wrapper.Children.Add(view);
+            host.Child = wrapper;
             host.AddHandler(PointerPressedEvent, (_, _) => _tab.ActivePane = pane, RoutingStrategies.Tunnel);
             Grid.SetColumn(host, column);
             Grid.SetRow(host, row);
@@ -146,4 +158,76 @@ public partial class TerminalTabView : UserControl
             Root.Children.Add(splitter);
         }
     }
+
+    private Control BuildPaneHeader(TerminalPaneViewModel pane)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+        var title = new TextBlock
+        {
+            Text = pane.Title,
+            FontSize = 11,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Opacity = 0.75,
+        };
+        var tip = new ToolTip { Content = "双击重命名窗格" };
+        title.SetValue(ToolTip.TipProperty, "双击重命名窗格");
+        grid.Children.Add(title);
+        title.PointerPressed += (_, args) =>
+        {
+            if (args.ClickCount >= 2)
+            {
+                _ = RenamePaneAsync(pane);
+                args.Handled = true;
+            }
+        };
+        if (_tab is not null && _tab.Panes.Count > 1)
+        {
+            var close = new Button
+            {
+                Content = "×",
+                Padding = new Thickness(5, 0),
+                MinWidth = 20,
+                FontSize = 11,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Tag = pane,
+            };
+            close.Click += (_, args) =>
+            {
+                args.Handled = true;
+                if (DataContext is TerminalTabViewModel tab && TopLevel.GetTopLevel(this) is Window)
+                {
+                    // Workspace close is exposed via the visual ancestor binding when available.
+                    if (TryFindWorkspace() is { } workspace) workspace.ClosePane(tab, pane);
+                }
+            };
+            Grid.SetColumn(close, 2);
+            grid.Children.Add(close);
+        }
+        return grid;
+    }
+
+    private async Task RenamePaneAsync(TerminalPaneViewModel pane)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var dialog = new TextInputDialog("重命名窗格（留空恢复默认）", pane.Session.CustomTitle ?? string.Empty);
+        var result = await dialog.ShowDialog<string?>(owner);
+        if (result is null) return;
+        pane.Session.Rename(result);
+        pane.RefreshTitle();
+        Rebuild();
+    }
+
+    private TerminalWorkspaceViewModel? TryFindWorkspace()
+    {
+        var current = this.Parent;
+        while (current is not null)
+        {
+            if (current is Control { DataContext: TerminalWorkspaceViewModel workspace }) return workspace;
+            current = current.Parent;
+        }
+        return null;
+    }
+
 }

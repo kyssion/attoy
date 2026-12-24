@@ -10,8 +10,9 @@
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,Auto">
-        <ListBox ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
+        <ListBox x:Name="TabsList" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
                  Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="44"
+                 DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver" DragDrop.Drop="OnTabDrop"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
           <ListBox.ItemsPanel>
             <ItemsPanelTemplate>
@@ -20,18 +21,38 @@
           </ListBox.ItemsPanel>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:TerminalTabViewModel">
-              <Border CornerRadius="4" Padding="4,2" ToolTip.Tip="{Binding TabSubtitle}">
+              <Border CornerRadius="4" Padding="4,2" ToolTip.Tip="{Binding TabSubtitle}"
+                      DoubleTapped="OnTabDoubleTapped" PointerPressed="OnTabPointerPressed"
+                      PointerMoved="OnTabPointerMoved" PointerReleased="OnTabPointerReleased">
                 <Border.ContextMenu>
                   <ContextMenu Opening="OnTabMenuOpened">
                     <MenuItem Header="重命名…" Click="OnRenameTabMenu" />
                     <MenuItem Header="复制标签" Click="OnDuplicateTabMenu" />
                     <MenuItem Header="左移" Click="OnMoveLeftMenu" />
                     <MenuItem Header="右移" Click="OnMoveRightMenu" />
+                    <MenuItem Header="颜色">
+                      <MenuItem Header="红色" Click="OnColorRedMenu" />
+                      <MenuItem Header="橙色" Click="OnColorOrangeMenu" />
+                      <MenuItem Header="绿色" Click="OnColorGreenMenu" />
+                      <MenuItem Header="蓝色" Click="OnColorBlueMenu" />
+                      <MenuItem Header="紫色" Click="OnColorPurpleMenu" />
+                      <MenuItem Header="灰色" Click="OnColorGrayMenu" />
+                      <MenuItem Header="清除颜色" Click="OnColorClearMenu" />
+                    </MenuItem>
+                    <MenuItem Header="锁定 / 解锁标签" Click="OnToggleLockMenu" />
+                    <Separator />
+                    <MenuItem Header="关闭其他标签" Click="OnCloseOthersMenu" />
+                    <MenuItem Header="关闭右侧标签" Click="OnCloseRightMenu" />
                     <Separator />
                     <MenuItem Header="关闭标签" Click="OnCloseTabMenu" />
                   </ContextMenu>
                 </Border.ContextMenu>
                 <StackPanel Orientation="Horizontal" Spacing="4" Margin="2,0">
+                  <Border Width="3" CornerRadius="2" Margin="0,2" Background="{Binding AccentBrush}"
+                          IsVisible="{Binding HasColor}" />
+                  <TextBlock Text="{Binding TabIcon}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
+                  <TextBlock Text="🔒" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsLocked}" />
+                  <TextBlock Text="🔔" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsBellVisible}" />
                   <TextBlock Text="{Binding TabTitle}" VerticalAlignment="Center" MaxWidth="220"
                              TextTrimming="CharacterEllipsis" />
                   <Button Content="×" Click="OnCloseTab" Padding="6,0" MinWidth="24"
@@ -43,7 +64,10 @@
           </ListBox.ItemTemplate>
         </ListBox>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+          <Button Content="+ 新建标签…" Command="{Binding OpenNewTabPickerCommand}" />
           <Button Content="+ 本地终端" Command="{Binding NewLocalTabCommand}" />
+          <ToggleButton Content="广播输入" IsChecked="{Binding IsBroadcastInput, Mode=TwoWay}"
+                        IsVisible="{Binding HasSelectedTab}" ToolTip.Tip="将输入同步发送到当前标签的所有窗格" />
           <Button Content="左右分屏" Command="{Binding SplitColumnsCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="上下分屏" Command="{Binding SplitRowsCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="最大化/还原" Command="{Binding ToggleMaximizeCommand}" IsVisible="{Binding HasSelectedTab}" />

@@ -133,7 +133,7 @@ public partial class TerminalPageView : UserControl
     private void OnInput(byte[] data)
     {
         var vm = _viewModel;
-        if (vm is not null) _ = vm.SendInputAsync(data);
+        if (vm is not null) _ = vm.SendRoutedInputAsync(data);
     }
 
     private void OnResized(int columns, int rows) => _viewModel?.Resize(columns, rows);

@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Attoy.App.ViewModels;
 
@@ -8,6 +10,12 @@ namespace Attoy.App.Views;
 public partial class TerminalWorkspaceView : UserControl
 {
     private TerminalTabViewModel? _menuTab;
+    private static readonly DataFormat<TerminalTabViewModel> TabDragFormat =
+        DataFormat.CreateInProcessFormat<TerminalTabViewModel>("attoy-tab");
+    private TerminalTabViewModel? _pointerTab;
+    private Point _pressPoint;
+    private PointerPressedEventArgs? _pressArgs;
+    private bool _dragStarted;
 
     public TerminalWorkspaceView()
     {
@@ -25,12 +33,117 @@ public partial class TerminalWorkspaceView : UserControl
         }
     }
 
-    private void OnTabMenuOpened(object? sender, CancelEventArgs e)
+
+    private void OnTabMenuOpened(object? sender, CancelEventArgs e) => CaptureMenuTab(sender);
+
+    private void CaptureMenuTab(object? sender)
     {
         _menuTab = (sender as ContextMenu)?.PlacementTarget is Control control
             ? control.DataContext as TerminalTabViewModel
-            : null;
+            : _menuTab;
     }
+
+    private void OnTabDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is Control { DataContext: TerminalTabViewModel tab } && Workspace is { } workspace)
+        {
+            _menuTab = tab;
+            workspace.SelectTab(tab);
+            _ = RenameSelectedAsync(workspace);
+            e.Handled = true;
+        }
+    }
+
+    private void OnTabPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { DataContext: TerminalTabViewModel tab })
+        {
+            _pointerTab = tab;
+            _pressPoint = e.GetPosition(this);
+            _pressArgs = e;
+            _dragStarted = false;
+        }
+    }
+
+    private async void OnTabPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_pointerTab is null || _dragStarted) return;
+        var point = e.GetPosition(this);
+        if (Math.Abs(point.X - _pressPoint.X) < 8 && Math.Abs(point.Y - _pressPoint.Y) < 8) return;
+        if (e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed ||
+            (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed))
+        {
+            _dragStarted = true;
+            var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(TabDragFormat, _pointerTab));
+            try
+            {
+                if (_pressArgs is not null)
+                    await DragDrop.DoDragDropAsync(_pressArgs, data, DragDropEffects.Move);
+            }
+            catch (Exception) { }
+            _dragStarted = false;
+            _pointerTab = null;
+            _pressArgs = null;
+        }
+    }
+
+    private void OnTabPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_dragStarted)
+        {
+            _pointerTab = null;
+            _pressArgs = null;
+        }
+    }
+
+    private void OnTabDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Contains(TabDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnTabDrop(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.TryGetValue(TabDragFormat) is not { } dragged || Workspace is not { } workspace) return;
+        var target = (e.Source as Control)?.DataContext as TerminalTabViewModel;
+        if (target is null && sender is Control { DataContext: TerminalWorkspaceViewModel workspaceVm })
+            target = workspaceVm.SelectedTab;
+        if (target is null) return;
+        var targetIndex = workspace.Tabs.IndexOf(target);
+        workspace.MoveTabTo(dragged, targetIndex);
+        e.Handled = true;
+    }
+
+    private void ApplyMenuTabColor(string? color)
+    {
+        if (_menuTab is not null && Workspace is { } workspace) workspace.SetTabColor(_menuTab, color);
+    }
+
+    private void OnColorRedMenu(object? sender, RoutedEventArgs e) => ApplyMenuTabColor("red");
+    private void OnColorOrangeMenu(object? sender, RoutedEventArgs e) => ApplyMenuTabColor("orange");
+    private void OnColorGreenMenu(object? sender, RoutedEventArgs e) => ApplyMenuTabColor("green");
+    private void OnColorBlueMenu(object? sender, RoutedEventArgs e) => ApplyMenuTabColor("blue");
+    private void OnColorPurpleMenu(object? sender, RoutedEventArgs e) => ApplyMenuTabColor("purple");
+    private void OnColorGrayMenu(object? sender, RoutedEventArgs e) => ApplyMenuTabColor("gray");
+    private void OnColorClearMenu(object? sender, RoutedEventArgs e) => ApplyMenuTabColor(null);
+
+    private void OnToggleLockMenu(object? sender, RoutedEventArgs e)
+    {
+        if (_menuTab is not null && Workspace is { } workspace)
+            workspace.SetTabLocked(_menuTab, !_menuTab.IsLocked);
+    }
+
+    private void OnCloseOthersMenu(object? sender, RoutedEventArgs e)
+    {
+        if (_menuTab is not null && Workspace is { } workspace) workspace.CloseOtherTabs(_menuTab);
+    }
+
+    private void OnCloseRightMenu(object? sender, RoutedEventArgs e)
+    {
+        if (_menuTab is not null && Workspace is { } workspace) workspace.CloseTabsToRight(_menuTab);
+    }
+
 
     private async void OnRenameTabMenu(object? sender, RoutedEventArgs e)
     {

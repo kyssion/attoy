@@ -104,6 +104,35 @@ public partial class MainWindow : Window
         }
     }
 
+
+    private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
+
+    private void OnMenuNewTab(object? sender, RoutedEventArgs e) { if (Vm is { } vm) _ = vm.ShowNewTabPickerAsync(); }
+    private void OnMenuNewLocal(object? sender, RoutedEventArgs e) => Vm?.NewLocalTerminalShortcut();
+    private void OnMenuNewWindow(object? sender, RoutedEventArgs e) => Vm?.RequestNewWindow();
+    private void OnMenuSettings(object? sender, RoutedEventArgs e) => Vm?.SelectCommand.Execute("settings");
+    private void OnMenuExit(object? sender, RoutedEventArgs e) => Close();
+    private void OnMenuSplitColumns(object? sender, RoutedEventArgs e) => Vm?.SplitShortcut(rows: false);
+    private void OnMenuSplitRows(object? sender, RoutedEventArgs e) => Vm?.SplitShortcut(rows: true);
+    private void OnMenuToggleMaximize(object? sender, RoutedEventArgs e) => Vm?.ToggleMaximizeShortcut();
+    private void OnMenuToggleBroadcast(object? sender, RoutedEventArgs e) => Vm?.ToggleBroadcastInput();
+    private void OnMenuToggleLock(object? sender, RoutedEventArgs e) => Vm?.ToggleSelectedTabLocked();
+    private void OnMenuCloseOthers(object? sender, RoutedEventArgs e) => Vm?.CloseOtherTabs();
+    private void OnMenuCloseRight(object? sender, RoutedEventArgs e) => Vm?.CloseTabsToRight();
+    private void OnMenuCloseTab(object? sender, RoutedEventArgs e) => Vm?.CloseTabShortcut();
+    private void OnMenuPalette(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        vm.OpenCommandPalette();
+        Dispatcher.UIThread.Post(() => this.FindControl<TextBox>("PaletteSearch")?.Focus());
+    }
+    private void OnMenuToggleTheme(object? sender, RoutedEventArgs e) => Vm?.ToggleThemeCommand.Execute(null);
+    private void OnMenuNextTab(object? sender, RoutedEventArgs e) => Vm?.NextTabShortcut();
+    private void OnMenuPreviousTab(object? sender, RoutedEventArgs e) => Vm?.PreviousTabShortcut();
+    private void OnMenuLockApp(object? sender, RoutedEventArgs e) => Vm?.LockAppShortcut();
+    private void OnMenuAbout(object? sender, RoutedEventArgs e) =>
+        Vm?.ShowToast("关于 Attoy", $"Attoy {Vm.Version} · .NET 10 / Avalonia 12");
+
     private void OnUnlockAppClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel vm) return;

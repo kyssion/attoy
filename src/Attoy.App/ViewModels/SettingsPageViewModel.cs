@@ -10,6 +10,9 @@ public sealed record TerminalSchemeOption(string Value, string Label);
 public sealed record FontSizeOption(int Value, string Label);
 public sealed record ScrollbackOption(int Value, string Label);
 public sealed record CursorShapeOption(string Value, string Label);
+public sealed record SettingCategory(string Id, string Title, string Glyph, string Keywords);
+public sealed record ShortcutHelp(string Keys, string Action);
+public sealed record ParallelOption(int Value, string Label);
 
 public sealed partial class SettingsPageViewModel : PageViewModel
 {
@@ -30,6 +33,23 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new ThemeOption("system", "跟随系统"),
             new ThemeOption("light", "浅色"),
             new ThemeOption("dark", "深色"),
+        ];
+        LanguageOptions =
+        [
+            new ThemeOption("zh-CN", "简体中文"),
+            new ThemeOption("zh-TW", "繁體中文"),
+            new ThemeOption("en", "English"),
+        ];
+        ReconnectOptions =
+        [
+            new ThemeOption("off", "关闭"),
+            new ThemeOption("on", "自动重连"),
+            new ThemeOption("ask", "询问"),
+        ];
+        UpdateChannelOptions =
+        [
+            new ThemeOption("stable", "稳定版"),
+            new ThemeOption("beta", "测试版"),
         ];
         TerminalSchemeOptions =
         [
@@ -57,9 +77,36 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new CursorShapeOption("bar", "竖线"),
             new CursorShapeOption("underline", "下划线"),
         ];
+        ParallelOptions = Enumerable.Range(1, 4).Select(value => new ParallelOption(value, $"{value} 个并发任务")).ToList();
+        Categories =
+        [
+            new SettingCategory("appearance", "外观", "🎨", "theme 主题 配色 scheme 语言 language 深色 浅色"),
+            new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard shell 自定义 shell 内边距 padding 行高"),
+            new SettingCategory("connection", "连接", "🔌", "连接 connection 超时 timeout 保活 keepalive 重连 reconnect 代理 proxy 跳板 jump"),
+            new SettingCategory("files", "文件传输", "📁", "文件 sftp file 传输 transfer 并发 parallel 保留时间 压缩 跟随 follow 面板宽度"),
+            new SettingCategory("notifications", "通知与托盘", "🔔", "通知 notifications 响铃 bell 托盘 tray 关闭 close 热键 hotkey 会话恢复 session restore"),
+            new SettingCategory("security", "安全与密钥", "🔐", "安全 security 应用锁 lock 保险库 vault 主密码 密钥 keychain 凭据"),
+            new SettingCategory("shortcuts", "快捷键", "⌨", "快捷键 shortcut 键盘 key 热键 命令面板 分屏 标签"),
+            new SettingCategory("updates", "更新", "⬆", "更新 update 升级 版本 channel 自动检查"),
+            new SettingCategory("about", "关于", "ℹ", "关于 about 版本 version 数据目录 运行时 许可"),
+        ];
+        Shortcuts =
+        [
+            new ShortcutHelp("Ctrl/Cmd + Shift + P", "打开命令面板"),
+            new ShortcutHelp("Ctrl/Cmd + Shift + T", "新建本地终端标签"),
+            new ShortcutHelp("Ctrl/Cmd + Shift + N", "新建窗口"),
+            new ShortcutHelp("Ctrl/Cmd + W", "关闭当前标签"),
+            new ShortcutHelp("Ctrl + Tab / Ctrl + Shift + Tab", "切换下一个 / 上一个标签"),
+            new ShortcutHelp("Ctrl/Cmd + 1…9", "切换到指定编号标签"),
+            new ShortcutHelp("Ctrl/Cmd + Shift + M", "最大化 / 还原当前窗格"),
+            new ShortcutHelp("Ctrl/Cmd + Shift + L", "锁定应用"),
+            new ShortcutHelp("Ctrl/Cmd + F", "在终端中查找"),
+            new ShortcutHelp("Ctrl/Cmd + +/-/0", "放大 / 缩小 / 重置终端字号"),
+        ];
         _loading = true;
         var stored = settings.GetString("theme");
         _selectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == stored) ?? ThemeOptions[0];
+        _selectedLanguage = LanguageOptions.FirstOrDefault(o => o.Value == settings.GetString("language")) ?? LanguageOptions[0];
         _selectedDarkScheme = FindSchemeOption(settings.GetString("terminal_scheme_dark"));
         _selectedLightScheme = FindSchemeOption(settings.GetString("terminal_scheme_light"));
         _selectedFontSize = FontSizeOptions.FirstOrDefault(option => option.Value == settings.GetInt("terminal_font_size"))
@@ -83,18 +130,47 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _intenseBold = settings.GetBool("terminal_intense_bold");
         _localShellPath = settings.GetString("local_shell_path");
         _localShellArgs = settings.GetString("local_shell_args");
+        _connectionTimeoutText = settings.GetInt("connection_timeout_seconds").ToString();
+        _connectionKeepAliveText = settings.GetInt("connection_keepalive_seconds").ToString();
+        _selectedReconnect = ReconnectOptions.FirstOrDefault(o => o.Value == settings.GetString("connection_reconnect")) ?? ReconnectOptions[1];
+        _outboundProxyProfile = settings.GetString("outbound_proxy_profile");
+        _selectedParallel = ParallelOptions.FirstOrDefault(o => o.Value == settings.GetInt("sftp_parallel")) ?? ParallelOptions[1];
+        _sftpKeepTimes = settings.GetString("sftp_keep_times") == "on";
+        _sftpFollow = settings.GetString("sftp_follow") == "on";
+        _sftpCompressFolders = settings.GetBool("sftp_compress_folders");
+        _sftpTerminalFollow = settings.GetBool("sftp_terminal_follow");
+        _sftpPanelWidthText = settings.GetInt("sftp_panel_width").ToString();
+        _notificationsEnabled = settings.GetBool("notifications_enabled");
+        _bellNotifications = settings.GetBool("bell_notifications");
+        _sessionRestore = settings.GetBool("session_restore");
+        _trayEnabled = settings.GetBool("tray_enabled");
+        _closeToTray = settings.GetBool("close_to_tray");
+        _globalHotkey = settings.GetString("global_hotkey_show");
+        _selectedUpdateChannel = UpdateChannelOptions.FirstOrDefault(o => o.Value == settings.GetString("update_channel")) ?? UpdateChannelOptions[0];
+        _updateAutoCheck = settings.GetBool("update_auto_check");
         _loading = false;
+        RefreshFilteredCategories();
+        _selectedCategory = Categories[0];
+        NotifyCategoryVisibility();
     }
 
     public override string Title => "设置";
-    public override string Subtitle => "外观与本地数据。";
+    public override string Subtitle => "分类设置、搜索、安全与本地数据。";
     public IReadOnlyList<ThemeOption> ThemeOptions { get; }
+    public IReadOnlyList<ThemeOption> LanguageOptions { get; }
+    public IReadOnlyList<ThemeOption> ReconnectOptions { get; }
+    public IReadOnlyList<ThemeOption> UpdateChannelOptions { get; }
     public IReadOnlyList<TerminalSchemeOption> TerminalSchemeOptions { get; }
     public IReadOnlyList<FontSizeOption> FontSizeOptions { get; }
     public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; }
     public IReadOnlyList<ThemeOption> ClipboardPolicyOptions { get; }
     public IReadOnlyList<CursorShapeOption> CursorShapeOptions { get; }
+    public IReadOnlyList<ParallelOption> ParallelOptions { get; }
+    public IReadOnlyList<SettingCategory> Categories { get; }
+    public IReadOnlyList<ShortcutHelp> Shortcuts { get; }
+    public System.Collections.ObjectModel.ObservableCollection<SettingCategory> FilteredCategories { get; } = [];
     public string DataDirectory { get; init; } = string.Empty;
+    public string Version => "0.1.0-dev";
     public string LanguageValue => _settings.GetString("language");
     public string TerminalFontSize => _settings.GetInt("terminal_font_size").ToString();
     public string Scrollback => _settings.GetBool("terminal_scrollback_unlimited")
@@ -129,6 +205,23 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public bool HasAppLock => _appLock is { HasPassword: true };
     public bool IsAppLocked => _appLock is { HasPassword: true, IsLocked: true };
     public string AppLockStatus => _appLock is null ? "不可用" : !_appLock.HasPassword ? "未设置" : _appLock.IsLocked ? "已锁定" : "已设置 · 未锁定";
+    public string RuntimeDescription => $".NET {Environment.Version} · Avalonia 12";
+
+    public bool IsAppearanceCategory => SelectedCategory?.Id == "appearance";
+    public bool IsTerminalCategory => SelectedCategory?.Id == "terminal";
+    public bool IsConnectionCategory => SelectedCategory?.Id == "connection";
+    public bool IsFilesCategory => SelectedCategory?.Id == "files";
+    public bool IsNotificationsCategory => SelectedCategory?.Id == "notifications";
+    public bool IsSecurityCategory => SelectedCategory?.Id == "security";
+    public bool IsShortcutsCategory => SelectedCategory?.Id == "shortcuts";
+    public bool IsUpdatesCategory => SelectedCategory?.Id == "updates";
+    public bool IsAboutCategory => SelectedCategory?.Id == "about";
+    public bool HasCategoryResults => FilteredCategories.Count > 0;
+    public string SearchStatus => string.IsNullOrWhiteSpace(SearchQuery)
+        ? string.Empty
+        : FilteredCategories.Count == 0
+            ? "没有匹配的设置分类。"
+            : $"匹配 {FilteredCategories.Count} 个分类 · 当前：{SelectedCategory?.Title}";
 
     public event Action? VaultUnlockRequested;
     public event Action? VaultSetPasswordRequested;
@@ -139,8 +232,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? LockAppRequested;
     public event Action? TerminalSchemeChanged;
     public event Action? TerminalPreferencesChanged;
+    public event Action? UpdateCheckRequested;
+    public event Action? SettingsResetAll;
 
     [ObservableProperty] private ThemeOption _selectedTheme;
+    [ObservableProperty] private ThemeOption _selectedLanguage;
     [ObservableProperty] private TerminalSchemeOption _selectedDarkScheme;
     [ObservableProperty] private TerminalSchemeOption _selectedLightScheme;
     [ObservableProperty] private FontSizeOption _selectedFontSize;
@@ -157,8 +253,89 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _intenseBold;
     [ObservableProperty] private string _localShellPath;
     [ObservableProperty] private string _localShellArgs;
+    [ObservableProperty] private string _connectionTimeoutText;
+    [ObservableProperty] private string _connectionKeepAliveText;
+    [ObservableProperty] private ThemeOption _selectedReconnect;
+    [ObservableProperty] private string _outboundProxyProfile;
+    [ObservableProperty] private ParallelOption _selectedParallel;
+    [ObservableProperty] private bool _sftpKeepTimes;
+    [ObservableProperty] private bool _sftpFollow;
+    [ObservableProperty] private bool _sftpCompressFolders;
+    [ObservableProperty] private bool _sftpTerminalFollow;
+    [ObservableProperty] private string _sftpPanelWidthText;
+    [ObservableProperty] private bool _notificationsEnabled;
+    [ObservableProperty] private bool _bellNotifications;
+    [ObservableProperty] private bool _sessionRestore;
+    [ObservableProperty] private bool _trayEnabled;
+    [ObservableProperty] private bool _closeToTray;
+    [ObservableProperty] private string _globalHotkey;
+    [ObservableProperty] private ThemeOption _selectedUpdateChannel;
+    [ObservableProperty] private bool _updateAutoCheck;
+    [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private SettingCategory? _selectedCategory;
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private string _updateStatusText = "尚未检查更新。";
     [ObservableProperty] private bool _isRemovePasswordConfirming;
+    [ObservableProperty] private bool _isResetAllConfirming;
+
+    private static string FormatNumber(double value) =>
+        value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    partial void OnSelectedCategoryChanged(SettingCategory? value)
+    {
+        NotifyCategoryVisibility();
+        OnPropertyChanged(nameof(SearchStatus));
+    }
+
+    private void NotifyCategoryVisibility()
+    {
+        OnPropertyChanged(nameof(IsAppearanceCategory));
+        OnPropertyChanged(nameof(IsTerminalCategory));
+        OnPropertyChanged(nameof(IsConnectionCategory));
+        OnPropertyChanged(nameof(IsFilesCategory));
+        OnPropertyChanged(nameof(IsNotificationsCategory));
+        OnPropertyChanged(nameof(IsSecurityCategory));
+        OnPropertyChanged(nameof(IsShortcutsCategory));
+        OnPropertyChanged(nameof(IsUpdatesCategory));
+        OnPropertyChanged(nameof(IsAboutCategory));
+        OnPropertyChanged(nameof(HasCategoryResults));
+    }
+
+    partial void OnSearchQueryChanged(string value)
+    {
+        RefreshFilteredCategories();
+        if (!string.IsNullOrWhiteSpace(value) && FilteredCategories.Count > 0)
+        {
+            if (SelectedCategory is null || !FilteredCategories.Contains(SelectedCategory))
+                SelectedCategory = FilteredCategories[0];
+        }
+        OnPropertyChanged(nameof(HasCategoryResults));
+        OnPropertyChanged(nameof(SearchStatus));
+    }
+
+    private void RefreshFilteredCategories()
+    {
+        var query = (SearchQuery ?? string.Empty).Trim();
+        FilteredCategories.Clear();
+        foreach (var category in Categories)
+        {
+            if (query.Length == 0 ||
+                category.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                category.Keywords.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                category.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredCategories.Add(category);
+            }
+        }
+        if (query.Length == 0 && SelectedCategory is not null && !FilteredCategories.Contains(SelectedCategory))
+            SelectedCategory = FilteredCategories.FirstOrDefault();
+    }
+
+    [RelayCommand]
+    private void SelectCategory(SettingCategory? category)
+    {
+        if (category is not null) SelectedCategory = category;
+    }
 
     partial void OnSelectedThemeChanged(ThemeOption value)
     {
@@ -173,6 +350,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         {
             StatusMessage = "保存主题失败：" + ex.Message;
         }
+    }
+
+    partial void OnSelectedLanguageChanged(ThemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveSetting("language", value.Value, $"已保存语言设置：{value.Label}");
     }
 
     partial void OnSelectedDarkSchemeChanged(TerminalSchemeOption value)
@@ -274,6 +457,131 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveTerminalPreference("local_shell_args", (value ?? string.Empty).Trim());
     }
 
+    partial void OnConnectionTimeoutTextChanged(string value)
+    {
+        if (_loading) return;
+        if (int.TryParse((value ?? string.Empty).Trim(), out var seconds) && seconds is >= 1 and <= 300)
+            SaveSetting("connection_timeout_seconds", seconds, "已保存连接超时。");
+    }
+
+    partial void OnConnectionKeepAliveTextChanged(string value)
+    {
+        if (_loading) return;
+        if (int.TryParse((value ?? string.Empty).Trim(), out var seconds) && seconds is >= 0 and <= 3600)
+            SaveSetting("connection_keepalive_seconds", seconds, "已保存保活间隔。");
+    }
+
+    partial void OnSelectedReconnectChanged(ThemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveSetting("connection_reconnect", value.Value, "已保存重连策略。");
+    }
+
+    partial void OnOutboundProxyProfileChanged(string value)
+    {
+        if (_loading) return;
+        SaveSetting("outbound_proxy_profile", (value ?? string.Empty).Trim(), "已保存全局出站代理配置。");
+    }
+
+    partial void OnSelectedParallelChanged(ParallelOption value)
+    {
+        if (_loading || value is null) return;
+        SaveSetting("sftp_parallel", value.Value, "已保存传输并发数。");
+    }
+
+    partial void OnSftpKeepTimesChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("sftp_keep_times", value ? "on" : "off", "已保存文件时间选项。");
+    }
+
+    partial void OnSftpFollowChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("sftp_follow", value ? "on" : "off", "已保存目录跟随选项。");
+    }
+
+    partial void OnSftpCompressFoldersChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("sftp_compress_folders", value, "已保存文件夹压缩选项。");
+    }
+
+    partial void OnSftpTerminalFollowChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("sftp_terminal_follow", value, "已保存终端目录跟随选项。");
+    }
+
+    partial void OnSftpPanelWidthTextChanged(string value)
+    {
+        if (_loading) return;
+        if (int.TryParse((value ?? string.Empty).Trim(), out var width) && width is >= 260 and <= 900)
+            SaveSetting("sftp_panel_width", width, "已保存文件面板宽度。", raiseTerminal: false);
+    }
+
+    partial void OnNotificationsEnabledChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("notifications_enabled", value, "已保存通知设置。");
+    }
+
+    partial void OnBellNotificationsChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("bell_notifications", value, "已保存响铃通知设置。");
+    }
+
+    partial void OnSessionRestoreChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("session_restore", value, "已保存会话恢复设置。");
+    }
+
+    partial void OnTrayEnabledChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("tray_enabled", value, "已保存托盘设置。");
+    }
+
+    partial void OnCloseToTrayChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("close_to_tray", value, "已保存关闭到托盘设置。");
+    }
+
+    partial void OnGlobalHotkeyChanged(string value)
+    {
+        if (_loading) return;
+        SaveSetting("global_hotkey_show", (value ?? string.Empty).Trim(), "已保存全局热键。");
+    }
+
+    partial void OnSelectedUpdateChannelChanged(ThemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveSetting("update_channel", value.Value, "已保存更新通道。");
+    }
+
+    partial void OnUpdateAutoCheckChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("update_auto_check", value, "已保存自动检查更新设置。");
+    }
+
+    private void SaveSetting<T>(string key, T value, string message, bool raiseTerminal = false)
+    {
+        try
+        {
+            _settings.Set(key, value);
+            StatusMessage = message;
+            if (raiseTerminal) TerminalPreferencesChanged?.Invoke();
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            StatusMessage = "保存设置失败：" + ex.Message;
+        }
+    }
+
     private void SaveTerminalPreference<T>(string key, T value)
     {
         try
@@ -305,13 +613,44 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         double lineHeight;
         try { lineHeight = _settings.Get<double>("terminal_line_height"); }
         catch (Exception) { lineHeight = 1.0; }
-        TerminalLineHeightText = lineHeight.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        TerminalLineHeightText = FormatNumber(lineHeight);
         var cursorShape = _settings.GetString("terminal_cursor_shape");
         SelectedCursorShape = CursorShapeOptions.FirstOrDefault(option => option.Value == cursorShape) ?? CursorShapeOptions[0];
         CursorBlink = _settings.GetBool("terminal_cursor_blink");
         IntenseBold = _settings.GetBool("terminal_intense_bold");
         LocalShellPath = _settings.GetString("local_shell_path");
         LocalShellArgs = _settings.GetString("local_shell_args");
+        _loading = false;
+    }
+
+    private void SyncAllControls()
+    {
+        _loading = true;
+        SelectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == _settings.GetString("theme")) ?? ThemeOptions[0];
+        SelectedLanguage = LanguageOptions.FirstOrDefault(o => o.Value == _settings.GetString("language")) ?? LanguageOptions[0];
+        SelectedDarkScheme = FindSchemeOption(_settings.GetString("terminal_scheme_dark"));
+        SelectedLightScheme = FindSchemeOption(_settings.GetString("terminal_scheme_light"));
+        _loading = false;
+        SyncTerminalPreferenceControls();
+        _loading = true;
+        ConnectionTimeoutText = _settings.GetInt("connection_timeout_seconds").ToString();
+        ConnectionKeepAliveText = _settings.GetInt("connection_keepalive_seconds").ToString();
+        SelectedReconnect = ReconnectOptions.FirstOrDefault(o => o.Value == _settings.GetString("connection_reconnect")) ?? ReconnectOptions[1];
+        OutboundProxyProfile = _settings.GetString("outbound_proxy_profile");
+        SelectedParallel = ParallelOptions.FirstOrDefault(o => o.Value == _settings.GetInt("sftp_parallel")) ?? ParallelOptions[1];
+        SftpKeepTimes = _settings.GetString("sftp_keep_times") == "on";
+        SftpFollow = _settings.GetString("sftp_follow") == "on";
+        SftpCompressFolders = _settings.GetBool("sftp_compress_folders");
+        SftpTerminalFollow = _settings.GetBool("sftp_terminal_follow");
+        SftpPanelWidthText = _settings.GetInt("sftp_panel_width").ToString();
+        NotificationsEnabled = _settings.GetBool("notifications_enabled");
+        BellNotifications = _settings.GetBool("bell_notifications");
+        SessionRestore = _settings.GetBool("session_restore");
+        TrayEnabled = _settings.GetBool("tray_enabled");
+        CloseToTray = _settings.GetBool("close_to_tray");
+        GlobalHotkey = _settings.GetString("global_hotkey_show");
+        SelectedUpdateChannel = UpdateChannelOptions.FirstOrDefault(o => o.Value == _settings.GetString("update_channel")) ?? UpdateChannelOptions[0];
+        UpdateAutoCheck = _settings.GetBool("update_auto_check");
         _loading = false;
     }
 
@@ -341,7 +680,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _loading = false;
     }
 
-    /// <summary>Refreshes the selected theme after another surface changed it.</summary>
     public void SyncTheme()
     {
         _loading = true;
@@ -350,7 +688,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _loading = false;
     }
 
-    /// <summary>Refreshes all vault-dependent bindings after unlock/lock/password changes.</summary>
     public void RefreshVaultState()
     {
         IsRemovePasswordConfirming = false;
@@ -373,23 +710,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(AppLockStatus));
     }
 
-    [RelayCommand]
-    private void SetAppLock()
-    {
-        if (_appLock is not null) AppLockSetRequested?.Invoke();
-    }
-
-    [RelayCommand]
-    private void ClearAppLock()
-    {
-        if (_appLock is { HasPassword: true }) AppLockClearRequested?.Invoke();
-    }
-
-    [RelayCommand]
-    private void LockApp()
-    {
-        if (_appLock is { HasPassword: true }) LockAppRequested?.Invoke();
-    }
+    [RelayCommand] private void SetAppLock() { if (_appLock is not null) AppLockSetRequested?.Invoke(); }
+    [RelayCommand] private void ClearAppLock() { if (_appLock is { HasPassword: true }) AppLockClearRequested?.Invoke(); }
+    [RelayCommand] private void LockApp() { if (_appLock is { HasPassword: true }) LockAppRequested?.Invoke(); }
 
     [RelayCommand]
     private void LockVault()
@@ -402,32 +725,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             : "保险库已锁定；重启应用会使用系统凭据重新解锁。";
     }
 
-    [RelayCommand]
-    private void UnlockVault()
-    {
-        if (CanUnlockVault) VaultUnlockRequested?.Invoke();
-    }
-
-    [RelayCommand]
-    private void SetMasterPassword()
-    {
-        if (CanSetMasterPassword) VaultSetPasswordRequested?.Invoke();
-    }
-
-    [RelayCommand]
-    private void ChangeMasterPassword()
-    {
-        if (CanChangeMasterPassword) VaultChangePasswordRequested?.Invoke();
-    }
-
-    [RelayCommand]
-    private void RequestRemoveMasterPassword()
-    {
-        if (CanRemoveMasterPassword) IsRemovePasswordConfirming = true;
-    }
-
-    [RelayCommand]
-    private void CancelRemoveMasterPassword() => IsRemovePasswordConfirming = false;
+    [RelayCommand] private void UnlockVault() { if (CanUnlockVault) VaultUnlockRequested?.Invoke(); }
+    [RelayCommand] private void SetMasterPassword() { if (CanSetMasterPassword) VaultSetPasswordRequested?.Invoke(); }
+    [RelayCommand] private void ChangeMasterPassword() { if (CanChangeMasterPassword) VaultChangePasswordRequested?.Invoke(); }
+    [RelayCommand] private void RequestRemoveMasterPassword() { if (CanRemoveMasterPassword) IsRemovePasswordConfirming = true; }
+    [RelayCommand] private void CancelRemoveMasterPassword() => IsRemovePasswordConfirming = false;
 
     [RelayCommand]
     private void ConfirmRemoveMasterPassword()
@@ -435,6 +737,45 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         if (!CanRemoveMasterPassword) return;
         IsRemovePasswordConfirming = false;
         VaultRemovePasswordRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void CheckUpdates()
+    {
+        UpdateStatusText = "正在检查更新…";
+        UpdateCheckRequested?.Invoke();
+    }
+
+    public void SetUpdateStatus(string text) => UpdateStatusText = text;
+
+    [RelayCommand]
+    private void RequestResetAll() => IsResetAllConfirming = true;
+
+    [RelayCommand]
+    private void CancelResetAll() => IsResetAllConfirming = false;
+
+    [RelayCommand]
+    private void ConfirmResetAll()
+    {
+        IsResetAllConfirming = false;
+        try
+        {
+            foreach (var definition in _settings.Registry.All)
+                _settings.Reset(definition.Key);
+            SyncAllControls();
+            _applyTheme(_settings.GetString("theme"));
+            OnPropertyChanged(nameof(LanguageValue));
+            OnPropertyChanged(nameof(TerminalFontSize));
+            OnPropertyChanged(nameof(Scrollback));
+            TerminalSchemeChanged?.Invoke();
+            TerminalPreferencesChanged?.Invoke();
+            SettingsResetAll?.Invoke();
+            StatusMessage = "已恢复全部设置的默认值。";
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            StatusMessage = "恢复全部默认失败：" + ex.Message;
+        }
     }
 
     [RelayCommand]
@@ -470,11 +811,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [RelayCommand]
     private void ReloadValues()
     {
+        SyncAllControls();
         OnPropertyChanged(nameof(LanguageValue));
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));
-        SyncTerminalSchemes();
-        SyncTerminalPreferenceControls();
         RefreshVaultState();
         StatusMessage = "已刷新本地设置摘要。";
     }

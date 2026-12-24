@@ -15,7 +15,16 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         _ui = SynchronizationContext.Current;
         _preferences = preferences ?? TerminalPreferences.Default;
         Engine = new TerminalEmulator(80, 24, _preferences.ScrollbackLines);
+        Engine.Bell += () => BellRequested?.Invoke();
     }
+
+    public event Action? BellRequested;
+
+    /// <summary>Optional workspace input router used for split-pane broadcast.</summary>
+    public Func<TerminalSessionViewModel, byte[], Task>? InputRouter { get; set; }
+
+    public Task SendRoutedInputAsync(byte[] data) =>
+        InputRouter is { } router ? router(this, data) : SendInputAsync(data);
 
     public TerminalEmulator Engine { get; }
 

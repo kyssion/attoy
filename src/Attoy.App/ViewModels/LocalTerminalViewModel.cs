@@ -23,7 +23,10 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
 
     [ObservableProperty] private string _shellName = "本地 Shell";
 
-    public override TerminalSessionViewModel DuplicateSession() => new LocalTerminalViewModel(Preferences);
+    public override TerminalSessionViewModel DuplicateSession() =>
+        new LocalTerminalViewModel(Preferences, _launch is null ? null : _launch with { Command = null });
+
+    public AppLaunchOptions? LaunchOptions => _launch;
 
     public override async Task StartAsync()
     {

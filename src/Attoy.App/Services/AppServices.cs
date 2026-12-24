@@ -21,6 +21,7 @@ public sealed class AppServices : IDisposable
         JumpRoutes = new JumpRouteCatalog(store);
         ProxyProfiles = new ProxyProfileCatalog(store);
         Keychain = new KeychainCatalog(store);
+        SessionState = new SessionStateStore(store);
         Lock = AppLockService.Open(dataDirectory);
         DataDirectory = dataDirectory;
         Vault = vault;
@@ -34,6 +35,7 @@ public sealed class AppServices : IDisposable
     public JumpRouteCatalog JumpRoutes { get; }
     public ProxyProfileCatalog ProxyProfiles { get; }
     public KeychainCatalog Keychain { get; }
+    public SessionStateStore SessionState { get; }
     public AppLockService Lock { get; }
     public string DataDirectory { get; }
     public VaultStore? Vault { get; }

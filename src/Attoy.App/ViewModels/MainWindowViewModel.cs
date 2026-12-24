@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Attoy.App.Services;
 using Attoy.App.Views;
 using Attoy.Core.Hosts;
+using Attoy.Core.Records;
 using Attoy.Core.Security;
 using Attoy.Protocols.Ssh;
 using Attoy.Terminal;
@@ -41,11 +42,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private Window? _window;
     private readonly List<PaletteItem> _allPaletteItems = [];
     private readonly AppLaunchOptions? _launch;
+    private readonly ISystemNotifier _notifier;
+    private readonly TimeProvider _time;
+    private readonly Dictionary<TerminalSessionViewModel, DateTimeOffset> _lastBell = [];
+    private DispatcherTimer? _toastTimer;
+    private bool _sessionPersistenceEnabled;
+    private bool _restoringSessions;
+    private bool _sessionInitialized;
 
-    public MainWindowViewModel(AppServices services, AppLaunchOptions? launch = null)
+    public MainWindowViewModel(AppServices services, AppLaunchOptions? launch = null,
+        ISystemNotifier? notifier = null, TimeProvider? time = null)
     {
         _services = services;
         _launch = launch;
+        _notifier = notifier ?? new SystemNotifier();
+        _time = time ?? TimeProvider.System;
         DataDirectory = services.DataDirectory;
         NavItems =
         [
@@ -73,6 +84,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.VaultRemovePasswordRequested += () => _ = RemoveVaultMasterPasswordAsync();
         _settingsPage.TerminalSchemeChanged += ApplyTerminalScheme;
         _settingsPage.TerminalPreferencesChanged += ApplyTerminalPreferences;
+        _settingsPage.SettingsResetAll += () =>
+        {
+            ApplyTerminalPreferences();
+            ApplySavedTheme();
+            _settingsPage.RefreshAppLockState();
+        };
         _settingsPage.AppLockSetRequested += () => _ = SetAppLockAsync();
         _settingsPage.AppLockClearRequested += () => _ = ClearAppLockAsync();
         _settingsPage.LockAppRequested += LockApp;
@@ -96,6 +113,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         };
         _terminalWorkspace.SessionCreated += AttachSshSessionEvents;
         _terminalWorkspace.OpenDualPaneRequested += OpenFileDualPane;
+        _terminalWorkspace.NewTabPickerRequested += () => _ = ShowNewTabPickerAsync();
+        _terminalWorkspace.BellRequested += OnBellRequested;
+        _terminalWorkspace.CloseBlocked += tab =>
+            ShowToast("标签已锁定", $"标签「{tab.TabTitle}」已锁定，请先解锁再关闭。");
+        _terminalWorkspace.SessionStateChanged += OnWorkspaceSessionStateChanged;
         _pages = new Dictionary<string, PageViewModel>
         {
             ["hosts"] = _hostsPage,
@@ -124,8 +146,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!string.IsNullOrWhiteSpace(launch?.StartPage)) startPage = launch.StartPage;
         if (!string.IsNullOrWhiteSpace(startPage) && NavItems.Any(item => item.Id == startPage))
             Select(startPage);
-        if (launch?.QuickConnect is not null && NavItems.Any(item => item.Id == "hosts"))
+        if (launch is { QuickConnect: not null } && NavItems.Any(item => item.Id == "hosts"))
             Select("hosts");
+        else if (launch is { Directory: not null } || launch is { LocalShell: not null } || launch is { Command: not null })
+        {
+            if (NavItems.Any(item => item.Id == "terminal"))
+                Select("terminal");
+        }
     }
 
     public string AppTitle => "Attoy";
@@ -146,6 +173,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isStatusVisible;
     [ObservableProperty] private bool _isAppLocked;
     [ObservableProperty] private string _appLockError = string.Empty;
+    [ObservableProperty] private string _toastTitle = string.Empty;
+    [ObservableProperty] private string _toastText = string.Empty;
+    [ObservableProperty] private bool _isToastVisible;
+    public string LastNotificationText { get; private set; } = string.Empty;
     public ObservableCollection<PaletteItem> FilteredPaletteItems { get; } = [];
 
     public IEnumerable<NavItem> FilteredNavItems =>
@@ -160,9 +191,145 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public void AttachWindow(Window window)
     {
         _window = window;
-        if (_launch?.QuickConnect is { } quick)
+        if (!_sessionInitialized)
+        {
+            _sessionInitialized = true;
+            _ = InitializeSessionsAndLaunchAsync();
+        }
+        else if (_launch?.QuickConnect is { } quick)
+        {
             _ = ConnectToHostAsync(quick);
+        }
     }
+
+    private async Task InitializeSessionsAndLaunchAsync()
+    {
+        var restoreEnabled = ReadSettingBool("session_restore", true);
+        var saved = restoreEnabled ? _services.SessionState.Load() : null;
+        if (saved is { Tabs.Count: > 0 })
+        {
+            var hasExplicitLocalLaunch = _launch?.Directory is not null ||
+                _launch?.LocalShell is not null || _launch?.Command is not null;
+            _restoringSessions = true;
+            try
+            {
+                if (!hasExplicitLocalLaunch && _terminalWorkspace.Tabs.Count > 0)
+                    _terminalWorkspace.CloseAll();
+                await ApplySessionStateAsync(saved);
+            }
+            finally
+            {
+                _restoringSessions = false;
+            }
+        }
+        _sessionPersistenceEnabled = true;
+        PersistSessionState();
+        if (_launch?.QuickConnect is { } quick)
+            await ConnectToHostAsync(quick);
+    }
+
+    /// <summary>Restores a saved workspace using the real session factory (or an injected test factory).</summary>
+    public async Task<int> ApplySessionStateAsync(
+        SessionState state,
+        Func<SessionPaneState, TerminalSessionViewModel?>? factory = null)
+    {
+        var restored = 0;
+        foreach (var tabState in state.Tabs)
+        {
+            if (tabState.Panes.Count == 0) continue;
+            var sessions = new List<TerminalSessionViewModel>();
+            foreach (var pane in tabState.Panes)
+            {
+                var session = (factory ?? CreateRestoredSession)(pane);
+                if (session is null) continue;
+                if (!string.IsNullOrWhiteSpace(pane.Title)) session.Rename(pane.Title);
+                sessions.Add(session);
+            }
+            if (sessions.Count == 0) continue;
+            var orientation = string.Equals(tabState.SplitOrientation, nameof(SplitOrientation.Rows), StringComparison.OrdinalIgnoreCase)
+                ? SplitOrientation.Rows
+                : SplitOrientation.Columns;
+            var activeIndex = Math.Clamp(tabState.ActivePaneIndex, 0, sessions.Count - 1);
+            _terminalWorkspace.RestoreTab(sessions, activeIndex, orientation, tabState.IsMaximized,
+                tabState.ColorTag, tabState.IsLocked, select: false);
+            foreach (var session in sessions)
+                _ = session.StartAsync();
+            restored++;
+        }
+        var selected = state.SelectedIndex >= 0 && state.SelectedIndex < _terminalWorkspace.Tabs.Count
+            ? _terminalWorkspace.Tabs[state.SelectedIndex]
+            : _terminalWorkspace.Tabs.LastOrDefault();
+        if (selected is not null) _terminalWorkspace.SelectedTab = selected;
+        OnPropertyChanged(nameof(Workspace));
+        return restored;
+    }
+
+    private TerminalSessionViewModel? CreateRestoredSession(SessionPaneState pane)
+    {
+        if (pane.Kind == "local")
+        {
+            var launch = new AppLaunchOptions
+            {
+                Directory = pane.Directory,
+                LocalShell = pane.ShellId,
+            };
+            return new LocalTerminalViewModel(_terminalWorkspace.Preferences, launch);
+        }
+        if (pane.Kind == "ssh" && !string.IsNullOrWhiteSpace(pane.HostId))
+        {
+            var host = _services.Hosts.Get(pane.HostId);
+            if (host is null || host.Protocol != HostProtocol.Ssh) return null;
+            try
+            {
+                HostCredentialSecret? secret = null;
+                var vault = _services.Vault;
+                if (vault is { IsUnlocked: true })
+                {
+                    try { secret = HostCredentialSecret.TryParse(vault.GetSecret(HostCredentialSecret.VaultName(host.Id))); }
+                    catch (Attoy.Security.VaultException) { }
+                }
+                var identity = host.IdentityFile;
+                var useAgent = host.AuthMethod == HostAuthMethod.Agent ||
+                               (secret?.Password is null && string.IsNullOrEmpty(identity) && secret?.Passphrase is null);
+                var credentials = new SshConnectionCredentials(
+                    secret?.Password, identity, secret?.Passphrase, useAgent,
+                    UseKerberos: host.AuthMethod == HostAuthMethod.KerberosGssapi);
+                var planner = new SshConnectionPlanner(_services, VerifyHostKeyAsync, prompt: null, batch: null);
+                var options = planner.Plan(host, credentials);
+                return new SshTerminalViewModel(host, options, _terminalWorkspace.Preferences);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidOperationException)
+            {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private void OnWorkspaceSessionStateChanged()
+    {
+        if (CurrentPage is TerminalWorkspaceViewModel)
+        {
+            CurrentPageTitle = _terminalWorkspace.Title;
+            CurrentPageSubtitle = _terminalWorkspace.Subtitle;
+        }
+        if (_sessionPersistenceEnabled && !_restoringSessions)
+            PersistSessionState();
+    }
+
+    public void PersistSessionState()
+    {
+        try
+        {
+            _services.SessionState.Save(_terminalWorkspace.CaptureSessionState());
+        }
+        catch (Exception ex) when (ex is ConfigStoreException or IOException or UnauthorizedAccessException or ConfigConflictException)
+        {
+            // Persisting workspace intents is best-effort and must not break active sessions.
+        }
+    }
+
+    public SessionState? LoadSavedSessionState() => _services.SessionState.Load();
 
     [RelayCommand]
     private void Select(string id)
@@ -359,7 +526,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 "页面",
                 () => Select(id)));
         }
+        _allPaletteItems.Add(new PaletteItem("新建标签…", "主机 / 本地 Shell / ssh://", "终端", () => _ = ShowNewTabPickerAsync()));
         _allPaletteItems.Add(new PaletteItem("新建本地终端", "Ctrl/Cmd+Shift+T", "终端", NewLocalTerminalShortcut));
+        _allPaletteItems.Add(new PaletteItem("切换分屏输入广播", "当前标签全部窗格", "终端", ToggleBroadcastInput));
+        _allPaletteItems.Add(new PaletteItem("锁定 / 解锁当前标签", "防止误关闭", "终端", ToggleSelectedTabLocked));
+        _allPaletteItems.Add(new PaletteItem("关闭其他标签", "保留当前标签", "终端", CloseOtherTabs));
+        _allPaletteItems.Add(new PaletteItem("关闭右侧标签", "当前标签之后", "终端", CloseTabsToRight));
         _allPaletteItems.Add(new PaletteItem("左右分屏", "当前标签", "终端", () => _terminalWorkspace.SplitColumnsCommand.Execute(null)));
         _allPaletteItems.Add(new PaletteItem("上下分屏", "当前标签", "终端", () => _terminalWorkspace.SplitRowsCommand.Execute(null)));
         _allPaletteItems.Add(new PaletteItem("最大化 / 还原当前窗格", "当前标签", "终端", () => _terminalWorkspace.ToggleMaximizeCommand.Execute(null)));
@@ -409,6 +581,144 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         if (SelectedPaletteItem is not null && !FilteredPaletteItems.Contains(SelectedPaletteItem))
             SelectedPaletteItem = FilteredPaletteItems.FirstOrDefault();
+    }
+
+    public event Action? NewWindowRequested;
+
+    public void RequestNewWindow() => NewWindowRequested?.Invoke();
+
+    public void ApplyLaunchOptions(AppLaunchOptions options)
+    {
+        if (options.QuickConnect is { } quick)
+        {
+            _ = ConnectToHostAsync(quick);
+            return;
+        }
+        if (options.Directory is not null || options.LocalShell is not null || options.Command is not null)
+        {
+            _terminalWorkspace.AddLocalTabWithOptions(options);
+            FocusTerminalWorkspace();
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(options.StartPage))
+            SelectCommand.Execute(options.StartPage);
+    }
+
+    public async Task ShowNewTabPickerAsync()
+    {
+        if (_window is null)
+        {
+            _terminalWorkspace.AddLocalTab();
+            return;
+        }
+        var shells = Attoy.Protocols.Local.LocalShellDetector.Detect();
+        var picker = new NewTabPickerViewModel(_services.Hosts, shells);
+        var dialog = new NewTabDialog(picker);
+        var selection = await dialog.ShowDialog<NewTabSelection?>(_window);
+        if (selection is null) return;
+        switch (selection.Kind)
+        {
+            case "快速连接" when selection.QuickHost is not null:
+                await ConnectToHostAsync(selection.QuickHost);
+                break;
+            case "主机" when selection.Host is not null:
+                await ConnectToHostAsync(selection.Host);
+                break;
+            default:
+                _terminalWorkspace.AddLocalTab(selection.ShellId);
+                FocusTerminalWorkspace();
+                break;
+        }
+    }
+
+    public void ToggleBroadcastInput()
+    {
+        _terminalWorkspace.IsBroadcastInput = !_terminalWorkspace.IsBroadcastInput;
+        ShowToast("分屏输入广播", _terminalWorkspace.IsBroadcastInput ? "已开启：输入将发送到当前标签的全部窗格。" : "已关闭输入广播。");
+    }
+
+    public void ToggleSelectedTabLocked()
+    {
+        if (_terminalWorkspace.SelectedTab is not { } tab) return;
+        var next = !tab.IsLocked;
+        _terminalWorkspace.SetTabLocked(tab, next);
+        ShowToast(next ? "标签已锁定" : "标签已解锁", tab.TabTitle);
+    }
+
+    public void ToggleSelectedTabBellCleared()
+    {
+        if (_terminalWorkspace.SelectedTab is { } tab) tab.HasBellAlert = false;
+    }
+
+    public void CloseOtherTabs()
+    {
+        if (_terminalWorkspace.SelectedTab is not { } tab) return;
+        var closed = _terminalWorkspace.CloseOtherTabs(tab);
+        ShowStatus($"已关闭 {closed} 个其他标签。");
+    }
+
+    public void CloseTabsToRight()
+    {
+        if (_terminalWorkspace.SelectedTab is not { } tab) return;
+        var closed = _terminalWorkspace.CloseTabsToRight(tab);
+        ShowStatus($"已关闭右侧 {closed} 个标签。");
+    }
+
+    public void SetSelectedTabColor(string? color)
+    {
+        if (_terminalWorkspace.SelectedTab is { } tab) _terminalWorkspace.SetTabColor(tab, color);
+    }
+
+    private void OnBellRequested(TerminalSessionViewModel session)
+    {
+        var now = _time.GetUtcNow();
+        if (_lastBell.TryGetValue(session, out var last) && now - last < TimeSpan.FromSeconds(2)) return;
+        _lastBell[session] = now;
+        var tab = _terminalWorkspace.Tabs.FirstOrDefault(candidate =>
+            candidate.Panes.Any(pane => ReferenceEquals(pane.Session, session)));
+        var title = tab?.TabTitle ?? "终端";
+        if (!ReadSettingBool("bell_notifications", true))
+        {
+            if (tab is not null) tab.HasBellAlert = false;
+            return;
+        }
+        var body = $"终端「{title}」响铃，等待处理。";
+        LastNotificationText = body;
+        ShowToast("终端响铃", body);
+        if (ReadSettingBool("notifications_enabled", true))
+            _notifier.Notify("Attoy · " + title, body);
+    }
+
+    public void ShowToast(string title, string message)
+    {
+        ToastTitle = title;
+        ToastText = message;
+        IsToastVisible = true;
+        if (Application.Current is null || Dispatcher.UIThread.CheckAccess() == false) return;
+        _toastTimer?.Stop();
+        _toastTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _toastTimer.Tick -= OnToastTimerTick;
+        _toastTimer.Tick += OnToastTimerTick;
+        _toastTimer.Start();
+    }
+
+    private void OnToastTimerTick(object? sender, EventArgs e)
+    {
+        _toastTimer?.Stop();
+        IsToastVisible = false;
+    }
+
+    [RelayCommand]
+    private void DismissToast()
+    {
+        _toastTimer?.Stop();
+        IsToastVisible = false;
+    }
+
+    private bool ReadSettingBool(string key, bool fallback)
+    {
+        try { return _services.Settings.GetBool(key); }
+        catch (Exception) { return fallback; }
     }
 
     public void ShowStatus(string message)
@@ -770,6 +1080,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (Application.Current is { } app)
             app.ActualThemeVariantChanged -= OnActualThemeVariantChanged;
+        if (_sessionPersistenceEnabled) PersistSessionState();
+        _sessionPersistenceEnabled = false;
+        _toastTimer?.Stop();
         _terminalWorkspace.CloseAll();
         _forwardManager.Dispose();
     }

@@ -130,6 +130,21 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "notifications_enabled", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Enable desktop notifications",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "bell_notifications", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Notify when a terminal bell rings",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "session_restore", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Restore open terminal tabs on startup",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "window_width", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "1180",
             MinInteger = 640, Description = "Window width",
         });
@@ -137,6 +152,46 @@ public sealed class SettingsRegistry
         {
             Key = "window_height", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "760",
             MinInteger = 480, Description = "Window height",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "window_x", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "0",
+            MinInteger = -20000, MaxInteger = 20000, Description = "Window left position",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "window_y", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "0",
+            MinInteger = -20000, MaxInteger = 20000, Description = "Window top position",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "window_maximized", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Window maximized state",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "tray_enabled", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Show system tray icon",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "close_to_tray", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Closing the last window hides to tray instead of quitting",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "global_hotkey_show", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"CmdOrCtrl+Alt+A\"",
+            Description = "Global hotkey to show/focus Attoy",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "update_channel", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"stable\"",
+            AllowedStrings = ["stable", "beta"], Description = "Update channel",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "update_auto_check", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Check for updates automatically",
         });
         // Shared settings (eligible for cloud sync through the "设置" category).
         registry.Register(new SettingDefinition
@@ -226,6 +281,11 @@ public sealed class SettingsRegistry
         registry.Register(new SettingDefinition
         {
             Key = "sftp_terminal_follow", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_panel_width", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "390",
+            MinInteger = 260, MaxInteger = 900, Description = "Side file panel width",
         });
         return registry;
     }
