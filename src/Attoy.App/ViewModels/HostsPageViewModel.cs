@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Attoy.Core.Hosts;
 using Attoy.Core.Proxies;
 using Attoy.Core.Records;
+using Attoy.Import;
 using Attoy.Security;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,9 +12,15 @@ namespace Attoy.App.ViewModels;
 public sealed record ProtocolOption(HostProtocol Value, string Label);
 public sealed record AuthOption(HostAuthMethod Value, string Label);
 public sealed record HostOption(string Value, string Label);
+public sealed record FileProtocolOption(HostFileProtocol Value, string Label);
 
-public sealed record HostListItem(Host Host)
+public sealed record HostSortOption(string Value, string Label);
+
+public sealed partial class HostListItem : ObservableObject
 {
+    public HostListItem(Host host) => Host = host;
+    public Host Host { get; }
+    [ObservableProperty] private bool _isSelected;
     public string Id => Host.Id;
     public string Label => Host.Label;
     public string AddressLine => Host.Port > 0 ? $"{Host.Address}:{Host.Port}" : Host.Address;
@@ -31,15 +38,21 @@ public sealed partial class HostsPageViewModel : PageViewModel
     private readonly JumpRouteCatalog? _routes;
     private readonly ProxyProfileCatalog? _proxies;
     private readonly VaultStore? _vault;
+    private readonly HostImportService? _imports;
+    private readonly SshConfigSyncService? _sshConfigSync;
     private byte[]? _editingRevision;
     private bool _loadingEditor;
+    private bool _loadingFilters;
 
-    public HostsPageViewModel(HostCatalog catalog, JumpRouteCatalog? routes = null, ProxyProfileCatalog? proxies = null, VaultStore? vault = null)
+    public HostsPageViewModel(HostCatalog catalog, JumpRouteCatalog? routes = null, ProxyProfileCatalog? proxies = null, VaultStore? vault = null,
+        HostImportService? imports = null, SshConfigSyncService? sshConfigSync = null)
     {
         _catalog = catalog;
         _routes = routes;
         _proxies = proxies;
         _vault = vault;
+        _imports = imports;
+        _sshConfigSync = sshConfigSync;
         ProtocolOptions =
         [
             new ProtocolOption(HostProtocol.Ssh, "SSH"),
@@ -53,6 +66,12 @@ public sealed partial class HostsPageViewModel : PageViewModel
             new ProtocolOption(HostProtocol.Vnc, "VNC"),
             new ProtocolOption(HostProtocol.Spice, "SPICE"),
         ];
+        FileProtocolOptions =
+        [
+            new FileProtocolOption(HostFileProtocol.Auto, "自动（优先 SFTP，失败回退 SCP）"),
+            new FileProtocolOption(HostFileProtocol.Sftp, "仅 SFTP"),
+            new FileProtocolOption(HostFileProtocol.Scp, "仅 SCP"),
+        ];
         AuthOptions =
         [
             new AuthOption(HostAuthMethod.Auto, "自动"),
@@ -63,6 +82,11 @@ public sealed partial class HostsPageViewModel : PageViewModel
         ];
         _selectedProtocol = ProtocolOptions[0];
         _selectedAuth = AuthOptions[0];
+        _selectedFileProtocol = FileProtocolOptions[0];
+        _selectedSortOption = SortOptions[0];
+        _selectedGroupFilter = new HostOption(string.Empty, "全部分组");
+        _selectedTagFilter = new HostOption(string.Empty, "全部标签");
+        _selectedProtocolFilter = new HostOption(string.Empty, "全部协议");
         Reload();
     }
 
@@ -70,6 +94,18 @@ public sealed partial class HostsPageViewModel : PageViewModel
     public override string Subtitle => "管理保存的连接：新建、编辑、分组与搜索。";
     public IReadOnlyList<ProtocolOption> ProtocolOptions { get; }
     public IReadOnlyList<AuthOption> AuthOptions { get; }
+    public IReadOnlyList<FileProtocolOption> FileProtocolOptions { get; }
+    public IReadOnlyList<HostSortOption> SortOptions { get; } =
+    [
+        new HostSortOption("name", "按名称"),
+        new HostSortOption("group", "按分组"),
+        new HostSortOption("address", "按地址"),
+        new HostSortOption("port", "按端口"),
+        new HostSortOption("protocol", "按协议"),
+    ];
+    public ObservableCollection<HostOption> GroupFilterOptions { get; } = [];
+    public ObservableCollection<HostOption> TagFilterOptions { get; } = [];
+    public ObservableCollection<HostOption> ProtocolFilterOptions { get; } = [];
     public ObservableCollection<HostListItem> Hosts { get; } = [];
     public ObservableCollection<HostListItem> FilteredHosts { get; } = [];
     public ObservableCollection<HostOption> JumpOptions { get; } = [];
@@ -77,6 +113,14 @@ public sealed partial class HostsPageViewModel : PageViewModel
     public ObservableCollection<HostOption> CredentialOptions { get; } = [];
 
     [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private HostOption? _selectedGroupFilter;
+    [ObservableProperty] private HostOption? _selectedTagFilter;
+    [ObservableProperty] private HostOption? _selectedProtocolFilter;
+    [ObservableProperty] private HostSortOption _selectedSortOption;
+    [ObservableProperty] private bool _sortDescending;
+    [ObservableProperty] private string _batchGroup = string.Empty;
+    [ObservableProperty] private bool _isBatchDeleteConfirming;
+    [ObservableProperty] private string _batchDeleteConfirmText = string.Empty;
     [ObservableProperty] private HostListItem? _selectedHost;
     [ObservableProperty] private bool _isEditorOpen;
     [ObservableProperty] private bool _isNewHost;
@@ -90,6 +134,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private string _tagsText = string.Empty;
     [ObservableProperty] private string _notes = string.Empty;
     [ObservableProperty] private AuthOption _selectedAuth;
+    [ObservableProperty] private FileProtocolOption _selectedFileProtocol;
     [ObservableProperty] private string _identityFile = string.Empty;
     [ObservableProperty] private string _startFolder = string.Empty;
     [ObservableProperty] private string _loginCommand = string.Empty;
@@ -118,6 +163,10 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private bool _isDeleteConfirming;
     [ObservableProperty] private string _deleteConfirmText = string.Empty;
     [ObservableProperty] private string _emptyHint = "还没有保存的主机。点击「新建主机」开始。";
+    [ObservableProperty] private string _importStatusMessage = string.Empty;
+    public bool HasImportStatus => !string.IsNullOrWhiteSpace(ImportStatusMessage);
+    partial void OnImportStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasImportStatus));
+    public IReadOnlyList<IHostImporter> Importers => HostImportService.BuiltIn;
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasHosts => FilteredHosts.Count > 0;
@@ -131,6 +180,23 @@ public sealed partial class HostsPageViewModel : PageViewModel
         ApplyFilter();
         _loadingEditor = false;
     }
+
+    partial void OnSelectedGroupFilterChanged(HostOption? value) => FilterChanged();
+    partial void OnSelectedTagFilterChanged(HostOption? value) => FilterChanged();
+    partial void OnSelectedProtocolFilterChanged(HostOption? value) => FilterChanged();
+    partial void OnSelectedSortOptionChanged(HostSortOption value) => FilterChanged();
+    partial void OnSortDescendingChanged(bool value) => FilterChanged();
+
+    private void FilterChanged()
+    {
+        if (_loadingFilters) return;
+        _loadingEditor = true;
+        ApplyFilter();
+        _loadingEditor = false;
+    }
+
+    public bool HasBatchSelection => Hosts.Any(h => h.IsSelected);
+    public int BatchSelectionCount => Hosts.Count(h => h.IsSelected);
 
     partial void OnSelectedHostChanged(HostListItem? value)
     {
@@ -256,6 +322,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         TagsText = string.Empty;
         Notes = string.Empty;
         SelectedAuth = AuthOptions[0];
+        SelectedFileProtocol = FileProtocolOptions[0];
         IdentityFile = string.Empty;
         StartFolder = string.Empty;
         LoginCommand = string.Empty;
@@ -346,6 +413,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
             IdentitiesOnly = IdentitiesOnly ? true : null,
             MoshEnabled = MoshEnabled,
             AutoReconnect = AutoReconnect,
+            FileProtocol = SelectedFileProtocol.Value,
         };
         try
         {
@@ -444,7 +512,170 @@ public sealed partial class HostsPageViewModel : PageViewModel
     }
 
     [RelayCommand]
+    private void SelectAllVisible()
+    {
+        var visible = FilteredHosts.ToHashSet();
+        foreach (var item in Hosts) item.IsSelected = visible.Contains(item);
+        OnPropertyChanged(nameof(HasBatchSelection));
+        OnPropertyChanged(nameof(BatchSelectionCount));
+    }
+
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        foreach (var item in Hosts) item.IsSelected = false;
+        IsBatchDeleteConfirming = false;
+        OnPropertyChanged(nameof(HasBatchSelection));
+        OnPropertyChanged(nameof(BatchSelectionCount));
+    }
+
+    [RelayCommand]
+    private void BatchMoveGroup()
+    {
+        ErrorMessage = string.Empty;
+        var selected = Hosts.Where(h => h.IsSelected).ToList();
+        if (selected.Count == 0) { ErrorMessage = "请先勾选要移动的主机。"; return; }
+        var normalizedGroup = Attoy.Core.Snippets.SnippetValidator.NormalizeGroup(BatchGroup);
+        var moved = 0;
+        var conflicts = 0;
+        foreach (var item in selected)
+        {
+            try
+            {
+                _catalog.Update(item.Host with { Group = normalizedGroup });
+                moved++;
+            }
+            catch (Attoy.Core.Records.ConfigConflictException) { conflicts++; }
+            catch (HostValidationException ex) { ErrorMessage = string.Join("；", ex.Errors); }
+        }
+        Reload();
+        ImportStatusMessage = $"已移动 {moved} 台主机到分组「{(normalizedGroup.Length == 0 ? "未分组" : normalizedGroup)}」" +
+            (conflicts > 0 ? $"，{conflicts} 台冲突已跳过" : string.Empty);
+        BatchGroup = string.Empty;
+    }
+
+    [RelayCommand]
+    private void RequestBatchDelete()
+    {
+        var selected = Hosts.Where(h => h.IsSelected).ToList();
+        if (selected.Count == 0) { ErrorMessage = "请先勾选要删除的主机。"; return; }
+        BatchDeleteConfirmText = $"确认删除选中的 {selected.Count} 台主机？此操作不可撤销。";
+        IsBatchDeleteConfirming = true;
+    }
+
+    [RelayCommand]
+    private void CancelBatchDelete() => IsBatchDeleteConfirming = false;
+
+    [RelayCommand]
+    private void ConfirmBatchDelete()
+    {
+        var selected = Hosts.Where(h => h.IsSelected).ToList();
+        var deleted = 0;
+        var failed = 0;
+        foreach (var item in selected)
+        {
+            try { _catalog.Delete(item.Id); deleted++; }
+            catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException) { failed++; }
+        }
+        IsBatchDeleteConfirming = false;
+        Reload();
+        ImportStatusMessage = $"已删除 {deleted} 台主机" + (failed > 0 ? $"，{failed} 台失败" : string.Empty);
+    }
+
+    [RelayCommand]
     private void Refresh() => Reload();
+
+    /// <summary>Import hosts from a file or folder, choosing a parser from the file name/extension/content.</summary>
+    public void ImportFile(string path)
+    {
+        if (_imports is null) { ImportStatusMessage = "导入服务不可用。"; return; }
+        var importerId = DetectImporter(path);
+        ImportWith(importerId, path);
+    }
+
+    public void ImportWith(string importerId, string path)
+    {
+        if (_imports is null) { ImportStatusMessage = "导入服务不可用。"; return; }
+        try
+        {
+            var result = _imports.Import(importerId, path);
+            Reload();
+            ImportStatusMessage = $"{result.Summary}" + (result.Messages.Count > 0 ? " · " + string.Join("；", result.Messages.Take(3)) : string.Empty);
+            ErrorMessage = string.Empty;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Text.Json.JsonException)
+        {
+            ImportStatusMessage = "导入失败：" + ex.Message;
+        }
+    }
+
+    public void ExportExcel(string path)
+    {
+        try
+        {
+            ExcelHostDirectory.Export(_catalog.List(), path);
+            ImportStatusMessage = $"已导出主机目录 Excel：{path}";
+            ErrorMessage = string.Empty;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ImportStatusMessage = "导出 Excel 失败：" + ex.Message;
+        }
+    }
+
+    public void SyncSshConfig(string? path = null)
+    {
+        if (_sshConfigSync is null) { ImportStatusMessage = "SSH Config 同步不可用。"; return; }
+        var configPath = string.IsNullOrWhiteSpace(path)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "config")
+            : path;
+        if (!File.Exists(configPath))
+        {
+            ImportStatusMessage = $"未找到 SSH config：{configPath}";
+            return;
+        }
+        try
+        {
+            var result = _sshConfigSync.Sync(configPath);
+            Reload();
+            ImportStatusMessage = "SSH Config 同步完成：" + result.Summary +
+                (result.Messages.Count > 0 ? " · " + string.Join("；", result.Messages.Take(3)) : string.Empty);
+            ErrorMessage = string.Empty;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ImportStatusMessage = "SSH Config 同步失败：" + ex.Message;
+        }
+    }
+
+    public static string DetectImporter(string path)
+    {
+        var name = Path.GetFileName(path);
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext is ".xlsx" or ".xlsm") return "excel";
+        if (Directory.Exists(path) || ext == ".xsh" || ext == ".xts") return "xshell";
+        if (name.Equals("user.sessions", StringComparison.OrdinalIgnoreCase)) return "windterm";
+        if (name.Equals("WinSCP.ini", StringComparison.OrdinalIgnoreCase)) return "winscp";
+        if (ext == ".reg" || name.StartsWith("putty", StringComparison.OrdinalIgnoreCase)) return "putty";
+        if (ext == ".mxtsessions" || name.Contains("moba", StringComparison.OrdinalIgnoreCase)) return "mobaxterm";
+        if (name.Equals("config", StringComparison.OrdinalIgnoreCase) || name.StartsWith(".ssh", StringComparison.OrdinalIgnoreCase)) return "openssh";
+        if (ext is ".yaml" or ".yml") return "tabby";
+        if (ext == ".json") return "electerm";
+        try
+        {
+            if (File.Exists(path))
+            {
+                var head = File.ReadAllText(path);
+                if (head.Contains("[Bookmarks", StringComparison.OrdinalIgnoreCase)) return "mobaxterm";
+                if (head.Contains("SimonTatham", StringComparison.OrdinalIgnoreCase) || head.StartsWith("Windows Registry Editor", StringComparison.OrdinalIgnoreCase)) return "putty";
+                if (head.Contains("[Sessions\\", StringComparison.OrdinalIgnoreCase)) return "winscp";
+                if (head.Contains("[CONNECTION]", StringComparison.OrdinalIgnoreCase)) return "xshell";
+                if (head.TrimStart().StartsWith("profiles:", StringComparison.Ordinal)) return "tabby";
+            }
+        }
+        catch (IOException) { }
+        return "openssh";
+    }
 
     private void Reload()
     {
@@ -460,6 +691,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         }
         Hosts.Clear();
         foreach (var host in hosts) Hosts.Add(new HostListItem(host));
+        RefreshFilterOptions();
         _loadingEditor = true;
         ApplyFilter();
         // Clear the list selection so clicking a row again reopens its editor.
@@ -469,29 +701,78 @@ public sealed partial class HostsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(EmptyListText));
     }
 
+    private void RefreshFilterOptions()
+    {
+        _loadingFilters = true;
+        var previousGroup = SelectedGroupFilter?.Value ?? string.Empty;
+        var previousTag = SelectedTagFilter?.Value ?? string.Empty;
+        var previousProtocol = SelectedProtocolFilter?.Value ?? string.Empty;
+
+        var groups = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in Hosts)
+        {
+            if (string.IsNullOrEmpty(item.Host.Group)) continue;
+            var parts = item.Host.Group.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            for (var i = 1; i <= parts.Length; i++) groups.Add(string.Join('/', parts.Take(i)));
+        }
+        GroupFilterOptions.Clear();
+        GroupFilterOptions.Add(new HostOption(string.Empty, "全部分组"));
+        foreach (var group in groups) GroupFilterOptions.Add(new HostOption(group, group));
+        SelectedGroupFilter = GroupFilterOptions.FirstOrDefault(o => o.Value.Equals(previousGroup, StringComparison.OrdinalIgnoreCase)) ?? GroupFilterOptions[0];
+
+        var tags = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in Hosts)
+            foreach (var tag in item.Host.Tags) tags.Add(tag);
+        TagFilterOptions.Clear();
+        TagFilterOptions.Add(new HostOption(string.Empty, "全部标签"));
+        foreach (var tag in tags) TagFilterOptions.Add(new HostOption(tag, tag));
+        SelectedTagFilter = TagFilterOptions.FirstOrDefault(o => o.Value.Equals(previousTag, StringComparison.OrdinalIgnoreCase)) ?? TagFilterOptions[0];
+
+        ProtocolFilterOptions.Clear();
+        ProtocolFilterOptions.Add(new HostOption(string.Empty, "全部协议"));
+        foreach (var protocol in Hosts.Select(h => h.Host.Protocol).Distinct().OrderBy(p => p.ToString(), StringComparer.OrdinalIgnoreCase))
+            ProtocolFilterOptions.Add(new HostOption(protocol.ToString(), protocol.ToString().ToUpperInvariant()));
+        SelectedProtocolFilter = ProtocolFilterOptions.FirstOrDefault(o => o.Value.Equals(previousProtocol, StringComparison.OrdinalIgnoreCase)) ?? ProtocolFilterOptions[0];
+        _loadingFilters = false;
+    }
+
     private void ApplyFilter()
     {
         var query = SearchQuery.Trim();
-        FilteredHosts.Clear();
-        foreach (var item in Hosts)
+        var group = SelectedGroupFilter?.Value ?? string.Empty;
+        var tag = SelectedTagFilter?.Value ?? string.Empty;
+        var protocol = SelectedProtocolFilter?.Value ?? string.Empty;
+        var filtered = Hosts.Where(item =>
         {
-            if (query.Length == 0 || Matches(item.Host, query))
-                FilteredHosts.Add(item);
-        }
+            var host = item.Host;
+            if (query.Length > 0 && !Matches(host, query)) return false;
+            if (group.Length > 0 && !(host.Group.Equals(group, StringComparison.OrdinalIgnoreCase) ||
+                                      host.Group.StartsWith(group + "/", StringComparison.OrdinalIgnoreCase))) return false;
+            if (tag.Length > 0 && !host.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))) return false;
+            if (protocol.Length > 0 && !host.Protocol.ToString().Equals(protocol, StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
+        });
+        var sort = SelectedSortOption?.Value ?? "name";
+        filtered = sort switch
+        {
+            "group" => Order(filtered, h => h.Group + "\u0000" + h.Label),
+            "address" => Order(filtered, h => h.Address),
+            "port" => Order(filtered, h => h.Port.ToString("D5")),
+            "protocol" => Order(filtered, h => h.Protocol + "\u0000" + h.Label),
+            _ => Order(filtered, h => h.Label),
+        };
+        if (SortDescending) filtered = filtered.Reverse();
+        FilteredHosts.Clear();
+        foreach (var item in filtered) FilteredHosts.Add(item);
         // Keep a selected host visible if it still matches; otherwise clear selection.
         if (SelectedHost is not null && !FilteredHosts.Contains(SelectedHost))
-        {
-            var previous = SelectedHost;
             SelectedHost = FilteredHosts.FirstOrDefault();
-            if (SelectedHost is null && IsEditorOpen && !IsNewHost)
-            {
-                // Keep editing the same record even when the search hides it.
-                SelectedHost = null;
-            }
-        }
         OnPropertyChanged(nameof(HasHosts));
         OnPropertyChanged(nameof(EmptyListText));
     }
+
+    private static IEnumerable<HostListItem> Order(IEnumerable<HostListItem> items, Func<Host, string> key) =>
+        items.OrderBy(item => key(item.Host), StringComparer.OrdinalIgnoreCase);
 
     private static bool Matches(Host host, string query) =>
         host.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -518,6 +799,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         TagsText = string.Join(", ", host.Tags);
         Notes = host.Notes;
         SelectedAuth = AuthOptions.FirstOrDefault(a => a.Value == host.AuthMethod) ?? AuthOptions[0];
+        SelectedFileProtocol = FileProtocolOptions.FirstOrDefault(p => p.Value == host.FileProtocol) ?? FileProtocolOptions[0];
         IdentityFile = host.IdentityFile ?? string.Empty;
         StartFolder = host.StartFolder ?? string.Empty;
         LoginCommand = host.LoginCommand ?? string.Empty;

@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             xmlns:views="using:Attoy.App.Views"
+             x:Class="Attoy.App.Views.MonitorPageView"
+             x:DataType="vm:MonitorPageViewModel">
+  <Grid ColumnDefinitions="330,*" Margin="20">
+    <Border Grid.Column="0" CornerRadius="10" Padding="12"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+          <TextBlock Text="已连接 SSH 会话" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="刷新" Command="{Binding RefreshTargetsCommand}" />
+        </Grid>
+        <TextBlock DockPanel.Dock="Top" Text="监控需用户主动启动；采样使用固定脚本，不执行任意命令。每次采样间隔会派生 CPU / 内存 / 网络速率等区间读数。"
+                   FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                   Text="{Binding EmptyHint}" IsVisible="{Binding !HasTargets}" />
+        <ListBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:MonitorTargetItem">
+              <StackPanel Spacing="2" Margin="2,4">
+                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Detail}" FontSize="11" Opacity="0.6" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Column="1" Margin="16,0,0,0" CornerRadius="10" Padding="16"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <Grid>
+        <StackPanel IsVisible="{Binding !HasSelectedTarget}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Spacing="10" MaxWidth="420">
+          <TextBlock Text="选择一个已连接的 SSH 会话开始监控" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.65"
+                     Text="先在「主机」页连接主机并打开 SSH 终端；也可以在终端工具栏切换「监控」侧边面板，直接监控当前会话。" />
+        </StackPanel>
+        <Border IsVisible="{Binding HasSelectedTarget}">
+          <views:RemoteStatsPanelView DataContext="{Binding Monitor}" />
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

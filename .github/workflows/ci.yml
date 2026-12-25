@@ -24,6 +24,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Setup Go for e2esshd fixture
+        if: runner.os != 'Windows'
+        uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
       - name: Resolve target RID
         shell: bash
         run: |
@@ -40,8 +45,26 @@ jobs:
         run: dotnet restore Attoy.slnx
       - name: Build
         run: dotnet build Attoy.slnx -c Release --no-restore
-      - name: Test (default; e2esshd integration tests are gated)
-        run: dotnet test Attoy.slnx -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+      - name: Start SSH/SFTP/forwarding fixture
+        if: runner.os != 'Windows'
+        shell: bash
+        run: ./scripts/ssh-fixture.sh start
+      - name: Test (gated integration tests run on macOS/Linux; Windows keeps Windows-only tests)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" != "Windows" ] && [ -f artifacts/ssh-fixture.env ]; then
+            set -a
+            source artifacts/ssh-fixture.env
+            set +a
+            echo "Running tests with e2esshd integration fixture"
+          else
+            echo "Running default test suite (gated SSH integration tests skipped)"
+          fi
+          dotnet test Attoy.slnx -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+      - name: Stop SSH/SFTP/forwarding fixture
+        if: always() && runner.os != 'Windows'
+        shell: bash
+        run: ./scripts/ssh-fixture.sh stop || true
       - name: Package self-contained artifact
         shell: bash
         run: ./scripts/package.sh "$RID"

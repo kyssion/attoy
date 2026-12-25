@@ -1,0 +1,178 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Attoy.Core.Json;
+using Attoy.Core.Records;
+
+namespace Attoy.Core.Snippets;
+
+public sealed record Snippet
+{
+    public const int CurrentModelVersion = 1;
+    public int Version { get; init; } = CurrentModelVersion;
+    public string Id { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string Group { get; init; } = string.Empty;
+    public string Command { get; init; } = string.Empty;
+    public string? Icon { get; init; }
+    public string? Color { get; init; }
+    public string? Shortcut { get; init; }
+    public bool SendEnter { get; init; } = true;
+}
+
+public static partial class SnippetValidator
+{
+    public const int MaxNameLength = 256;
+    public const int MaxGroupLength = 512;
+    public const int MaxCommandLength = 10000;
+    public const int MaxShortcutLength = 64;
+
+    public static IReadOnlyList<string> Validate(Snippet snippet)
+    {
+        var errors = new List<string>();
+        if (snippet.Version != Snippet.CurrentModelVersion) errors.Add("不支持的快捷命令版本");
+        if (string.IsNullOrWhiteSpace(snippet.Name)) errors.Add("名称不能为空");
+        else if (snippet.Name.Length > MaxNameLength || snippet.Name.Any(char.IsControl)) errors.Add("名称无效");
+        if (snippet.Group is { Length: > MaxGroupLength } || (snippet.Group?.Any(char.IsControl) ?? false)) errors.Add("分组无效");
+        if (string.IsNullOrWhiteSpace(snippet.Command)) errors.Add("命令不能为空");
+        else if (snippet.Command.Length > MaxCommandLength) errors.Add($"命令不能超过 {MaxCommandLength} 个字符");
+        if (snippet.Shortcut is { Length: > MaxShortcutLength } || (snippet.Shortcut?.Any(char.IsControl) ?? false)) errors.Add("快捷键无效");
+        return errors;
+    }
+
+    public static Snippet Normalize(Snippet snippet) => snippet with
+    {
+        Name = (snippet.Name ?? string.Empty).Trim(),
+        Group = NormalizeGroup(snippet.Group),
+        Command = snippet.Command ?? string.Empty,
+        Icon = string.IsNullOrWhiteSpace(snippet.Icon) ? null : snippet.Icon.Trim(),
+        Color = string.IsNullOrWhiteSpace(snippet.Color) ? null : snippet.Color.Trim(),
+        Shortcut = string.IsNullOrWhiteSpace(snippet.Shortcut) ? null : snippet.Shortcut.Trim(),
+    };
+
+    public static string NormalizeGroup(string? group) =>
+        string.Join('/', (group ?? string.Empty).Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    public static string NewId() => "snippet_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
+}
+
+public sealed class SnippetValidationException : Exception
+{
+    public SnippetValidationException(IReadOnlyList<string> errors) : base("invalid snippet: " + string.Join("; ", errors)) => Errors = errors;
+    public IReadOnlyList<string> Errors { get; }
+}
+
+public sealed class SnippetCatalog
+{
+    private readonly IRecordStore _store;
+    public SnippetCatalog(IRecordStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+
+    public static byte[] Serialize(Snippet snippet) => JsonSerializer.SerializeToUtf8Bytes(snippet, AttoyJson.Options);
+    public static Snippet Deserialize(byte[] payload) =>
+        JsonSerializer.Deserialize<Snippet>(payload, AttoyJson.Options) ?? throw new ConfigStoreException("snippet record is empty");
+
+    public IReadOnlyList<Snippet> List()
+    {
+        var result = new List<Snippet>();
+        foreach (var record in _store.Load().Records)
+        {
+            if (record.Kind != RecordKinds.Snippet || record.Payload is null) continue;
+            result.Add(Deserialize(record.Payload));
+        }
+        result.Sort((a, b) =>
+        {
+            var group = string.Compare(a.Group, b.Group, StringComparison.OrdinalIgnoreCase);
+            return group != 0 ? group : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+        });
+        return result;
+    }
+
+    public Snippet? Get(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        var record = _store.GetRecord(RecordKinds.Snippet, id);
+        return record is { Deleted: false, Payload: not null } ? Deserialize(record.Payload) : null;
+    }
+
+    public byte[]? GetRevision(string id)
+    {
+        var record = _store.GetRecord(RecordKinds.Snippet, id);
+        return record is { Deleted: false } ? record.Payload : null;
+    }
+
+    public Snippet Add(Snippet snippet)
+    {
+        var normalized = SnippetValidator.Normalize(snippet);
+        if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = SnippetValidator.NewId() };
+        Validate(normalized);
+        var existing = _store.GetRecord(RecordKinds.Snippet, normalized.Id);
+        if (existing is { Deleted: false }) throw new SnippetValidationException(["快捷命令 ID 已存在"]);
+        var change = new Change { Writer = "snippet-catalog" };
+        change.Put.Add(new RecordEntry { Kind = RecordKinds.Snippet, Id = normalized.Id, Payload = Serialize(normalized) });
+        change.Expected[new RecordKey(RecordKinds.Snippet, normalized.Id)] = null;
+        _store.Commit(change);
+        return normalized;
+    }
+
+    public Snippet Update(Snippet snippet, byte[] expected)
+    {
+        var normalized = SnippetValidator.Normalize(snippet);
+        Validate(normalized);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new SnippetValidationException(["快捷命令 ID 不能为空"]);
+        var change = new Change { Writer = "snippet-catalog" };
+        change.Put.Add(new RecordEntry { Kind = RecordKinds.Snippet, Id = normalized.Id, Payload = Serialize(normalized) });
+        change.Expected[new RecordKey(RecordKinds.Snippet, normalized.Id)] = expected;
+        _store.Commit(change);
+        return normalized;
+    }
+
+    public void Delete(string id)
+    {
+        var record = _store.GetRecord(RecordKinds.Snippet, id);
+        if (record is not { Deleted: false }) throw new ConfigStoreException($"snippet not found: {id}");
+        var change = new Change { Writer = "snippet-catalog" };
+        change.Delete.Add(new RecordKey(RecordKinds.Snippet, id));
+        change.Expected[new RecordKey(RecordKinds.Snippet, id)] = record.Payload;
+        _store.Commit(change);
+    }
+
+    private static void Validate(Snippet snippet)
+    {
+        var errors = SnippetValidator.Validate(snippet);
+        if (errors.Count > 0) throw new SnippetValidationException(errors);
+    }
+}
+
+public sealed record SnippetVariable(string Name, string DefaultValue);
+
+/// <summary>Extracts and expands {{name}} / {{name:default}} variables in snippet commands.</summary>
+public static partial class SnippetTemplate
+{
+    [GeneratedRegex(@"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?::([^}]*))?\s*\}\}")]
+    private static partial Regex VariableRegex();
+
+    public static IReadOnlyList<SnippetVariable> ExtractVariables(string? command)
+    {
+        if (string.IsNullOrEmpty(command)) return [];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<SnippetVariable>();
+        foreach (Match match in VariableRegex().Matches(command))
+        {
+            var name = match.Groups[1].Value;
+            if (!seen.Add(name)) continue;
+            result.Add(new SnippetVariable(name, match.Groups[2].Success ? match.Groups[2].Value : string.Empty));
+        }
+        return result;
+    }
+
+    public static string Resolve(string? command, IReadOnlyDictionary<string, string>? values)
+    {
+        if (string.IsNullOrEmpty(command)) return string.Empty;
+        return VariableRegex().Replace(command, match =>
+        {
+            var name = match.Groups[1].Value;
+            if (values is not null && values.TryGetValue(name, out var value) && !string.IsNullOrEmpty(value)) return value;
+            return match.Groups[2].Success ? match.Groups[2].Value : string.Empty;
+        });
+    }
+}

@@ -45,6 +45,8 @@ public sealed partial class KeychainPageViewModel : PageViewModel
     [ObservableProperty] private string _otpStatus = string.Empty;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isPrivateKeyVisible;
+    [ObservableProperty] private string _selectedPrivateKeyText = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
     [ObservableProperty] private string _deleteConfirmText = string.Empty;
 
@@ -58,7 +60,27 @@ public sealed partial class KeychainPageViewModel : PageViewModel
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
-    partial void OnSelectedEntryChanged(KeychainEntryItem? value) => OnPropertyChanged(nameof(HasSelection));
+    partial void OnSelectedEntryChanged(KeychainEntryItem? value)
+    {
+        IsPrivateKeyVisible = false;
+        SelectedPrivateKeyText = string.Empty;
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(RevealButtonText));
+    }
+
+    public string RevealButtonText => IsPrivateKeyVisible ? "隐藏私钥" : "显示私钥";
+    partial void OnIsPrivateKeyVisibleChanged(bool value)
+    {
+        OnPropertyChanged(nameof(RevealButtonText));
+        if (value && SelectedEntry is { } entry)
+        {
+            SelectedPrivateKeyText = GetPrivateKey(entry) ?? "（保险库已锁定，无法读取私钥）";
+        }
+        else
+        {
+            SelectedPrivateKeyText = string.Empty;
+        }
+    }
 
     [RelayCommand]
     private async Task GenerateAsync()

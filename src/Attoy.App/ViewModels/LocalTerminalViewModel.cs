@@ -10,6 +10,7 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
     private LocalPtySession? _session;
     private CancellationTokenSource? _cts;
     private Task? _readLoop;
+    private ShellIntegrationSetup? _shellIntegration;
     private readonly AppLaunchOptions? _launch;
 
     public LocalTerminalViewModel(TerminalPreferences? preferences = null, AppLaunchOptions? launch = null) : base(preferences)
@@ -61,12 +62,19 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
                 }
                 args = shell.Args;
             }
-            var env = ShellEnvironment.Parse(Preferences.LocalShellEnv);
+            var env = new Dictionary<string, string>(ShellEnvironment.Parse(Preferences.LocalShellEnv), StringComparer.Ordinal);
             var workingDirectory = _launch?.Directory;
             if (WslPathMapper.IsWslShell(shell.Path, shell.Id) && !string.IsNullOrWhiteSpace(workingDirectory))
             {
                 var mapped = WslPathMapper.ToWslPath(workingDirectory!);
                 if (mapped.StartsWith('/')) args = WslPathMapper.ApplyCd(args, mapped);
+            }
+            if (Preferences.ShellIntegrationEnabled &&
+                ShellIntegrationSetup.TryApply(shell, args, env, out var integratedShell, out var integratedArgs, out var integration))
+            {
+                shell = integratedShell;
+                args = integratedArgs;
+                _shellIntegration = integration;
             }
             var session = await LocalPtySession.StartAsync(new LocalShellOptions
             {
@@ -126,6 +134,7 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
     {
         var session = _session;
         if (session is null || data.Length == 0) return;
+        TrackInput(data);
         try { await session.WriteAsync(data); }
         catch (Exception) { /* shell exited */ }
     }
@@ -134,14 +143,19 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
     {
         if (columns < 1 || rows < 1) return;
         Engine.Resize(columns, rows);
+        RecordResize(columns, rows);
         try { _session?.Resize(columns, rows); } catch (Exception) { }
         NotifyRedraw();
     }
 
     public override void Close()
     {
+        StopOutputLogging();
+        StopRecording();
         try { _cts?.Cancel(); } catch (Exception) { }
         try { _session?.Kill(); } catch (Exception) { }
         try { _cts?.Dispose(); } catch (Exception) { }
+        try { _shellIntegration?.Dispose(); } catch (Exception) { }
+        _shellIntegration = null;
     }
 }

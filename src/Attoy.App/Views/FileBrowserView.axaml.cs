@@ -103,8 +103,30 @@ public partial class FileBrowserView : UserControl
 
     private async void OnEntryDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (Browser is not { SelectedEntry: { IsDirectory: true } entry } vm) return;
-        await vm.NavigateAsync(entry.Entry.FullPath);
+        if (Browser is not { SelectedEntry: { } entry } vm) return;
+        if (vm.IsShowingSearchResults)
+        {
+            await vm.OpenSelectedResultAsync();
+            return;
+        }
+        if (entry.IsDirectory) await vm.NavigateAsync(entry.Entry.FullPath);
+        else await OpenEditorAsync(vm, entry);
+    }
+
+    private async void OnEdit(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { SelectedEntry: { } entry } vm || entry.IsDirectory) return;
+        await OpenEditorAsync(vm, entry);
+    }
+
+    private async Task OpenEditorAsync(FileBrowserViewModel browser, FileEntryItem entry)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var editor = new FileEditorViewModel(browser.Backend, entry.Entry);
+        await editor.LoadAsync();
+        var window = new FileEditorWindow { DataContext = editor };
+        await window.ShowDialog(owner);
+        await browser.RefreshCommand.ExecuteAsync(null);
     }
 
     private async void OnNewFolder(object? sender, RoutedEventArgs e)

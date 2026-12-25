@@ -21,6 +21,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     private TmdsSshSession _session;
     private SshShell? _shell;
     private SshSftpClient? _sftp;
+    private IFileBackend? _fileBackend;
+    public bool IsUsingScp { get; private set; }
     private CancellationTokenSource? _cts;
     private Task? _readLoop;
     private bool _isConnecting;
@@ -38,6 +40,14 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     }
 
     public string HostId => _host.Id;
+    public override string? HostLabelForAutofill => _host.Label;
+    public override string? HostGroupForAutofill => _host.Group;
+    public override string? HostUserForAutofill => string.IsNullOrEmpty(_host.User) ? null : _host.User;
+    public string HostLabel => _host.Label;
+    public string HostAddress => _host.Address;
+    public string HostUser => _host.User;
+    public int HostPort => _host.Port;
+    public HostProtocol HostProtocol => _host.Protocol;
     public ISshSession Session => _session;
     public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? $"SSH · {_host.Label}" : CustomTitle!;
     public override string Subtitle => $"{_host.User}@{_host.Address}:{_host.Port}" +
@@ -200,6 +210,35 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         return _sftp;
     }
 
+    /// <summary>Resolves the file backend for this session: SFTP, SCP, or automatic SFTP→SCP fallback.</summary>
+    public async Task<IFileBackend> GetFileBackendAsync(CancellationToken cancellationToken = default)
+    {
+        if (_fileBackend is not null) return _fileBackend;
+        if (_host.FileProtocol == HostFileProtocol.Scp)
+        {
+            IsUsingScp = true;
+            _fileBackend = new ScpFileBackend(_session);
+            return _fileBackend;
+        }
+        if (_host.FileProtocol == HostFileProtocol.Sftp)
+        {
+            _fileBackend = new SftpFileBackend(await GetSftpAsync(cancellationToken));
+            return _fileBackend;
+        }
+        try
+        {
+            _fileBackend = new SftpFileBackend(await GetSftpAsync(cancellationToken));
+            return _fileBackend;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Info("files", $"SFTP unavailable for {_host.Label}, falling back to SCP: {ex.Message}");
+            IsUsingScp = true;
+            _fileBackend = new ScpFileBackend(_session);
+            return _fileBackend;
+        }
+    }
+
     public void ReportStage(string stage)
     {
         var elapsed = _connectStopwatch?.ElapsedMilliseconds ?? 0;
@@ -241,6 +280,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         var shell = _shell;
         _shell = null;
         _sftp = null;
+        _fileBackend = null;
+        IsUsingScp = false;
         IsConnected = false;
         if (shell is not null)
         {
@@ -370,6 +411,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     {
         var shell = _shell;
         if (shell is null || data.Length == 0) return;
+        TrackInput(data);
         try { await shell.WriteAsync(_encoding.FromEmulator(data)); }
         catch (Exception) { /* shell closed */ }
     }
@@ -378,12 +420,15 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     {
         if (columns < 1 || rows < 1) return;
         Engine.Resize(columns, rows);
+        RecordResize(columns, rows);
         try { _shell?.Resize(columns, rows); } catch (Exception) { }
         NotifyRedraw();
     }
 
     public override void Close()
     {
+        StopOutputLogging();
+        StopRecording();
         _closed = true;
         _isConnecting = false;
         IsConnected = false;
@@ -391,6 +436,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         try { _shell?.Dispose(); } catch (Exception) { }
         _shell = null;
         _sftp = null;
+        _fileBackend = null;
+        IsUsingScp = false;
         try { _ = _session.DisposeAsync().AsTask(); } catch (Exception) { }
         try { _cts?.Dispose(); } catch (Exception) { }
         NotifyConnectionControls();

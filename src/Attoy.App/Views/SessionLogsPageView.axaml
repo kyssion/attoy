@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.SessionLogsPageView"
+             x:DataType="vm:SessionLogsPageViewModel">
+  <Grid ColumnDefinitions="380,*" Margin="20">
+    <Border Grid.Column="0" CornerRadius="10" Padding="12"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+          <TextBlock Text="会话日志" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="刷新" Command="{Binding RefreshEntriesCommand}" />
+        </Grid>
+        <TextBox DockPanel.Dock="Top" Margin="0,0,0,8" PlaceholderText="搜索主机名、地址、用户或日志 ID"
+                 Text="{Binding SearchQuery, Mode=TwoWay}" />
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+          <Button Content="清空全部…" Command="{Binding RequestClearCommand}" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                   IsVisible="{Binding !HasEntries}" Text="{Binding EmptyText}" />
+        <ListBox ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SessionLogListItem">
+              <StackPanel Spacing="2" Margin="2,4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+                    <TextBlock Text="{Binding KindBadge}" FontSize="10" />
+                  </Border>
+                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                </StackPanel>
+                <TextBlock Text="{Binding TimeText}" FontSize="11" Opacity="0.65" />
+                <TextBlock Text="{Binding DetailLine}" FontSize="11" Opacity="0.6" TextWrapping="Wrap" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Column="1" Margin="16,0,0,0" CornerRadius="10" Padding="16"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <StackPanel Spacing="6">
+          <TextBlock Text="会话详情" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+          <Border IsVisible="{Binding IsClearConfirming}" Padding="10" CornerRadius="6"
+                  Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="确认清空全部本机会话日志？" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <Button Content="确认清空" Command="{Binding ConfirmClearCommand}" />
+              <Button Content="取消" Command="{Binding CancelClearCommand}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Margin="0,12,0,8" Spacing="3" IsVisible="{Binding SelectedEntry, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock Text="{Binding SelectedEntry.Label}" FontWeight="SemiBold" FontSize="14" />
+          <TextBlock Text="{Binding SelectedEntry.DetailLine}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+        </StackPanel>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="输入时间线（仅开启「会话日志记录输入」时采集）" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+            <ListBox ItemsSource="{Binding Inputs}" Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:SessionLogInputItem">
+                  <Grid ColumnDefinitions="70,*" Margin="2,3">
+                    <TextBlock Text="{Binding TimeText}" FontSize="11" Opacity="0.55" />
+                    <TextBlock Grid.Column="1" Text="{Binding Text}" FontFamily="monospace" FontSize="12" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

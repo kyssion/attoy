@@ -1,0 +1,60 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Attoy.App.ViewModels"
+        x:Class="Attoy.App.Views.AiAssistantWindow"
+        x:DataType="vm:AiAssistantViewModel"
+        Title="Attoy AI 助手"
+        Width="800" Height="660" MinWidth="560" MinHeight="420">
+  <DockPanel Margin="12">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,140,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+      <TextBlock Text="服务商" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider, Mode=TwoWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AiProviderItem"><TextBlock Text="{Binding Name}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Grid.Column="2" Text="模式" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="3" ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding SelectedMode, Mode=TwoWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AiAssistantModeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Button Grid.Column="4" Content="清空对话" Command="{Binding ClearCommand}" />
+    </Grid>
+    <Border DockPanel.Dock="Top" IsVisible="{Binding IsAgentSwitchConfirming}" Padding="10" CornerRadius="6" Margin="0,0,0,8"
+            Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
+      <StackPanel Spacing="6">
+        <TextBlock TextWrapping="Wrap" FontSize="12"
+                   Text="确认切换到 Agent 模式？AI 将可以请求调用工具：低风险工具自动执行，其他工具每次弹出审批，Critical 操作需输入确认文字。" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="确认切换到 Agent 模式" Command="{Binding ConfirmAgentModeCommand}" />
+          <Button Content="取消" Command="{Binding CancelAgentModeCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding ModeHint}" FontSize="11" Opacity="0.65" Margin="0,0,0,4" TextWrapping="Wrap" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding ContextStatus}" FontSize="11" Opacity="0.55" Margin="0,0,0,6" />
+    <Border DockPanel.Dock="Bottom" Padding="0,8,0,0">
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <TextBox Grid.Column="0" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="160"
+                   Text="{Binding InputText, Mode=TwoWay}" PlaceholderText="{Binding InputPlaceholder}" />
+          <Button Grid.Column="1" Content="取消" Command="{Binding CancelCommand}" IsEnabled="{Binding CanCancel}" VerticalAlignment="Bottom" />
+          <Button Grid.Column="2" Content="发送" Command="{Binding SendCommand}" IsEnabled="{Binding CanSend}" VerticalAlignment="Bottom" MinWidth="80" />
+        </Grid>
+      </StackPanel>
+    </Border>
+    <ListBox ItemsSource="{Binding Messages}" Background="Transparent" BorderThickness="1"
+             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:AiChatMessageView">
+          <StackPanel Spacing="3" Margin="4,6">
+            <TextBlock Text="{Binding Header}" FontWeight="SemiBold" FontSize="12" />
+            <TextBlock Text="{Binding Content}" TextWrapping="Wrap" FontSize="13" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</Window>

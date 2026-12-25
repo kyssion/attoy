@@ -1,0 +1,163 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Attoy.Core.Json;
+using Attoy.Core.Records;
+
+namespace Attoy.Ai;
+
+public enum AiProviderKind
+{
+    OpenAiCompatible,
+    Anthropic,
+}
+
+public sealed record AiProvider
+{
+    public const int CurrentModelVersion = 1;
+    public int Version { get; init; } = CurrentModelVersion;
+    public string Id { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public AiProviderKind Kind { get; init; } = AiProviderKind.OpenAiCompatible;
+    public string Endpoint { get; init; } = string.Empty;
+    public string Model { get; init; } = string.Empty;
+    public string ApiKeyVaultName { get; init; } = string.Empty;
+    public int MaxTokens { get; init; } = 1024;
+    public bool Enabled { get; init; } = true;
+
+    public static string VaultName(string providerId) => "ai:" + providerId;
+}
+
+public static class AiProviderValidator
+{
+    public static IReadOnlyList<string> Validate(AiProvider provider)
+    {
+        var errors = new List<string>();
+        if (provider.Version != AiProvider.CurrentModelVersion) errors.Add("不支持的 AI 服务商版本");
+        if (string.IsNullOrWhiteSpace(provider.Name)) errors.Add("名称不能为空");
+        else if (provider.Name.Length > 256 || provider.Name.Any(char.IsControl)) errors.Add("名称无效");
+        if (!Uri.TryCreate(provider.Endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            errors.Add("Endpoint 必须是 http(s) 绝对地址");
+        if (string.IsNullOrWhiteSpace(provider.Model)) errors.Add("模型不能为空");
+        if (provider.MaxTokens is < 1 or > 32768) errors.Add("最大输出 token 必须在 1–32768 之间");
+        return errors;
+    }
+
+    public static AiProvider Normalize(AiProvider provider) => provider with
+    {
+        Name = (provider.Name ?? string.Empty).Trim(),
+        Endpoint = (provider.Endpoint ?? string.Empty).Trim().TrimEnd('/'),
+        Model = (provider.Model ?? string.Empty).Trim(),
+        MaxTokens = Math.Clamp(provider.MaxTokens, 1, 32768),
+    };
+
+    public static string NewId() => "ai_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
+}
+
+public sealed class AiProviderValidationException : Exception
+{
+    public AiProviderValidationException(IReadOnlyList<string> errors) : base("invalid ai provider: " + string.Join("; ", errors)) => Errors = errors;
+    public IReadOnlyList<string> Errors { get; }
+}
+
+public sealed class AiProviderCatalog
+{
+    private readonly IRecordStore _store;
+    public AiProviderCatalog(IRecordStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+
+    public static byte[] Serialize(AiProvider provider) => JsonSerializer.SerializeToUtf8Bytes(provider, AttoyJson.Options);
+    public static AiProvider Deserialize(byte[] payload) =>
+        JsonSerializer.Deserialize<AiProvider>(payload, AttoyJson.Options) ?? throw new ConfigStoreException("ai provider record is empty");
+
+    public IReadOnlyList<AiProvider> List()
+    {
+        var result = new List<AiProvider>();
+        foreach (var record in _store.Load().Records)
+        {
+            if (record.Kind != RecordKinds.AiProvider || record.Payload is null) continue;
+            result.Add(Deserialize(record.Payload));
+        }
+        result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        return result;
+    }
+
+    public AiProvider? Get(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        var record = _store.GetRecord(RecordKinds.AiProvider, id);
+        return record is { Deleted: false, Payload: not null } ? Deserialize(record.Payload) : null;
+    }
+
+    public byte[]? GetRevision(string id)
+    {
+        var record = _store.GetRecord(RecordKinds.AiProvider, id);
+        return record is { Deleted: false } ? record.Payload : null;
+    }
+
+    public AiProvider Add(AiProvider provider)
+    {
+        var normalized = AiProviderValidator.Normalize(provider);
+        if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = AiProviderValidator.NewId() };
+        if (string.IsNullOrEmpty(normalized.ApiKeyVaultName)) normalized = normalized with { ApiKeyVaultName = AiProvider.VaultName(normalized.Id) };
+        Validate(normalized);
+        var existing = _store.GetRecord(RecordKinds.AiProvider, normalized.Id);
+        if (existing is { Deleted: false }) throw new AiProviderValidationException(["AI 服务商 ID 已存在"]);
+        var change = new Change { Writer = "ai-provider-catalog" };
+        change.Put.Add(new RecordEntry { Kind = RecordKinds.AiProvider, Id = normalized.Id, Payload = Serialize(normalized) });
+        change.Expected[new RecordKey(RecordKinds.AiProvider, normalized.Id)] = null;
+        _store.Commit(change);
+        return normalized;
+    }
+
+    public AiProvider Update(AiProvider provider, byte[] expected)
+    {
+        var normalized = AiProviderValidator.Normalize(provider);
+        if (string.IsNullOrEmpty(normalized.ApiKeyVaultName) && !string.IsNullOrEmpty(normalized.Id))
+            normalized = normalized with { ApiKeyVaultName = AiProvider.VaultName(normalized.Id) };
+        Validate(normalized);
+        var change = new Change { Writer = "ai-provider-catalog" };
+        change.Put.Add(new RecordEntry { Kind = RecordKinds.AiProvider, Id = normalized.Id, Payload = Serialize(normalized) });
+        change.Expected[new RecordKey(RecordKinds.AiProvider, normalized.Id)] = expected;
+        _store.Commit(change);
+        return normalized;
+    }
+
+    public void Delete(string id)
+    {
+        var record = _store.GetRecord(RecordKinds.AiProvider, id);
+        if (record is not { Deleted: false }) throw new ConfigStoreException($"ai provider not found: {id}");
+        var change = new Change { Writer = "ai-provider-catalog" };
+        change.Delete.Add(new RecordKey(RecordKinds.AiProvider, id));
+        change.Expected[new RecordKey(RecordKinds.AiProvider, id)] = record.Payload;
+        _store.Commit(change);
+    }
+
+    private static void Validate(AiProvider provider)
+    {
+        var errors = AiProviderValidator.Validate(provider);
+        if (errors.Count > 0) throw new AiProviderValidationException(errors);
+    }
+}
+
+public sealed record AiChatMessage(
+    string Role,
+    string Content,
+    string? ToolCallId = null,
+    string? ToolName = null,
+    IReadOnlyList<AiToolCall>? ToolCalls = null);
+
+public sealed record AiToolCall(string Id, string Name, string ArgumentsJson);
+
+/// <summary>Tool exposed to the model (name, description and JSON Schema parameters).</summary>
+public sealed record AiToolDefinition(string Name, string Description, string ParametersJsonSchema);
+
+public sealed record AiChatResponse(
+    string Content,
+    int? PromptTokens = null,
+    int? CompletionTokens = null,
+    IReadOnlyList<AiToolCall>? ToolCalls = null);
+
+public sealed class AiProviderException : Exception
+{
+    public AiProviderException(string message, int? statusCode = null, Exception? inner = null) : base(message, inner) => StatusCode = statusCode;
+    public int? StatusCode { get; }
+}

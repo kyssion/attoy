@@ -1,0 +1,99 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.SnippetsPageView"
+             x:DataType="vm:SnippetsPageViewModel">
+  <Grid ColumnDefinitions="340,*" Margin="20">
+    <Border Grid.Column="0" CornerRadius="10" Padding="12"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+          <TextBlock Text="快捷命令" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="新建" Command="{Binding BeginNewCommand}" />
+        </Grid>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+          <Button Content="导入…" Click="OnImportClick" />
+          <Button Content="导出 JSON" Click="OnExportJsonClick" />
+          <Button Content="导出文本" Click="OnExportTextClick" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
+                   FontSize="11" Opacity="0.75" TextWrapping="Wrap" Margin="2,0,2,6" />
+        <TextBox DockPanel.Dock="Top" Margin="0,0,0,8" PlaceholderText="搜索名称、分组或命令"
+                 Text="{Binding SearchQuery, Mode=TwoWay}" />
+        <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                   IsVisible="{Binding !HasSnippets}" Text="{Binding EmptyText}" />
+        <ListBox ItemsSource="{Binding FilteredSnippets}" SelectedItem="{Binding SelectedSnippet, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SnippetListItem">
+              <StackPanel Spacing="2" Margin="2,4">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding GroupLine}" FontSize="11" Opacity="0.55" />
+                <TextBlock Text="{Binding CommandPreview}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding MetaLine}" FontSize="10" Opacity="0.5" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Column="1" Margin="16,0,0,0" CornerRadius="10"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <Grid>
+        <StackPanel IsVisible="{Binding !IsEditorOpen}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Spacing="10" MaxWidth="460">
+          <TextBlock Text="选择左侧快捷命令查看、发送或编辑" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.65"
+                     Text="快捷命令支持 {{name}} / {{name:默认值}} 变量，发送前会提示填写；「发送后回车」开启时末尾追加回车。" />
+        </StackPanel>
+
+        <ScrollViewer IsVisible="{Binding IsEditorOpen}">
+          <StackPanel Margin="22" Spacing="8">
+            <TextBlock Text="{Binding EditorTitle}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" TextWrapping="Wrap"
+                       IsVisible="{Binding HasError}" Margin="0,0,0,4" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="名称" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="340" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="例如：查看磁盘占用" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="分组" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="240" Text="{Binding Group, Mode=TwoWay}" PlaceholderText="例如：运维/磁盘" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="命令" Width="110" VerticalAlignment="Top" Margin="0,4,0,0" />
+              <TextBox Width="420" Height="110" AcceptsReturn="True" TextWrapping="Wrap"
+                       Text="{Binding Command, Mode=TwoWay}" PlaceholderText="例如：df -h {{path:/}}  （支持多行与 {{name:默认值}} 变量）" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="图标 / 颜色" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="100" Text="{Binding Icon, Mode=TwoWay}" PlaceholderText="图标" />
+              <TextBox Width="100" Text="{Binding Color, Mode=TwoWay}" PlaceholderText="颜色" />
+              <TextBox Width="160" Text="{Binding Shortcut, Mode=TwoWay}" PlaceholderText="快捷键（可选）" />
+            </StackPanel>
+            <CheckBox Content="发送后按回车" IsChecked="{Binding SendEnter, Mode=TwoWay}" Margin="110,2,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="110,6,0,0">
+              <Button Content="发送到当前终端" Command="{Binding SendSelectedCommand}" />
+              <Button Content="保存" Command="{Binding SaveCommand}" />
+              <Button Content="删除…" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewSnippet}" />
+              <Button Content="取消" Command="{Binding CancelEditCommand}" />
+            </StackPanel>
+            <Border IsVisible="{Binding IsDeleteConfirming}" Margin="110,8,0,0" Padding="12" CornerRadius="6"
+                    Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="确认删除" Command="{Binding ConfirmDeleteCommand}" />
+                  <Button Content="取消" Command="{Binding CancelDeleteCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

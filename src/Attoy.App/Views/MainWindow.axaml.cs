@@ -52,6 +52,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (vm.HandleCommandShortcut(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+            if (e.Key == Key.P) Dispatcher.UIThread.Post(() => this.FindControl<TextBox>("PaletteSearch")?.Focus());
+            return;
+        }
+
         var primary = OperatingSystem.IsMacOS()
             ? (e.KeyModifiers & KeyModifiers.Meta) != 0
             : (e.KeyModifiers & KeyModifiers.Control) != 0;

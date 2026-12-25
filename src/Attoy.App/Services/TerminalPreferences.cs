@@ -19,7 +19,9 @@ public sealed record TerminalPreferences(
     string LocalShellArgs = "",
     string LocalShellEnv = "",
     double BackgroundOpacity = 1.0,
-    string BackgroundImagePath = "")
+    string BackgroundImagePath = "",
+    bool ShellIntegrationEnabled = true,
+    bool InputCompatibilityEnabled = true)
 {
     public const int UnlimitedScrollback = int.MaxValue;
 
@@ -60,7 +62,9 @@ public sealed record TerminalPreferences(
                 settings.GetString("local_shell_args")?.Trim() ?? string.Empty,
                 settings.GetString("local_shell_env")?.Trim() ?? string.Empty,
                 Math.Clamp(backgroundOpacity, 0.2, 1.0),
-                backgroundImage);
+                backgroundImage,
+                settings.GetBool("shell_integration"),
+                settings.GetBool("input_compatibility"));
         }
         catch (SettingException)
         {

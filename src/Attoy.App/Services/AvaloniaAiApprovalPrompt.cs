@@ -1,0 +1,39 @@
+using Attoy.Ai;
+using Attoy.App.Views;
+using Avalonia.Controls;
+using Avalonia.Threading;
+
+namespace Attoy.App.Services;
+
+/// <summary>Shows <see cref="AiApprovalWindow"/> over the current AI assistant window.</summary>
+public sealed class AvaloniaAiApprovalPrompt : IAiApprovalPrompt
+{
+    private readonly Func<Window?> _ownerProvider;
+
+    public AvaloniaAiApprovalPrompt(Func<Window?> ownerProvider) =>
+        _ownerProvider = ownerProvider ?? throw new ArgumentNullException(nameof(ownerProvider));
+
+    public async Task<AiApprovalResult> RequestAsync(AiApprovalRequest request, CancellationToken cancellationToken = default)
+    {
+        var owner = _ownerProvider();
+        if (owner is null || !owner.IsVisible)
+            return AiApprovalResult.Reject("没有可用的审批窗口。");
+        var window = new AiApprovalWindow(request);
+        using var registration = cancellationToken.Register(() =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (window.IsVisible) window.Close();
+            }));
+        AiApprovalResult? result;
+        try
+        {
+            result = await window.ShowDialog<AiApprovalResult?>(owner);
+        }
+        catch (InvalidOperationException)
+        {
+            return AiApprovalResult.Reject("审批窗口不可用。");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return result ?? AiApprovalResult.Reject("审批窗口已关闭。");
+    }
+}

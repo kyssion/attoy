@@ -1,5 +1,7 @@
 # Attoy 现状评估、Motty 差距分析与路线图
 
+> **历史快照说明**：本文档为 v1.0（2026-12-24，基线 `16b6fec`，阶段 1 收口前）。阶段 1 M1–M8 收口（`d705851`）后的最新现状、修正后的 117 项逐项状态与重新分波后的路线图见 [`docs/attoy-status-and-roadmap-v2.md`](attoy-status-and-roadmap-v2.md)。
+>
 > 版本：v1.0（2026-12-24）
 > Attoy 基线：`16b6fec`（`master`，已推送；功能基线见 `docs/motty-feature-matrix.md`）
 > Motty 基线：`283281b3`（Motty `0.5.5`，Go 1.26 + Viva）

@@ -553,3 +553,185 @@ public sealed class SftpFileBackend : IFileBackend
         File.Move(partialPath, localPath, overwrite: true);
     }
 }
+
+/// <summary>
+/// SCP file backend used when SFTP is unavailable or the host selects SCP.
+/// Listing/attributes are approximated from `ls -lAn`; resume is explicitly unsupported.
+/// </summary>
+public sealed class ScpFileBackend : IFileBackend
+{
+    private readonly ISshSession _session;
+    private readonly ScpClient _scp;
+
+    public ScpFileBackend(ISshSession session)
+    {
+        _session = session;
+        _scp = new ScpClient(session);
+    }
+
+    public bool IsRemote => true;
+    public string Normalize(string path) => RemotePath.Normalize(path);
+    public string Combine(string directory, string name) => RemotePath.Combine(directory, name);
+    public string Parent(string path) => RemotePath.Parent(path);
+
+    private async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(string command, CancellationToken cancellationToken)
+    {
+        using var process = await _session.OpenExecAsync(command, cancellationToken);
+        var reader = new StreamReader(process.StandardOutput, System.Text.Encoding.UTF8);
+        var stdout = await reader.ReadToEndAsync(cancellationToken);
+        var exit = await process.WaitForExitAsync(cancellationToken);
+        return (exit, stdout, process.StandardError);
+    }
+
+    public async Task<IReadOnlyList<FileEntry>> ListAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var normalized = Normalize(path);
+        var quoted = ScpClient.Quote(normalized);
+        var command = $"LC_ALL=C ls -lAn --time-style=+%s -- {quoted} 2>/dev/null || LC_ALL=C ls -lAn -- {quoted}";
+        var (exit, stdout, stderr) = await RunAsync(command, cancellationToken);
+        if (exit != 0 && string.IsNullOrWhiteSpace(stdout))
+            throw new IOException("SCP 列目录失败：" + (string.IsNullOrWhiteSpace(stderr) ? $"退出码 {exit}" : stderr.Trim()));
+        return ParseListing(normalized, stdout);
+    }
+
+    public static IReadOnlyList<FileEntry> ParseListing(string directory, string output)
+    {
+        var result = new List<FileEntry>();
+        foreach (var raw in output.Replace("\r\n", "\n").Split('\n'))
+        {
+            var line = raw.TrimEnd();
+            if (line.Length == 0 || line.StartsWith("total ", StringComparison.Ordinal)) continue;
+            var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length < 6) continue;
+            var perms = fields[0];
+            if (perms.Length < 10 || !(perms[0] is 'd' or 'l' or '-' or 'b' or 'c' or 's' or 'p')) continue;
+            if (!long.TryParse(fields[4], out var size)) continue;
+            string name;
+            DateTimeOffset? modified = null;
+            if (long.TryParse(fields[5], out var epoch))
+            {
+                if (fields.Length < 7) continue;
+                name = string.Join(' ', fields.Skip(6));
+                try { modified = DateTimeOffset.FromUnixTimeSeconds(epoch); } catch (Exception) { }
+            }
+            else
+            {
+                if (fields.Length < 9) continue;
+                name = string.Join(' ', fields.Skip(8));
+                var dateText = $"{fields[5]} {fields[6]} {fields[7]}";
+                if (DateTimeOffset.TryParse(dateText, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var parsed))
+                    modified = parsed;
+            }
+            if (name is "." or "..") continue;
+            if (perms[0] == 'l')
+            {
+                var arrow = name.IndexOf(" -> ", StringComparison.Ordinal);
+                if (arrow >= 0) name = name[..arrow];
+            }
+            if (name.Length == 0) continue;
+            var kind = perms[0] == 'd' ? FileEntryKind.Directory : perms[0] == 'l' ? FileEntryKind.Link : FileEntryKind.File;
+            var full = RemotePath.Combine(directory, name);
+            result.Add(new FileEntry(name, full, size, kind, perms, modified));
+        }
+        return result;
+    }
+
+    public async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var normalized = Normalize(path);
+        if (normalized is "." or "/") return true;
+        try
+        {
+            var parent = Parent(normalized);
+            var name = RemotePath.FileName(normalized);
+            var entries = await ListAsync(parent, cancellationToken);
+            return entries.Any(e => string.Equals(e.Name, name, StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    public async Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var (exit, _, stderr) = await RunAsync($"mkdir -p -- {ScpClient.Quote(Normalize(path))}", cancellationToken);
+        if (exit != 0) throw new IOException("SCP 创建目录失败：" + stderr.Trim());
+    }
+
+    public async Task RenameAsync(string path, string newName, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(newName) || newName.IndexOfAny(['/', '\\']) >= 0 || newName is "." or "..")
+            throw new ArgumentException("名称无效");
+        var source = Normalize(path);
+        var target = Combine(Parent(source), newName.Trim());
+        var s = ScpClient.Quote(source);
+        var t = ScpClient.Quote(target);
+        var command = $"if [ -e {t} ] || [ -L {t} ]; then echo \"rename: destination exists\" >&2; exit 1; fi; mv -- {s} {t}";
+        var (exit, _, stderr) = await RunAsync(command, cancellationToken);
+        if (exit != 0) throw new IOException("SCP 重命名失败：" + (string.IsNullOrWhiteSpace(stderr) ? $"退出码 {exit}" : stderr.Trim()));
+    }
+
+    public async Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default)
+    {
+        if (entry.Kind == FileEntryKind.Directory)
+        {
+            var children = await ListAsync(entry.FullPath, cancellationToken);
+            foreach (var child in children) await DeleteAsync(child, cancellationToken);
+            var (exit, _, stderr) = await RunAsync($"rmdir -- {ScpClient.Quote(entry.FullPath)}", cancellationToken);
+            if (exit != 0) throw new IOException("SCP 删除目录失败：" + stderr.Trim());
+            return;
+        }
+        var (fileExit, _, fileError) = await RunAsync($"rm -- {ScpClient.Quote(entry.FullPath)}", cancellationToken);
+        if (fileExit != 0) throw new IOException("SCP 删除文件失败：" + fileError.Trim());
+    }
+
+    public async Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default)
+    {
+        if (Directory.Exists(localPath))
+        {
+            var target = Normalize(remotePath);
+            await CreateDirectoryAsync(target, cancellationToken);
+            foreach (var file in Directory.EnumerateFiles(localPath, "*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var relative = Path.GetRelativePath(localPath, file).Replace('\\', '/');
+                var remoteFile = RemotePath.Combine(target, relative);
+                var dir = Parent(remoteFile);
+                if (dir != target) await CreateDirectoryAsync(dir, cancellationToken);
+                await _scp.UploadFileAsync(file, remoteFile, cancellationToken, null);
+            }
+            progress?.Invoke(new DirectoryInfo(localPath).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length));
+            return;
+        }
+        await _scp.UploadFileAsync(localPath, Normalize(remotePath), cancellationToken, progress);
+    }
+
+    public async Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default)
+    {
+        await _scp.DownloadFileAsync(Normalize(remotePath), localPath, cancellationToken, progress);
+    }
+
+    public Task UploadResumableAsync(string localPath, string remotePath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("SCP 不支持断点续传，请使用 SFTP。");
+
+    public Task DownloadResumableAsync(string remotePath, string localPath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("SCP 不支持断点续传，请使用 SFTP。");
+
+    public async Task SetPermissionsAsync(string path, string permissions, CancellationToken cancellationToken = default)
+    {
+        var mode = (int)UnixPermissionParser.ParseMode(permissions) & 0x1FF;
+        var octal = Convert.ToString(mode, 8).PadLeft(4, '0');
+        var quoted = ScpClient.Quote(Normalize(path));
+        var (exit, _, stderr) = await RunAsync($"chmod {octal} -- {quoted}", cancellationToken);
+        if (exit != 0)
+        {
+            // BSD/macOS chmod does not accept the -- separator.
+            var (fallbackExit, _, fallbackError) = await RunAsync($"chmod {octal} {quoted}", cancellationToken);
+            if (fallbackExit != 0) throw new IOException("SCP 修改权限失败：" + (string.IsNullOrWhiteSpace(fallbackError) ? stderr.Trim() : fallbackError.Trim()));
+        }
+    }
+
+    public Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("SCP 不支持修改属主。");
+}

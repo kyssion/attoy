@@ -75,8 +75,34 @@ public sealed class SettingsRegistry
         // Device-local appearance and language settings.
         registry.Register(new SettingDefinition
         {
+            Key = "toast_position", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"top-right\"",
+            AllowedStrings = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"],
+            Description = "In-app toast position",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "nav_hidden_pages", Scope = SettingScope.Device, Type = SettingType.StringArray, DefaultJson = "[]",
+            Description = "Sidebar pages hidden by the user",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "nav_order", Scope = SettingScope.Device, Type = SettingType.StringArray, DefaultJson = "[]",
+            Description = "Sidebar page order",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "local_only_mode", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Hide non-local pages and keep only local terminal + settings",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "language", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"zh-CN\"",
             AllowedStrings = ["en", "zh-CN", "zh-TW"], Description = "UI language",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "ai_agent_mode_approved", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "User approved switching the AI assistant to Agent mode",
         });
         registry.Register(new SettingDefinition
         {
@@ -291,6 +317,31 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "shell_integration", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Inject private bash/zsh hooks that report cwd/prompt/command markers (OSC 7/133)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "input_compatibility", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Warn/convert fullwidth spaces/dashes and smart quotes before sending terminal input",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "command_history_enabled", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Record submitted terminal command lines in the local history panel",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "session_log_input", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Also record submitted command lines in the local session audit log",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_follow_file_panel", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Let the terminal change directory to follow the remote file panel when an idle prompt is detected",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "sftp_parallel", Scope = SettingScope.Shared, Type = SettingType.Integer, DefaultJson = "2",
             MinInteger = 1, MaxInteger = 4,
         });
@@ -307,6 +358,16 @@ public sealed class SettingsRegistry
         {
             Key = "sftp_follow", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"on\"",
             AllowedStrings = ["on", "off"],
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sftp_download_archive", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Group downloads by server address and local date",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "known_hosts_accept_new", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Automatically trust unknown host keys (changed/revoked keys still prompt)",
         });
         registry.Register(new SettingDefinition
         {

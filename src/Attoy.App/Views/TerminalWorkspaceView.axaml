@@ -11,6 +11,7 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,Auto">
         <ListBox x:Name="TabsList" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
+                 IsVisible="{Binding IsHorizontalTabStrip}"
                  Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="160"
                  DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver" DragDrop.Drop="OnTabDrop"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
@@ -57,6 +58,8 @@
                   <TextBlock Text="{Binding TabIcon}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
                   <TextBlock Text="🔒" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsLocked}" />
                   <TextBlock Text="🔔" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsBellVisible}" />
+                  <TextBlock Text="●" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsOutputBadgeVisible}"
+                             Foreground="{Binding OutputBadgeColor}" ToolTip.Tip="{Binding OutputBadgeTooltip}" />
                   <TextBlock Text="{Binding TabTitle}" VerticalAlignment="Center" MaxWidth="220"
                              TextTrimming="CharacterEllipsis" />
                   <Button Content="×" Click="OnCloseTab" Padding="6,0" MinWidth="24"
@@ -72,18 +75,81 @@
           <Button Content="+ 本地终端" Command="{Binding NewLocalTabCommand}" />
           <ToggleButton Content="广播输入" IsChecked="{Binding IsBroadcastInput, Mode=TwoWay}"
                         IsVisible="{Binding HasSelectedTab}" ToolTip.Tip="将输入同步发送到当前标签的所有窗格" />
+          <Button Content="广播目标…" Command="{Binding ChooseBroadcastTargetsCommand}"
+                  IsVisible="{Binding HasSelectedTab}" ToolTip.Tip="勾选接收广播输入的终端（不选=当前标签全部窗格）" />
           <Button Content="左右分屏" Command="{Binding SplitColumnsCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="上下分屏" Command="{Binding SplitRowsCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="最大化/还原" Command="{Binding ToggleMaximizeCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="关闭窗格" Command="{Binding CloseSelectedPaneCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="文件" Command="{Binding ToggleFilePanelCommand}" />
+          <Button Content="监控" Command="{Binding ToggleMonitorPanelCommand}" ToolTip.Tip="打开/关闭当前 SSH 会话的资源监控面板" />
+          <Button Content="进程" Command="{Binding OpenProcessManagerCommand}" ToolTip.Tip="打开当前 SSH 会话的远程进程管理窗口" />
           <Button Content="双栏" Command="{Binding OpenDualPaneCommand}" ToolTip.Tip="打开本地/远程双栏文件窗口" />
         </StackPanel>
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
-      <Grid Grid.Column="0">
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto">
+      <Border Grid.Column="0" Width="200" IsVisible="{Binding IsVerticalTabStrip}" Padding="6"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,1,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="会话" FontSize="11" Opacity="0.6" Margin="4,2,4,6" />
+          <ListBox ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
+                   Background="Transparent" BorderThickness="0" Padding="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:TerminalTabViewModel">
+                <Border CornerRadius="4" Padding="4,2" ToolTip.Tip="{Binding TabSubtitle}"
+                          DoubleTapped="OnTabDoubleTapped" PointerPressed="OnTabPointerPressed"
+                          PointerMoved="OnTabPointerMoved" PointerReleased="OnTabPointerReleased"
+                          PointerEntered="OnTabPointerEntered" PointerExited="OnTabPointerExited">
+                  <Border.ContextMenu>
+                    <ContextMenu Opening="OnTabMenuOpened">
+                        <MenuItem Header="重命名…" Click="OnRenameTabMenu" />
+                        <MenuItem Header="复制标签" Click="OnDuplicateTabMenu" />
+                        <MenuItem Header="左移" Click="OnMoveLeftMenu" />
+                        <MenuItem Header="右移" Click="OnMoveRightMenu" />
+                        <MenuItem Header="颜色">
+                          <MenuItem Header="红色" Click="OnColorRedMenu" />
+                          <MenuItem Header="橙色" Click="OnColorOrangeMenu" />
+                          <MenuItem Header="绿色" Click="OnColorGreenMenu" />
+                          <MenuItem Header="蓝色" Click="OnColorBlueMenu" />
+                          <MenuItem Header="紫色" Click="OnColorPurpleMenu" />
+                          <MenuItem Header="灰色" Click="OnColorGrayMenu" />
+                          <MenuItem Header="清除颜色" Click="OnColorClearMenu" />
+                        </MenuItem>
+                        <MenuItem Header="锁定 / 解锁标签" Click="OnToggleLockMenu" />
+                        <Separator />
+                        <MenuItem Header="移动到新窗口" Click="OnMoveNewWindowMenu" />
+                        <MenuItem Header="关闭其他标签" Click="OnCloseOthersMenu" />
+                        <MenuItem Header="关闭右侧标签" Click="OnCloseRightMenu" />
+                        <Separator />
+                        <MenuItem Header="关闭标签" Click="OnCloseTabMenu" />
+                    </ContextMenu>
+                  </Border.ContextMenu>
+                  <StackPanel Orientation="Horizontal" Spacing="4" Margin="2,0">
+                    <Border Width="3" CornerRadius="2" Margin="0,2" Background="{Binding AccentBrush}"
+                              IsVisible="{Binding HasColor}" />
+                    <TextBlock Text="{Binding IndexLabel}" FontSize="10" Opacity="0.5" VerticalAlignment="Center" Margin="0,0,2,0" />
+                    <TextBlock Text="{Binding TabIcon}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
+                    <TextBlock Text="🔒" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsLocked}" />
+                    <TextBlock Text="🔔" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsBellVisible}" />
+                    <TextBlock Text="●" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsOutputBadgeVisible}"
+                                 Foreground="{Binding OutputBadgeColor}" ToolTip.Tip="{Binding OutputBadgeTooltip}" />
+                    <TextBlock Text="{Binding TabTitle}" VerticalAlignment="Center" MaxWidth="220"
+                                 TextTrimming="CharacterEllipsis" />
+                    <Button Content="×" Click="OnCloseTab" Padding="6,0" MinWidth="24"
+                              Background="Transparent" BorderThickness="0"
+                              ToolTip.Tip="关闭终端标签" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <Grid Grid.Column="1">
       <StackPanel IsVisible="{Binding HasNoTabs}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
         <TextBlock Text="没有打开的终端会话" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
         <TextBlock Text="点击下方按钮打开本地 Shell，或在「主机」页面选择一个已保存主机并点击「连接…」。" Opacity="0.65" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
@@ -98,7 +164,7 @@
       </ContentControl>
 
       </Grid>
-      <Border Grid.Column="1" Width="{Binding FilePanel.PanelWidth}" IsVisible="{Binding FilePanel.IsOpen}" Margin="1,0,0,0"
+      <Border Grid.Column="2" Width="{Binding FilePanel.PanelWidth}" IsVisible="{Binding FilePanel.IsOpen}" Margin="1,0,0,0"
               Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1,0,0,0"
               Padding="10">
@@ -111,8 +177,28 @@
         </ContentControl>
       </Border>
 
+      <Border Grid.Column="3" Width="{Binding MonitorPanelWidth}" IsVisible="{Binding IsMonitorPanelOpen}" Margin="1,0,0,0"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1,0,0,0"
+              Padding="10">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" Margin="0,0,0,4">
+            <Button Content="窄" Command="{Binding NarrowerMonitorPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="缩窄监控面板" />
+            <Button Content="宽" Command="{Binding WiderMonitorPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="加宽监控面板" />
+            <Button Content="×" Command="{Binding CloseMonitorPanelCommand}" FontSize="12" Padding="8,3" ToolTip.Tip="关闭监控面板" />
+          </StackPanel>
+          <ContentControl Content="{Binding MonitorPanel}">
+            <ContentControl.DataTemplates>
+              <DataTemplate DataType="vm:RemoteStatsViewModel">
+                <views:RemoteStatsPanelView />
+              </DataTemplate>
+            </ContentControl.DataTemplates>
+          </ContentControl>
+        </DockPanel>
+      </Border>
+
       <!-- Close confirmation overlay -->
-      <Border Grid.ColumnSpan="2" IsVisible="{Binding IsCloseConfirming}" Background="#99000000">
+      <Border Grid.ColumnSpan="4" IsVisible="{Binding IsCloseConfirming}" Background="#99000000">
         <Border CornerRadius="10" Padding="20" MaxWidth="460" VerticalAlignment="Center" HorizontalAlignment="Center"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">

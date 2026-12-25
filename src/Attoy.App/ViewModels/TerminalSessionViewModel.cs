@@ -1,14 +1,37 @@
+using System.Text;
 using Attoy.App.Services;
+using Attoy.Core.Triggers;
+using Attoy.Core.Identities;
 using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TerminalEmulator = Attoy.Terminal.TerminalEmulator;
 
 namespace Attoy.App.ViewModels;
 
+public sealed record TerminalCommandBlock(string Command, string Output, int? ExitCode, DateTimeOffset CompletedAt)
+{
+    public string ExitLabel => ExitCode is null ? string.Empty : ExitCode == 0 ? "成功" : $"退出码 {ExitCode}";
+    public string TimeLabel => CompletedAt.ToLocalTime().ToString("HH:mm:ss");
+    public string Header => string.IsNullOrEmpty(Command) ? TimeLabel : $"{Command}    {TimeLabel} {ExitLabel}";
+}
+
 /// <summary>Base for pages that render an interactive terminal session.</summary>
 public abstract partial class TerminalSessionViewModel : PageViewModel
 {
     private readonly SynchronizationContext? _ui;
+    private readonly StringBuilder _inputLine = new();
+    private readonly StringBuilder _currentBlockOutput = new();
+    private readonly List<TerminalCommandBlock> _commandBlocks = [];
+    private readonly object _blockSync = new();
+    private string _lastSubmittedCommand = string.Empty;
+    private string _activeCommand = string.Empty;
+    private bool _capturingCommandBlock;
+    private bool _blockStartedInCurrentFeed;
+    private readonly StringBuilder _outputTail = new();
+    private bool _promptPending;
+    private TerminalOutputLogger? _outputLogger;
+    private AsciicastRecorder? _recorder;
+    private readonly Decoder _outputDecoder = Encoding.UTF8.GetDecoder();
 
     protected TerminalSessionViewModel(TerminalPreferences? preferences = null)
     {
@@ -17,6 +40,8 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         Engine = new TerminalEmulator(80, 24, _preferences.ScrollbackLines);
         Engine.Bell += () => BellRequested?.Invoke();
         Engine.DirectoryChanged += directory => DirectoryChanged?.Invoke(directory);
+        Engine.CommandStarted += OnCommandBlockStarted;
+        Engine.CommandFinished += OnCommandBlockFinished;
     }
 
     public event Action? BellRequested;
@@ -29,6 +54,139 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         InputRouter is { } router ? router(this, data) : SendInputAsync(data);
 
     public TerminalEmulator Engine { get; }
+    public string SessionKey { get; } = Guid.NewGuid().ToString("N");
+    public string CurrentInputLine => _inputLine.ToString();
+    public virtual string? HostLabelForAutofill => null;
+    public virtual string? HostGroupForAutofill => null;
+    public virtual string? HostUserForAutofill => null;
+    public event Action<string>? PasswordPromptDetected;
+    public event Action<TriggerFiring>? TriggerFired;
+    [ObservableProperty] private TriggerEngine? _triggerEngine;
+    public event Action<TerminalCommandBlock>? CommandBlockCompleted;
+    public event Action? OutputProduced;
+    public event Action<int?>? CommandCompleted;
+    public bool HasCommandBlocks
+    {
+        get { lock (_blockSync) return _commandBlocks.Count > 0; }
+    }
+    [ObservableProperty] private bool _isCommandBlockPanelOpen;
+    [ObservableProperty] private TerminalCommandBlock? _selectedCommandBlock;
+    public void ClearCommandBlocks()
+    {
+        lock (_blockSync) _commandBlocks.Clear();
+        SelectedCommandBlock = null;
+        OnPropertyChanged(nameof(CommandBlocks));
+        OnPropertyChanged(nameof(HasCommandBlocks));
+    }
+    /// <summary>Raised when the user submits a command line (used for optional local input audit).</summary>
+    public event Action<string>? CommandSubmitted;
+    public IReadOnlyList<TerminalCommandBlock> CommandBlocks
+    {
+        get { lock (_blockSync) return _commandBlocks.ToList(); }
+    }
+    public TerminalCommandBlock? LastCommandBlock
+    {
+        get { lock (_blockSync) return _commandBlocks.Count == 0 ? null : _commandBlocks[^1]; }
+    }
+
+    protected void TrackInput(byte[] data)
+    {
+        if (data.Length == 0) return;
+        _promptPending = false;
+        if (data.Any(b => b is (byte)'\r' or (byte)'\n')) _outputTail.Clear();
+        if (data.Any(b => b == 0x1b)) return; // ignore escape sequences/arrows for the simple input line tracker
+        var text = Encoding.UTF8.GetString(data);
+        foreach (var ch in text)
+        {
+            if (ch is '\r' or '\n')
+            {
+                if (_inputLine.Length > 0)
+                {
+                    _lastSubmittedCommand = _inputLine.ToString();
+                    CommandSubmitted?.Invoke(_lastSubmittedCommand);
+                    _inputLine.Clear();
+                }
+                continue;
+            }
+            if (ch == '\u0003' || ch == '\u0015') { _inputLine.Clear(); continue; }
+            if (ch == '\b' || ch == '\u007f')
+            {
+                if (_inputLine.Length > 0) _inputLine.Length--;
+                continue;
+            }
+            if (!char.IsControl(ch)) _inputLine.Append(ch);
+        }
+    }
+
+    private void OnCommandBlockStarted()
+    {
+        _activeCommand = string.IsNullOrEmpty(_lastSubmittedCommand) ? _inputLine.ToString().Trim() : _lastSubmittedCommand.Trim();
+        _lastSubmittedCommand = string.Empty;
+        _currentBlockOutput.Clear();
+        _capturingCommandBlock = true;
+        _blockStartedInCurrentFeed = true;
+    }
+
+    private void OnCommandBlockFinished(int? exitCode)
+    {
+        CommandCompleted?.Invoke(exitCode);
+        if (!_capturingCommandBlock) return;
+        _capturingCommandBlock = false;
+        var output = TerminalOutputLogger.StripAnsi(_currentBlockOutput.ToString()).TrimEnd();
+        _currentBlockOutput.Clear();
+        var block = new TerminalCommandBlock(_activeCommand, output, exitCode, DateTimeOffset.Now);
+        lock (_blockSync)
+        {
+            _commandBlocks.Add(block);
+            if (_commandBlocks.Count > 100) _commandBlocks.RemoveAt(0);
+        }
+        _activeCommand = string.Empty;
+        OnPropertyChanged(nameof(CommandBlocks));
+        OnPropertyChanged(nameof(HasCommandBlocks));
+        SelectedCommandBlock ??= block;
+        CommandBlockCompleted?.Invoke(block);
+    }
+
+    public void StartOutputLogging(string path)
+    {
+        StopOutputLogging();
+        _outputLogger = new TerminalOutputLogger(path);
+        OutputLogPath = path;
+        IsOutputLogging = true;
+    }
+
+    public void StopOutputLogging()
+    {
+        try { _outputLogger?.Dispose(); } catch (Exception) { }
+        _outputLogger = null;
+        IsOutputLogging = false;
+    }
+
+    public void StartRecording(string path)
+    {
+        StopRecording();
+        _recorder = new AsciicastRecorder(path, Engine.Columns, Engine.Rows, Title);
+        RecordingPath = path;
+        IsRecording = true;
+    }
+
+    public void StopRecording()
+    {
+        try { _recorder?.Dispose(); } catch (Exception) { }
+        _recorder = null;
+        IsRecording = false;
+    }
+
+    protected void RecordResize(int columns, int rows)
+    {
+        try { _recorder?.WriteResize(columns, rows); } catch (Exception) { }
+    }
+
+    [ObservableProperty] private TerminalHighlighter? _highlighter;
+    [ObservableProperty] private bool _isOutputLogging;
+    [ObservableProperty] private string _outputLogPath = string.Empty;
+    [ObservableProperty] private bool _isRecording;
+    [ObservableProperty] private string _recordingPath = string.Empty;
 
     [ObservableProperty] private string _statusText = string.Empty;
     [ObservableProperty] private TerminalColorScheme _colorScheme = TerminalSchemes.DefaultDark;
@@ -89,7 +247,60 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
 
     protected void FeedAndRedraw(byte[] chunk)
     {
+        var wasCapturing = _capturingCommandBlock;
+        var chunkText = chunk.Length > 0 ? Encoding.UTF8.GetString(chunk) : string.Empty;
+        if (wasCapturing && chunkText.Length > 0)
+            _currentBlockOutput.Append(chunkText);
         Engine.Feed(chunk);
+        if (_blockStartedInCurrentFeed && !wasCapturing && chunkText.Length > 0)
+        {
+            var marker = chunkText.LastIndexOf("\x1b]133;C", StringComparison.Ordinal);
+            if (marker >= 0)
+            {
+                var terminator = chunkText.IndexOf('\x07', marker);
+                var stTerminator = chunkText.IndexOf("\x1b\\", marker, StringComparison.Ordinal);
+                var end = terminator >= 0 && (stTerminator < 0 || terminator < stTerminator) ? terminator
+                    : stTerminator >= 0 ? stTerminator + 1 : marker + 6;
+                if (end + 1 <= chunkText.Length) _currentBlockOutput.Append(chunkText[(end + 1)..]);
+            }
+        }
+        _blockStartedInCurrentFeed = false;
+        if (_outputLogger is not null && chunk.Length > 0)
+        {
+            try
+            {
+                var chars = new char[Encoding.UTF8.GetMaxCharCount(chunk.Length)];
+                var count = _outputDecoder.GetChars(chunk, 0, chunk.Length, chars, 0);
+                if (count > 0) _outputLogger.Append(new string(chars, 0, count));
+            }
+            catch (Exception) { }
+        }
+        if (_recorder is not null && chunk.Length > 0)
+        {
+            try { _recorder.WriteOutput(chunk); } catch (Exception) { }
+        }
+        if (chunkText.Length > 0)
+        {
+            OutputProduced?.Invoke();
+            _outputTail.Append(chunkText);
+            if (_outputTail.Length > 2000) _outputTail.Remove(0, _outputTail.Length - 2000);
+            if (!_promptPending && LoginPromptText.IsPasswordPrompt(_outputTail.ToString()))
+            {
+                _promptPending = true;
+                var promptLine = LoginPromptText.ExtractPromptLine(_outputTail.ToString()) ?? _outputTail.ToString();
+                PasswordPromptDetected?.Invoke(promptLine);
+            }
+        }
+        if (TriggerEngine is { HasRules: true } && chunkText.Length > 0)
+        {
+            try
+            {
+                var plain = TerminalOutputLogger.StripAnsi(chunkText);
+                foreach (var firing in TriggerEngine.Process(SessionKey, plain))
+                    TriggerFired?.Invoke(firing);
+            }
+            catch (Exception) { }
+        }
         var responses = Engine.TakeResponses();
         if (responses.Length > 0) _ = SendInputAsync(responses);
         NotifyRedraw();

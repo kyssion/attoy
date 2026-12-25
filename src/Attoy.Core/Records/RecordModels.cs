@@ -25,7 +25,10 @@ public static class RecordKinds
     public const string Note = "note";
     public const string NoteFolder = "note-folder";
     public const string Highlight = "highlight";
+    public const string Trigger = "trigger";
+    public const string AiProvider = "ai-provider";
     public const string AutofillRule = "autofill";
+    public const string Identity = "identity";
     public const string Forward = "forward";
     public const string WorkspaceTemplate = "workspace-template";
     public const string KnownHost = "known-host";

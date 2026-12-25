@@ -18,6 +18,10 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            Dispatcher.UIThread.UnhandledException += (_, args) =>
+            {
+                AppLog.WriteCrash(args.Exception, "Dispatcher.UnhandledException");
+            };
             var services = AppServices.OpenDefault();
             var launch = AppLaunchOptions.Parse(desktop.Args ?? []);
             _windowManager = new WindowManager(services, desktop);

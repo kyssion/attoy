@@ -1,0 +1,121 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Attoy.App.ViewModels"
+        x:Class="Attoy.App.Views.RemoteProcessesWindow"
+        x:DataType="vm:RemoteProcessesViewModel"
+        Title="远程进程管理"
+        Width="1080" Height="660" MinWidth="860" MinHeight="520">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="14" RowSpacing="8">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
+        <TextBlock Text="远程进程管理" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock Text="{Binding SessionTitle}" FontSize="12" Opacity="0.65" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="固定命令读取 ps 列表；SIGTERM / SIGKILL / nice 仅发送数字 PID 与校验参数，操作前在窗口内确认。" FontSize="11" Opacity="0.55" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock Text="最近刷新：" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding LastRefreshedText}" FontSize="11" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding CountText}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="8,0" />
+        <Button Content="刷新" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanRefresh}" />
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,150,Auto,Auto" ColumnSpacing="8">
+      <TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="搜索 PID / 用户 / 状态 / 命令" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort, Mode=TwoWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:RemoteProcessSortOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+        <TextBlock Text="nice" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
+        <TextBox Width="58" Text="{Binding NiceInput, Mode=TwoWay}" ToolTip.Tip="nice 值范围 -20..19（数值越小优先级越高）" />
+      </StackPanel>
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+        <Button Content="Terminate" Command="{Binding RequestTerminateCommand}" IsEnabled="{Binding CanAct}"
+                ToolTip.Tip="发送 SIGTERM（需确认）" />
+        <Button Content="Kill" Command="{Binding RequestKillCommand}" IsEnabled="{Binding CanAct}"
+                ToolTip.Tip="发送 SIGKILL（需确认）" />
+        <Button Content="应用 nice" Command="{Binding RequestReniceCommand}" IsEnabled="{Binding CanAct}"
+                ToolTip.Tip="调整进程 nice 值（需确认）" />
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="2" CornerRadius="8" BorderThickness="1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <Grid RowDefinitions="Auto,*">
+        <Border Padding="10,6" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="70,65,100,55,65,65,85,80,*" ColumnSpacing="6">
+            <TextBlock Text="PID" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="1" Text="PPID" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="2" Text="用户" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="3" Text="状态" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="4" Text="CPU" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="5" Text="内存" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="6" Text="RSS" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="7" Text="运行" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="8" Text="命令" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
+          </Grid>
+        </Border>
+        <Grid Grid.Row="1">
+          <TextBlock Text="点击右上角「刷新」读取远程进程列表。" FontSize="13" Opacity="0.6"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     IsVisible="{Binding !HasProcesses}" />
+          <ListBox ItemsSource="{Binding Processes}" SelectedItem="{Binding SelectedProcess, Mode=TwoWay}"
+                   Background="Transparent" BorderThickness="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:RemoteProcessItem">
+                <Grid ColumnDefinitions="70,65,100,55,65,65,85,80,*" ColumnSpacing="6" Margin="2,3">
+                  <TextBlock Text="{Binding PidText}" FontFamily="monospace" FontSize="12" />
+                  <TextBlock Grid.Column="1" Text="{Binding ParentPidText}" FontFamily="monospace" FontSize="12" Opacity="0.75" />
+                  <TextBlock Grid.Column="2" Text="{Binding User}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="3" Text="{Binding State}" FontFamily="monospace" FontSize="12" />
+                  <TextBlock Grid.Column="4" Text="{Binding CpuText}" FontSize="12" />
+                  <TextBlock Grid.Column="5" Text="{Binding MemoryText}" FontSize="12" />
+                  <TextBlock Grid.Column="6" Text="{Binding ResidentText}" FontSize="12" />
+                  <TextBlock Grid.Column="7" Text="{Binding Elapsed}" FontSize="12" />
+                  <TextBlock Grid.Column="8" Text="{Binding Command}" FontFamily="monospace" FontSize="12"
+                             TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Command}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="3" Spacing="6">
+      <Border IsVisible="{Binding IsConfirming}" CornerRadius="6" Padding="10"
+              Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding ConfirmMessage}" FontSize="12" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="确认执行" Command="{Binding ConfirmActionCommand}" />
+            <Button Content="取消" Command="{Binding CancelConfirmCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border CornerRadius="6" Padding="10"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{Binding SelectedProcess.SummaryLine}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                     IsVisible="{Binding HasSelection}" />
+          <TextBox Text="{Binding SelectedCommand}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="74"
+                   FontFamily="monospace" FontSize="12" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Content="复制 PID" Click="OnCopyPidClick" IsEnabled="{Binding HasSelection}" />
+            <Button Content="复制用户" Click="OnCopyUserClick" IsEnabled="{Binding HasSelection}" />
+            <Button Content="复制命令" Click="OnCopyCommandClick" IsEnabled="{Binding HasSelection}" />
+            <TextBlock Text="{Binding StatusMessage}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="8,0,0,0" />
+          </StackPanel>
+          <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" FontSize="11" Foreground="#DC2626"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</Window>

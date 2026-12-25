@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using Attoy.App.Services;
 using Attoy.Core.Hosts;
+using Attoy.Core.Triggers;
 using Attoy.Protocols.Ssh;
+using Attoy.Remote;
 using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -23,23 +25,112 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     [ObservableProperty] private bool _isCloseConfirming;
     [ObservableProperty] private string _closeConfirmText = string.Empty;
     [ObservableProperty] private bool _isBroadcastInput;
+    private readonly List<TerminalSessionViewModel> _broadcastTargets = [];
     [ObservableProperty] private int _maxTabs = 12;
     [ObservableProperty] private bool _hoverSwitchTabs;
     [ObservableProperty] private string _doubleClickAction = "rename";
     [ObservableProperty] private string _tabStripOrientation = "Horizontal";
+    [ObservableProperty] private TerminalHighlighter _highlighter = TerminalHighlighter.Empty;
+    [ObservableProperty] private TriggerEngine _triggerEngine = TriggerEngine.Empty;
     private TerminalTabViewModel? _pendingCloseTab;
+    private TerminalSessionViewModel? _monitorSession;
     private bool _filePanelInitialized;
     private AppLaunchOptions? _pendingLaunch;
 
     public FilePanelViewModel FilePanel { get; } = new();
+    public RemoteStatsViewModel MonitorPanel { get; } = new();
+    [ObservableProperty] private bool _isMonitorPanelOpen;
+    [ObservableProperty] private double _monitorPanelWidth = 320;
+    public event Action<double>? MonitorPanelWidthChanged;
     public event Action<TerminalSessionViewModel>? SessionClosed;
     public event Action<TerminalSessionViewModel>? SessionCreated;
     public event Action? OpenDualPaneRequested;
+    public event Action? ProcessManagerRequested;
+    public event Action? BroadcastTargetsRequested;
     public event Action? NewTabPickerRequested;
     public event Action<TerminalSessionViewModel>? BellRequested;
     public event Action? SessionStateChanged;
     public event Action<SessionTabState>? MoveTabToNewWindowRequested;
     public event Action? TabLimitReached;
+    public bool IsVerticalTabStrip => string.Equals(TabStripOrientation, "Vertical", StringComparison.OrdinalIgnoreCase);
+    public bool IsHorizontalTabStrip => !IsVerticalTabStrip;
+    partial void OnTabStripOrientationChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsVerticalTabStrip));
+        OnPropertyChanged(nameof(IsHorizontalTabStrip));
+    }
+    public bool HasBroadcastTargets => _broadcastTargets.Count > 0;
+    public IReadOnlyList<TerminalSessionViewModel> AllSessions =>
+        Tabs.SelectMany(tab => tab.Panes.Select(pane => pane.Session)).ToList();
+
+    partial void OnMonitorPanelWidthChanged(double value)
+    {
+        var clamped = Math.Clamp(value, 260, 560);
+        if (Math.Abs(clamped - value) > 0.01)
+        {
+            MonitorPanelWidth = clamped;
+            return;
+        }
+        MonitorPanelWidthChanged?.Invoke(clamped);
+    }
+
+    private static IRemoteCommandRunner? CreateMonitorRunner(TerminalSessionViewModel? session) =>
+        session is SshTerminalViewModel { IsConnected: true } ssh
+            ? new SshRemoteCommandRunner(ssh.Session)
+            : null;
+
+    /// <summary>Keeps the side monitor panel attached to the active SSH session (stops if the target changes).</summary>
+    public void UpdateMonitorTarget()
+    {
+        var session = SelectedSession;
+        _monitorSession = session;
+        var key = session?.SessionKey;
+        string label;
+        if (session is SshTerminalViewModel ssh)
+        {
+            label = ssh.IsConnected ? $"{ssh.HostLabel} · {ssh.Subtitle}" : $"{ssh.HostLabel} · 未连接";
+        }
+        else
+        {
+            label = session is null ? "未选择 SSH 会话" : "当前标签不是 SSH 会话";
+        }
+        MonitorPanel.Configure(() => CreateMonitorRunner(session), label, key);
+    }
+
+    [RelayCommand]
+    private void ToggleMonitorPanel()
+    {
+        IsMonitorPanelOpen = !IsMonitorPanelOpen;
+        if (IsMonitorPanelOpen) UpdateMonitorTarget();
+    }
+
+    [RelayCommand]
+    private void NarrowerMonitorPanel() => MonitorPanelWidth -= 40;
+
+    [RelayCommand]
+    private void WiderMonitorPanel() => MonitorPanelWidth += 40;
+
+    [RelayCommand]
+    private void CloseMonitorPanel() => IsMonitorPanelOpen = false;
+    public IReadOnlyList<TerminalSessionViewModel> BroadcastTargets => _broadcastTargets;
+    public void SetBroadcastTargets(IEnumerable<TerminalSessionViewModel> targets)
+    {
+        _broadcastTargets.Clear();
+        foreach (var target in targets.Distinct())
+            if (Tabs.Any(tab => tab.Panes.Any(pane => ReferenceEquals(pane.Session, target)))) _broadcastTargets.Add(target);
+        NotifyBroadcastTargetsChanged();
+    }
+    public void ClearBroadcastTargets()
+    {
+        _broadcastTargets.Clear();
+        NotifyBroadcastTargetsChanged();
+    }
+
+    private void NotifyBroadcastTargetsChanged()
+    {
+        OnPropertyChanged(nameof(HasBroadcastTargets));
+        OnPropertyChanged(nameof(BroadcastTargets));
+    }
     public bool CanAddTab => Tabs.Count < MaxTabs;
     public int TabCount => Tabs.Count;
     public void ApplyTabSettings(int maxTabs, bool hoverSwitch, string doubleClickAction, string orientation)
@@ -90,6 +181,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         OnPropertyChanged(nameof(HasSelectedTab));
         OnPropertyChanged(nameof(SelectedSession));
         _ = FilePanel.AttachAsync(SelectedSession);
+        UpdateMonitorTarget();
         SessionStateChanged?.Invoke();
     }
 
@@ -111,11 +203,17 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     }
 
     [RelayCommand]
+    private void ChooseBroadcastTargets() => BroadcastTargetsRequested?.Invoke();
+
+    [RelayCommand]
     private void OpenDualPane()
     {
         EnsureFilePanelReady();
         OpenDualPaneRequested?.Invoke();
     }
+
+    [RelayCommand]
+    private void OpenProcessManager() => ProcessManagerRequested?.Invoke();
 
     public Task RefreshFilePanelAsync() => FilePanel.AttachAsync(SelectedSession);
 
@@ -142,14 +240,37 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             foreach (var pane in tab.Panes) pane.Session.Preferences = value;
     }
 
+    partial void OnTriggerEngineChanged(TriggerEngine value)
+    {
+        var next = value ?? TriggerEngine.Empty;
+        foreach (var tab in Tabs)
+            foreach (var pane in tab.Panes) pane.Session.TriggerEngine = next;
+    }
+
+    partial void OnHighlighterChanged(TerminalHighlighter value)
+    {
+        var next = value ?? TerminalHighlighter.Empty;
+        foreach (var tab in Tabs)
+            foreach (var pane in tab.Panes) pane.Session.Highlighter = next;
+    }
+
     public TerminalTabViewModel AddTab(TerminalSessionViewModel session, bool select = true)
     {
         session.InputRouter = SendInputAsync;
         session.ColorScheme = ColorScheme;
         session.Preferences = Preferences;
+        session.Highlighter = Highlighter;
+        session.TriggerEngine = TriggerEngine;
         var tab = new TerminalTabViewModel(session);
         tab.ActivePaneChanged += () => OnTabChanged(tab);
         session.BellRequested += () => NotifyBell(session);
+        if (session is SshTerminalViewModel ssh)
+            ssh.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(SshTerminalViewModel.IsConnected)) UpdateMonitorTarget();
+            };
+        session.OutputProduced += () => tab.MarkOutput();
+        session.CommandCompleted += code => tab.MarkCommandCompleted(code);
         Tabs.Add(tab);
         SessionCreated?.Invoke(session);
         if (select) SelectedTab = tab;
@@ -178,6 +299,8 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             session.InputRouter = SendInputAsync;
             session.ColorScheme = ColorScheme;
             session.Preferences = Preferences;
+            session.Highlighter = Highlighter;
+            session.TriggerEngine = TriggerEngine;
         }
         var tab = new TerminalTabViewModel(sessions[0]);
         tab.SplitOrientation = orientation;
@@ -188,11 +311,15 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         tab.RowRatio = rowRatio is > 0.05 and < 0.95 ? rowRatio : 0.5;
         tab.ActivePaneChanged += () => OnTabChanged(tab);
         sessions[0].BellRequested += () => NotifyBell(sessions[0]);
+        sessions[0].OutputProduced += () => tab.MarkOutput();
+        sessions[0].CommandCompleted += code => tab.MarkCommandCompleted(code);
         for (var i = 1; i < sessions.Count; i++)
         {
             var session = sessions[i];
             var captured = session;
             captured.BellRequested += () => NotifyBell(captured);
+            captured.OutputProduced += () => tab.MarkOutput();
+            captured.CommandCompleted += code => tab.MarkCommandCompleted(code);
             tab.AddPane(session, activate: false);
             SessionCreated?.Invoke(session);
         }
@@ -223,6 +350,17 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             await source.SendInputAsync(data);
             return;
         }
+        if (_broadcastTargets.Count > 0)
+        {
+            var targets = _broadcastTargets
+                .Where(target => Tabs.Any(candidate => candidate.Panes.Any(pane => ReferenceEquals(pane.Session, target))))
+                .ToList();
+            if (targets.Count > 0)
+            {
+                foreach (var target in targets) await target.SendInputAsync(data);
+                return;
+            }
+        }
         var tab = Tabs.FirstOrDefault(candidate => candidate.Panes.Any(pane => ReferenceEquals(pane.Session, source)));
         if (tab is null)
         {
@@ -240,6 +378,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             OnPropertyChanged(nameof(SelectedSession));
             OnPropertyChanged(nameof(Subtitle));
             _ = FilePanel.AttachAsync(SelectedSession);
+            UpdateMonitorTarget();
         }
     }
 
@@ -471,6 +610,8 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             SelectedTab = Tabs[Math.Min(index, Tabs.Count - 1)];
         }
         var closedSessions = tab.Panes.Select(pane => pane.Session).ToList();
+        foreach (var closed in closedSessions) _broadcastTargets.Remove(closed);
+        NotifyBroadcastTargetsChanged();
         tab.CloseAll();
         foreach (var session in closedSessions) SessionClosed?.Invoke(session);
         OnPropertyChanged(nameof(Subtitle));
@@ -487,6 +628,8 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             return;
         }
         var paneSession = pane.Session;
+        _broadcastTargets.Remove(paneSession);
+        NotifyBroadcastTargetsChanged();
         tab.RemovePane(pane);
         tab.RefreshTitle();
         SessionClosed?.Invoke(paneSession);
@@ -602,11 +745,14 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             try { tab.CloseAll(); } catch (Exception) { }
         }
         foreach (var session in sessions) SessionClosed?.Invoke(session);
+        _broadcastTargets.Clear();
+        NotifyBroadcastTargetsChanged();
         Tabs.Clear();
         SelectedTab = null;
         _pendingCloseTab = null;
         IsCloseConfirming = false;
         FilePanel.Detach();
+        MonitorPanel.Configure(null, "未选择 SSH 会话", null);
         SessionStateChanged?.Invoke();
     }
 }

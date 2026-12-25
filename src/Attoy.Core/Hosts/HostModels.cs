@@ -20,6 +20,13 @@ public enum HostProtocol
     Spice,
 }
 
+public enum HostFileProtocol
+{
+    Auto,
+    Sftp,
+    Scp,
+}
+
 public enum HostAuthMethod
 {
     Auto,
@@ -71,6 +78,8 @@ public sealed record Host
     public bool AllowMcpConnect { get; init; }
     public bool MoshEnabled { get; init; }
     public bool AutoReconnect { get; init; }
+    /// <summary>File transfer protocol preference: Auto tries SFTP then falls back to SCP.</summary>
+    public HostFileProtocol FileProtocol { get; init; } = HostFileProtocol.Auto;
 }
 
 public static class HostDefaults

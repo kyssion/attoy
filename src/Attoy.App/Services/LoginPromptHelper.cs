@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Attoy.Core.Identities;
 
 namespace Attoy.App.Services;
 
@@ -11,11 +12,5 @@ public static class LoginPromptHelper
 
     public static string StripAnsi(string? text) => string.IsNullOrEmpty(text) ? string.Empty : AnsiRegex.Replace(text, string.Empty);
 
-    public static bool IsLoginPrompt(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        var clean = StripAnsi(text).Replace("\r\n", "\n").Replace('\r', '\n');
-        var tail = clean.Length > 400 ? clean[^400..] : clean;
-        return PromptRegex.IsMatch(tail) || ChinesePromptRegex.IsMatch(tail);
-    }
+    public static bool IsLoginPrompt(string? text) => LoginPromptText.IsPasswordPrompt(text);
 }

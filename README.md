@@ -6,9 +6,11 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
 
 - [功能矩阵与交互解析](docs/motty-feature-matrix.md) — 117 个编号的验收基线（含源码复核记录）
 - [迁移方案与路线图](docs/attoy-migration-plan.md) — 技术栈、模块映射、阶段 0–4 路线图与决策清单
-- [现状评估、差距分析与路线图](docs/attoy-status-and-roadmap.md) — 2026-12-24 盘点：117 项逐项状态、Motty 差距、阶段 1 收口 M1–M8 与并行工程轨
+- [现状评估、差距分析与路线图 v2.0](docs/attoy-status-and-roadmap-v2.md) — 2026-12-25 阶段 1 收口后盘点：117 项逐项状态（2 完成 / 81 部分 / 2 骨架 / 32 未开始，S2-5 收尾后）、Motty 差距、S2-0–S4-1 波次路线图与并行工程轨
+- [现状评估、差距分析与路线图 v1.0（历史）](docs/attoy-status-and-roadmap.md) — 2026-12-24 基线 `16b6fec` 的阶段 1 收口前快照
 - [打包与分发说明](docs/packaging.md) — 自包含发布脚本（app/zip/dmg/tar.gz/deb/zip）、CI/发布 workflow、签名公证与更新检查
 - [阶段 1 M1–M8 逐项复核](docs/stage1-m1-m8-audit.md) — 最终严格复核（38 完成 / 0 部分 / 0 未完成，230 项测试，含 e2esshd 夹具与三平台 CI 证据）
+- [性能基线](docs/performance-baseline.md) — S2-0 建立的终端解析/SQLite 提交回归门槛与后续扩展
 
 ## 当前进度
 
@@ -49,7 +51,7 @@ Attoy 是 Motty 的 .NET 跨平台实现（macOS / Windows / Linux），目标�
   - M6：密钥链页（生成/导入口令私钥/导出/删除/OTP 生成/连接选密钥/原始私钥）、PPK v2/v3 转换测试、证书自动发现/FIDO2 agent/Kerberos 标志、OTP 生成与连接提示自动填入、Argon2id 应用锁、Windows DPAPI/Linux secret-tool 提供方
   - M7：终端查找高亮/正则/全词/跨行高亮、OSC 8/HTTP/文件路径/`vscode://`/跨软换行/相对文件链接与远程文件面板定位、urxvt/右中键鼠标编码、IME 客户端预编辑/候选光标位置/无障碍节点、resize 软换行重排、字体族/内边距/行高/光标闪烁/亮色加粗/背景图透明/滚动条、自定义 Shell 与 WSL 路径映射、DECSCUSR/焦点上报/Kitty 键盘基础/fixture 协议套件+Motty fuzz 语料
   - M8：单实例 IPC（Unix socket/Named pipe）+ 单进程多窗口 + `--reuse-window`/`--new-window`/窗口状态记忆/关闭到托盘/移动到新窗口、Avalonia 托盘菜单、三平台全局热键（macOS 实测）、系统通知、`attoy://`/`.xsh`/PuTTY/Xshell/SecureCRT CLI 与三平台注册脚本、三 RID 自包含打包（macOS app/zip/dmg、Linux tar.gz/deb/可选 AppImage/rpm、Windows zip/可选签名与 Inno Setup）、三平台 CI（Ubuntu/Windows 最新通过）与 release workflow、GitHub Releases 更新检查
-- **230 个测试**（默认 212 通过 + 18 个 gated SSH/SFTP/转发/部署集成测试跳过；启用 e2esshd 夹具后 **229 通过 + 1 Windows-only 跳过 = 230 全绿**）；GitHub Actions Ubuntu/Windows 最新提交通过、macOS 前序提交通过（build/test/package/smoke）；macOS 打包二进制完成启动/单实例复用/新窗口/托盘/全局热键冒烟；Linux/Windows 产物已交叉发布
+- **364 个测试**（默认 341 通过 + 23 个 gated/平台测试跳过；`scripts/ssh-fixture.sh start` 启用 e2esshd 夹具后 **363 通过 + 1 Windows-only 跳过 = 364 全绿**）；GitHub Actions 三平台工作流已在 S2-0 接入自包含 e2esshd 夹具（macOS/Ubuntu 运行 gated 集成测试，Windows 保留 Windows-only 用例）；macOS 打包二进制完成启动/单实例复用/新窗口/托盘/全局热键冒烟；Linux/Windows 产物已交叉发布
 
 ## 开发
 

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -25,6 +26,7 @@ public partial class TerminalPageView : UserControl
         Terminal.ScrollChanged += OnScrollChanged;
         Terminal.LinkHandler = OnLinkHandler;
         Terminal.RemoteFileLocator = OnRemoteFileLocator;
+        Terminal.CompatibilityResolver = ResolveInputCompatibilityAsync;
         TerminalScrollBar.ValueChanged += OnScrollBarValueChanged;
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) =>
@@ -58,6 +60,7 @@ public partial class TerminalPageView : UserControl
         _viewModel = vm;
         Terminal.Terminal = vm.Engine;
         Terminal.ColorScheme = vm.ColorScheme;
+        Terminal.Highlighter = vm.Highlighter ?? TerminalHighlighter.Empty;
         ApplyPreferences(vm);
         vm.RedrawRequested += OnRedraw;
         vm.PropertyChanged += OnViewModelPropertyChanged;
@@ -71,6 +74,7 @@ public partial class TerminalPageView : UserControl
         Terminal.CopyOnSelect = preferences.CopyOnSelect;
         Terminal.RightClickPaste = preferences.RightClickPaste;
         Terminal.ClipboardPolicy = preferences.ClipboardPolicy;
+        Terminal.InputCompatibilityEnabled = preferences.InputCompatibilityEnabled;
         Terminal.Padding = preferences.Padding;
         Terminal.LineHeightFactor = preferences.LineHeightFactor;
         Terminal.CursorShape = preferences.CursorShape;
@@ -145,6 +149,12 @@ public partial class TerminalPageView : UserControl
             if (Dispatcher.UIThread.CheckAccess()) Terminal.ColorScheme = vm.ColorScheme;
             else Dispatcher.UIThread.Post(() => Terminal.ColorScheme = vm.ColorScheme);
         }
+        else if (e.PropertyName == nameof(TerminalSessionViewModel.Highlighter))
+        {
+            var highlighter = vm.Highlighter ?? TerminalHighlighter.Empty;
+            if (Dispatcher.UIThread.CheckAccess()) Terminal.Highlighter = highlighter;
+            else Dispatcher.UIThread.Post(() => Terminal.Highlighter = highlighter);
+        }
     }
 
     private void OpenSearch()
@@ -197,6 +207,27 @@ public partial class TerminalPageView : UserControl
         var vm = _viewModel;
         if (vm is not null) _ = vm.SendRoutedInputAsync(data);
     }
+
+    private async Task<InputCompatibilityChoice> ResolveInputCompatibilityAsync(string text, IReadOnlyList<InputCompatibilityIssue> issues)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return InputCompatibilityChoice.Cancel;
+        var dialog = new InputCompatibilityDialog(text, issues);
+        return await dialog.ShowDialog<InputCompatibilityChoice>(owner);
+    }
+
+    private async void OnCopyCommandBlockClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.SelectedCommandBlock is not { } block) return;
+        var text = string.IsNullOrEmpty(block.Command) ? block.Output : block.Command + "\n" + block.Output;
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null) await clipboard.SetTextAsync(text);
+        }
+        catch (Exception) { }
+    }
+
+    private void OnClearCommandBlocksClick(object? sender, RoutedEventArgs e) => _viewModel?.ClearCommandBlocks();
 
     private void OnResized(int columns, int rows) => _viewModel?.Resize(columns, rows);
 

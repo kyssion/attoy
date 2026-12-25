@@ -35,6 +35,9 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     [ObservableProperty] private string? _colorTag;
     [ObservableProperty] private bool _isLocked;
     [ObservableProperty] private bool _hasBellAlert;
+    [ObservableProperty] private bool _hasOutputActivity;
+    [ObservableProperty] private bool _hasFinishedActivity;
+    [ObservableProperty] private bool _hasFailedActivity;
     [ObservableProperty] private double _columnRatio = 0.5;
     [ObservableProperty] private double _rowRatio = 0.5;
     [ObservableProperty] private string _indexLabel = string.Empty;
@@ -54,6 +57,9 @@ public sealed partial class TerminalTabViewModel : ObservableObject
 
     public bool HasColor => !string.IsNullOrEmpty(ColorTag);
     public bool IsBellVisible => HasBellAlert && !IsActiveTab;
+    public bool IsOutputBadgeVisible => !IsActiveTab && (HasOutputActivity || HasFinishedActivity || HasFailedActivity);
+    public string OutputBadgeColor => HasFailedActivity ? "#DC2626" : HasFinishedActivity ? "#16A34A" : "#2563EB";
+    public string OutputBadgeTooltip => HasFailedActivity ? "后台命令失败" : HasFinishedActivity ? "后台命令已完成" : "后台有新输出";
     [ObservableProperty] private bool _isActiveTab;
     public IBrush AccentBrush => ColorTag switch
     {
@@ -73,7 +79,48 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     }
 
     partial void OnHasBellAlertChanged(bool value) => OnPropertyChanged(nameof(IsBellVisible));
-    partial void OnIsActiveTabChanged(bool value) => OnPropertyChanged(nameof(IsBellVisible));
+    partial void OnHasOutputActivityChanged(bool value) => NotifyOutputBadge();
+    partial void OnHasFinishedActivityChanged(bool value) => NotifyOutputBadge();
+    partial void OnHasFailedActivityChanged(bool value) => NotifyOutputBadge();
+    partial void OnIsActiveTabChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsBellVisible));
+        if (value)
+        {
+            HasOutputActivity = false;
+            HasFinishedActivity = false;
+            HasFailedActivity = false;
+        }
+        NotifyOutputBadge();
+    }
+
+    private void NotifyOutputBadge()
+    {
+        OnPropertyChanged(nameof(IsOutputBadgeVisible));
+        OnPropertyChanged(nameof(OutputBadgeColor));
+        OnPropertyChanged(nameof(OutputBadgeTooltip));
+    }
+
+    public void MarkOutput()
+    {
+        if (IsActiveTab) return;
+        HasOutputActivity = true;
+    }
+
+    public void MarkCommandCompleted(int? exitCode)
+    {
+        if (IsActiveTab) return;
+        if (exitCode is > 0)
+        {
+            HasFailedActivity = true;
+            HasFinishedActivity = false;
+        }
+        else
+        {
+            HasFinishedActivity = true;
+            HasFailedActivity = false;
+        }
+    }
 
     public void AddPane(TerminalSessionViewModel session, bool activate = true)
     {

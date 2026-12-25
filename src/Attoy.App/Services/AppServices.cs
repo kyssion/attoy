@@ -1,8 +1,17 @@
+using Attoy.Ai;
 using Attoy.Core.Forwards;
 using Attoy.Core.Hosts;
 using Attoy.Core.Proxies;
 using Attoy.Core.Security;
+using Attoy.Core.Highlights;
+using Attoy.Core.History;
+using Attoy.Core.Identities;
 using Attoy.Core.Settings;
+using Attoy.Core.Snippets;
+using Attoy.Core.Triggers;
+using Attoy.Core.Workspaces;
+using Attoy.Import;
+using Attoy.Infrastructure.Logging;
 using Attoy.Infrastructure.Storage;
 using Attoy.Security;
 
@@ -21,7 +30,19 @@ public sealed class AppServices : IDisposable
         JumpRoutes = new JumpRouteCatalog(store);
         ProxyProfiles = new ProxyProfileCatalog(store);
         Keychain = new KeychainCatalog(store);
+        Highlights = new HighlightCatalog(store);
+        Triggers = new TriggerCatalog(store);
+        Identities = new IdentityCatalog(store);
+        AutofillRules = new AutofillCatalog(store);
+        AiProviders = new AiProviderCatalog(store);
+        AiClient = new HttpAiProviderClient();
+        Snippets = new SnippetCatalog(store);
+        Workspaces = new WorkspaceCatalog(store);
+        Imports = new HostImportService(hosts);
+        SshConfigSync = new SshConfigSyncService(hosts, store);
         SessionState = new SessionStateStore(store);
+        SessionLogs = new SessionLogStore(Path.Combine(dataDirectory, "session-log.db"));
+        CommandHistory = new CommandHistoryStore(Path.Combine(dataDirectory, "command-history.json"));
         Lock = AppLockService.Open(dataDirectory);
         DataDirectory = dataDirectory;
         Vault = vault;
@@ -35,7 +56,19 @@ public sealed class AppServices : IDisposable
     public JumpRouteCatalog JumpRoutes { get; }
     public ProxyProfileCatalog ProxyProfiles { get; }
     public KeychainCatalog Keychain { get; }
+    public HighlightCatalog Highlights { get; }
+    public TriggerCatalog Triggers { get; }
+    public IdentityCatalog Identities { get; }
+    public AutofillCatalog AutofillRules { get; }
+    public AiProviderCatalog AiProviders { get; }
+    public IAiProviderClient AiClient { get; }
+    public SnippetCatalog Snippets { get; }
+    public WorkspaceCatalog Workspaces { get; }
+    public HostImportService Imports { get; }
+    public SshConfigSyncService SshConfigSync { get; }
     public SessionStateStore SessionState { get; }
+    public SessionLogStore SessionLogs { get; }
+    public CommandHistoryStore CommandHistory { get; }
     public AppLockService Lock { get; }
     public string DataDirectory { get; }
     public VaultStore? Vault { get; }
@@ -46,6 +79,8 @@ public sealed class AppServices : IDisposable
         var location = Core.Platform.DataDirectory.Current();
         var dir = Core.Platform.DataDirectory.EffectiveDirectory(location);
         Directory.CreateDirectory(dir);
+        AppLog.Initialize(dir);
+        AppLog.Info("app", $"opening data directory {dir}");
         var store = ConfigStore.OpenShared(Path.Combine(dir, "config.db"));
         var settings = new SettingsService(store);
         var hosts = new HostCatalog(store);
@@ -62,5 +97,9 @@ public sealed class AppServices : IDisposable
         return new AppServices(store, settings, hosts, dir, vault, vaultError);
     }
 
-    public void Dispose() => Store.Dispose();
+    public void Dispose()
+    {
+        try { SessionLogs.Dispose(); } catch (Exception) { }
+        Store.Dispose();
+    }
 }

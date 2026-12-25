@@ -1,0 +1,451 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace Attoy.Ai;
+
+public interface IAiProviderClient
+{
+    Task<AiChatResponse> CompleteAsync(
+        AiProvider provider,
+        string? apiKey,
+        IReadOnlyList<AiChatMessage> messages,
+        IReadOnlyList<AiToolDefinition>? tools = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Fetches available model ids; providers that do not support listing throw <see cref="NotSupportedException"/>.</summary>
+    Task<IReadOnlyList<string>> ListModelsAsync(
+        AiProvider provider,
+        string? apiKey,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<IReadOnlyList<string>>(new NotSupportedException("当前 AI 客户端不支持模型列表查询。"));
+}
+
+/// <summary>OpenAI-compatible and Anthropic chat completion client over HttpClient.</summary>
+public sealed class HttpAiProviderClient : IAiProviderClient
+{
+    private readonly HttpClient _http;
+
+    public HttpAiProviderClient(HttpClient? http = null)
+    {
+        _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+    }
+
+    public async Task<AiChatResponse> CompleteAsync(
+        AiProvider provider,
+        string? apiKey,
+        IReadOnlyList<AiChatMessage> messages,
+        IReadOnlyList<AiToolDefinition>? tools = null,
+        CancellationToken cancellationToken = default)
+    {
+        return provider.Kind == AiProviderKind.Anthropic
+            ? await CompleteAnthropicAsync(provider, apiKey, messages, tools, cancellationToken)
+            : await CompleteOpenAiAsync(provider, apiKey, messages, tools, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> ListModelsAsync(
+        AiProvider provider,
+        string? apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        if (provider.Kind == AiProviderKind.Anthropic)
+        {
+            var endpoint = provider.Endpoint.TrimEnd('/');
+            if (endpoint.EndsWith("/v1/messages", StringComparison.OrdinalIgnoreCase))
+                endpoint = endpoint[..^"/v1/messages".Length];
+            else if (endpoint.EndsWith("/messages", StringComparison.OrdinalIgnoreCase))
+                endpoint = endpoint[..^"/messages".Length];
+            var baseUrl = endpoint.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? endpoint : endpoint + "/v1";
+            using var request = new HttpRequestMessage(HttpMethod.Get, baseUrl + "/models");
+            request.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+            if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.TryAddWithoutValidation("x-api-key", apiKey);
+            return await ReadModelListAsync(request, cancellationToken);
+        }
+        var openAiEndpoint = provider.Endpoint.TrimEnd('/');
+        if (openAiEndpoint.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+            openAiEndpoint = openAiEndpoint[..^"/chat/completions".Length];
+        var url = openAiEndpoint.EndsWith("/models", StringComparison.OrdinalIgnoreCase) ? openAiEndpoint : openAiEndpoint + "/models";
+        using var openAiRequest = new HttpRequestMessage(HttpMethod.Get, url);
+        if (!string.IsNullOrWhiteSpace(apiKey))
+            openAiRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        return await ReadModelListAsync(openAiRequest, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<string>> ReadModelListAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        using var response = await _http.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new AiProviderException($"AI 服务商返回 HTTP {(int)response.StatusCode}：{Truncate(body, 400)}", (int)response.StatusCode);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            JsonElement array = default;
+            var found = false;
+            if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
+            {
+                array = data;
+                found = true;
+            }
+            else if (root.TryGetProperty("models", out var models) && models.ValueKind == JsonValueKind.Array)
+            {
+                array = models;
+                found = true;
+            }
+            var result = new List<string>();
+            if (found)
+            {
+                foreach (var item in array.EnumerateArray())
+                {
+                    string? id = null;
+                    if (item.ValueKind == JsonValueKind.String) id = item.GetString();
+                    else if (item.ValueKind == JsonValueKind.Object &&
+                             item.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String)
+                        id = idElement.GetString();
+                    if (!string.IsNullOrWhiteSpace(id) && !result.Contains(id, StringComparer.Ordinal)) result.Add(id);
+                }
+            }
+            if (result.Count == 0) throw new AiProviderException("模型列表为空或无法解析。");
+            result.Sort(StringComparer.OrdinalIgnoreCase);
+            return result;
+        }
+        catch (JsonException ex)
+        {
+            throw new AiProviderException("无法解析模型列表 JSON：" + ex.Message, inner: ex);
+        }
+    }
+
+    private async Task<AiChatResponse> CompleteOpenAiAsync(
+        AiProvider provider,
+        string? apiKey,
+        IReadOnlyList<AiChatMessage> messages,
+        IReadOnlyList<AiToolDefinition>? tools,
+        CancellationToken cancellationToken)
+    {
+        var url = provider.Endpoint.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)
+            ? provider.Endpoint
+            : provider.Endpoint + "/chat/completions";
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = provider.Model,
+            ["max_tokens"] = provider.MaxTokens,
+            ["messages"] = messages.Select(ToOpenAiMessage).ToList(),
+        };
+        if (tools is { Count: > 0 })
+        {
+            payload["tools"] = tools.Select(tool => new Dictionary<string, object?>
+            {
+                ["type"] = "function",
+                ["function"] = new Dictionary<string, object?>
+                {
+                    ["name"] = tool.Name,
+                    ["description"] = tool.Description,
+                    ["parameters"] = ParseSchema(tool.ParametersJsonSchema),
+                },
+            }).ToList();
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+        };
+        if (!string.IsNullOrWhiteSpace(apiKey))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new AiProviderException($"AI 服务商返回 HTTP {(int)response.StatusCode}：{Truncate(body, 400)}", (int)response.StatusCode);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var content = string.Empty;
+            var toolCalls = new List<AiToolCall>();
+            if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
+            {
+                var choice = choices[0];
+                if (choice.TryGetProperty("message", out var message))
+                {
+                    if (message.TryGetProperty("content", out var text))
+                        content = ReadTextContent(text);
+                    if (message.TryGetProperty("tool_calls", out var calls) && calls.ValueKind == JsonValueKind.Array)
+                    {
+                        var index = 0;
+                        foreach (var item in calls.EnumerateArray())
+                        {
+                            var id = item.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
+                                ? idElement.GetString() ?? $"call_{index}"
+                                : $"call_{index}";
+                            var name = string.Empty;
+                            var arguments = "{}";
+                            if (item.TryGetProperty("function", out var function))
+                            {
+                                if (function.TryGetProperty("name", out var nameElement) && nameElement.ValueKind == JsonValueKind.String)
+                                    name = nameElement.GetString() ?? string.Empty;
+                                if (function.TryGetProperty("arguments", out var argsElement))
+                                    arguments = argsElement.ValueKind == JsonValueKind.String
+                                        ? argsElement.GetString() ?? "{}"
+                                        : argsElement.GetRawText();
+                            }
+                            if (!string.IsNullOrWhiteSpace(name)) toolCalls.Add(new AiToolCall(id, name, arguments));
+                            index++;
+                        }
+                    }
+                }
+                else if (choice.TryGetProperty("text", out var legacy) && legacy.ValueKind == JsonValueKind.String)
+                {
+                    content = legacy.GetString() ?? string.Empty;
+                }
+            }
+            int? promptTokens = null, completionTokens = null;
+            if (root.TryGetProperty("usage", out var usage))
+            {
+                if (usage.TryGetProperty("prompt_tokens", out var pt) && pt.TryGetInt32(out var p)) promptTokens = p;
+                if (usage.TryGetProperty("completion_tokens", out var ct) && ct.TryGetInt32(out var c)) completionTokens = c;
+            }
+            if (string.IsNullOrEmpty(content) && toolCalls.Count == 0)
+                throw new AiProviderException("AI 响应中没有文本内容或工具调用");
+            return new AiChatResponse(content, promptTokens, completionTokens, toolCalls.Count > 0 ? toolCalls : null);
+        }
+        catch (JsonException ex)
+        {
+            throw new AiProviderException("无法解析 AI 响应 JSON：" + ex.Message, inner: ex);
+        }
+    }
+
+    private async Task<AiChatResponse> CompleteAnthropicAsync(
+        AiProvider provider,
+        string? apiKey,
+        IReadOnlyList<AiChatMessage> messages,
+        IReadOnlyList<AiToolDefinition>? tools,
+        CancellationToken cancellationToken)
+    {
+        var url = provider.Endpoint.EndsWith("/v1/messages", StringComparison.OrdinalIgnoreCase)
+            ? provider.Endpoint
+            : provider.Endpoint.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? provider.Endpoint + "/messages" : provider.Endpoint + "/v1/messages";
+        var system = string.Join("\n\n", messages.Where(m => m.Role == "system").Select(m => m.Content));
+        var chat = BuildAnthropicMessages(messages);
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = provider.Model,
+            ["max_tokens"] = provider.MaxTokens,
+            ["messages"] = chat,
+        };
+        if (!string.IsNullOrWhiteSpace(system)) payload["system"] = system;
+        if (tools is { Count: > 0 })
+        {
+            payload["tools"] = tools.Select(tool => new Dictionary<string, object?>
+            {
+                ["name"] = tool.Name,
+                ["description"] = tool.Description,
+                ["input_schema"] = ParseSchema(tool.ParametersJsonSchema),
+            }).ToList();
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+        if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.TryAddWithoutValidation("x-api-key", apiKey);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new AiProviderException($"AI 服务商返回 HTTP {(int)response.StatusCode}：{Truncate(body, 400)}", (int)response.StatusCode);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var content = string.Empty;
+            var toolCalls = new List<AiToolCall>();
+            if (root.TryGetProperty("content", out var blocks) && blocks.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var block in blocks.EnumerateArray())
+                {
+                    var type = block.TryGetProperty("type", out var typeElement) && typeElement.ValueKind == JsonValueKind.String
+                        ? typeElement.GetString()
+                        : null;
+                    if (type == "text" && block.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
+                    {
+                        content += text.GetString();
+                    }
+                    else if (type == "tool_use")
+                    {
+                        var id = block.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
+                            ? idElement.GetString() ?? $"call_{toolCalls.Count}"
+                            : $"call_{toolCalls.Count}";
+                        var name = block.TryGetProperty("name", out var nameElement) && nameElement.ValueKind == JsonValueKind.String
+                            ? nameElement.GetString() ?? string.Empty
+                            : string.Empty;
+                        var input = block.TryGetProperty("input", out var inputElement)
+                            ? inputElement.GetRawText()
+                            : "{}";
+                        if (!string.IsNullOrWhiteSpace(name)) toolCalls.Add(new AiToolCall(id, name, input));
+                    }
+                }
+            }
+            int? promptTokens = null, completionTokens = null;
+            if (root.TryGetProperty("usage", out var usage))
+            {
+                if (usage.TryGetProperty("input_tokens", out var it) && it.TryGetInt32(out var i)) promptTokens = i;
+                if (usage.TryGetProperty("output_tokens", out var ot) && ot.TryGetInt32(out var o)) completionTokens = o;
+            }
+            if (string.IsNullOrEmpty(content) && toolCalls.Count == 0)
+                throw new AiProviderException("AI 响应中没有文本内容或工具调用");
+            return new AiChatResponse(content, promptTokens, completionTokens, toolCalls.Count > 0 ? toolCalls : null);
+        }
+        catch (JsonException ex)
+        {
+            throw new AiProviderException("无法解析 AI 响应 JSON：" + ex.Message, inner: ex);
+        }
+    }
+
+    private static Dictionary<string, object?> ToOpenAiMessage(AiChatMessage message)
+    {
+        if (message.Role == "tool")
+        {
+            return new Dictionary<string, object?>
+            {
+                ["role"] = "tool",
+                ["tool_call_id"] = message.ToolCallId ?? string.Empty,
+                ["content"] = message.Content,
+            };
+        }
+        if (message.Role == "assistant" && message.ToolCalls is { Count: > 0 } calls)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["role"] = "assistant",
+                ["content"] = string.IsNullOrEmpty(message.Content) ? null : message.Content,
+                ["tool_calls"] = calls.Select(call => new Dictionary<string, object?>
+                {
+                    ["id"] = call.Id,
+                    ["type"] = "function",
+                    ["function"] = new Dictionary<string, object?>
+                    {
+                        ["name"] = call.Name,
+                        ["arguments"] = string.IsNullOrWhiteSpace(call.ArgumentsJson) ? "{}" : call.ArgumentsJson,
+                    },
+                }).ToList(),
+            };
+        }
+        return new Dictionary<string, object?>
+        {
+            ["role"] = message.Role,
+            ["content"] = message.Content,
+        };
+    }
+
+    private static List<Dictionary<string, object?>> BuildAnthropicMessages(IReadOnlyList<AiChatMessage> messages)
+    {
+        var chat = new List<Dictionary<string, object?>>();
+        var previousWasTool = false;
+        foreach (var message in messages.Where(m => m.Role != "system"))
+        {
+            if (message.Role == "tool")
+            {
+                var block = new Dictionary<string, object?>
+                {
+                    ["type"] = "tool_result",
+                    ["tool_use_id"] = message.ToolCallId ?? string.Empty,
+                    ["content"] = message.Content,
+                };
+                if (previousWasTool && chat.Count > 0 && chat[^1]["content"] is List<object?> existing)
+                {
+                    existing.Add(block);
+                }
+                else
+                {
+                    chat.Add(new Dictionary<string, object?>
+                    {
+                        ["role"] = "user",
+                        ["content"] = new List<object?> { block },
+                    });
+                }
+                previousWasTool = true;
+                continue;
+            }
+            previousWasTool = false;
+            if (message.Role == "assistant" && message.ToolCalls is { Count: > 0 } calls)
+            {
+                var blocks = new List<object?>();
+                if (!string.IsNullOrEmpty(message.Content))
+                    blocks.Add(new Dictionary<string, object?> { ["type"] = "text", ["text"] = message.Content });
+                foreach (var call in calls)
+                {
+                    blocks.Add(new Dictionary<string, object?>
+                    {
+                        ["type"] = "tool_use",
+                        ["id"] = call.Id,
+                        ["name"] = call.Name,
+                        ["input"] = ParseObject(call.ArgumentsJson),
+                    });
+                }
+                chat.Add(new Dictionary<string, object?>
+                {
+                    ["role"] = "assistant",
+                    ["content"] = blocks,
+                });
+                continue;
+            }
+            chat.Add(new Dictionary<string, object?>
+            {
+                ["role"] = message.Role == "assistant" ? "assistant" : "user",
+                ["content"] = message.Content,
+            });
+        }
+        return chat;
+    }
+
+    private static string ReadTextContent(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.String) return element.GetString() ?? string.Empty;
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            var builder = new StringBuilder();
+            foreach (var part in element.EnumerateArray())
+            {
+                if (part.ValueKind == JsonValueKind.String)
+                    builder.Append(part.GetString());
+                else if (part.ValueKind == JsonValueKind.Object &&
+                         part.TryGetProperty("type", out var type) && type.GetString() == "text" &&
+                         part.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
+                    builder.Append(text.GetString());
+            }
+            return builder.ToString();
+        }
+        return element.ValueKind == JsonValueKind.Null ? string.Empty : element.ToString();
+    }
+
+    private static JsonElement ParseSchema(string schema)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(schema) ? "{}" : schema);
+            return doc.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            using var doc = JsonDocument.Parse("{\"type\":\"object\",\"properties\":{}}");
+            return doc.RootElement.Clone();
+        }
+    }
+
+    private static JsonElement ParseObject(string? argumentsJson)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(argumentsJson))
+            {
+                using var doc = JsonDocument.Parse(argumentsJson);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    return doc.RootElement.Clone();
+            }
+        }
+        catch (JsonException) { }
+        using var fallback = JsonDocument.Parse("{}");
+        return fallback.RootElement.Clone();
+    }
+
+    private static string Truncate(string text, int max) => text.Length <= max ? text : text[..max] + "…";
+}

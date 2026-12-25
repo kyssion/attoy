@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text;
 using Attoy.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -14,6 +15,8 @@ public sealed record ConflictPolicyOption(string Value, string Label);
 public sealed partial class FilePanelViewModel : ObservableObject
 {
     private SshTerminalViewModel? _attached;
+    private FileBrowserViewModel? _wiredRemoteBrowser;
+    private bool _navigatingFromTerminal;
 
     public FilePanelViewModel(string? localInitialPath = null, TransferQueueViewModel? queue = null)
     {
@@ -21,6 +24,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         TransferQueue = queue ?? new TransferQueueViewModel();
     }
 
+    public SshTerminalViewModel? AttachedSession => _attached;
     public FileBrowserViewModel LocalBrowser { get; }
     public TransferQueueViewModel TransferQueue { get; }
 
@@ -32,6 +36,9 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private double _panelWidth = 390;
     [ObservableProperty] private bool _followTerminalDirectory;
+    [ObservableProperty] private bool _terminalFollowsFilePanel;
+    [ObservableProperty] private bool _downloadArchiveByServerDate;
+    [ObservableProperty] private string _remoteServerAddress = string.Empty;
     [ObservableProperty] private string _conflictPolicyValue = "keep_both";
     public event Action<double>? PanelWidthChanged;
     public event Action<string>? ConflictPolicyChanged;
@@ -119,6 +126,19 @@ public sealed partial class FilePanelViewModel : ObservableObject
         await LocalBrowser.InitializeAsync();
     }
 
+    public FilePanelViewModel CloneForTab(TransferQueueViewModel sharedQueue)
+    {
+        var clone = new FilePanelViewModel(LocalBrowser.CurrentPath, sharedQueue)
+        {
+            FollowTerminalDirectory = FollowTerminalDirectory,
+            TerminalFollowsFilePanel = TerminalFollowsFilePanel,
+            DownloadArchiveByServerDate = DownloadArchiveByServerDate,
+            ShowLocal = ShowLocal,
+        };
+        clone.ApplyConflictPolicy(ConflictPolicyValue);
+        return clone;
+    }
+
     public void ToggleOpen() => IsOpen = !IsOpen;
 
     /// <summary>Opens foreground file panel and navigates/selects a remote path reported by the terminal.</summary>
@@ -179,6 +199,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         if (!sshSession.IsConnected)
         {
             HasRemote = false;
+            WireRemoteBrowser(null);
             RemoteBrowser = null;
             ConnectionText = "等待 SSH 连接…";
             return;
@@ -188,12 +209,43 @@ public sealed partial class FilePanelViewModel : ObservableObject
 
     public void Detach()
     {
+        UnwireRemoteBrowser();
         if (_attached is not null)
         {
             _attached.PropertyChanged -= OnSshPropertyChanged;
             _attached.DirectoryChanged -= OnTerminalDirectoryChanged;
             _attached = null;
         }
+    }
+
+    private void WireRemoteBrowser(FileBrowserViewModel? browser)
+    {
+        UnwireRemoteBrowser();
+        _wiredRemoteBrowser = browser;
+        if (browser is not null) browser.PropertyChanged += OnRemoteBrowserPropertyChanged;
+    }
+
+    private void UnwireRemoteBrowser()
+    {
+        if (_wiredRemoteBrowser is not null)
+        {
+            _wiredRemoteBrowser.PropertyChanged -= OnRemoteBrowserPropertyChanged;
+            _wiredRemoteBrowser = null;
+        }
+    }
+
+    private void OnRemoteBrowserPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(FileBrowserViewModel.CurrentPath)) return;
+        if (!TerminalFollowsFilePanel || _navigatingFromTerminal) return;
+        if (_attached is not { IsConnected: true } ssh || RemoteBrowser is null) return;
+        if (!ssh.Engine.AtShellPrompt) return;
+        var path = RemoteBrowser.CurrentPath;
+        if (string.IsNullOrWhiteSpace(path) || !path.StartsWith('/')) return;
+        var escaped = path.Replace("'", "'\''");
+        var payload = $"cd -- '{escaped}'\r";
+        _ = ssh.SendInputAsync(Encoding.UTF8.GetBytes(payload));
+        StatusMessage = "终端已跟随文件面板目录：" + path;
     }
 
     private void OnTerminalDirectoryChanged(string directory)
@@ -205,11 +257,13 @@ public sealed partial class FilePanelViewModel : ObservableObject
 
     private async Task NavigateRemoteSafelyAsync(string directory)
     {
+        _navigatingFromTerminal = true;
         try
         {
             if (RemoteBrowser is { } browser) await browser.NavigateAsync(directory);
         }
         catch (Exception) { }
+        finally { _navigatingFromTerminal = false; }
     }
 
     private async void OnSshPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -220,6 +274,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         else
         {
             HasRemote = false;
+            WireRemoteBrowser(null);
             RemoteBrowser = null;
             ConnectionText = "SSH 已断开";
         }
@@ -229,22 +284,25 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         try
         {
-            ConnectionText = "正在打开 SFTP…";
-            var client = await ssh.GetSftpAsync();
+            ConnectionText = "正在打开远程文件…";
+            var backend = await ssh.GetFileBackendAsync();
             if (!ReferenceEquals(_attached, ssh)) return;
-            var browser = new FileBrowserViewModel(new SftpFileBackend(client), ".");
+            var browser = new FileBrowserViewModel(backend, ".");
+            RemoteServerAddress = ssh.HostAddress;
             ApplyConflictPolicyToBrowsers(ConflictPolicyValue);
             await browser.NavigateAsync(".");
             if (!ReferenceEquals(_attached, ssh)) return;
             RemoteBrowser = browser;
+            WireRemoteBrowser(browser);
             HasRemote = true;
-            ConnectionText = "已连接 · 远程文件";
+            ConnectionText = ssh.IsUsingScp ? "已连接 · 远程文件（SCP 回退）" : "已连接 · 远程文件（SFTP）";
             OnPropertyChanged(nameof(RemoteConnectionText));
         }
         catch (Exception ex)
         {
             if (!ReferenceEquals(_attached, ssh)) return;
             HasRemote = false;
+            WireRemoteBrowser(null);
             RemoteBrowser = null;
             ConnectionText = "无法打开 SFTP：" + ex.Message;
         }
@@ -323,9 +381,14 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 StatusMessage = "所选目录没有可下载的文件。";
                 return;
             }
+            var downloadBase = DownloadArchivePlanner.Plan(LocalBrowser.CurrentPath, RemoteServerAddress, DateTime.Now, DownloadArchiveByServerDate);
+            if (!string.Equals(downloadBase, LocalBrowser.CurrentPath, StringComparison.Ordinal))
+            {
+                try { Directory.CreateDirectory(downloadBase); } catch (Exception) { }
+            }
             foreach (var (entry, relative) in files)
             {
-                var target = LocalBrowser.Backend.Combine(LocalBrowser.CurrentPath, relative);
+                var target = LocalBrowser.Backend.Combine(downloadBase, relative);
                 TransferQueue.Enqueue(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
                     entry.FullPath, target, entry.Size);
             }
@@ -335,6 +398,31 @@ public sealed partial class FilePanelViewModel : ObservableObject
         {
             StatusMessage = "下载失败：" + ex.Message;
         }
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private async Task OpenRemoteInTerminalAsync()
+    {
+        if (_attached is not { IsConnected: true } ssh || RemoteBrowser is not { } browser)
+        {
+            StatusMessage = "请先连接 SSH 会话并打开远程文件面板。";
+            return;
+        }
+        if (!ssh.Engine.AtShellPrompt)
+        {
+            StatusMessage = "终端当前不空闲（需要 Shell 集成提示符），无法发送 cd。";
+            return;
+        }
+        var command = TerminalCdCommand.Build(browser.CurrentPath);
+        await ssh.SendInputAsync(System.Text.Encoding.UTF8.GetBytes(command + "\r"));
+        StatusMessage = "已在终端中打开文件夹：" + browser.CurrentPath;
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ClearFinishedTransfers()
+    {
+        TransferQueue.ClearFinished();
+        StatusMessage = "已清理已结束的传输记录。";
     }
 
     public void CancelTransfer(TransferItem item) => TransferQueue.Cancel(item);

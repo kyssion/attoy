@@ -156,6 +156,11 @@ public sealed class TerminalEmulator
     public event Action<string>? TitleChanged;
     public event Action? Bell;
     public event Action<string>? DirectoryChanged;
+    /// <summary>OSC 133 shell integration markers.</summary>
+    public event Action? PromptStarted;
+    public event Action? CommandStarted;
+    public event Action<int?>? CommandFinished;
+    public bool AtShellPrompt { get; private set; }
     /// <summary>Raised when an application requests writing text to the local clipboard via OSC 52.</summary>
     public event Action<string>? ClipboardWriteRequested;
 
@@ -1107,6 +1112,35 @@ public sealed class TerminalEmulator
             case "8":
                 HandleOsc8(body);
                 break;
+            case "133":
+                HandleOsc133(body);
+                break;
+        }
+    }
+
+    private void HandleOsc133(string body)
+    {
+        var subSeparator = body.IndexOf(';');
+        var marker = subSeparator >= 0 ? body[..subSeparator].Trim() : body.Trim();
+        var argument = subSeparator >= 0 ? body[(subSeparator + 1)..].Trim() : string.Empty;
+        switch (marker.ToUpperInvariant())
+        {
+            case "A":
+                AtShellPrompt = true;
+                PromptStarted?.Invoke();
+                break;
+            case "B":
+                AtShellPrompt = true;
+                break;
+            case "C":
+                AtShellPrompt = false;
+                CommandStarted?.Invoke();
+                break;
+            case "D":
+                AtShellPrompt = false;
+                int? exitCode = int.TryParse(argument, out var parsed) ? parsed : null;
+                CommandFinished?.Invoke(exitCode);
+                break;
         }
     }
 
@@ -1161,6 +1195,7 @@ public sealed class TerminalEmulator
         MouseSgrEncoding = false;
         MouseUrxvtEncoding = false;
         SynchronizedOutput = false;
+        AtShellPrompt = false;
         _currentLink = null;
         Title = string.Empty;
     }

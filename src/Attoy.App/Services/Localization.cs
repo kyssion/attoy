@@ -59,13 +59,59 @@ public static class Localization
         "en" => id switch
         {
             "hosts" => "Hosts", "terminal" => "Terminal", "settings" => "Settings",
+            "workspaces" => "Workspaces", "snippets" => "Snippets", "forwards" => "Forwards",
+            "keychain" => "Keychain", "monitor" => "Monitor", "notes" => "Notes",
             _ => fallback,
         },
         "zh-TW" => id switch
         {
             "hosts" => "主機", "terminal" => "終端", "settings" => "設定",
+            "workspaces" => "工作區", "snippets" => "快速指令", "forwards" => "連接埠轉送",
+            "keychain" => "金鑰鏈", "monitor" => "監控台", "notes" => "筆記",
             _ => fallback,
         },
+        _ => fallback,
+    };
+
+    private static readonly Dictionary<string, string> EnglishStrings = new(StringComparer.Ordinal)
+    {
+        ["common.save"] = "Save",
+        ["common.cancel"] = "Cancel",
+        ["common.delete"] = "Delete",
+        ["common.import"] = "Import",
+        ["common.export"] = "Export",
+        ["common.search"] = "Search",
+        ["workspaces.title"] = "Workspaces",
+        ["workspaces.new"] = "New workspace",
+        ["snippets.title"] = "Snippets",
+        ["snippets.new"] = "New snippet",
+        ["diagnostics.export"] = "Export diagnostics",
+        ["import.title"] = "Import hosts",
+        ["sshconfig.title"] = "SSH Config sync",
+    };
+
+    private static readonly Dictionary<string, string> TraditionalChineseStrings = new(StringComparer.Ordinal)
+    {
+        ["common.save"] = "儲存",
+        ["common.cancel"] = "取消",
+        ["common.delete"] = "刪除",
+        ["common.import"] = "匯入",
+        ["common.export"] = "匯出",
+        ["common.search"] = "搜尋",
+        ["workspaces.title"] = "工作區",
+        ["workspaces.new"] = "新增工作區",
+        ["snippets.title"] = "快速指令",
+        ["snippets.new"] = "新增快速指令",
+        ["diagnostics.export"] = "匯出診斷包",
+        ["import.title"] = "匯入主機",
+        ["sshconfig.title"] = "SSH Config 同步",
+    };
+
+    /// <summary>Look up a resource key for new/updated UI; falls back to the Chinese source string.</summary>
+    public static string T(string? language, string key, string fallback) => Normalize(language) switch
+    {
+        "en" => EnglishStrings.TryGetValue(key, out var value) ? value : fallback,
+        "zh-TW" => TraditionalChineseStrings.TryGetValue(key, out var value) ? value : fallback,
         _ => fallback,
     };
 }

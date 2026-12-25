@@ -1,6 +1,5 @@
-using Avalonia.Controls;
-using Avalonia.Interactivity;
 using Attoy.App.ViewModels;
+using Avalonia.Controls;
 
 namespace Attoy.App.Views;
 
@@ -9,29 +8,16 @@ public partial class FileDualPaneWindow : Window
     public FileDualPaneWindow()
     {
         InitializeComponent();
-    }
-
-    private void OnPauseTransfer(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
-            panel.PauseTransfer(item);
-    }
-
-    private void OnResumeTransfer(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
-            panel.ResumeTransfer(item);
-    }
-
-    private void OnCancelTransfer(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
-            panel.CancelTransfer(item);
-    }
-
-    private void OnRetryTransfer(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: TransferItem item } && DataContext is FilePanelViewModel panel)
-            panel.RetryTransfer(item);
+        Closing += async (_, e) =>
+        {
+            if (e.Cancel || DataContext is not FileDualPaneViewModel { TransferQueue.ActiveCount: > 0 } vm) return;
+            e.Cancel = true;
+            var confirm = new ConfirmDialog("关闭双栏文件窗口", $"当前有 {vm.TransferQueue.ActiveCount} 个进行中的传输，确认关闭并取消这些传输？", "关闭并取消", "继续传输");
+            if (await confirm.ShowDialog<bool>(this))
+            {
+                vm.TransferQueue.CancelAll();
+                Close();
+            }
+        };
     }
 }

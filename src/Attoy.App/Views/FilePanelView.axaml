@@ -47,12 +47,17 @@
     <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6" Margin="0,8,0,4">
       <Button Content="上传选中 ↑" Command="{Binding UploadCommand}" FontSize="12" Padding="8,3" />
       <Button Content="下载选中 ↓" Command="{Binding DownloadCommand}" FontSize="12" Padding="8,3" />
+      <Button Content="在终端打开" Command="{Binding OpenRemoteInTerminalCommand}" IsVisible="{Binding IsRemoteVisible}" FontSize="12" Padding="8,3"
+              ToolTip.Tip="向当前 SSH 终端发送 cd 到远程面板当前目录（需空闲提示符/Shell 集成）" />
       <TextBlock Text="{Binding StatusMessage}" FontSize="11" Opacity="0.7" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis" IsVisible="{Binding HasStatus}" />
     </StackPanel>
 
     <Grid Grid.Row="4" ColumnDefinitions="Auto,*" Margin="0,4">
-      <TextBlock Text="传输队列" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <TextBlock Text="传输队列" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <Button Content="清理已结束" FontSize="10" Padding="6,1" Command="{Binding ClearFinishedTransfersCommand}" />
+      </StackPanel>
       <ComboBox Grid.Column="1" HorizontalAlignment="Right" FontSize="10" MinWidth="150"
                 ItemsSource="{Binding ConflictPolicyOptions}" SelectedItem="{Binding SelectedConflictPolicyOption, Mode=TwoWay}">
         <ComboBox.ItemTemplate>

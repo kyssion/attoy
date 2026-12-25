@@ -4,17 +4,23 @@
              x:Class="Attoy.App.Views.FileBrowserView"
              x:DataType="vm:FileBrowserViewModel">
   <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
-    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
-      <TextBox Text="{Binding PathInput, Mode=TwoWay}" KeyDown="OnPathKeyDown" PlaceholderText="路径，回车跳转" />
-      <Button Grid.Column="1" Content="↑" Command="{Binding UpCommand}" Margin="4,0,0,0" ToolTip.Tip="上级目录" />
-      <Button Grid.Column="2" Content="刷新" Command="{Binding RefreshCommand}" Margin="4,0,0,0" />
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="0,0,0,6">
+      <Button Content="←" Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" Padding="7,2" ToolTip.Tip="后退" />
+      <Button Grid.Column="1" Content="→" Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}" Padding="7,2" Margin="4,0,0,0" ToolTip.Tip="前进" />
+      <TextBox Grid.Column="2" Text="{Binding PathInput, Mode=TwoWay}" KeyDown="OnPathKeyDown" PlaceholderText="路径，回车跳转" Margin="4,0,0,0" />
+      <Button Grid.Column="3" Content="↑" Command="{Binding UpCommand}" Margin="4,0,0,0" ToolTip.Tip="上级目录" />
+      <Button Grid.Column="4" Content="刷新" Command="{Binding RefreshCommand}" Margin="4,0,0,0" />
     </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,6">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,6">
       <TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="筛选名称或权限" />
       <CheckBox Grid.Column="1" Content="隐藏文件" IsChecked="{Binding ShowHidden, Mode=TwoWay}" Margin="6,0,0,0" />
-      <Button Grid.Column="2" Content="{Binding SortLabel}" Command="{Binding CycleSortCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0" />
-      <Button Grid.Column="3" Content="{Binding SortDirectionLabel}" Command="{Binding ToggleSortDirectionCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0" />
+      <Button Grid.Column="2" Content="子文件夹" Command="{Binding SearchSubfoldersCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="按当前关键词递归搜索子文件夹（最多 20 万项/32 层/5000 匹配）" />
+      <Button Grid.Column="3" Content="{Binding SortLabel}" Command="{Binding CycleSortCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0" />
+      <Button Grid.Column="4" Content="{Binding SortDirectionLabel}" Command="{Binding ToggleSortDirectionCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0" />
     </Grid>
+    <TextBlock Grid.Row="1" Text="{Binding SearchStatus}" IsVisible="{Binding HasSearchStatus}"
+               FontSize="10" Opacity="0.65" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,4,0" />
     <ListBox Grid.Row="2" x:Name="EntriesList" ItemsSource="{Binding FilteredEntries}" SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
              SelectionMode="Multiple" SelectionChanged="OnEntriesSelectionChanged"
              Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
@@ -25,7 +31,7 @@
         <DataTemplate x:DataType="vm:FileEntryItem">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
             <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" />
-            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Entry.FullPath}" />
             <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="11" Opacity="0.6" Margin="8,0" />
             <TextBlock Grid.Column="3" Text="{Binding Permissions}" FontSize="11" Opacity="0.45" FontFamily="monospace" />
           </Grid>
@@ -36,6 +42,7 @@
                HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.55" FontSize="12" />
     <StackPanel Grid.Row="3" Spacing="4" Margin="0,6,0,0">
       <StackPanel Orientation="Horizontal" Spacing="4">
+        <Button Content="编辑" Click="OnEdit" FontSize="12" Padding="8,3" />
         <Button Content="新建目录" Click="OnNewFolder" FontSize="12" Padding="8,3" />
         <Button Content="重命名" Click="OnRename" FontSize="12" Padding="8,3" />
         <Button Content="删除" Click="OnDelete" FontSize="12" Padding="8,3" />

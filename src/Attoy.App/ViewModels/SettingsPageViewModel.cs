@@ -1,6 +1,10 @@
 using System.Collections.ObjectModel;
 using Attoy.App.Services;
+using Attoy.Core.Highlights;
+using Attoy.Ai;
+using Attoy.Core.Identities;
 using Attoy.Core.Settings;
+using Attoy.Core.Triggers;
 using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,10 +17,67 @@ public sealed record FontSizeOption(int Value, string Label);
 public sealed record ScrollbackOption(int Value, string Label);
 public sealed record CursorShapeOption(string Value, string Label);
 public sealed record SettingCategory(string Id, string Title, string Glyph, string Keywords);
+public sealed record SettingSearchItem(string Title, string CategoryId, string? Subpage, string Keywords);
+public sealed partial class SidebarPageItem : ObservableObject
+{
+    public string Id { get; init; } = string.Empty;
+    public string Title { get; init; } = string.Empty;
+    public bool CanHide { get; init; } = true;
+    [ObservableProperty] private bool _isVisible = true;
+    internal Action<SidebarPageItem>? Changed;
+    partial void OnIsVisibleChanged(bool value) => Changed?.Invoke(this);
+}
+public sealed record AiProviderKindOption(AiProviderKind Value, string Label);
+public sealed record AiProviderItem(AiProvider Provider)
+{
+    public string Id => Provider.Id;
+    public string Name => Provider.Name;
+    public string Summary => $"{Provider.Kind} · {Provider.Model} · {Provider.Endpoint}";
+}
+public sealed record ShortcutBindingItem(string CommandId, string Title, string Category, string Gesture, string DefaultGesture)
+{
+    public string GestureDisplay => string.IsNullOrEmpty(Gesture) ? "(未绑定)" : Gesture;
+    public string DefaultDisplay => string.IsNullOrEmpty(DefaultGesture) ? "(无)" : DefaultGesture;
+}
 public sealed record ShortcutHelp(string Keys, string Action);
 public sealed record ParallelOption(int Value, string Label);
 public sealed record ConflictPolicyUiOption(string Value, string Label);
 public sealed record SubpageOption(string Value, string Label);
+public sealed record IdentityListItem(Identity Identity)
+{
+    public string Id => Identity.Id;
+    public string Name => Identity.Name;
+    public string Username => Identity.Username;
+    public string Summary => string.IsNullOrEmpty(Identity.Username) ? Identity.Name : $"{Identity.Name} · {Identity.Username}";
+}
+public sealed record AutofillIdentityOption(string Value, string Label);
+public sealed record AutofillActionOption(AutofillActionKind Value, string Label);
+public sealed record AutofillRuleItem(AutofillRule Rule, string IdentityLabel)
+{
+    public string Id => Rule.Id;
+    public string Name => Rule.Name;
+    public string Summary => $"{Rule.Action} · 优先级 {Rule.Priority} · {(Rule.Enabled ? "启用" : "停用")}" +
+        (string.IsNullOrEmpty(Rule.Scope) ? " · 全部主机" : $" · 范围 {Rule.Scope}") +
+        (Rule.SendWithoutConfirm ? " · 免确认" : " · 发送前确认");
+    public string Detail => $"{(string.IsNullOrEmpty(Rule.Pattern) ? "(任意提示)" : Rule.Pattern)} → {IdentityLabel}" +
+        (string.IsNullOrEmpty(Rule.Text) ? string.Empty : $" / {Rule.Text}");
+}
+public sealed record TriggerRuleItem(TriggerRule Rule)
+{
+    public string Id => Rule.Id;
+    public string Name => Rule.Name;
+    public string Pattern => Rule.Pattern;
+    public string Summary => $"{TriggerValidator.ActionLabel(Rule.Actions[0].Kind)} · {(Rule.Enabled ? "启用" : "停用")} · {(Rule.IsRegex ? "正则" : "文本")}" +
+        (Rule.OncePerSession ? " · 每会话一次" : string.Empty);
+}
+public sealed record TriggerActionOption(TriggerActionKind Value, string Label);
+public sealed record HighlightRuleListItem(HighlightRule Rule)
+{
+    public string Id => Rule.Id;
+    public string Name => Rule.Name;
+    public string Summary => $"{(Rule.IsRegex ? "正则" : "文本")} · {(Rule.Enabled ? "启用" : "停用")} · {Rule.Color} · 优先级 {Rule.Priority}";
+    public string Pattern => Rule.Pattern;
+}
 
 public sealed partial class SettingsPageViewModel : PageViewModel
 {
@@ -24,14 +85,48 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private readonly Action<string> _applyTheme;
     private readonly Attoy.Security.VaultStore? _vault;
     private readonly Attoy.Security.AppLockService? _appLock;
+    private readonly HighlightCatalog? _highlights;
+    private readonly TriggerCatalog? _triggers;
+    private readonly IdentityCatalog? _identities;
+    private readonly AutofillCatalog? _autofill;
+    private readonly AiProviderCatalog? _aiProviders;
+    private readonly IAiProviderClient? _aiClient;
+    private CommandRegistry? _commands;
+    private CommandShortcutStore? _shortcutStore;
+    private Action? _applySidebar;
+    private bool _loadingSidebar;
     private bool _loading;
 
-    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null, Attoy.Security.AppLockService? appLock = null)
+    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null, Attoy.Security.AppLockService? appLock = null, HighlightCatalog? highlights = null, TriggerCatalog? triggers = null, IdentityCatalog? identities = null, AutofillCatalog? autofill = null, AiProviderCatalog? aiProviders = null, IAiProviderClient? aiClient = null)
     {
         _settings = settings;
         _applyTheme = applyTheme;
         _vault = vault;
         _appLock = appLock;
+        _highlights = highlights;
+        _triggers = triggers;
+        _identities = identities;
+        _autofill = autofill;
+        _aiProviders = aiProviders;
+        _aiClient = aiClient;
+        AiProviderKindOptions =
+        [
+            new(AiProviderKind.OpenAiCompatible, "OpenAI 兼容"),
+            new(AiProviderKind.Anthropic, "Anthropic"),
+        ];
+        _selectedAiProviderKind = AiProviderKindOptions[0];
+        _selectedTriggerAction = TriggerActionOptions[0];
+        _selectedAutofillAction = AutofillActionOptions[0];
+        _selectedAutofillIdentity = new AutofillIdentityOption(string.Empty, "无（使用固定文本）");
+        ToastPositionOptions =
+        [
+            new ThemeOption("top-right", "右上"),
+            new ThemeOption("top-center", "顶部居中"),
+            new ThemeOption("top-left", "左上"),
+            new ThemeOption("bottom-right", "右下"),
+            new ThemeOption("bottom-center", "底部居中"),
+            new ThemeOption("bottom-left", "左下"),
+        ];
         ThemeOptions =
         [
             new ThemeOption("system", "跟随系统"),
@@ -136,6 +231,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _loading = true;
         var stored = settings.GetString("theme");
         _selectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == stored) ?? ThemeOptions[0];
+        _selectedToastPosition = ToastPositionOptions.FirstOrDefault(o => o.Value == settings.GetString("toast_position")) ?? ToastPositionOptions[0];
         _selectedLanguage = LanguageOptions.FirstOrDefault(o => o.Value == settings.GetString("language")) ?? LanguageOptions[0];
         _selectedDarkScheme = FindSchemeOption(settings.GetString("terminal_scheme_dark"));
         _selectedLightScheme = FindSchemeOption(settings.GetString("terminal_scheme_light"));
@@ -175,6 +271,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _sftpFollow = settings.GetString("sftp_follow") == "on";
         _sftpCompressFolders = settings.GetBool("sftp_compress_folders");
         _sftpTerminalFollow = settings.GetBool("sftp_terminal_follow");
+        _sftpDownloadArchive = settings.GetBool("sftp_download_archive");
+        _localOnlyMode = settings.GetBool("local_only_mode");
+        _knownHostsAcceptNew = settings.GetBool("known_hosts_accept_new");
+        _shellIntegration = settings.GetBool("shell_integration");
+        _inputCompatibility = settings.GetBool("input_compatibility");
+        _terminalFollowFilePanel = settings.GetBool("terminal_follow_file_panel");
+        _sessionLogInput = settings.GetBool("session_log_input");
+        _commandHistoryEnabled = settings.GetBool("command_history_enabled");
         _sftpPanelWidthText = settings.GetInt("sftp_panel_width").ToString();
         _sftpAutoOpen = settings.GetBool("sftp_auto_open");
         var conflictPolicy = settings.GetString("sftp_conflict_policy");
@@ -196,6 +300,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _selectedCategory = Categories[0];
         _terminalSubpage = TerminalSubpageOptions[0];
         NotifyCategoryVisibility();
+        RefreshVaultEntries();
+        RefreshAiProviders();
     }
 
     public override string Title => "设置";
@@ -217,6 +323,32 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public IReadOnlyList<SubpageOption> TerminalSubpageOptions { get; }
     public IReadOnlyList<ShortcutHelp> Shortcuts { get; }
     public System.Collections.ObjectModel.ObservableCollection<SettingCategory> FilteredCategories { get; } = [];
+    public System.Collections.ObjectModel.ObservableCollection<SettingSearchItem> FilteredSettingItems { get; } = [];
+    public IReadOnlyList<SettingSearchItem> SettingEntries { get; } =
+    [
+        new("界面主题", "appearance", null, "theme 主题 深色 浅色 跟随系统"),
+        new("界面语言", "appearance", null, "language 语言 中文 英文"),
+        new("应用内提示位置", "appearance", null, "toast 提示 位置"),
+        new("纯本地终端模式", "appearance", null, "local only 本地 精简"),
+        new("终端配色", "appearance", null, "scheme 配色 dracula nord"),
+        new("标签栏方向 / 最大标签数", "appearance", null, "tab 标签 垂直 水平 数量"),
+        new("终端字号 / 字体", "terminal", "display", "font 字号 字体 回滚 光标 内边距 行高 背景"),
+        new("选中复制 / 右键粘贴 / OSC 52", "terminal", "input", "clipboard 剪贴板 粘贴 复制"),
+        new("本地 Shell / 环境变量", "terminal", "shell", "shell 本地 wsl 自定义 环境变量"),
+        new("Shell 集成 / 输入兼容 / 命令历史", "terminal", "automation", "shell integration 命令块 输入 历史 自动填充 高亮 触发器"),
+        new("连接超时 / 保活 / 重连", "connection", null, "timeout keepalive reconnect 连接"),
+        new("出站代理 / accept-new", "connection", null, "proxy 代理 accept-new known_hosts"),
+        new("文件传输并发 / 冲突策略", "files", null, "sftp parallel conflict 冲突 并发"),
+        new("下载归档 / 目录跟随", "files", null, "download archive 归档 跟随"),
+        new("应用锁 / 保险库", "security", null, "lock vault 应用锁 保险库 主密码"),
+        new("密码身份 / 自动填充规则", "security", null, "identity autofill 身份 自动填充"),
+        new("备份与同步", "backup-sync", null, "backup sync 备份 同步"),
+        new("AI 助手", "ai", null, "ai assistant 服务商 模型"),
+        new("MCP", "mcp", null, "mcp token 令牌"),
+        new("快捷键", "shortcuts", null, "shortcut 快捷键"),
+        new("更新", "updates", null, "update 更新 自动检查"),
+        new("关于 / 诊断 / 隐私清理", "about", null, "about diagnostics privacy 诊断 清理 日志"),
+    ];
     public string DataDirectory { get; init; } = string.Empty;
     public string Version => AppVersion.Value;
     public string LanguageValue => _settings.GetString("language");
@@ -271,7 +403,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public string CurrentCategoryDescription => SelectedCategory?.Id switch
     {
         "backup-sync" => "加密备份与多端同步属于阶段 3 能力：当前阶段的数据保存在本机 config.db/known_hosts/保险库，设置页已为后续备份/同步入口预留分类。",
-        "ai" => "AI 助手、服务商与模型权限属于阶段 2/3 能力，当前阶段未启用模型调用。",
         "mcp" => "MCP 服务端/工具/令牌管理属于阶段 2/3 能力，当前阶段未启用 MCP。",
         _ => string.Empty,
     };
@@ -282,9 +413,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public bool HasCategoryResults => FilteredCategories.Count > 0;
     public string SearchStatus => string.IsNullOrWhiteSpace(SearchQuery)
         ? string.Empty
-        : FilteredCategories.Count == 0
-            ? "没有匹配的设置分类。"
-            : $"匹配 {FilteredCategories.Count} 个分类 · 当前：{SelectedCategory?.Title}";
+        : FilteredCategories.Count == 0 && FilteredSettingItems.Count == 0
+            ? "没有匹配的设置分类或设置项。"
+            : $"匹配 {FilteredCategories.Count} 个分类 · {FilteredSettingItems.Count} 个设置项 · 当前：{SelectedCategory?.Title}";
+    public bool HasFilteredSettingItems => FilteredSettingItems.Count > 0;
 
     public event Action? VaultUnlockRequested;
     public event Action? VaultSetPasswordRequested;
@@ -300,8 +432,16 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? SftpSettingsChanged;
     public event Action? WorkspaceSettingsChanged;
     public event Action? LanguageChanged;
+    public event Action? ExportDiagnosticsRequested;
+    public event Action? HighlightRulesChanged;
+    public event Action? TriggerRulesChanged;
+    public event Action? ClearCommandHistoryRequested;
+    public event Action? ClearSessionLogsRequested;
+    public event Action? ClearFinishedTransfersRequested;
 
     [ObservableProperty] private ThemeOption _selectedTheme;
+    [ObservableProperty] private ThemeOption _selectedToastPosition;
+    public IReadOnlyList<ThemeOption> ToastPositionOptions { get; }
     [ObservableProperty] private ThemeOption _selectedLanguage;
     [ObservableProperty] private TerminalSchemeOption _selectedDarkScheme;
     [ObservableProperty] private TerminalSchemeOption _selectedLightScheme;
@@ -331,6 +471,100 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _sftpFollow;
     [ObservableProperty] private bool _sftpCompressFolders;
     [ObservableProperty] private bool _sftpTerminalFollow;
+    [ObservableProperty] private bool _sftpDownloadArchive;
+    [ObservableProperty] private bool _localOnlyMode;
+    public ObservableCollection<string> VaultEntries { get; } = [];
+    [ObservableProperty] private string _vaultEntrySearch = string.Empty;
+    [ObservableProperty] private string? _selectedVaultEntry;
+    [ObservableProperty] private string _vaultEntryStatus = string.Empty;
+    public bool HasVaultEntries => VaultEntries.Count > 0;
+    public bool HasVaultEntryStatus => !string.IsNullOrWhiteSpace(VaultEntryStatus);
+    public event Action? LocalOnlyModeChanged;
+    [ObservableProperty] private bool _knownHostsAcceptNew;
+    [ObservableProperty] private bool _shellIntegration;
+    [ObservableProperty] private bool _inputCompatibility;
+    [ObservableProperty] private bool _terminalFollowFilePanel;
+    [ObservableProperty] private bool _sessionLogInput;
+    [ObservableProperty] private bool _commandHistoryEnabled;
+    public ObservableCollection<SidebarPageItem> SidebarPages { get; } = [];
+    public ObservableCollection<AiProviderItem> AiProviders { get; } = [];
+    public IReadOnlyList<AiProviderKindOption> AiProviderKindOptions { get; }
+    [ObservableProperty] private AiProviderItem? _selectedAiProvider;
+    [ObservableProperty] private string _aiProviderName = string.Empty;
+    [ObservableProperty] private AiProviderKindOption _selectedAiProviderKind;
+    [ObservableProperty] private string _aiProviderEndpoint = "https://api.openai.com/v1";
+    [ObservableProperty] private string _aiProviderModel = string.Empty;
+    [ObservableProperty] private string _aiProviderApiKey = string.Empty;
+    [ObservableProperty] private string _aiProviderStatusMessage = string.Empty;
+    [ObservableProperty] private string _aiProviderModelsStatus = string.Empty;
+    public ObservableCollection<string> AiModels { get; } = [];
+    public bool HasAiProviderStatus => !string.IsNullOrWhiteSpace(AiProviderStatusMessage);
+    public bool HasAiProviderModelsStatus => !string.IsNullOrWhiteSpace(AiProviderModelsStatus);
+    partial void OnAiProviderModelsStatusChanged(string value) => OnPropertyChanged(nameof(HasAiProviderModelsStatus));
+    public ObservableCollection<ShortcutBindingItem> EditableShortcuts { get; } = [];
+    [ObservableProperty] private ShortcutBindingItem? _selectedShortcut;
+    [ObservableProperty] private string _shortcutGestureInput = string.Empty;
+    [ObservableProperty] private string _shortcutStatusMessage = string.Empty;
+    public bool HasShortcutStatus => !string.IsNullOrWhiteSpace(ShortcutStatusMessage);
+    public ObservableCollection<HighlightRuleListItem> HighlightRules { get; } = [];
+    [ObservableProperty] private HighlightRuleListItem? _selectedHighlightRule;
+    [ObservableProperty] private string _highlightName = string.Empty;
+    [ObservableProperty] private string _highlightPattern = string.Empty;
+    [ObservableProperty] private string _highlightColor = "yellow";
+    [ObservableProperty] private bool _highlightRegex;
+    [ObservableProperty] private bool _highlightCaseSensitive;
+    [ObservableProperty] private string _highlightStatusMessage = string.Empty;
+    public bool HasHighlightStatus => !string.IsNullOrWhiteSpace(HighlightStatusMessage);
+    public int BuiltInHighlightCount => BuiltInHighlightRules.All.Count;
+    public ObservableCollection<TriggerRuleItem> TriggerRules { get; } = [];
+    [ObservableProperty] private TriggerRuleItem? _selectedTriggerRule;
+    [ObservableProperty] private string _triggerName = string.Empty;
+    [ObservableProperty] private string _triggerPattern = string.Empty;
+    [ObservableProperty] private bool _triggerRegex = true;
+    [ObservableProperty] private bool _triggerCaseSensitive;
+    [ObservableProperty] private bool _triggerInstant;
+    [ObservableProperty] private bool _triggerOncePerSession;
+    [ObservableProperty] private string _triggerCooldownText = "0";
+    [ObservableProperty] private TriggerActionOption _selectedTriggerAction;
+    [ObservableProperty] private string _triggerActionText = string.Empty;
+    [ObservableProperty] private bool _triggerActionAppendEnter;
+    [ObservableProperty] private string _triggerStatusMessage = string.Empty;
+    public bool HasTriggerStatus => !string.IsNullOrWhiteSpace(TriggerStatusMessage);
+    public ObservableCollection<IdentityListItem> Identities { get; } = [];
+    [ObservableProperty] private IdentityListItem? _selectedIdentity;
+    [ObservableProperty] private string _identityName = string.Empty;
+    [ObservableProperty] private string _identityUsername = string.Empty;
+    [ObservableProperty] private string _identityPassword = string.Empty;
+    [ObservableProperty] private string _identityStatusMessage = string.Empty;
+    public bool HasIdentityStatus => !string.IsNullOrWhiteSpace(IdentityStatusMessage);
+    public ObservableCollection<AutofillRuleItem> AutofillRules { get; } = [];
+    public ObservableCollection<AutofillIdentityOption> AutofillIdentityOptions { get; } = [];
+    [ObservableProperty] private AutofillRuleItem? _selectedAutofillRule;
+    [ObservableProperty] private string _autofillName = string.Empty;
+    [ObservableProperty] private string _autofillPattern = string.Empty;
+    [ObservableProperty] private bool _autofillRegex;
+    [ObservableProperty] private AutofillActionOption _selectedAutofillAction;
+    [ObservableProperty] private AutofillIdentityOption _selectedAutofillIdentity;
+    [ObservableProperty] private string _autofillText = string.Empty;
+    [ObservableProperty] private string _autofillScope = string.Empty;
+    [ObservableProperty] private bool _autofillSendWithoutConfirm;
+    [ObservableProperty] private string _autofillPriorityText = "10";
+    [ObservableProperty] private string _autofillStatusMessage = string.Empty;
+    public bool HasAutofillStatus => !string.IsNullOrWhiteSpace(AutofillStatusMessage);
+    public IReadOnlyList<AutofillActionOption> AutofillActionOptions { get; } =
+    [
+        new(AutofillActionKind.Password, "发送密码"),
+        new(AutofillActionKind.Text, "发送固定文本"),
+        new(AutofillActionKind.Totp, "发送 TOTP 验证码"),
+    ];
+    public IReadOnlyList<TriggerActionOption> TriggerActionOptions { get; } =
+    [
+        new(TriggerActionKind.Notify, "发送通知"),
+        new(TriggerActionKind.Alert, "弹出提示"),
+        new(TriggerActionKind.SendText, "发送文本"),
+        new(TriggerActionKind.RingBell, "响铃"),
+        new(TriggerActionKind.SetTitle, "设置标题"),
+    ];
     [ObservableProperty] private string _sftpPanelWidthText;
     [ObservableProperty] private bool _sftpAutoOpen;
     [ObservableProperty] private ConflictPolicyUiOption _selectedConflictPolicy;
@@ -419,13 +653,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private static IReadOnlyList<string> KeysForCategory(string id) => id switch
     {
         "general" => ["notifications_enabled", "bell_notifications", "session_restore", "tray_enabled", "close_to_tray", "global_hotkey_show"],
-        "appearance" => ["theme", "language", "terminal_scheme_dark", "terminal_scheme_light", "tab_orientation", "max_tabs", "tab_hover_switch", "tab_double_click_action"],
+        "appearance" => ["theme", "language", "toast_position", "local_only_mode", "terminal_scheme_dark", "terminal_scheme_light", "tab_orientation", "max_tabs", "tab_hover_switch", "tab_double_click_action"],
         "terminal" => ["terminal_font_size", "terminal_font_family", "terminal_scrollback", "terminal_scrollback_unlimited",
             "terminal_copy_on_select", "terminal_right_click_paste", "terminal_clipboard", "terminal_padding",
             "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink", "terminal_intense_bold",
             "terminal_background_opacity", "terminal_background_image", "local_shell_path", "local_shell_args", "local_shell_env"],
-        "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile"],
-        "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_panel_width", "sftp_auto_open", "sftp_conflict_policy"],
+        "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile", "known_hosts_accept_new"],
+        "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_download_archive", "sftp_panel_width", "sftp_auto_open", "sftp_conflict_policy"],
         "updates" => ["update_channel", "update_auto_check"],
         _ => [],
     };
@@ -443,6 +677,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             if (id is "appearance" or "terminal") TerminalSchemeChanged?.Invoke();
             if (id == "terminal") TerminalPreferencesChanged?.Invoke();
             if (id == "files") SftpSettingsChanged?.Invoke();
+            if (id == "terminal") SftpSettingsChanged?.Invoke();
             if (id is "appearance" or "general") WorkspaceSettingsChanged?.Invoke();
             SettingsResetAll?.Invoke();
             StatusMessage = keys.Count == 0 ? "当前分类没有可恢复的本地设置项。" : $"已恢复「{SelectedCategory?.Title}」分类默认设置。";
@@ -462,6 +697,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
                 SelectedCategory = FilteredCategories[0];
         }
         OnPropertyChanged(nameof(HasCategoryResults));
+        OnPropertyChanged(nameof(HasFilteredSettingItems));
         OnPropertyChanged(nameof(SearchStatus));
     }
 
@@ -481,12 +717,42 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         }
         if (query.Length == 0 && SelectedCategory is not null && !FilteredCategories.Contains(SelectedCategory))
             SelectedCategory = FilteredCategories.FirstOrDefault();
+        FilteredSettingItems.Clear();
+        if (query.Length > 0)
+        {
+            foreach (var item in SettingEntries)
+            {
+                if (item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    item.Keywords.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    FilteredSettingItems.Add(item);
+            }
+        }
+        OnPropertyChanged(nameof(HasFilteredSettingItems));
     }
 
     [RelayCommand]
     private void SelectCategory(SettingCategory? category)
     {
         if (category is not null) SelectedCategory = category;
+    }
+
+    [RelayCommand]
+    private void SelectSettingItem(SettingSearchItem? item)
+    {
+        if (item is null) return;
+        var category = Categories.FirstOrDefault(c => c.Id == item.CategoryId);
+        if (category is not null) SelectedCategory = category;
+        if (item.CategoryId == "terminal" && item.Subpage is not null)
+        {
+            var subpage = TerminalSubpageOptions.FirstOrDefault(o => o.Value == item.Subpage);
+            if (subpage is not null) TerminalSubpage = subpage;
+        }
+    }
+
+    partial void OnSelectedToastPositionChanged(ThemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveSetting("toast_position", value.Value, $"已保存 toast 位置：{value.Label}。");
     }
 
     partial void OnSelectedThemeChanged(ThemeOption value)
@@ -680,6 +946,98 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveSetting("sftp_compress_folders", value, "已保存文件夹压缩选项。");
     }
 
+    partial void OnShellIntegrationChanged(bool value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("shell_integration", value);
+        StatusMessage = value ? "已启用 Shell 集成（新开的本地终端生效）。" : "已关闭 Shell 集成（新开的本地终端生效）。";
+    }
+
+    partial void OnInputCompatibilityChanged(bool value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("input_compatibility", value);
+        StatusMessage = value ? "已启用输入兼容性检查。" : "已关闭输入兼容性检查。";
+    }
+
+    partial void OnCommandHistoryEnabledChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("command_history_enabled", value, value ? "已开启本地命令历史记录。" : "已关闭命令历史记录。");
+    }
+
+    partial void OnSessionLogInputChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("session_log_input", value, value ? "已开启会话日志输入采集（仅本机）。" : "已关闭会话日志输入采集。");
+    }
+
+    partial void OnTerminalFollowFilePanelChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("terminal_follow_file_panel", value, "已保存终端跟随文件面板选项。");
+    }
+
+    partial void OnLocalOnlyModeChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("local_only_mode", value, value ? "已进入纯本地终端模式（SSH 标签保持连接）。" : "已退出纯本地终端模式。");
+        LocalOnlyModeChanged?.Invoke();
+    }
+
+    partial void OnVaultEntrySearchChanged(string value) => RefreshVaultEntries();
+    partial void OnVaultEntryStatusChanged(string value) => OnPropertyChanged(nameof(HasVaultEntryStatus));
+
+    public void RefreshVaultEntries()
+    {
+        VaultEntries.Clear();
+        if (_vault is { IsUnlocked: true })
+        {
+            try
+            {
+                var query = VaultEntrySearch.Trim();
+                foreach (var name in _vault.ListNames().OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (query.Length == 0 || name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                        VaultEntries.Add(name);
+                }
+            }
+            catch (Exception ex) { VaultEntryStatus = "读取保险库条目失败：" + ex.Message; }
+        }
+        OnPropertyChanged(nameof(HasVaultEntries));
+    }
+
+    [RelayCommand]
+    private void DeleteVaultEntry()
+    {
+        if (_vault is null || !_vault.IsUnlocked) { VaultEntryStatus = "保险库未解锁。"; return; }
+        if (string.IsNullOrWhiteSpace(SelectedVaultEntry)) { VaultEntryStatus = "请选择要删除的保险库条目。"; return; }
+        try
+        {
+            var name = SelectedVaultEntry;
+            _vault.DeleteSecret(name);
+            SelectedVaultEntry = null;
+            RefreshVaultEntries();
+            VaultEntryStatus = "已删除保险库条目：" + name;
+        }
+        catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Security.VaultLockedException)
+        {
+            VaultEntryStatus = "删除失败：" + ex.Message;
+        }
+    }
+
+    partial void OnSftpDownloadArchiveChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("sftp_download_archive", value, value ? "下载将按服务器地址和日期归档。" : "下载将保存到当前本地目录。");
+    }
+
+    partial void OnKnownHostsAcceptNewChanged(bool value)
+    {
+        if (_loading) return;
+        SaveSetting("known_hosts_accept_new", value, value ? "已启用 accept-new：仅新主机自动信任，变更仍提示。" : "已关闭 accept-new：未知主机需手动确认。");
+    }
+
     partial void OnSftpTerminalFollowChanged(bool value)
     {
         if (_loading) return;
@@ -785,7 +1143,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             _settings.Set(key, value);
             StatusMessage = message;
             if (raiseTerminal) TerminalPreferencesChanged?.Invoke();
-            if (key.StartsWith("sftp_", StringComparison.Ordinal)) SftpSettingsChanged?.Invoke();
+            if (key.StartsWith("sftp_", StringComparison.Ordinal) || key == "terminal_follow_file_panel" || key == "sftp_terminal_follow") SftpSettingsChanged?.Invoke();
             if (workspace || key.StartsWith("tab_", StringComparison.Ordinal) || key == "max_tabs") WorkspaceSettingsChanged?.Invoke();
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
@@ -845,6 +1203,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         _loading = true;
         SelectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == _settings.GetString("theme")) ?? ThemeOptions[0];
+        SelectedToastPosition = ToastPositionOptions.FirstOrDefault(o => o.Value == _settings.GetString("toast_position")) ?? ToastPositionOptions[0];
         SelectedLanguage = LanguageOptions.FirstOrDefault(o => o.Value == _settings.GetString("language")) ?? LanguageOptions[0];
         SelectedDarkScheme = FindSchemeOption(_settings.GetString("terminal_scheme_dark"));
         SelectedLightScheme = FindSchemeOption(_settings.GetString("terminal_scheme_light"));
@@ -860,6 +1219,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SftpFollow = _settings.GetString("sftp_follow") == "on";
         SftpCompressFolders = _settings.GetBool("sftp_compress_folders");
         SftpTerminalFollow = _settings.GetBool("sftp_terminal_follow");
+        SftpDownloadArchive = _settings.GetBool("sftp_download_archive");
+        LocalOnlyMode = _settings.GetBool("local_only_mode");
+        KnownHostsAcceptNew = _settings.GetBool("known_hosts_accept_new");
+        ShellIntegration = _settings.GetBool("shell_integration");
+        InputCompatibility = _settings.GetBool("input_compatibility");
+        TerminalFollowFilePanel = _settings.GetBool("terminal_follow_file_panel");
+        SessionLogInput = _settings.GetBool("session_log_input");
+        CommandHistoryEnabled = _settings.GetBool("command_history_enabled");
         SftpPanelWidthText = _settings.GetInt("sftp_panel_width").ToString();
         SftpAutoOpen = _settings.GetBool("sftp_auto_open");
         var conflictPolicy = _settings.GetString("sftp_conflict_policy");
@@ -915,6 +1282,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
 
     public void RefreshVaultState()
     {
+        RefreshVaultEntries();
         IsRemovePasswordConfirming = false;
         OnPropertyChanged(nameof(VaultStatus));
         OnPropertyChanged(nameof(IsVaultUnlocked));
@@ -1034,6 +1402,700 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         }
     }
 
+    public void RefreshHighlightRules()
+    {
+        HighlightRules.Clear();
+        if (_highlights is null) return;
+        try
+        {
+            foreach (var rule in _highlights.List()) HighlightRules.Add(new HighlightRuleListItem(rule));
+        }
+        catch (Exception ex)
+        {
+            HighlightStatusMessage = "读取高亮规则失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void AddHighlightRule()
+    {
+        if (_highlights is null) { HighlightStatusMessage = "高亮规则不可用。"; return; }
+        try
+        {
+            var rule = new HighlightRule
+            {
+                Name = HighlightName,
+                Pattern = HighlightPattern,
+                IsRegex = HighlightRegex,
+                CaseSensitive = HighlightCaseSensitive,
+                Color = HighlightColor,
+                Priority = 10,
+            };
+            var saved = _highlights.Add(rule);
+            RefreshHighlightRules();
+            HighlightName = string.Empty;
+            HighlightPattern = string.Empty;
+            HighlightStatusMessage = $"已添加高亮规则：{saved.Name}";
+            HighlightRulesChanged?.Invoke();
+        }
+        catch (HighlightValidationException ex)
+        {
+            HighlightStatusMessage = string.Join("；", ex.Errors);
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigStoreException)
+        {
+            HighlightStatusMessage = "添加失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteHighlightRule()
+    {
+        if (_highlights is null || SelectedHighlightRule is null) { HighlightStatusMessage = "请选择要删除的自定义规则。"; return; }
+        try
+        {
+            _highlights.Delete(SelectedHighlightRule.Id);
+            SelectedHighlightRule = null;
+            RefreshHighlightRules();
+            HighlightStatusMessage = "高亮规则已删除。";
+            HighlightRulesChanged?.Invoke();
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            HighlightStatusMessage = "删除失败：" + ex.Message;
+        }
+    }
+
+    public void ImportHighlightRules(string path)
+    {
+        if (_highlights is null) { HighlightStatusMessage = "高亮规则不可用。"; return; }
+        try
+        {
+            var parsed = HighlightRuleImportExport.Parse(File.ReadAllText(path));
+            var existing = _highlights.List();
+            var added = 0;
+            foreach (var rule in parsed.Rules)
+            {
+                if (existing.Any(e => e.Pattern == rule.Pattern && e.IsRegex == rule.IsRegex && e.CaseSensitive == rule.CaseSensitive)) continue;
+                _highlights.Add(rule);
+                added++;
+            }
+            RefreshHighlightRules();
+            HighlightRulesChanged?.Invoke();
+            HighlightStatusMessage = $"已导入 {added} 条高亮规则" + (parsed.Skipped > 0 ? $"，跳过 {parsed.Skipped} 条" : string.Empty) +
+                (parsed.Messages.Count > 0 ? " · " + string.Join("；", parsed.Messages.Take(2)) : string.Empty);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HighlightValidationException or System.Text.Json.JsonException)
+        {
+            HighlightStatusMessage = "导入失败：" + ex.Message;
+        }
+    }
+
+    public void ExportHighlightRules(string path)
+    {
+        if (_highlights is null) { HighlightStatusMessage = "高亮规则不可用。"; return; }
+        try
+        {
+            File.WriteAllText(path, HighlightRuleImportExport.ExportJson(_highlights.List()));
+            HighlightStatusMessage = "已导出高亮规则：" + path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            HighlightStatusMessage = "导出失败：" + ex.Message;
+        }
+    }
+
+    public void RefreshTriggerRules()
+    {
+        TriggerRules.Clear();
+        if (_triggers is null) return;
+        try
+        {
+            foreach (var rule in _triggers.List()) TriggerRules.Add(new TriggerRuleItem(rule));
+        }
+        catch (Exception ex) { TriggerStatusMessage = "读取触发器失败：" + ex.Message; }
+    }
+
+    [RelayCommand]
+    private void AddTriggerRule()
+    {
+        if (_triggers is null) { TriggerStatusMessage = "触发器不可用。"; return; }
+        if (!int.TryParse(TriggerCooldownText.Trim(), out var cooldown) || cooldown is < 0 or > 3600)
+        {
+            TriggerStatusMessage = "冷却时间必须是 0–3600 的整数。";
+            return;
+        }
+        try
+        {
+            var rule = new TriggerRule
+            {
+                Name = TriggerName,
+                Pattern = TriggerPattern,
+                IsRegex = TriggerRegex,
+                CaseSensitive = TriggerCaseSensitive,
+                Instant = TriggerInstant,
+                OncePerSession = TriggerOncePerSession,
+                CooldownSeconds = cooldown,
+                Actions = [new TriggerAction { Kind = SelectedTriggerAction.Value, Text = TriggerActionText, AppendEnter = TriggerActionAppendEnter }],
+            };
+            var saved = _triggers.Add(rule);
+            RefreshTriggerRules();
+            TriggerName = string.Empty;
+            TriggerPattern = string.Empty;
+            TriggerActionText = string.Empty;
+            TriggerStatusMessage = $"已添加触发器：{saved.Name}";
+            TriggerRulesChanged?.Invoke();
+        }
+        catch (TriggerValidationException ex) { TriggerStatusMessage = string.Join("；", ex.Errors); }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            TriggerStatusMessage = "添加失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteTriggerRule()
+    {
+        if (_triggers is null || SelectedTriggerRule is null) { TriggerStatusMessage = "请选择要删除的触发器。"; return; }
+        try
+        {
+            _triggers.Delete(SelectedTriggerRule.Id);
+            SelectedTriggerRule = null;
+            RefreshTriggerRules();
+            TriggerStatusMessage = "触发器已删除。";
+            TriggerRulesChanged?.Invoke();
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            TriggerStatusMessage = "删除失败：" + ex.Message;
+        }
+    }
+
+    public void ImportTriggerRules(string path)
+    {
+        if (_triggers is null) { TriggerStatusMessage = "触发器不可用。"; return; }
+        try
+        {
+            var parsed = TriggerImportExport.Parse(File.ReadAllText(path));
+            var existing = _triggers.List();
+            var added = 0;
+            foreach (var rule in parsed.Rules)
+            {
+                if (existing.Any(e => e.Pattern == rule.Pattern && e.Actions.Count == rule.Actions.Count && e.Actions[0].Kind == rule.Actions[0].Kind)) continue;
+                _triggers.Add(rule);
+                added++;
+            }
+            RefreshTriggerRules();
+            TriggerRulesChanged?.Invoke();
+            TriggerStatusMessage = $"已导入 {added} 条触发器" + (parsed.Skipped > 0 ? $"，跳过 {parsed.Skipped} 条" : string.Empty) +
+                (parsed.Messages.Count > 0 ? " · " + string.Join("；", parsed.Messages.Take(2)) : string.Empty);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TriggerValidationException or System.Text.Json.JsonException)
+        {
+            TriggerStatusMessage = "导入失败：" + ex.Message;
+        }
+    }
+
+    public void ExportTriggerRules(string path)
+    {
+        if (_triggers is null) { TriggerStatusMessage = "触发器不可用。"; return; }
+        try
+        {
+            File.WriteAllText(path, TriggerImportExport.ExportJson(_triggers.List()));
+            TriggerStatusMessage = "已导出触发器：" + path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            TriggerStatusMessage = "导出失败：" + ex.Message;
+        }
+    }
+
+    public void RefreshIdentityAndAutofill()
+    {
+        Identities.Clear();
+        if (_identities is not null)
+        {
+            try
+            {
+                foreach (var identity in _identities.List()) Identities.Add(new IdentityListItem(identity));
+            }
+            catch (Exception ex) { IdentityStatusMessage = "读取密码身份失败：" + ex.Message; }
+        }
+        var previousIdentity = SelectedAutofillIdentity?.Value ?? string.Empty;
+        AutofillIdentityOptions.Clear();
+        AutofillIdentityOptions.Add(new AutofillIdentityOption(string.Empty, "无（使用固定文本）"));
+        foreach (var item in Identities) AutofillIdentityOptions.Add(new AutofillIdentityOption(item.Id, item.Summary));
+        SelectedAutofillIdentity = AutofillIdentityOptions.FirstOrDefault(o => o.Value == previousIdentity) ?? AutofillIdentityOptions[0];
+
+        AutofillRules.Clear();
+        if (_autofill is not null)
+        {
+            try
+            {
+                foreach (var rule in _autofill.List())
+                {
+                    var identityLabel = rule.IdentityId is null ? "(固定文本)" : Identities.FirstOrDefault(i => i.Id == rule.IdentityId)?.Summary ?? "(未知身份)";
+                    AutofillRules.Add(new AutofillRuleItem(rule, identityLabel));
+                }
+            }
+            catch (Exception ex) { AutofillStatusMessage = "读取自动填充规则失败：" + ex.Message; }
+        }
+    }
+
+    [RelayCommand]
+    private void AddIdentity()
+    {
+        if (_identities is null) { IdentityStatusMessage = "密码身份不可用。"; return; }
+        if (string.IsNullOrWhiteSpace(IdentityName)) { IdentityStatusMessage = "名称不能为空。"; return; }
+        if (string.IsNullOrEmpty(IdentityPassword)) { IdentityStatusMessage = "密码不能为空。"; return; }
+        if (_vault is null || !_vault.IsUnlocked) { IdentityStatusMessage = "保险库未解锁，无法保存密码身份。"; return; }
+        try
+        {
+            var saved = _identities.Add(new Identity { Name = IdentityName, Username = IdentityUsername });
+            _vault.SetSecret(saved.VaultName, IdentitySecret.Serialize(new IdentitySecret(IdentityPassword)));
+            IdentityName = string.Empty;
+            IdentityUsername = string.Empty;
+            IdentityPassword = string.Empty;
+            RefreshIdentityAndAutofill();
+            IdentityStatusMessage = $"已保存密码身份：{saved.Name}";
+        }
+        catch (Exception ex) when (ex is IdentityValidationException or Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException)
+        {
+            IdentityStatusMessage = "保存失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteIdentity()
+    {
+        if (_identities is null || SelectedIdentity is null) { IdentityStatusMessage = "请选择要删除的密码身份。"; return; }
+        try
+        {
+            _identities.Delete(SelectedIdentity.Id);
+            try { _vault?.DeleteSecret(SelectedIdentity.Identity.VaultName); } catch (Exception) { }
+            SelectedIdentity = null;
+            RefreshIdentityAndAutofill();
+            IdentityStatusMessage = "密码身份已删除。";
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            IdentityStatusMessage = "删除失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void AddAutofillRule()
+    {
+        if (_autofill is null) { AutofillStatusMessage = "自动填充规则不可用。"; return; }
+        if (!int.TryParse(AutofillPriorityText.Trim(), out var priority) || priority is < -1000 or > 1000)
+        {
+            AutofillStatusMessage = "优先级必须是 -1000–1000 的整数。";
+            return;
+        }
+        try
+        {
+            var rule = new AutofillRule
+            {
+                Name = AutofillName,
+                Pattern = AutofillPattern,
+                IsRegex = AutofillRegex,
+                Action = SelectedAutofillAction.Value,
+                IdentityId = string.IsNullOrEmpty(SelectedAutofillIdentity.Value) ? null : SelectedAutofillIdentity.Value,
+                Text = AutofillText,
+                Scope = AutofillScope,
+                SendWithoutConfirm = AutofillSendWithoutConfirm,
+                Priority = priority,
+            };
+            var saved = _autofill.Add(rule);
+            AutofillName = string.Empty;
+            AutofillPattern = string.Empty;
+            AutofillText = string.Empty;
+            AutofillScope = string.Empty;
+            RefreshIdentityAndAutofill();
+            AutofillStatusMessage = $"已添加自动填充规则：{saved.Name}";
+        }
+        catch (AutofillValidationException ex) { AutofillStatusMessage = string.Join("；", ex.Errors); }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AutofillStatusMessage = "添加失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteAutofillRule()
+    {
+        if (_autofill is null || SelectedAutofillRule is null) { AutofillStatusMessage = "请选择要删除的自动填充规则。"; return; }
+        try
+        {
+            _autofill.Delete(SelectedAutofillRule.Id);
+            SelectedAutofillRule = null;
+            RefreshIdentityAndAutofill();
+            AutofillStatusMessage = "自动填充规则已删除。";
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AutofillStatusMessage = "删除失败：" + ex.Message;
+        }
+    }
+
+    public void RefreshAiProviders()
+    {
+        AiProviders.Clear();
+        if (_aiProviders is null) return;
+        try
+        {
+            foreach (var provider in _aiProviders.List()) AiProviders.Add(new AiProviderItem(provider));
+        }
+        catch (Exception ex) { AiProviderStatusMessage = "读取 AI 服务商失败：" + ex.Message; }
+    }
+
+    partial void OnSelectedAiProviderChanged(AiProviderItem? value)
+    {
+        if (value is null) return;
+        _loading = true;
+        AiProviderName = value.Provider.Name;
+        SelectedAiProviderKind = AiProviderKindOptions.FirstOrDefault(o => o.Value == value.Provider.Kind) ?? AiProviderKindOptions[0];
+        AiProviderEndpoint = value.Provider.Endpoint;
+        AiProviderModel = value.Provider.Model;
+        AiProviderApiKey = string.Empty;
+        AiModels.Clear();
+        AiProviderModelsStatus = string.Empty;
+        _loading = false;
+    }
+
+    [RelayCommand]
+    private void UpdateAiProvider()
+    {
+        if (_aiProviders is null || SelectedAiProvider is null)
+        {
+            AiProviderStatusMessage = "请选择要更新的 AI 服务商。";
+            return;
+        }
+        var id = SelectedAiProvider.Id;
+        var existing = _aiProviders.Get(id);
+        var revision = _aiProviders.GetRevision(id);
+        if (existing is null || revision is null)
+        {
+            AiProviderStatusMessage = "AI 服务商不存在或已被删除。";
+            return;
+        }
+        if (!string.IsNullOrEmpty(AiProviderApiKey) && _vault is not { IsUnlocked: true })
+        {
+            AiProviderStatusMessage = "保险库未解锁，无法保存 API Key；请先解锁保险库或留空 Key。";
+            return;
+        }
+        try
+        {
+            var updated = _aiProviders.Update(existing with
+            {
+                Name = AiProviderName,
+                Kind = SelectedAiProviderKind.Value,
+                Endpoint = AiProviderEndpoint,
+                Model = AiProviderModel,
+            }, revision);
+            if (!string.IsNullOrEmpty(AiProviderApiKey) && _vault is { IsUnlocked: true })
+                _vault.SetSecret(updated.ApiKeyVaultName, AiProviderApiKey);
+            AiProviderApiKey = string.Empty;
+            RefreshAiProviders();
+            SelectedAiProvider = AiProviders.FirstOrDefault(p => p.Id == updated.Id);
+            AiProviderStatusMessage = "已更新 AI 服务商：" + updated.Name;
+        }
+        catch (AiProviderValidationException ex) { AiProviderStatusMessage = string.Join("；", ex.Errors); }
+        catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AiProviderStatusMessage = "更新失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshAiModelsAsync()
+    {
+        if (_aiClient is null) { AiProviderModelsStatus = "AI 客户端不可用。"; return; }
+        var endpoint = AiProviderEndpoint?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(endpoint) || !Uri.TryCreate(endpoint, UriKind.Absolute, out _))
+        {
+            AiProviderModelsStatus = "请先填写有效的 Endpoint。";
+            return;
+        }
+        var apiKey = AiProviderApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey) && SelectedAiProvider is not null && _vault is { IsUnlocked: true })
+        {
+            try { apiKey = _vault.GetSecret(SelectedAiProvider.Provider.ApiKeyVaultName); }
+            catch (Exception) { }
+        }
+        var provider = new AiProvider
+        {
+            Id = SelectedAiProvider?.Id ?? string.Empty,
+            Name = string.IsNullOrWhiteSpace(AiProviderName) ? "model-refresh" : AiProviderName,
+            Kind = SelectedAiProviderKind.Value,
+            Endpoint = endpoint,
+            Model = string.IsNullOrWhiteSpace(AiProviderModel) ? "pending" : AiProviderModel,
+        };
+        AiProviderModelsStatus = "正在获取模型列表…";
+        try
+        {
+            var models = await _aiClient.ListModelsAsync(provider, string.IsNullOrWhiteSpace(apiKey) ? null : apiKey);
+            AiModels.Clear();
+            foreach (var model in models) AiModels.Add(model);
+            if (AiModels.Count > 0 && (string.IsNullOrWhiteSpace(AiProviderModel) || !AiModels.Contains(AiProviderModel)))
+                AiProviderModel = AiModels[0];
+            AiProviderModelsStatus = $"已获取 {AiModels.Count} 个模型。";
+        }
+        catch (OperationCanceledException)
+        {
+            AiProviderModelsStatus = "获取模型列表已取消。";
+        }
+        catch (Exception ex) when (ex is AiProviderException or HttpRequestException or TaskCanceledException or NotSupportedException or IOException)
+        {
+            AiProviderModelsStatus = "获取模型失败：" + (ex is TaskCanceledException ? "请求超时" : ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void AddAiProvider()
+    {
+        if (_aiProviders is null) { AiProviderStatusMessage = "AI 服务商目录不可用。"; return; }
+        if (SelectedAiProvider is not null)
+        {
+            AiProviderStatusMessage = "请先取消选择或点击「新建」再添加。";
+            return;
+        }
+        try
+        {
+            var provider = _aiProviders.Add(new AiProvider
+            {
+                Name = AiProviderName,
+                Kind = SelectedAiProviderKind.Value,
+                Endpoint = AiProviderEndpoint,
+                Model = AiProviderModel,
+            });
+            if (!string.IsNullOrEmpty(AiProviderApiKey))
+            {
+                if (_vault is not { IsUnlocked: true })
+                {
+                    _aiProviders.Delete(provider.Id);
+                    AiProviderStatusMessage = "保险库未解锁，无法保存 API Key；请先解锁保险库或留空 Key。";
+                    return;
+                }
+                _vault.SetSecret(provider.ApiKeyVaultName, AiProviderApiKey);
+            }
+            AiProviderName = string.Empty;
+            AiProviderModel = string.Empty;
+            AiProviderApiKey = string.Empty;
+            SelectedAiProvider = null;
+            RefreshAiProviders();
+            AiProviderStatusMessage = "已添加 AI 服务商：" + provider.Name;
+        }
+        catch (AiProviderValidationException ex) { AiProviderStatusMessage = string.Join("；", ex.Errors); }
+        catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException)
+        {
+            AiProviderStatusMessage = "添加失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteAiProvider()
+    {
+        if (_aiProviders is null || SelectedAiProvider is null) { AiProviderStatusMessage = "请选择要删除的 AI 服务商。"; return; }
+        try
+        {
+            var id = SelectedAiProvider.Id;
+            var vaultName = SelectedAiProvider.Provider.ApiKeyVaultName;
+            _aiProviders.Delete(id);
+            try { if (_vault is { IsUnlocked: true } && !string.IsNullOrEmpty(vaultName)) _vault.DeleteSecret(vaultName); } catch (Exception) { }
+            SelectedAiProvider = null;
+            RefreshAiProviders();
+            AiProviderStatusMessage = "AI 服务商已删除。";
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AiProviderStatusMessage = "删除失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void NewAiProvider()
+    {
+        SelectedAiProvider = null;
+        AiProviderName = string.Empty;
+        AiProviderModel = string.Empty;
+        AiProviderApiKey = string.Empty;
+        AiProviderStatusMessage = string.Empty;
+    }
+
+    public void ConfigureSidebar(IEnumerable<NavItem> items, Action apply)
+    {
+        _applySidebar = apply;
+        _loadingSidebar = true;
+        var hidden = ReadStringList("nav_hidden_pages");
+        var order = ReadStringList("nav_order");
+        var list = items.Where(i => !i.IsFeatureHidden).ToList();
+        var ordered = order.Select(id => list.FirstOrDefault(i => i.Id == id)).Where(i => i is not null).Select(i => i!).ToList();
+        ordered.AddRange(list.Where(i => !order.Contains(i.Id)));
+        SidebarPages.Clear();
+        foreach (var item in ordered)
+        {
+            var page = new SidebarPageItem
+            {
+                Id = item.Id,
+                Title = item.Title,
+                CanHide = item.Id is not ("hosts" or "settings"),
+                IsVisible = item.Id is "hosts" or "settings" || !hidden.Contains(item.Id),
+            };
+            page.Changed = OnSidebarPageVisibilityChanged;
+            SidebarPages.Add(page);
+        }
+        _loadingSidebar = false;
+    }
+
+    private void OnSidebarPageVisibilityChanged(SidebarPageItem item)
+    {
+        if (_loadingSidebar) return;
+        if (!item.CanHide && !item.IsVisible)
+        {
+            _loadingSidebar = true;
+            item.IsVisible = true;
+            _loadingSidebar = false;
+            return;
+        }
+        var hidden = ReadStringList("nav_hidden_pages");
+        if (item.IsVisible) hidden.Remove(item.Id);
+        else if (!hidden.Contains(item.Id)) hidden.Add(item.Id);
+        SaveStringList("nav_hidden_pages", hidden, item.IsVisible ? $"已显示页面：{item.Title}" : $"已隐藏页面：{item.Title}");
+        _applySidebar?.Invoke();
+    }
+
+    [RelayCommand]
+    private void MoveSidebarUp(SidebarPageItem? item) => MoveSidebarPage(item, -1);
+
+    [RelayCommand]
+    private void MoveSidebarDown(SidebarPageItem? item) => MoveSidebarPage(item, 1);
+
+    private void MoveSidebarPage(SidebarPageItem? item, int delta)
+    {
+        if (item is null) return;
+        var index = SidebarPages.IndexOf(item);
+        var next = index + delta;
+        if (index < 0 || next < 0 || next >= SidebarPages.Count) return;
+        _loadingSidebar = true;
+        SidebarPages.Move(index, next);
+        _loadingSidebar = false;
+        var order = SidebarPages.Select(p => p.Id).ToList();
+        SaveStringList("nav_order", order, $"已调整页面顺序：{item.Title}");
+        _applySidebar?.Invoke();
+    }
+
+    private List<string> ReadStringList(string key)
+    {
+        try { return _settings.Get<List<string>>(key) ?? []; }
+        catch (Exception) { return []; }
+    }
+
+    private void SaveStringList(string key, List<string> values, string message)
+    {
+        try
+        {
+            _settings.Set(key, values);
+            StatusMessage = message;
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            StatusMessage = "保存页面布局失败：" + ex.Message;
+        }
+    }
+
+    public void ConfigureShortcuts(CommandRegistry commands, CommandShortcutStore store)
+    {
+        _commands = commands;
+        _shortcutStore = store;
+        foreach (var (id, gesture) in store.Load())
+            commands.SetGestureOverride(id, gesture);
+        RefreshEditableShortcuts();
+    }
+
+    public void RefreshEditableShortcuts()
+    {
+        var selectedId = SelectedShortcut?.CommandId;
+        EditableShortcuts.Clear();
+        if (_commands is null) return;
+        foreach (var command in _commands.All.OrderBy(c => c.Category, StringComparer.Ordinal).ThenBy(c => c.Title, StringComparer.Ordinal))
+        {
+            var gesture = _commands.EffectiveGesture(command.Id) ?? string.Empty;
+            EditableShortcuts.Add(new ShortcutBindingItem(command.Id, command.Title, command.Category, gesture, command.DefaultGesture ?? string.Empty));
+        }
+        if (selectedId is not null)
+            SelectedShortcut = EditableShortcuts.FirstOrDefault(s => s.CommandId == selectedId);
+    }
+
+    partial void OnSelectedShortcutChanged(ShortcutBindingItem? value)
+    {
+        if (value is not null) ShortcutGestureInput = value.Gesture;
+    }
+
+    [RelayCommand]
+    private void SaveShortcut()
+    {
+        if (_commands is null || _shortcutStore is null || SelectedShortcut is null)
+        {
+            ShortcutStatusMessage = "请选择要修改的命令。";
+            return;
+        }
+        var input = ShortcutGestureInput.Trim();
+        if (input.Length == 0)
+        {
+            ResetShortcut();
+            return;
+        }
+        if (!CommandRegistry.TryParseGesture(input, out var key, out var mods))
+        {
+            ShortcutStatusMessage = "快捷键格式无效（示例：CtrlOrCmd+Shift+P、Alt+F1）。";
+            return;
+        }
+        foreach (var other in _commands.All)
+        {
+            if (other.Id == SelectedShortcut.CommandId) continue;
+            var gesture = _commands.EffectiveGesture(other.Id);
+            if (gesture is not null && CommandRegistry.Matches(gesture, key, mods))
+            {
+                ShortcutStatusMessage = $"快捷键与「{other.Title}」冲突：{gesture}";
+                return;
+            }
+        }
+        try
+        {
+            _commands.SetGestureOverride(SelectedShortcut.CommandId, input);
+            _shortcutStore.SetOverride(SelectedShortcut.CommandId, input);
+            RefreshEditableShortcuts();
+            ShortcutStatusMessage = $"已保存快捷键：{SelectedShortcut?.Title} → {input}";
+        }
+        catch (Exception ex) when (ex is IOException or Attoy.Core.Records.ConfigStoreException)
+        {
+            ShortcutStatusMessage = "保存快捷键失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void ResetShortcut()
+    {
+        if (_commands is null || _shortcutStore is null || SelectedShortcut is null)
+        {
+            ShortcutStatusMessage = "请选择要恢复的命令。";
+            return;
+        }
+        try
+        {
+            _commands.SetGestureOverride(SelectedShortcut.CommandId, null);
+            _shortcutStore.SetOverride(SelectedShortcut.CommandId, null);
+            RefreshEditableShortcuts();
+            ShortcutGestureInput = SelectedShortcut?.Gesture ?? string.Empty;
+            ShortcutStatusMessage = $"已恢复默认快捷键：{SelectedShortcut?.Title}";
+        }
+        catch (Exception ex) when (ex is IOException or Attoy.Core.Records.ConfigStoreException)
+        {
+            ShortcutStatusMessage = "恢复快捷键失败：" + ex.Message;
+        }
+    }
+
     public void RefreshFromSettings()
     {
         SyncAllControls();
@@ -1041,6 +2103,20 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));
     }
+
+    public string LogDirectory => string.IsNullOrEmpty(DataDirectory) ? string.Empty : System.IO.Path.Combine(DataDirectory, "logs");
+
+    [RelayCommand]
+    private void ExportDiagnostics() => ExportDiagnosticsRequested?.Invoke();
+
+    [RelayCommand]
+    private void ClearCommandHistory() => ClearCommandHistoryRequested?.Invoke();
+
+    [RelayCommand]
+    private void ClearSessionLogs() => ClearSessionLogsRequested?.Invoke();
+
+    [RelayCommand]
+    private void ClearFinishedTransfers() => ClearFinishedTransfersRequested?.Invoke();
 
     [RelayCommand]
     private void ReloadValues()

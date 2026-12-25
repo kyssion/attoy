@@ -51,6 +51,44 @@ public sealed class SshShell : IAsyncDisposable, IDisposable
     }
 }
 
+/// <summary>Wrapper around one remote exec process (used by the SCP client).</summary>
+public sealed class SshExecProcess : IDisposable
+{
+    private readonly RemoteProcess _process;
+    private readonly Stream _stdout;
+    private readonly StringBuilder _stderr = new();
+    private int _disposed;
+
+    internal SshExecProcess(RemoteProcess process)
+    {
+        _process = process;
+        var handler = new StderrHandler((data, state, _) =>
+        {
+            lock (_stderr) _stderr.Append(Encoding.UTF8.GetString(data.Span));
+            return ValueTask.CompletedTask;
+        }, null);
+        _stdout = process.ReadAsStream(handler);
+    }
+
+    public Stream StandardInput => _process.StandardInputStream;
+    public Stream StandardOutput => _stdout;
+    public string StandardError { get { lock (_stderr) return _stderr.ToString(); } }
+
+    public void WriteEof()
+    {
+        try { _process.WriteEof(); } catch (Exception) { }
+    }
+
+    public ValueTask<int> WaitForExitAsync(CancellationToken cancellationToken = default) =>
+        _process.GetExitCodeAsync(cancellationToken);
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        try { _process.Dispose(); } catch (Exception) { }
+    }
+}
+
 internal sealed class RelaySftpProgress : SftpProgressHandler
 {
     private readonly Action<long> _onPosition;
@@ -273,6 +311,7 @@ public interface ISshSession : IAsyncDisposable
     Task ConnectAsync(CancellationToken cancellationToken = default);
     Task<SshShell> OpenShellAsync(SshShellRequest request, CancellationToken cancellationToken = default);
     Task<SshSftpClient> OpenSftpAsync(CancellationToken cancellationToken = default);
+    Task<SshExecProcess> OpenExecAsync(string command, CancellationToken cancellationToken = default);
     Task<SshForwardHandle> StartLocalForwardAsync(string bindHost, int bindPort, string remoteHost, int remotePort, CancellationToken cancellationToken = default);
     Task<SshForwardHandle> StartRemoteForwardAsync(string bindHost, int bindPort, string localHost, int localPort, CancellationToken cancellationToken = default);
     Task<SshForwardHandle> StartSocksForwardAsync(string bindHost, int bindPort, CancellationToken cancellationToken = default);
@@ -493,6 +532,22 @@ public sealed class TmdsSshSession : ISshSession
         var wrapper = new SshSftpClient(sftp);
         _children.Add(wrapper);
         return wrapper;
+    }
+
+    public async Task<SshExecProcess> OpenExecAsync(string command, CancellationToken cancellationToken = default)
+    {
+        var client = RequireClient();
+        try
+        {
+            var process = await client.ExecuteAsync(command, cancellationToken);
+            var wrapper = new SshExecProcess(process);
+            _children.Add(wrapper);
+            return wrapper;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new SshConnectionException("failed to execute remote command: " + ex.Message, ex);
+        }
     }
 
     private sealed class CompositeDisposable : IDisposable

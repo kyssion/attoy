@@ -1,0 +1,313 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Attoy.Remote;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Attoy.App.ViewModels;
+
+public sealed record RemoteStatsHistoryItem(DateTimeOffset Timestamp, RemoteStatsSample Sample)
+{
+    public string TimeLabel => Timestamp.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    public string CpuText => Sample.CpuPercent.ToString("0.0", CultureInfo.InvariantCulture) + "%";
+    public string MemoryText => $"{RemoteStatsFormat.Bytes(Sample.MemoryUsedBytes)} / {RemoteStatsFormat.Bytes(Sample.MemoryTotalBytes)}";
+    public string NetworkText => $"↓ {RemoteStatsFormat.Rate(Sample.ReceiveBytesPerSecond)} · ↑ {RemoteStatsFormat.Rate(Sample.SendBytesPerSecond)}";
+    public string Summary => $"CPU {CpuText} · 内存 {MemoryText} · 网络 {NetworkText}";
+}
+
+/// <summary>
+/// View state for one monitored SSH session. Rendering is fed by <see cref="RemoteStatsSession"/>
+/// and bounded to the latest 120 history rows; starting/stopping never blocks the UI thread.
+/// </summary>
+public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
+{
+    public const int MaxHistory = 120;
+
+    private readonly Action<Action> _dispatch;
+    private RemoteStatsSession? _session;
+    private CancellationTokenSource? _cts;
+    private Task? _runTask;
+    private Func<IRemoteCommandRunner?>? _runnerFactory;
+    private string? _targetKey;
+    private bool _disposed;
+
+    public RemoteStatsViewModel(Action<Action>? dispatch = null)
+    {
+        if (dispatch is not null)
+        {
+            _dispatch = dispatch;
+        }
+        else
+        {
+            var context = SynchronizationContext.Current;
+            _dispatch = context is null
+                ? static action => action()
+                : action => context.Post(_ => action(), null);
+        }
+    }
+
+    public ObservableCollection<RemoteStatsHistoryItem> History { get; } = [];
+    public IReadOnlyList<int> IntervalOptions => RemoteStatsCommand.AllowedIntervals;
+
+    [ObservableProperty] private int _intervalSeconds = 2;
+    [ObservableProperty] private string _targetLabel = "未选择 SSH 会话";
+    [ObservableProperty] private bool _isRunning;
+    [ObservableProperty] private string _statusMessage = "未开始监控";
+    [ObservableProperty] private string _errorMessage = string.Empty;
+    [ObservableProperty] private string _cpuText = "—";
+    [ObservableProperty] private string _memoryText = "—";
+    [ObservableProperty] private string _swapText = "—";
+    [ObservableProperty] private string _networkText = "—";
+    [ObservableProperty] private string _loadText = "—";
+    [ObservableProperty] private string _disksText = "—";
+    [ObservableProperty] private string _gpusText = "—";
+    [ObservableProperty] private string _coresText = "—";
+    [ObservableProperty] private string _uptimeText = "—";
+    [ObservableProperty] private string _lastUpdateText = "—";
+
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
+    public bool HasHistory => History.Count > 0;
+    public bool CanStart => !IsRunning;
+    public bool CanStop => IsRunning;
+
+    partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
+    partial void OnIsRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanStart));
+        OnPropertyChanged(nameof(CanStop));
+        StartMonitoringCommand.NotifyCanExecuteChanged();
+        StopMonitoringCommand.NotifyCanExecuteChanged();
+    }
+
+    public void Configure(Func<IRemoteCommandRunner?>? runnerFactory, string targetLabel, string? targetKey = null)
+    {
+        var keyChanged = !string.Equals(_targetKey, targetKey, StringComparison.Ordinal);
+        if (IsRunning && keyChanged) StopCore("目标会话已切换，已停止监控。");
+        _runnerFactory = runnerFactory;
+        _targetKey = targetKey;
+        TargetLabel = targetLabel;
+    }
+
+    public void ClearHistory()
+    {
+        History.Clear();
+        OnPropertyChanged(nameof(HasHistory));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private void StartMonitoring()
+    {
+        if (_disposed || IsRunning) return;
+        ErrorMessage = string.Empty;
+        var runner = _runnerFactory?.Invoke();
+        if (runner is null)
+        {
+            ErrorMessage = "没有可用的已连接 SSH 会话。请先打开并连接一个 SSH 终端。";
+            StatusMessage = "无法启动监控";
+            return;
+        }
+        var session = new RemoteStatsSession(runner, IntervalSeconds);
+        session.SampleReceived += sample => OnSampleReceived(session, sample);
+        _session = session;
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+        IsRunning = true;
+        StatusMessage = $"正在启动监控（{TargetLabel}，间隔 {IntervalSeconds} 秒）…";
+        _runTask = Task.Run(async () =>
+        {
+            try
+            {
+                await session.RunAsync(token).ConfigureAwait(false);
+                _dispatch(() => CompleteRun(session, null, canceled: false));
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                _dispatch(() => CompleteRun(session, null, canceled: true));
+            }
+            catch (Exception ex)
+            {
+                _dispatch(() => CompleteRun(session, ex, canceled: false));
+            }
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStop))]
+    private void StopMonitoring() => StopCore("已停止监控。");
+
+    private void StopCore(string status)
+    {
+        var cts = _cts;
+        _cts = null;
+        _session = null;
+        _runTask = null;
+        try { cts?.Cancel(); } catch (Exception) { }
+        try { cts?.Dispose(); } catch (Exception) { }
+        if (IsRunning) IsRunning = false;
+        StatusMessage = status;
+    }
+
+    private void OnSampleReceived(RemoteStatsSession session, RemoteStatsSample sample) =>
+        _dispatch(() => ApplySample(session, sample));
+
+    private void ApplySample(RemoteStatsSession session, RemoteStatsSample sample)
+    {
+        if (_disposed || !ReferenceEquals(_session, session)) return;
+        var item = new RemoteStatsHistoryItem(DateTimeOffset.Now, sample);
+        History.Add(item);
+        while (History.Count > MaxHistory) History.RemoveAt(0);
+        OnPropertyChanged(nameof(HasHistory));
+
+        CpuText = item.CpuText;
+        MemoryText = $"{item.MemoryText} ({sample.MemoryPercent.ToString("0.0", CultureInfo.InvariantCulture)}%)";
+        SwapText = sample.SwapTotalBytes is { } swapTotal
+            ? $"{RemoteStatsFormat.Bytes(sample.SwapUsedBytes ?? 0)} / {RemoteStatsFormat.Bytes(swapTotal)}"
+            : "未提供";
+        NetworkText = item.NetworkText + (string.IsNullOrEmpty(sample.NetworkInterface) ? string.Empty : $" · {sample.NetworkInterface}");
+        LoadText = sample.LoadAverage is { } load
+            ? $"{load.OneMinute.ToString("0.00", CultureInfo.InvariantCulture)} / {load.FiveMinutes.ToString("0.00", CultureInfo.InvariantCulture)} / {load.FifteenMinutes.ToString("0.00", CultureInfo.InvariantCulture)}"
+            : "—";
+        DisksText = sample.Disks.Count == 0
+            ? "—"
+            : string.Join(" · ", sample.Disks.Take(3).Select(d =>
+                $"{d.MountPoint} {d.UsedPercent.ToString("0", CultureInfo.InvariantCulture)}% ({RemoteStatsFormat.Bytes(d.UsedBytes)}/{RemoteStatsFormat.Bytes(d.TotalBytes)})")) +
+              (sample.Disks.Count > 3 ? $" 等 {sample.Disks.Count} 个挂载点" : string.Empty);
+        GpusText = sample.Gpus.Count == 0
+            ? "未检测到/未提供"
+            : string.Join(" · ", sample.Gpus.Select(g =>
+                g.Name +
+                (g.UtilizationPercent is { } util ? $" {util.ToString("0", CultureInfo.InvariantCulture)}%" : string.Empty) +
+                (g.TemperatureCelsius is { } temp ? $" {temp.ToString("0", CultureInfo.InvariantCulture)}°C" : string.Empty)));
+        CoresText = sample.Cores.Count == 0
+            ? "—"
+            : string.Join(" ", sample.Cores.Take(16).Select(c =>
+                $"{c.Id}:{c.Percent.ToString("0", CultureInfo.InvariantCulture)}%")) +
+              (sample.Cores.Count > 16 ? $" … 共 {sample.Cores.Count} 核" : string.Empty);
+        UptimeText = RemoteStatsFormat.Uptime(sample.UptimeSeconds);
+        LastUpdateText = item.TimeLabel;
+        StatusMessage = $"监控运行中 · 最近采样 {item.TimeLabel}";
+    }
+
+    private void CompleteRun(RemoteStatsSession session, Exception? error, bool canceled)
+    {
+        if (!ReferenceEquals(_session, session)) return;
+        _session = null;
+        _runTask = null;
+        try { _cts?.Dispose(); } catch (Exception) { }
+        _cts = null;
+        IsRunning = false;
+        if (error is not null)
+        {
+            ErrorMessage = error.Message;
+            StatusMessage = "监控失败";
+        }
+        else
+        {
+            StatusMessage = canceled ? "已停止监控。" : "监控命令已结束。";
+        }
+    }
+
+    public Task? RunTask => _runTask;
+
+    /// <summary>Stops an active run without changing the configured target.</summary>
+    public void Stop(string status = "已停止监控。") => StopCore(status);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        StopCore("监控已关闭。");
+    }
+}
+
+public sealed record MonitorTargetItem(TerminalSessionViewModel Session)
+{
+    public string SessionKey => Session.SessionKey;
+    public string DisplayName => Session is SshTerminalViewModel ssh && ssh.IsConnected
+        ? $"{ssh.HostLabel} · {ssh.Subtitle}"
+        : Session.Title;
+    public string Detail => "SSH 已连接 · 可采样远程资源";
+}
+
+/// <summary>Real monitor page: choose an active SSH session and run explicit remote sampling.</summary>
+public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
+{
+    private readonly Func<IEnumerable<TerminalSessionViewModel>> _sessions;
+    private readonly Func<TerminalSessionViewModel, IRemoteCommandRunner?> _runnerFactory;
+
+    public MonitorPageViewModel(
+        Func<IEnumerable<TerminalSessionViewModel>> sessions,
+        Func<TerminalSessionViewModel, IRemoteCommandRunner?>? runnerFactory = null)
+    {
+        _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
+        _runnerFactory = runnerFactory ?? (session => session is SshTerminalViewModel { IsConnected: true } ssh
+            ? new Attoy.App.Services.SshRemoteCommandRunner(ssh.Session)
+            : null);
+        Monitor = new RemoteStatsViewModel();
+        ReloadTargets();
+    }
+
+    public override string Title => "监控台";
+    public override string Subtitle => "实时资源监控：通过已连接 SSH 会话采样 CPU / 内存 / Swap / 网络 / 负载 / 磁盘 / GPU（需主动开启）";
+    public RemoteStatsViewModel Monitor { get; }
+    public ObservableCollection<MonitorTargetItem> Targets { get; } = [];
+    [ObservableProperty] private MonitorTargetItem? _selectedTarget;
+    public bool HasTargets => Targets.Count > 0;
+    public bool HasSelectedTarget => SelectedTarget is not null;
+    public string EmptyHint => "还没有已连接的 SSH 会话。请先在「主机」页连接主机并保持一个 SSH 终端打开，再回到这里点击刷新。";
+
+    public void ReloadTargets()
+    {
+        var previousKey = SelectedTarget?.SessionKey;
+        var selected = -1;
+        var previousMonitorRunning = Monitor.IsRunning;
+        // Keep selection stable when the same session is still present.
+        Targets.Clear();
+        var sessions = _sessions()
+            .Where(session => session is SshTerminalViewModel { IsConnected: true })
+            .GroupBy(session => session.SessionKey)
+            .Select(group => group.First())
+            .ToList();
+        foreach (var session in sessions) Targets.Add(new MonitorTargetItem(session));
+        OnPropertyChanged(nameof(HasTargets));
+        selected = Targets.ToList().FindIndex(t => t.SessionKey == previousKey);
+        if (selected < 0 && Targets.Count > 0) selected = 0;
+        if (selected < 0)
+        {
+            SelectedTarget = null;
+            Monitor.Configure(null, "未选择 SSH 会话", null);
+        }
+        else if (previousMonitorRunning && Targets[selected].SessionKey != previousKey)
+        {
+            SelectedTarget = Targets[selected];
+        }
+        else
+        {
+            // Re-assign to refresh detail/connection state while preserving an active run on the same session.
+            var target = Targets[selected];
+            if (ReferenceEquals(SelectedTarget, target))
+            {
+                Monitor.Configure(() => _runnerFactory(target.Session), target.DisplayName, target.SessionKey);
+            }
+            else
+            {
+                SelectedTarget = target;
+            }
+        }
+    }
+
+    partial void OnSelectedTargetChanged(MonitorTargetItem? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedTarget));
+        if (value is null)
+        {
+            Monitor.Configure(null, "未选择 SSH 会话", null);
+            return;
+        }
+        Monitor.Configure(() => _runnerFactory(value.Session), value.DisplayName, value.SessionKey);
+    }
+
+    [RelayCommand]
+    private void RefreshTargets() => ReloadTargets();
+
+    public void Dispose() => Monitor.Dispose();
+}

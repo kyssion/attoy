@@ -1,0 +1,204 @@
+using Attoy.Ai;
+
+namespace Attoy.App.Services;
+
+public enum AiAgentEventKind
+{
+    ToolRequested,
+    ToolApproved,
+    ToolDenied,
+    ToolCompleted,
+    ToolFailed,
+}
+
+public sealed record AiAgentEvent(AiAgentEventKind Kind, string ToolName, string Text);
+
+public sealed record AiToolCallRecord(
+    string Name,
+    string ArgumentsJson,
+    AiRiskLevel Risk,
+    bool Approved,
+    bool Executed,
+    string ResultPreview);
+
+public sealed record AiAgentRunOutcome(
+    string FinalText,
+    IReadOnlyList<AiChatMessage> AddedMessages,
+    IReadOnlyList<AiToolCallRecord> ToolCalls,
+    bool Stopped);
+
+/// <summary>
+/// Bounded Agent loop: asks the model for tool calls, gates each call through
+/// <see cref="AiApprovalGate"/>, executes approved tools and feeds results back
+/// until the model answers or the step budget is exhausted.
+/// </summary>
+public sealed class AiAgentRunner
+{
+    private const int MaxModelToolOutputChars = 12000;
+    private readonly IAiProviderClient _client;
+    private readonly AiToolCatalog _catalog;
+    private readonly AiApprovalGate _gate;
+    private readonly AiToolHost _host;
+    private readonly AiAuditLog? _audit;
+    private readonly int _maxSteps;
+
+    public AiAgentRunner(
+        IAiProviderClient client,
+        AiToolCatalog catalog,
+        AiApprovalGate gate,
+        AiToolHost host,
+        AiAuditLog? audit = null,
+        int maxSteps = 8)
+    {
+        _client = client ?? throw new ArgumentNullException(nameof(client));
+        _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        _gate = gate ?? throw new ArgumentNullException(nameof(gate));
+        _host = host ?? throw new ArgumentNullException(nameof(host));
+        _audit = audit;
+        _maxSteps = Math.Clamp(maxSteps, 1, 24);
+    }
+
+    public AiApprovalGate Gate => _gate;
+    public AiToolCatalog Catalog => _catalog;
+
+    public async Task<AiAgentRunOutcome> RunAsync(
+        AiProvider provider,
+        string? apiKey,
+        IReadOnlyList<AiChatMessage> conversation,
+        Action<AiAgentEvent>? onEvent = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        ArgumentNullException.ThrowIfNull(conversation);
+        var messages = conversation.ToList();
+        var added = new List<AiChatMessage>();
+        var records = new List<AiToolCallRecord>();
+
+        for (var step = 0; step < _maxSteps; step++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var response = await _client.CompleteAsync(provider, apiKey, messages, _catalog.Definitions, cancellationToken);
+            var toolCalls = response.ToolCalls ?? [];
+            if (toolCalls.Count == 0)
+            {
+                var final = response.Content ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(final))
+                {
+                    var finalMessage = new AiChatMessage("assistant", final);
+                    messages.Add(finalMessage);
+                    added.Add(finalMessage);
+                }
+                return new AiAgentRunOutcome(final, added, records, false);
+            }
+
+            var assistantMessage = new AiChatMessage("assistant", response.Content ?? string.Empty, ToolCalls: toolCalls);
+            messages.Add(assistantMessage);
+            added.Add(assistantMessage);
+
+            foreach (var call in toolCalls)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var argumentsJson = string.IsNullOrWhiteSpace(call.ArgumentsJson) ? "{}" : call.ArgumentsJson.Trim();
+                if (!_catalog.TryGet(call.Name, out var tool))
+                {
+                    var unknown = $"未知工具：{call.Name}";
+                    onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolFailed, call.Name, unknown));
+                    AddToolResult(messages, added, call, unknown);
+                    records.Add(new AiToolCallRecord(call.Name, argumentsJson, AiRiskLevel.High, false, false, Shorten(unknown, 240)));
+                    _audit?.Append(call.Name, AiRiskLevel.High, false, false, _host.HostLabel, argumentsJson, unknown);
+                    continue;
+                }
+
+                AiRiskLevel risk;
+                string impact;
+                try
+                {
+                    risk = tool.AssessRisk(argumentsJson);
+                    impact = tool.DescribeImpact(argumentsJson);
+                }
+                catch (Exception)
+                {
+                    risk = tool.BaseRisk;
+                    impact = tool.Description;
+                }
+                var request = new AiApprovalRequest(tool.Name, tool.Description, argumentsJson, risk, _host.HostLabel, impact);
+                onEvent?.Invoke(new AiAgentEvent(
+                    AiAgentEventKind.ToolRequested,
+                    tool.Name,
+                    $"请求调用工具 {tool.Name}（风险 {risk}）"));
+                var approval = await _gate.EvaluateAsync(request, cancellationToken);
+                if (!approval.Approved)
+                {
+                    var denial = $"工具 {tool.Name} 未获批准：{approval.Reason ?? "用户拒绝"}";
+                    onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolDenied, tool.Name, denial));
+                    AddToolResult(messages, added, call, denial);
+                    records.Add(new AiToolCallRecord(tool.Name, argumentsJson, risk, false, false, Shorten(denial, 240)));
+                    _audit?.Append(tool.Name, risk, false, false, _host.HostLabel, argumentsJson, denial);
+                    continue;
+                }
+
+                onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolApproved, tool.Name, $"已批准工具 {tool.Name}"));
+                try
+                {
+                    var result = await tool.ExecuteAsync(_host, approval.ArgumentsJson, cancellationToken);
+                    var success = result.Success;
+                    var output = result.Output;
+                    if (output.Length > MaxModelToolOutputChars)
+                        output = output[..MaxModelToolOutputChars] + "\n…（工具输出已截断）";
+                    var content = success ? output : "工具返回非成功状态：\n" + output;
+                    onEvent?.Invoke(new AiAgentEvent(
+                        AiAgentEventKind.ToolCompleted,
+                        tool.Name,
+                        success
+                            ? $"工具 {tool.Name} 完成：{Shorten(output, 240)}"
+                            : $"工具 {tool.Name} 返回失败：{Shorten(output, 240)}"));
+                    AddToolResult(messages, added, call, content);
+                    records.Add(new AiToolCallRecord(
+                        tool.Name,
+                        approval.ArgumentsJson,
+                        risk,
+                        true,
+                        true,
+                        Shorten(content, 240)));
+                    _audit?.Append(tool.Name, risk, true, true, _host.HostLabel, approval.ArgumentsJson, content);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    var failure = $"工具 {tool.Name} 执行失败：{ex.Message}";
+                    onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolFailed, tool.Name, failure));
+                    AddToolResult(messages, added, call, failure);
+                    records.Add(new AiToolCallRecord(
+                        tool.Name,
+                        approval.ArgumentsJson,
+                        risk,
+                        true,
+                        false,
+                        Shorten(failure, 240)));
+                    _audit?.Append(tool.Name, risk, true, false, _host.HostLabel, approval.ArgumentsJson, failure);
+                }
+            }
+        }
+
+        var stoppedMessage = $"已达到最大工具调用步数（{_maxSteps}），已停止。";
+        var stop = new AiChatMessage("assistant", stoppedMessage);
+        added.Add(stop);
+        return new AiAgentRunOutcome(stoppedMessage, added, records, true);
+    }
+
+    private static void AddToolResult(List<AiChatMessage> messages, List<AiChatMessage> added, AiToolCall call, string content)
+    {
+        var message = new AiChatMessage("tool", content, ToolCallId: call.Id, ToolName: call.Name);
+        messages.Add(message);
+        added.Add(message);
+    }
+
+    private static string Shorten(string text, int max)
+    {
+        var single = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return single.Length <= max ? single : single[..max] + "…";
+    }
+}

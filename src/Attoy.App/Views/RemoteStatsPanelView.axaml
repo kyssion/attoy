@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.RemoteStatsPanelView"
+             x:DataType="vm:RemoteStatsViewModel">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="8">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <StackPanel Spacing="1">
+          <TextBlock Text="资源监控" FontSize="15" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding TargetLabel}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <ComboBox Width="74" ItemsSource="{Binding IntervalOptions}" SelectedItem="{Binding IntervalSeconds, Mode=TwoWay}"
+                    ToolTip.Tip="采样间隔（秒）" />
+          <Button Content="启动" Command="{Binding StartMonitoringCommand}" />
+          <Button Content="停止" Command="{Binding StopMonitoringCommand}" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Text="{Binding StatusMessage}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" FontSize="11" Foreground="#DC2626" TextWrapping="Wrap" />
+
+      <Border CornerRadius="6" Padding="10" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="8">
+          <TextBlock Text="CPU" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Column="1" Text="{Binding CpuText}" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock Grid.Row="1" Text="内存" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MemoryText}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Grid.Row="2" Text="Swap" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SwapText}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Grid.Row="3" Text="网络" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding NetworkText}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Grid.Row="4" Text="负载" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding LoadText}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Grid.Row="5" Text="磁盘" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding DisksText}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Grid.Row="6" Text="GPU" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding GpusText}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Grid.Row="7" Text="核心" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding CoresText}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Grid.Row="8" Text="运行时长" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding UptimeText}" FontSize="12" />
+          <TextBlock Grid.Row="9" Text="最近采样" FontSize="12" Opacity="0.65" />
+          <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding LastUpdateText}" FontSize="12" />
+        </Grid>
+      </Border>
+
+      <TextBlock Text="采样历史（最多保留 120 条）" FontSize="12" Opacity="0.65" />
+      <TextBlock Text="启动监控后，此处显示每个采样间隔的 CPU / 内存 / 网络摘要。" FontSize="11" Opacity="0.55"
+                 TextWrapping="Wrap" IsVisible="{Binding !HasHistory}" />
+      <ListBox ItemsSource="{Binding History}" MaxHeight="220" Background="Transparent" BorderThickness="0"
+               IsVisible="{Binding HasHistory}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:RemoteStatsHistoryItem">
+            <Grid ColumnDefinitions="60,*" Margin="2,2">
+              <TextBlock Text="{Binding TimeLabel}" FontSize="11" Opacity="0.55" />
+              <TextBlock Grid.Column="1" Text="{Binding Summary}" FontSize="11" TextWrapping="Wrap" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

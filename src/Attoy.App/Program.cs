@@ -30,6 +30,19 @@ internal static class Program
             return;
         }
         var dir = DataDirectory.EffectiveDirectory(DataDirectory.Current());
+        AppLog.Initialize(dir);
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+            {
+                AppLog.WriteCrash(ex, "AppDomain.UnhandledException");
+            }
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            AppLog.RecordException("task", args.Exception, "UnobservedTaskException");
+            args.SetObserved();
+        };
         if (Environment.GetEnvironmentVariable("ATTOY_DISABLE_SINGLE_INSTANCE") != "1" &&
             SingleInstance.TrySend(dir, args))
         {

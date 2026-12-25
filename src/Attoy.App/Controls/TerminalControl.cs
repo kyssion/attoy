@@ -78,6 +78,8 @@ public sealed class TerminalControl : Control
     private string? _contextLink;
     private MenuItem? _openLinkItem;
     private MenuItem? _locateLinkItem;
+    private TerminalHighlighter _highlighter = TerminalHighlighter.Empty;
+    private bool _inputCompatibilityEnabled = true;
 
     public TerminalControl()
     {
@@ -116,6 +118,14 @@ public sealed class TerminalControl : Control
     public event Action<string>? SearchStatusChanged;
     public event Action<double>? FontSizeChanged;
     public event Action<int, int>? ScrollChanged;
+
+    /// <summary>Resolves fullwidth/smart-quote input warnings; null disables prompting.</summary>
+    public Func<string, IReadOnlyList<InputCompatibilityIssue>, Task<InputCompatibilityChoice>>? CompatibilityResolver { get; set; }
+    public bool InputCompatibilityEnabled
+    {
+        get => _inputCompatibilityEnabled;
+        set => _inputCompatibilityEnabled = value;
+    }
 
     /// <summary>Optional workspace hook: returns true when the link was handled (e.g. remote file panel).</summary>
     public Func<string, Task<bool>>? LinkHandler { get; set; }
@@ -244,6 +254,16 @@ public sealed class TerminalControl : Control
                 try { _backgroundImage = new Bitmap(next); }
                 catch (Exception) { _backgroundImage = null; }
             }
+            InvalidateVisual();
+        }
+    }
+
+    public TerminalHighlighter Highlighter
+    {
+        get => _highlighter;
+        set
+        {
+            _highlighter = value ?? TerminalHighlighter.Empty;
             InvalidateVisual();
         }
     }
@@ -612,6 +632,31 @@ public sealed class TerminalControl : Control
         _textOffsetY = Math.Max(0, (_cellHeight - sample.Height) / 2);
     }
 
+    private Dictionary<int, Color> BuildRowHighlights(IReadOnlyList<TerminalCell> line, int maxCols)
+    {
+        var result = new Dictionary<int, Color>();
+        if (!_highlighter.HasRules) return result;
+        var builder = new StringBuilder();
+        var charCols = new List<int>(maxCols);
+        for (var col = 0; col < Math.Min(maxCols, line.Count); col++)
+        {
+            var cell = line[col];
+            if (cell.IsContinuation) continue;
+            var text = cell.Text ?? string.Empty;
+            builder.Append(text);
+            for (var i = 0; i < text.Length; i++) charCols.Add(col);
+        }
+        if (builder.Length == 0) return result;
+        foreach (var match in _highlighter.FindMatches(builder.ToString()))
+        {
+            var color = Color.FromRgb(match.Color.R, match.Color.G, match.Color.B);
+            var end = Math.Min(charCols.Count, match.Start + match.Length);
+            for (var i = match.Start; i < end; i++)
+                result[charCols[i]] = color;
+        }
+        return result;
+    }
+
     private FormattedText MakeText(string text, Typeface typeface, Color color) =>
         new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, _fontSize, Brush(color));
 
@@ -660,11 +705,13 @@ public sealed class TerminalControl : Control
             var col = 0;
             var selectionRange = SelectionColumnsForRow(logical, term.Columns);
             var searchRanges = SearchRangesForRow(logical, term.Columns);
+            var highlightCols = BuildRowHighlights(line, maxCols);
             while (col < maxCols)
             {
                 if (line[col].IsContinuation) { col++; continue; }
                 var style = line[col].Style;
                 var (fg, bg) = ResolvePair(style);
+                Color? spanHighlight = style.Foreground.IsDefault && highlightCols.TryGetValue(col, out var hc0) ? hc0 : null;
                 var startCol = col;
                 var text = new StringBuilder();
                 while (col < maxCols)
@@ -676,6 +723,8 @@ public sealed class TerminalControl : Control
                         continue;
                     }
                     if (next.Style != style) break;
+                    var nextHighlight = style.Foreground.IsDefault && highlightCols.TryGetValue(col, out var hc) ? hc : (Color?)null;
+                    if (text.Length > 0 && nextHighlight != spanHighlight) break;
                     var nextSpan = Math.Max(1, next.Width);
                     var x = _padding + col * _cellWidth;
                     if (bg != background)
@@ -704,7 +753,7 @@ public sealed class TerminalControl : Control
                         (false, true) => _italicTypeface,
                         _ => _regularTypeface,
                     };
-                    var formatted = MakeText(text.ToString(), typeface, fg);
+                    var formatted = MakeText(text.ToString(), typeface, spanHighlight ?? fg);
                     if (style.Underline) formatted.SetTextDecorations(TextDecorations.Underline);
                     context.DrawText(formatted, new Point(_padding + startCol * _cellWidth, y + _textOffsetY));
                 }
@@ -1143,6 +1192,17 @@ public sealed class TerminalControl : Control
     {
         if (!string.IsNullOrEmpty(e.Text))
         {
+            if (_inputCompatibilityEnabled && CompatibilityResolver is not null)
+            {
+                var issues = InputCompatibility.Analyze(e.Text);
+                if (issues.Count > 0)
+                {
+                    var text = e.Text;
+                    e.Handled = true;
+                    _ = ResolveCompatibilityInputAsync(text, issues);
+                    return;
+                }
+            }
             var bytes = TerminalInput.EncodeText(e.Text);
             if (bytes.Length > 0)
             {
@@ -1152,6 +1212,24 @@ public sealed class TerminalControl : Control
             }
         }
         base.OnTextInput(e);
+    }
+
+    private async Task ResolveCompatibilityInputAsync(string text, IReadOnlyList<InputCompatibilityIssue> issues)
+    {
+        try
+        {
+            var choice = await CompatibilityResolver!(text, issues);
+            var payload = choice switch
+            {
+                InputCompatibilityChoice.UseAscii => InputCompatibility.Normalize(text),
+                InputCompatibilityChoice.KeepOriginal => text,
+                _ => null,
+            };
+            if (string.IsNullOrEmpty(payload)) return;
+            var bytes = TerminalInput.EncodeText(payload);
+            if (bytes.Length > 0) Send(bytes);
+        }
+        catch (Exception) { }
     }
 
     private void Send(byte[] bytes)

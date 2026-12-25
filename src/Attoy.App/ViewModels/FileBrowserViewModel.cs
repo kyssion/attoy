@@ -12,9 +12,10 @@ public enum FileSortMode
     Modified,
 }
 
-public sealed record FileEntryItem(FileEntry Entry)
+public sealed record FileEntryItem(FileEntry Entry, string? ParentFolder = null)
 {
     public string Name => Entry.Name;
+    public string LocationText => ParentFolder ?? string.Empty;
     public string Icon => Entry.Kind switch
     {
         FileEntryKind.Directory => "📁",
@@ -84,6 +85,11 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 {
     private readonly List<FileEntryItem> _all = [];
     private readonly List<FileEntryItem> _selected = [];
+    private readonly List<string> _backStack = [];
+    private readonly List<string> _forwardStack = [];
+    private readonly List<FileEntryItem> _recursiveResults = [];
+    private CancellationTokenSource? _searchCts;
+    private bool _showingRecursive;
     private bool _syncingSelection;
 
     public FileBrowserViewModel(IFileBackend backend, string? initialPath = null)
@@ -108,8 +114,15 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     [ObservableProperty] private FileEntryItem? _selectedEntry;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isSearching;
+    [ObservableProperty] private string _searchStatus = string.Empty;
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    public bool CanGoBack => _backStack.Count > 0;
+    public bool CanGoForward => _forwardStack.Count > 0;
+    public bool IsShowingSearchResults => _showingRecursive;
+    public bool HasSearchStatus => !string.IsNullOrEmpty(SearchStatus);
+    partial void OnSearchStatusChanged(string value) => OnPropertyChanged(nameof(HasSearchStatus));
     public bool HasEntries => FilteredEntries.Count > 0;
     public IReadOnlyList<FileEntryItem> SelectedItems => _selected;
     public int SelectedCount => _selected.Count;
@@ -195,7 +208,18 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     }
 
     private IReadOnlyList<FileEntryItem> EffectiveSelection() => GetSelectedEntries();
-    partial void OnSearchQueryChanged(string value) => ApplyFilter();
+    partial void OnSearchQueryChanged(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) && _showingRecursive)
+        {
+            _showingRecursive = false;
+            _recursiveResults.Clear();
+            SearchStatus = string.Empty;
+            _ = RefreshCoreAsync();
+            return;
+        }
+        ApplyFilter();
+    }
     partial void OnShowHiddenChanged(bool value) => ApplyFilter();
 
     public async Task InitializeAsync()
@@ -216,15 +240,126 @@ public sealed partial class FileBrowserViewModel : ObservableObject
             await NavigateAsync(directory.Entry.FullPath);
     }
 
-    public async Task NavigateAsync(string path)
+    public async Task NavigateAsync(string path) => await NavigateCoreAsync(path, recordHistory: true);
+
+    private async Task NavigateCoreAsync(string path, bool recordHistory)
     {
         var normalized = Backend.Normalize(path);
         var entries = await ListSafeAsync(normalized);
         if (entries is null) return;
+        CancelSearch();
+        if (recordHistory && !string.Equals(normalized, CurrentPath, StringComparison.Ordinal))
+        {
+            _backStack.Add(CurrentPath);
+            if (_backStack.Count > 100) _backStack.RemoveAt(0);
+            _forwardStack.Clear();
+        }
         CurrentPath = normalized;
         PathInput = normalized;
         StatusMessage = string.Empty;
         ApplyEntries(entries);
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(CanGoForward));
+    }
+
+    [RelayCommand]
+    private async Task GoBackAsync()
+    {
+        if (_backStack.Count == 0) return;
+        var target = _backStack[^1];
+        var before = CurrentPath;
+        await NavigateCoreAsync(target, recordHistory: false);
+        if (!string.Equals(CurrentPath, target, StringComparison.Ordinal)) return;
+        _backStack.RemoveAt(_backStack.Count - 1);
+        _forwardStack.Add(before);
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(CanGoForward));
+    }
+
+    [RelayCommand]
+    private async Task GoForwardAsync()
+    {
+        if (_forwardStack.Count == 0) return;
+        var target = _forwardStack[^1];
+        var before = CurrentPath;
+        await NavigateCoreAsync(target, recordHistory: false);
+        if (!string.Equals(CurrentPath, target, StringComparison.Ordinal)) return;
+        _forwardStack.RemoveAt(_forwardStack.Count - 1);
+        _backStack.Add(before);
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(CanGoForward));
+    }
+
+    private void CancelSearch()
+    {
+        try { _searchCts?.Cancel(); } catch (Exception) { }
+        _searchCts?.Dispose();
+        _searchCts = null;
+        _showingRecursive = false;
+        _recursiveResults.Clear();
+        IsSearching = false;
+        SearchStatus = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task SearchSubfoldersAsync()
+    {
+        var query = SearchQuery.Trim();
+        if (query.Length == 0)
+        {
+            SearchStatus = "请输入要搜索的文件名关键词，再搜索子文件夹。";
+            return;
+        }
+        CancelSearch();
+        var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        IsSearching = true;
+        SearchStatus = $"正在搜索子文件夹：{query}…";
+        try
+        {
+            var result = await FileSearchService.SearchAsync(Backend, CurrentPath, query, ShowHidden, cts.Token);
+            if (!ReferenceEquals(_searchCts, cts)) return;
+            _recursiveResults.Clear();
+            foreach (var entry in result.Matches)
+            {
+                var parent = Backend.Parent(entry.FullPath);
+                _recursiveResults.Add(new FileEntryItem(entry, parent));
+            }
+            _showingRecursive = true;
+            SearchStatus = $"子文件夹搜索：找到 {result.Matches.Count} 项，扫描 {result.Scanned} 项 / {result.Directories} 个目录" +
+                (result.Truncated ? "（已达上限，结果可能不完整）" : string.Empty) +
+                (result.Errors.Count > 0 ? $" · {result.Errors.Count} 个目录无法读取" : string.Empty);
+            ApplyFilter();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            SearchStatus = "搜索失败：" + ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_searchCts, cts)) { IsSearching = false; _searchCts = null; }
+            cts.Dispose();
+        }
+    }
+
+    public async Task OpenSelectedResultAsync()
+    {
+        if (SelectedEntry is not { } item) return;
+        if (item.IsDirectory)
+        {
+            await NavigateAsync(item.Entry.FullPath);
+            return;
+        }
+        var parent = Backend.Parent(item.Entry.FullPath);
+        var name = item.Name;
+        await NavigateAsync(parent);
+        var match = FilteredEntries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.Ordinal));
+        if (match is not null)
+        {
+            SetSelectedEntries([match]);
+            StatusMessage = "已定位搜索结果：" + item.Entry.FullPath;
+        }
     }
 
     private async Task RefreshCoreAsync()
@@ -280,7 +415,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     {
         var query = SearchQuery.Trim();
         FilteredEntries.Clear();
-        foreach (var item in _all)
+        var source = _showingRecursive ? _recursiveResults : _all;
+        foreach (var item in source)
         {
             if (!ShowHidden && item.Name.StartsWith('.')) continue;
             if (query.Length > 0 &&
