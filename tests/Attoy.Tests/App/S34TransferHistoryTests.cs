@@ -256,6 +256,143 @@ public sealed class S34TransferHistoryTests
         StringAssert.Contains(panel.StatusMessage, "已定位远程路径");
     }
 
+    [TestMethod]
+    public void History_search_filter_and_retry_events_narrow_entries()
+    {
+        var history = new TransferHistoryStore();
+        history.Add(new TransferHistoryEntry
+        {
+            Name = "report-upload.txt",
+            Direction = TransferDirection.Upload,
+            SourcePath = "/local/report.txt",
+            TargetPath = "/remote/report.txt",
+            State = TransferState.Completed,
+        });
+        history.Add(new TransferHistoryEntry
+        {
+            Name = "archive.zip",
+            Direction = TransferDirection.Download,
+            SourcePath = "/remote/archive.zip",
+            TargetPath = "/local/archive.zip",
+            State = TransferState.Failed,
+            ErrorMessage = "disk full",
+        });
+        history.Add(new TransferHistoryEntry
+        {
+            Name = "cancel.txt",
+            Direction = TransferDirection.Upload,
+            SourcePath = "/local/cancel.txt",
+            TargetPath = "/remote/cancel.txt",
+            State = TransferState.Cancelled,
+        });
+        history.Add(new TransferHistoryEntry
+        {
+            Name = "skip.txt",
+            Direction = TransferDirection.Download,
+            SourcePath = "/remote/skip.txt",
+            TargetPath = "/local/skip.txt",
+            State = TransferState.Skipped,
+        });
+        var queue = new TransferQueueViewModel(history);
+        using var center = new TransferCenterViewModel(queue);
+        Assert.AreEqual(4, center.HistoryCount);
+        Assert.AreEqual(4, center.VisibleHistoryCount);
+        Assert.IsTrue(center.HasVisibleHistory);
+        StringAssert.Contains(center.HistorySummary, "显示 4 条");
+
+        center.HistoryQuery = "report";
+        Assert.AreEqual(1, center.VisibleHistoryCount);
+        Assert.AreEqual("report-upload.txt", center.VisibleHistoryItems[0].Name);
+        center.HistoryQuery = "disk full";
+        Assert.AreEqual(1, center.VisibleHistoryCount);
+        Assert.AreEqual("archive.zip", center.VisibleHistoryItems[0].Name);
+        center.HistoryQuery = "no-such-entry";
+        Assert.AreEqual(0, center.VisibleHistoryCount);
+        Assert.IsFalse(center.HasVisibleHistory);
+        StringAssert.Contains(center.EmptyHistoryText, "搜索/筛选");
+
+        center.HistoryQuery = string.Empty;
+        center.SelectedHistoryFilter = center.HistoryFilters.Single(option => option.Value == "failed");
+        Assert.AreEqual(1, center.VisibleHistoryCount);
+        Assert.AreEqual("archive.zip", center.VisibleHistoryItems[0].Name);
+        center.SelectedHistoryFilter = center.HistoryFilters.Single(option => option.Value == "cancelled");
+        Assert.AreEqual("cancel.txt", center.VisibleHistoryItems.Single().Name);
+        center.SelectedHistoryFilter = center.HistoryFilters.Single(option => option.Value == "skipped");
+        Assert.AreEqual("skip.txt", center.VisibleHistoryItems.Single().Name);
+        center.SelectedHistoryFilter = center.HistoryFilters.Single(option => option.Value == "completed");
+        Assert.AreEqual("report-upload.txt", center.VisibleHistoryItems.Single().Name);
+        center.SelectedHistoryFilter = center.HistoryFilters[0];
+        Assert.AreEqual(4, center.VisibleHistoryCount);
+
+        TransferHistoryEntry? retried = null;
+        center.RetryHistoryRequested += entry => retried = entry;
+        var target = center.VisibleHistoryItems.Single(entry => entry.Name == "archive.zip");
+        center.RetryHistory(target);
+        Assert.AreSame(target, retried);
+    }
+
+    [TestMethod]
+    public async Task File_panel_retries_file_and_folder_history_against_remote_backend()
+    {
+        var localDir = Path.Combine(_dir, "local");
+        var remoteDir = Path.Combine(_dir, "remote");
+        Directory.CreateDirectory(localDir);
+        Directory.CreateDirectory(remoteDir);
+        var remoteBackend = new LocalRemoteBackend();
+        var panel = new FilePanelViewModel(localDir);
+        await panel.InitializeAsync();
+        var noRemotePanel = new FilePanelViewModel(localDir);
+        await noRemotePanel.InitializeAsync();
+        var source = Write(Path.Combine("local", "retry.txt"), "retry-content");
+        var uploadTarget = Path.Combine(remoteDir, "retry.txt");
+        var uploadEntry = new TransferHistoryEntry
+        {
+            Name = "retry.txt",
+            Direction = TransferDirection.Upload,
+            SourcePath = source,
+            TargetPath = uploadTarget,
+            State = TransferState.Failed,
+        };
+        Assert.IsFalse(await noRemotePanel.RetryHistoryAsync(uploadEntry));
+        StringAssert.Contains(noRemotePanel.StatusMessage, "SSH");
+
+        var remoteBrowser = new FileBrowserViewModel(remoteBackend, remoteDir);
+        await remoteBrowser.InitializeAsync();
+        panel.RemoteBrowser = remoteBrowser;
+        panel.HasRemote = true;
+        Assert.IsTrue(await panel.RetryHistoryAsync(uploadEntry));
+        await panel.TransferQueue.WaitForIdleAsync();
+        var uploaded = panel.TransferQueue.Items[^1];
+        Assert.AreEqual(TransferState.Completed, uploaded.State, uploaded.ErrorMessage);
+        Assert.AreEqual("retry-content", await File.ReadAllTextAsync(uploadTarget));
+
+        Write(Path.Combine("remote", "package", "a.txt"), "a");
+        Write(Path.Combine("remote", "package", "sub", "b.txt"), "b");
+        var remotePackage = Path.Combine(remoteDir, "package");
+        var localPackageTarget = Path.Combine(localDir, "downloads", "package");
+        var folderEntry = new TransferHistoryEntry
+        {
+            Name = "package",
+            Direction = TransferDirection.Download,
+            IsFolder = true,
+            SourcePath = remotePackage,
+            TargetPath = localPackageTarget,
+            State = TransferState.Failed,
+            FileCount = 2,
+            TotalBytes = 2,
+        };
+        Assert.IsTrue(await panel.RetryHistoryAsync(folderEntry));
+        await panel.TransferQueue.WaitForIdleAsync();
+        var downloaded = panel.TransferQueue.Items[^1];
+        Assert.AreEqual(TransferState.Completed, downloaded.State, downloaded.ErrorMessage);
+        Assert.IsTrue(downloaded.IsFolder);
+        Assert.AreEqual(2, downloaded.FileCount);
+        Assert.AreEqual("a", await File.ReadAllTextAsync(Path.Combine(localPackageTarget, "a.txt")));
+        Assert.AreEqual("b", await File.ReadAllTextAsync(Path.Combine(localPackageTarget, "sub", "b.txt")));
+        Assert.IsTrue(panel.TransferQueue.HistoryStore.List()
+            .Any(entry => entry.Name == "package" && entry.IsFolder && entry.State == TransferState.Completed));
+    }
+
     private sealed class RemoteStubBackend : IFileBackend
     {
         private readonly Dictionary<string, List<FileEntry>> _entries;
@@ -272,5 +409,27 @@ public sealed class S34TransferHistoryTests
         public Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class LocalRemoteBackend : IFileBackend
+    {
+        private readonly LocalFileBackend _inner = new();
+        public bool IsRemote => true;
+        public string Normalize(string path) => _inner.Normalize(path);
+        public string Combine(string directory, string name) => _inner.Combine(directory, name);
+        public string Parent(string path) => _inner.Parent(path);
+        public Task<IReadOnlyList<FileEntry>> ListAsync(string path, CancellationToken cancellationToken = default) => _inner.ListAsync(path, cancellationToken);
+        public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default) => _inner.ExistsAsync(path, cancellationToken);
+        public Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default) => _inner.CreateDirectoryAsync(path, cancellationToken);
+        public Task RenameAsync(string path, string newName, CancellationToken cancellationToken = default) => _inner.RenameAsync(path, newName, cancellationToken);
+        public Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default) => _inner.DeleteAsync(entry, cancellationToken);
+        public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+            _inner.UploadAsync(localPath, remotePath, progress, cancellationToken);
+        public Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+            _inner.DownloadAsync(remotePath, localPath, progress, cancellationToken);
+        public Task UploadResumableAsync(string localPath, string remotePath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+            _inner.UploadResumableAsync(localPath, remotePath, partialPath, progress, cancellationToken);
+        public Task DownloadResumableAsync(string remotePath, string localPath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+            _inner.DownloadResumableAsync(remotePath, localPath, partialPath, progress, cancellationToken);
     }
 }

@@ -763,6 +763,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             panel.IsOpen = true;
             _ = panel.LocateTransferHistoryAsync(entry);
         };
+        center.RetryHistoryRequested += entry =>
+        {
+            var panel = _terminalWorkspace.FilePanel;
+            panel.IsOpen = true;
+            _ = panel.RetryHistoryAsync(entry);
+        };
         var window = new TransferCenterWindow
         {
             DataContext = center,

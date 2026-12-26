@@ -213,6 +213,85 @@ public sealed partial class FilePanelViewModel : ObservableObject
         return await LocateLocalPathAsync(localPath);
     }
 
+    public async Task<bool> RetryHistoryAsync(TransferHistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (!HasRemote || RemoteBrowser is not { } remote)
+        {
+            StatusMessage = "请先连接 SSH 会话后再从历史重试传输。";
+            return false;
+        }
+        var isUpload = entry.Direction == TransferDirection.Upload;
+        var sourceBackend = isUpload ? (IFileBackend)LocalBrowser.Backend : remote.Backend;
+        var targetBackend = isUpload ? remote.Backend : LocalBrowser.Backend;
+        if (string.IsNullOrWhiteSpace(entry.SourcePath) || string.IsNullOrWhiteSpace(entry.TargetPath))
+        {
+            StatusMessage = "历史记录缺少源或目标路径，无法重试。";
+            return false;
+        }
+        try
+        {
+            if (entry.IsFolder)
+            {
+                var rootName = LeafName(sourceBackend, entry.SourcePath);
+                if (string.IsNullOrWhiteSpace(rootName)) rootName = entry.Name;
+                var rootEntry = new FileEntry(rootName, sourceBackend.Normalize(entry.SourcePath), 0,
+                    FileEntryKind.Directory, string.Empty, null);
+                var scan = await FolderTransferScanner.ScanAsync(sourceBackend, rootEntry);
+                if (scan.LimitReached)
+                {
+                    StatusMessage = "无法重试：" + scan.LimitReason;
+                    return false;
+                }
+                var executor = isUpload ? GetRemoteExecutor() : null;
+                TransferQueue.EnqueueFolder(entry.Direction, sourceBackend, targetBackend, scan,
+                    targetBackend.Normalize(entry.TargetPath), executor, isUpload && CompressFolders);
+            }
+            else
+            {
+                var totalBytes = await TryGetSourceSizeAsync(sourceBackend, entry.SourcePath, entry.TotalBytes);
+                TransferQueue.Enqueue(entry.Direction, sourceBackend, targetBackend,
+                    entry.SourcePath, entry.TargetPath, totalBytes);
+            }
+            StatusMessage = $"已从历史重新加入{(entry.IsFolder ? "文件夹" : "文件")}传输：{entry.Name}";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "从历史重试失败：" + ex.Message;
+            return false;
+        }
+    }
+
+    private static string LeafName(IFileBackend backend, string path)
+    {
+        var normalized = backend.Normalize(path);
+        return backend.IsRemote
+            ? RemotePath.FileName(normalized)
+            : Path.GetFileName(normalized.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+    }
+
+    private static async Task<long> TryGetSourceSizeAsync(IFileBackend source, string path, long fallback)
+    {
+        try
+        {
+            if (source.IsRemote)
+            {
+                var entries = await source.ListAsync(source.Parent(path));
+                var name = LeafName(source, path);
+                var match = entries.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+                if (match is not null) return match.Size;
+            }
+            else
+            {
+                var info = new FileInfo(path);
+                if (info.Exists) return info.Length;
+            }
+        }
+        catch (Exception) { }
+        return fallback;
+    }
+
     private async Task<bool> LocateLocalPathAsync(string path)
     {
         if (string.IsNullOrWhiteSpace(path))

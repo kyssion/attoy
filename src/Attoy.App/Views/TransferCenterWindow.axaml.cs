@@ -43,6 +43,11 @@ public partial class TransferCenterWindow : Window
         if (sender is Control { DataContext: TransferHistoryEntry entry }) ViewModel?.LocateHistory(entry);
     }
 
+    private void OnRetryHistory(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TransferHistoryEntry entry }) ViewModel?.RetryHistory(entry);
+    }
+
     private void OnRemoveHistory(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { DataContext: TransferHistoryEntry entry }) ViewModel?.RemoveHistory(entry);

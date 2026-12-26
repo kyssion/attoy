@@ -27,6 +27,15 @@ public sealed partial class TransferCenterViewModel : ObservableObject, IDisposa
             new("failed", "失败"),
         ];
         _selectedFilter = Filters[0];
+        HistoryFilters =
+        [
+            new("all", "全部"),
+            new("completed", "完成"),
+            new("failed", "失败"),
+            new("cancelled", "已取消"),
+            new("skipped", "已跳过"),
+        ];
+        _selectedHistoryFilter = HistoryFilters[0];
         _queue.Items.CollectionChanged += OnItemsChanged;
         _queue.HistoryStore.Changed += OnHistoryChanged;
         WireItems();
@@ -36,16 +45,25 @@ public sealed partial class TransferCenterViewModel : ObservableObject, IDisposa
 
     public TransferQueueViewModel Queue => _queue;
     public IReadOnlyList<TransferFilterOption> Filters { get; }
+    public IReadOnlyList<TransferFilterOption> HistoryFilters { get; }
     public ObservableCollection<TransferItem> VisibleItems { get; } = [];
     public ObservableCollection<TransferHistoryEntry> HistoryItems { get; } = [];
+    public ObservableCollection<TransferHistoryEntry> VisibleHistoryItems { get; } = [];
     public event Action<TransferHistoryEntry>? LocateRequested;
+    public event Action<TransferHistoryEntry>? RetryHistoryRequested;
     [ObservableProperty] private TransferFilterOption _selectedFilter;
+    [ObservableProperty] private TransferFilterOption _selectedHistoryFilter;
+    [ObservableProperty] private string _historyQuery = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
 
     public bool HasHistory => HistoryItems.Count > 0;
+    public bool HasVisibleHistory => VisibleHistoryItems.Count > 0;
     public int HistoryCount => HistoryItems.Count;
-    public string HistorySummary => $"共 {HistoryCount} 条历史记录 · 本地保存（最多 {TransferHistoryStore.MaxEntries} 条）";
-    public string EmptyHistoryText => "暂无历史记录。完成、失败或取消的传输会保存在这里。";
+    public int VisibleHistoryCount => VisibleHistoryItems.Count;
+    public string HistorySummary => $"共 {HistoryCount} 条 · 显示 {VisibleHistoryCount} 条 · 本地保存（最多 {TransferHistoryStore.MaxEntries} 条）";
+    public string EmptyHistoryText => HistoryItems.Count > 0
+        ? "当前搜索/筛选条件下没有历史记录。"
+        : "暂无历史记录。完成、失败或取消的传输会保存在这里。";
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasItems => _queue.Items.Count > 0;
@@ -70,6 +88,8 @@ public sealed partial class TransferCenterViewModel : ObservableObject, IDisposa
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
     partial void OnSelectedFilterChanged(TransferFilterOption value) => Rebuild();
+    partial void OnSelectedHistoryFilterChanged(TransferFilterOption value) => RebuildHistory();
+    partial void OnHistoryQueryChanged(string value) => RebuildHistory();
 
     private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -83,10 +103,45 @@ public sealed partial class TransferCenterViewModel : ObservableObject, IDisposa
     {
         HistoryItems.Clear();
         foreach (var entry in _queue.HistoryStore.List()) HistoryItems.Add(entry);
+        RebuildHistory();
         OnPropertyChanged(nameof(HasHistory));
         OnPropertyChanged(nameof(HistoryCount));
+        OnPropertyChanged(nameof(EmptyHistoryText));
+    }
+
+    private bool MatchesHistory(TransferHistoryEntry entry)
+    {
+        var state = SelectedHistoryFilter?.Value switch
+        {
+            "completed" => entry.State == TransferState.Completed,
+            "failed" => entry.State == TransferState.Failed,
+            "cancelled" => entry.State == TransferState.Cancelled,
+            "skipped" => entry.State == TransferState.Skipped,
+            _ => true,
+        };
+        if (!state) return false;
+        var query = (HistoryQuery ?? string.Empty).Trim();
+        if (query.Length == 0) return true;
+        return entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               entry.SourcePath.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               entry.TargetPath.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               entry.ErrorMessage.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RebuildHistory()
+    {
+        VisibleHistoryItems.Clear();
+        foreach (var entry in HistoryItems.Where(MatchesHistory)) VisibleHistoryItems.Add(entry);
+        OnPropertyChanged(nameof(HasVisibleHistory));
+        OnPropertyChanged(nameof(VisibleHistoryCount));
         OnPropertyChanged(nameof(HistorySummary));
         OnPropertyChanged(nameof(EmptyHistoryText));
+    }
+
+    public void RetryHistory(TransferHistoryEntry entry)
+    {
+        if (entry is null) return;
+        RetryHistoryRequested?.Invoke(entry);
     }
 
     public void RemoveHistory(TransferHistoryEntry entry)

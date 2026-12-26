@@ -81,12 +81,18 @@
       </TabItem>
       <TabItem Header="传输历史">
         <Grid RowDefinitions="Auto,*">
-          <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,8">
+          <Grid ColumnDefinitions="*,170,110,Auto" ColumnSpacing="6" Margin="0,6,0,8">
             <TextBlock Text="{Binding HistorySummary}" VerticalAlignment="Center" FontSize="12" Opacity="0.7" />
-            <Button Grid.Column="1" Content="清空历史" Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding HasHistory}" />
+            <TextBox Grid.Column="1" Text="{Binding HistoryQuery, Mode=TwoWay}" PlaceholderText="搜索名称/路径/错误" FontSize="11" />
+            <ComboBox Grid.Column="2" ItemsSource="{Binding HistoryFilters}" SelectedItem="{Binding SelectedHistoryFilter, Mode=TwoWay}" FontSize="11">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:TransferFilterOption"><TextBlock Text="{Binding Label}" FontSize="11" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="3" Content="清空历史" Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding HasHistory}" />
           </Grid>
           <Grid Grid.Row="1">
-            <ListBox ItemsSource="{Binding HistoryItems}" IsVisible="{Binding HasHistory}"
+            <ListBox ItemsSource="{Binding VisibleHistoryItems}" IsVisible="{Binding HasVisibleHistory}"
                      Background="Transparent" BorderThickness="0" Padding="0">
               <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -103,6 +109,7 @@
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+                          <Button Content="重试" Click="OnRetryHistory" FontSize="10" Padding="6,2" />
                           <Button Content="定位" Click="OnLocateHistory" FontSize="10" Padding="6,2" />
                           <Button Content="移除" Click="OnRemoveHistory" FontSize="10" Padding="6,2" />
                         </StackPanel>
@@ -122,7 +129,7 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock Text="{Binding EmptyHistoryText}" IsVisible="{Binding !HasHistory}" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <TextBlock Text="{Binding EmptyHistoryText}" IsVisible="{Binding !HasVisibleHistory}" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Opacity="0.55" FontSize="13" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
           </Grid>
         </Grid>
