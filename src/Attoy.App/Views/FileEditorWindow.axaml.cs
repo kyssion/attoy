@@ -58,6 +58,20 @@ public partial class FileEditorWindow : Window
         catch (Exception) { }
     }
 
+    private async void OnMarkdownPreview(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not { } vm) return;
+        try
+        {
+            var preview = new MarkdownPreviewWindow
+            {
+                DataContext = new MarkdownPreviewViewModel(vm.FileName, vm.Text),
+            };
+            await preview.ShowDialog(this);
+        }
+        catch (Exception) { }
+    }
+
     private async void OnExternalEdit(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not { } vm) return;

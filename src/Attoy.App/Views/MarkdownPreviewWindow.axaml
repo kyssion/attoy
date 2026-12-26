@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Attoy.App.ViewModels"
+        x:Class="Attoy.App.Views.MarkdownPreviewWindow"
+        x:DataType="vm:MarkdownPreviewViewModel"
+        Title="{Binding Title}"
+        Width="1020" Height="700" MinWidth="600" MinHeight="400">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="10,6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Summary}" FontSize="11" Opacity="0.65" />
+        </StackPanel>
+        <Button Grid.Column="1" Content="关闭" Click="OnClose" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <Grid ColumnDefinitions="*,5,*" Margin="8">
+      <Border Grid.Column="0" CornerRadius="6" BorderThickness="1"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <TextBox Text="{Binding MarkdownText, Mode=OneWay}" IsReadOnly="True"
+                 AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                 FontFamily="monospace" FontSize="12" BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" />
+      </Border>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+      <Border Grid.Column="2" CornerRadius="6" BorderThickness="1" Padding="14"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="PreviewPanel" Spacing="10" />
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

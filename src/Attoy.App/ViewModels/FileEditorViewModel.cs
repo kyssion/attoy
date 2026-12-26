@@ -50,12 +50,19 @@ public sealed partial class FileEditorViewModel : ObservableObject
     [ObservableProperty] private bool _caseSensitive;
     [ObservableProperty] private bool _wholeWord;
     [ObservableProperty] private bool _useRegex;
+    [ObservableProperty] private bool _wordWrap;
+    [ObservableProperty] private string _jumpLineText = string.Empty;
     [ObservableProperty] private int _caretIndex;
     [ObservableProperty] private int _selectionStart;
     [ObservableProperty] private int _selectionEnd;
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+    public bool IsMarkdown => Path.GetExtension(FileName).ToLowerInvariant() is ".md" or ".markdown";
+    public Avalonia.Media.TextWrapping TextWrappingMode => WordWrap
+        ? Avalonia.Media.TextWrapping.Wrap
+        : Avalonia.Media.TextWrapping.NoWrap;
+    partial void OnWordWrapChanged(bool value) => OnPropertyChanged(nameof(TextWrappingMode));
     public string LineCountText => $"{Text.Count(ch => ch == '\n') + 1} 行 · {EncodingName} · {NewLineLabel}";
     public string CommentPrefix => Path.GetExtension(FileName).ToLowerInvariant() switch
     {
@@ -351,6 +358,33 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     [RelayCommand]
     private void ReplaceAll() => ReplaceAllMatches();
+
+    public bool JumpToLineNumber(string? input = null)
+    {
+        ErrorMessage = string.Empty;
+        var raw = (input ?? JumpLineText ?? string.Empty).Trim();
+        var totalLines = EditorTextOperations.CountLines(Text);
+        if (!int.TryParse(raw, out var line) || line < 1)
+        {
+            ErrorMessage = $"行号无效（当前共 {totalLines} 行）。";
+            return false;
+        }
+        var index = EditorTextOperations.GetLineStartIndex(Text, line);
+        if (index < 0)
+        {
+            ErrorMessage = $"行号超出范围（当前共 {totalLines} 行）。";
+            return false;
+        }
+        CaretIndex = index;
+        SelectionStart = index;
+        SelectionEnd = index;
+        CaretRequested?.Invoke(index);
+        StatusMessage = $"已跳转到第 {line} 行。";
+        return true;
+    }
+
+    [RelayCommand]
+    private void JumpToLine() => JumpToLineNumber(JumpLineText);
 
     [RelayCommand]
     private void DuplicateLine()

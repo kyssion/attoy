@@ -32,6 +32,12 @@
           <Button Content="下移行" Command="{Binding MoveLineDownCommand}" FontSize="11" Padding="7,2" />
           <Button Content="切换注释" Command="{Binding ToggleCommentCommand}" FontSize="11" Padding="7,2"
                   ToolTip.Tip="按文件类型切换 //、#、-- 行注释" />
+          <CheckBox Content="自动换行" FontSize="11" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
+          <TextBlock Text="跳转行" FontSize="11" VerticalAlignment="Center" Opacity="0.7" Margin="6,0,0,0" />
+          <TextBox Width="54" FontSize="11" Text="{Binding JumpLineText, Mode=TwoWay}" />
+          <Button Content="跳转" Command="{Binding JumpToLineCommand}" FontSize="11" Padding="7,2" />
+          <Button Content="MD 预览" Click="OnMarkdownPreview" IsVisible="{Binding IsMarkdown}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="打开 Markdown 源码 / 渲染预览分栏窗口" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <TextBlock Text="查找" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
@@ -55,7 +61,7 @@
       </StackPanel>
     </Border>
     <TextBox x:Name="EditorBox" Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" AcceptsTab="True"
-             TextWrapping="NoWrap" FontFamily="monospace" FontSize="13"
+             TextWrapping="{Binding TextWrappingMode}" FontFamily="monospace" FontSize="13"
              IsReadOnly="{Binding IsReadOnly}"
              BorderThickness="0" CornerRadius="0"
              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />

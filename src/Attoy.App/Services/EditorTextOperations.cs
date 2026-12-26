@@ -20,6 +20,16 @@ public static class EditorTextOperations
         return (line.Start, line.End, line.FullEnd, index + 1);
     }
 
+    /// <summary>Returns the character index at the start of a 1-based line, or -1 when out of range.</summary>
+    public static int GetLineStartIndex(string text, int lineNumber)
+    {
+        if (lineNumber < 1) return -1;
+        var lines = ParseLines(text);
+        return lineNumber <= lines.Count ? lines[lineNumber - 1].Start : -1;
+    }
+
+    public static int CountLines(string text) => ParseLines(text).Count;
+
     public static EditorTextChange DuplicateLine(string text, int caretIndex)
     {
         var lines = ParseLines(text);
