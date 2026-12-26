@@ -1,18 +1,23 @@
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 
 namespace Attoy.App.Views;
 
 public partial class FileEditorWindow : Window
 {
     private FileEditorViewModel? _viewModel;
+    private ExternalEditorSession? _externalSession;
+    private CancellationTokenSource? _externalCts;
 
     public FileEditorWindow()
     {
         InitializeComponent();
         DataContextChanged += (_, _) => AttachViewModel();
         EditorBox.PropertyChanged += OnEditorPropertyChanged;
+        Closed += (_, _) => StopExternalSession();
         Closing += async (_, e) =>
         {
             if (DataContext is not FileEditorViewModel { IsDirty: true } vm) return;
@@ -40,7 +45,7 @@ public partial class FileEditorWindow : Window
         UpdateViewModelCaret();
     }
 
-    private async void OnDiffRequested(Attoy.App.Services.DiffResult diff)
+    private async void OnDiffRequested(DiffResult diff)
     {
         try
         {
@@ -51,6 +56,76 @@ public partial class FileEditorWindow : Window
             await window.ShowDialog(this);
         }
         catch (Exception) { }
+    }
+
+    private async void OnExternalEdit(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not { } vm) return;
+        if (vm.IsReadOnly)
+        {
+            vm.ErrorMessage = "当前文件为只读，无法外部编辑。";
+            return;
+        }
+        var dialog = new TextInputDialog("外部编辑器（system / vscode / zed / 自定义命令）", ExternalEditorService.DefaultEditorChoice());
+        var choice = await dialog.ShowDialog<string?>(this);
+        if (string.IsNullOrWhiteSpace(choice)) return;
+        try
+        {
+            if (vm.IsDirty)
+            {
+                await vm.SaveAsync();
+                if (vm.HasError) return;
+            }
+            StopExternalSession();
+            var session = await vm.StageExternalAsync();
+            _externalSession = session;
+            _externalCts = new CancellationTokenSource();
+            await ExternalEditorService.LaunchAsync(choice, session.TempFilePath);
+            vm.StatusMessage = $"外部编辑器已启动（{choice.Trim()}），正在监视临时文件…";
+            _ = MonitorExternalAsync(vm, session, _externalCts.Token);
+        }
+        catch (Exception ex)
+        {
+            StopExternalSession();
+            vm.ErrorMessage = "启动外部编辑失败：" + ex.Message;
+        }
+    }
+
+    private static async Task MonitorExternalAsync(FileEditorViewModel vm, ExternalEditorSession session, CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                if (!await session.WaitForChangeAsync(TimeSpan.FromMilliseconds(300), token)) continue;
+                var result = await session.ApplyAsync(force: false, token);
+                if (result.Kind == ExternalApplyKind.Applied)
+                {
+                    await vm.LoadAsync();
+                    vm.StatusMessage = result.Message;
+                }
+                else if (result.Kind == ExternalApplyKind.Conflict)
+                {
+                    vm.ErrorMessage = "外部编辑冲突：" + result.Message + " 可使用“重新载入”或“强制覆盖”处理。";
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex)
+        {
+            vm.ErrorMessage = "外部编辑监视失败：" + ex.Message;
+        }
+    }
+
+    private void StopExternalSession()
+    {
+        try { _externalCts?.Cancel(); } catch (Exception) { }
+        _externalCts?.Dispose();
+        _externalCts = null;
+        _externalSession?.Dispose();
+        _externalSession = null;
     }
 
     private void OnSelectRequested(int start, int length)

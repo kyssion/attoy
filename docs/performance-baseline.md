@@ -32,7 +32,7 @@ dotnet test Attoy.slnx --filter "FullyQualifiedName~PerformanceBaselineTests|Ful
 | SQLite 主机提交 | 100 次 / 8 ms |
 | MainWindowViewModel 构造 | 约 129 ms（S3-0 实测，含 15+ Catalog/页面 VM 初始化） |
 | Headless UI 冒烟 | `MainWindow` 渲染 + 导航 + 命令面板 + 截图帧，约 1 s |
-| 测试总数（S3-4 第八批后） | 481（默认 453 通过 + 28 跳过；夹具 480 通过 + 1 跳过） |
+| 测试总数（S3-4 第九批后） | 484（默认 456 通过 + 28 跳过；夹具 483 通过 + 1 跳过） |
 
 ## 后续扩展（S3 起）
 

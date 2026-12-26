@@ -400,6 +400,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
         StatusMessage = status;
     }
 
+    public Task<ExternalEditorSession> StageExternalAsync(CancellationToken cancellationToken = default) =>
+        ExternalEditorSession.StageAsync(_backend, _entry, cancellationToken);
+
     [RelayCommand]
     public async Task CompareWithDiskAsync()
     {
