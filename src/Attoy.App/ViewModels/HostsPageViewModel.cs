@@ -585,6 +585,9 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [RelayCommand]
     private void Refresh() => Reload();
 
+    /// <summary>Reloads the list after an external change (backup import / sync).</summary>
+    public void RefreshFromStore() => Reload();
+
     /// <summary>Import hosts from a file or folder, choosing a parser from the file name/extension/content.</summary>
     public void ImportFile(string path)
     {

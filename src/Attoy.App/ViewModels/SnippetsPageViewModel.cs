@@ -234,6 +234,9 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
     [RelayCommand]
     private void Refresh() => Reload();
 
+    /// <summary>Reloads the list after an external change (backup import / sync).</summary>
+    public void RefreshFromStore() => Reload();
+
     public void ImportFile(string path)
     {
         try

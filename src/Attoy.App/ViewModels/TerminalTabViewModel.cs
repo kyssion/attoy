@@ -10,6 +10,15 @@ public enum SplitOrientation
     Rows,
 }
 
+public enum TerminalPaneLayout
+{
+    Automatic,
+    Grid,
+    SingleColumn,
+    MainRight,
+    MainBottom,
+}
+
 public sealed partial class TerminalPaneViewModel : ObservableObject
 {
     public TerminalPaneViewModel(TerminalSessionViewModel session)
@@ -31,6 +40,8 @@ public sealed partial class TerminalTabViewModel : ObservableObject
 
     [ObservableProperty] private TerminalPaneViewModel? _activePane;
     [ObservableProperty] private SplitOrientation _splitOrientation = SplitOrientation.Columns;
+    [ObservableProperty] private TerminalPaneLayout _layout = TerminalPaneLayout.Automatic;
+    [ObservableProperty] private int _gridColumns = 2;
     [ObservableProperty] private bool _isMaximized;
     [ObservableProperty] private string? _colorTag;
     [ObservableProperty] private bool _isLocked;

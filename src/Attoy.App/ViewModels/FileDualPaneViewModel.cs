@@ -27,7 +27,7 @@ public sealed partial class FileDualPaneViewModel : ObservableObject
     private void NewLocalTab()
     {
         var initialPath = SelectedTab?.LocalBrowser.CurrentPath;
-        var tab = new FilePanelViewModel(initialPath, _queue);
+        var tab = new FilePanelViewModel(initialPath, _queue, SelectedTab?.BookmarkStore);
         if (SelectedTab is { } current)
         {
             tab.ApplyConflictPolicy(current.ConflictPolicyValue);

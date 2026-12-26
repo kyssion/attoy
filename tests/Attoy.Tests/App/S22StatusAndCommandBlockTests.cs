@@ -71,4 +71,31 @@ public sealed class TabActivityStatusTests
         Assert.IsFalse(session.HasCommandBlocks);
         Assert.IsNull(session.SelectedCommandBlock);
     }
+
+    [TestMethod]
+    public void Command_block_panel_supports_collapse_expand_and_status_summary()
+    {
+        var session = new FakeSession();
+        session.Feed("\u001b]133;C\a ok one\r\nok two\r\n\u001b]133;D;0\a");
+        session.Feed("\u001b]133;C\a bad output\r\n\u001b]133;D;7\a");
+        Assert.HasCount(2, session.CommandBlocks);
+        var ok = session.CommandBlocks[0];
+        var failed = session.CommandBlocks[1];
+        Assert.AreEqual("✓", ok.StatusGlyph);
+        Assert.AreEqual("✗", failed.StatusGlyph);
+        Assert.AreEqual("退出码 7", failed.ExitLabel);
+        Assert.AreEqual("成功", ok.ExitLabel);
+        StringAssert.Contains(ok.OutputSummary, "字符");
+        Assert.IsTrue(ok.IsExpanded);
+        Assert.AreEqual("折叠", ok.ToggleLabel);
+        ok.ToggleExpandedCommand.Execute(null);
+        Assert.IsFalse(ok.IsExpanded);
+        Assert.AreEqual("展开", ok.ToggleLabel);
+        session.CollapseAllCommandBlocks();
+        Assert.IsTrue(session.CommandBlocks.All(block => !block.IsExpanded));
+        session.ExpandAllCommandBlocks();
+        Assert.IsTrue(session.CommandBlocks.All(block => block.IsExpanded));
+        Assert.IsTrue(ok.HasOutput);
+        Assert.IsTrue(failed.HasOutput);
+    }
 }

@@ -1,10 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Attoy.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
+
+public sealed record EditorMatch(int Index, int Length, int Line);
 
 /// <summary>Built-in text editor over a local/SFTP backend with encoding preservation and conflict detection.</summary>
 public sealed partial class FileEditorViewModel : ObservableObject
@@ -15,9 +18,11 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private readonly int _maxBytes;
     private byte[] _originalBytes = [];
     private string _originalHash = string.Empty;
-    private DetectedTextFile _detected = new(new UTF8Encoding(false), 0, "UTF-8", "\n", false, false);
+    private DetectedTextFile _detected = new(new UTF8Encoding(false, true), 0, "UTF-8", "\n", false, false);
     private string _savedText = string.Empty;
     private bool _loading;
+    private bool _syncingEncoding;
+    private int _findCursor;
 
     public FileEditorViewModel(IFileBackend backend, FileEntry entry, int maxBytes = DefaultMaxBytes)
     {
@@ -29,29 +34,88 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public string FilePath => _entry.FullPath;
     public string FileName => _entry.Name;
     public string Title => "编辑 · " + FileName + (_backend.IsRemote ? "（远程）" : "（本地）");
+    public IReadOnlyList<string> EncodingOptions => TextFileCodec.EncodingNames;
 
     [ObservableProperty] private string _text = string.Empty;
     [ObservableProperty] private bool _isReadOnly;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private bool _hasConflict;
     [ObservableProperty] private string _encodingName = "UTF-8";
+    [ObservableProperty] private string _selectedEncoding = "UTF-8";
     [ObservableProperty] private string _newLineLabel = "LF";
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _errorMessage = string.Empty;
+    [ObservableProperty] private string _findText = string.Empty;
+    [ObservableProperty] private string _replaceText = string.Empty;
+    [ObservableProperty] private bool _caseSensitive;
+    [ObservableProperty] private bool _wholeWord;
+    [ObservableProperty] private bool _useRegex;
+    [ObservableProperty] private int _caretIndex;
+    [ObservableProperty] private int _selectionStart;
+    [ObservableProperty] private int _selectionEnd;
+
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public string LineCountText => $"{Text.Count(ch => ch == '\n') + 1} 行 · {EncodingName} · {NewLineLabel}";
+    public string CommentPrefix => Path.GetExtension(FileName).ToLowerInvariant() switch
+    {
+        ".cs" or ".c" or ".h" or ".cpp" or ".hpp" or ".java" or ".js" or ".ts" or ".tsx" or ".jsx" or ".go" or ".rs" or ".kt" or ".swift" or ".json" => "//",
+        ".sql" or ".lua" => "--",
+        _ => "#",
+    };
+
     public event Action? CloseRequested;
+    public event Action<int, int>? SelectRequested;
+    public event Action<int>? CaretRequested;
 
     partial void OnTextChanged(string value)
     {
         IsDirty = !IsReadOnly && !string.Equals(value, _savedText, StringComparison.Ordinal);
         OnPropertyChanged(nameof(LineCountText));
+        _findCursor = 0;
     }
     partial void OnEncodingNameChanged(string value) => OnPropertyChanged(nameof(LineCountText));
     partial void OnNewLineLabelChanged(string value) => OnPropertyChanged(nameof(LineCountText));
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
+    partial void OnFindTextChanged(string value) => _findCursor = 0;
+    partial void OnCaseSensitiveChanged(bool value) => _findCursor = 0;
+    partial void OnWholeWordChanged(bool value) => _findCursor = 0;
+    partial void OnUseRegexChanged(bool value) => _findCursor = 0;
+
+    partial void OnSelectedEncodingChanged(string value)
+    {
+        if (_syncingEncoding || string.IsNullOrWhiteSpace(value) ||
+            string.Equals(value, EncodingName, StringComparison.Ordinal)) return;
+        if (_originalBytes.Length == 0 || _detected.IsBinary) return;
+        try
+        {
+            var (detected, text) = TextFileCodec.DecodeAs(_originalBytes, value);
+            _detected = detected;
+            EncodingName = detected.EncodingName;
+            NewLineLabel = detected.NewLine == "\r\n" ? "CRLF" : detected.NewLine == "\r" ? "CR" : "LF";
+            _savedText = text;
+            Text = text;
+            IsDirty = false;
+            HasConflict = false;
+            ErrorMessage = string.Empty;
+            StatusMessage = $"已按 {detected.EncodingName} 重新解码。";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "切换编码失败：" + ex.Message;
+            _syncingEncoding = true;
+            SelectedEncoding = EncodingName;
+            _syncingEncoding = false;
+        }
+    }
+
+    public void UpdateCaret(int caretIndex, int selectionStart, int selectionEnd)
+    {
+        CaretIndex = Math.Clamp(caretIndex, 0, Text.Length);
+        SelectionStart = Math.Clamp(selectionStart, 0, Text.Length);
+        SelectionEnd = Math.Clamp(selectionEnd, 0, Text.Length);
+    }
 
     [RelayCommand]
     public async Task LoadAsync()
@@ -81,7 +145,10 @@ public sealed partial class FileEditorViewModel : ObservableObject
                 _originalBytes = bytes;
                 _originalHash = Convert.ToHexString(SHA256.HashData(bytes));
                 _detected = TextFileCodec.Detect(bytes);
+                _syncingEncoding = true;
                 EncodingName = _detected.EncodingName;
+                SelectedEncoding = _detected.EncodingName;
+                _syncingEncoding = false;
                 NewLineLabel = _detected.NewLine == "\r\n" ? "CRLF" : _detected.NewLine == "\r" ? "CR" : "LF";
                 if (_detected.IsBinary)
                 {
@@ -93,8 +160,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
                     ErrorMessage = string.Empty;
                     return;
                 }
-                Text = TextFileCodec.DecodeText(bytes, _detected);
-                _savedText = Text;
+                var decoded = TextFileCodec.DecodeText(bytes, _detected);
+                _savedText = decoded;
+                Text = decoded;
                 IsReadOnly = false;
                 IsDirty = false;
                 HasConflict = false;
@@ -155,11 +223,180 @@ public sealed partial class FileEditorViewModel : ObservableObject
             HasConflict = false;
             StatusMessage = $"已保存 {bytes.Length} 字节（{EncodingName}，{NewLineLabel}）。";
         }
+        catch (EncoderFallbackException ex)
+        {
+            ErrorMessage = "保存失败：" + ex.Message;
+        }
         catch (Exception ex)
         {
             ErrorMessage = "保存失败：" + ex.Message;
         }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
+    }
+
+    public IReadOnlyList<EditorMatch> FindAllMatches()
+    {
+        var query = FindText ?? string.Empty;
+        if (query.Length == 0) return [];
+        try
+        {
+            var regex = BuildRegex(query);
+            var result = new List<EditorMatch>();
+            foreach (Match match in regex.Matches(Text))
+            {
+                if (match.Length == 0) continue;
+                result.Add(new EditorMatch(match.Index, match.Length,
+                    EditorTextOperations.GetLineBounds(Text, match.Index).LineNumber));
+            }
+            return result;
+        }
+        catch (ArgumentException ex)
+        {
+            ErrorMessage = "查找表达式无效：" + ex.Message;
+            return [];
+        }
+    }
+
+    public bool FindNextMatch()
+    {
+        ErrorMessage = string.Empty;
+        if (string.IsNullOrEmpty(FindText))
+        {
+            StatusMessage = "请输入查找内容。";
+            return false;
+        }
+        var matches = FindAllMatches();
+        if (HasError) return false;
+        if (matches.Count == 0)
+        {
+            StatusMessage = "没有找到匹配项。";
+            return false;
+        }
+        var nextIndex = -1;
+        for (var i = 0; i < matches.Count; i++)
+        {
+            if (matches[i].Index < _findCursor) continue;
+            nextIndex = i;
+            break;
+        }
+        if (nextIndex < 0) nextIndex = 0;
+        var next = matches[nextIndex];
+        _findCursor = next.Index + next.Length;
+        if (_findCursor >= Text.Length) _findCursor = 0;
+        StatusMessage = $"匹配 {nextIndex + 1}/{matches.Count}（第 {next.Line} 行）";
+        SelectRequested?.Invoke(next.Index, next.Length);
+        return true;
+    }
+
+    public int ReplaceAllMatches()
+    {
+        ErrorMessage = string.Empty;
+        if (string.IsNullOrEmpty(FindText))
+        {
+            StatusMessage = "请输入查找内容。";
+            return 0;
+        }
+        var matches = FindAllMatches();
+        if (HasError) return 0;
+        if (matches.Count == 0)
+        {
+            StatusMessage = "没有找到匹配项。";
+            return 0;
+        }
+        string result;
+        try
+        {
+            if (UseRegex)
+            {
+                var regex = BuildRegex(FindText);
+                result = regex.Replace(Text, ReplaceText ?? string.Empty);
+            }
+            else
+            {
+                var builder = new StringBuilder(Text.Length);
+                var last = 0;
+                foreach (var match in matches)
+                {
+                    builder.Append(Text, last, match.Index - last);
+                    builder.Append(ReplaceText ?? string.Empty);
+                    last = match.Index + match.Length;
+                }
+                builder.Append(Text, last, Text.Length - last);
+                result = builder.ToString();
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            ErrorMessage = "替换表达式无效：" + ex.Message;
+            return 0;
+        }
+        var count = matches.Count;
+        Text = result;
+        _findCursor = 0;
+        StatusMessage = $"已替换 {count} 处。";
+        return count;
+    }
+
+    private Regex BuildRegex(string pattern)
+    {
+        var expression = UseRegex ? pattern : Regex.Escape(pattern);
+        if (WholeWord) expression = $@"(?<![\p{{L}}\p{{N}}_]){expression}(?![\p{{L}}\p{{N}}_])";
+        var options = RegexOptions.CultureInvariant | (CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
+        return new Regex(expression, options);
+    }
+
+    [RelayCommand]
+    private void FindNext() => FindNextMatch();
+
+    [RelayCommand]
+    private void ReplaceAll() => ReplaceAllMatches();
+
+    [RelayCommand]
+    private void DuplicateLine()
+    {
+        if (IsReadOnly) return;
+        ApplyLineChange(EditorTextOperations.DuplicateLine(Text, CaretIndex), "已复制当前行。");
+    }
+
+    [RelayCommand]
+    private void DeleteLine()
+    {
+        if (IsReadOnly) return;
+        ApplyLineChange(EditorTextOperations.DeleteLine(Text, CaretIndex), "已删除当前行。");
+    }
+
+    [RelayCommand]
+    private void MoveLineUp()
+    {
+        if (IsReadOnly) return;
+        ApplyLineChange(EditorTextOperations.MoveLine(Text, CaretIndex, -1), "已上移当前行。");
+    }
+
+    [RelayCommand]
+    private void MoveLineDown()
+    {
+        if (IsReadOnly) return;
+        ApplyLineChange(EditorTextOperations.MoveLine(Text, CaretIndex, 1), "已下移当前行。");
+    }
+
+    [RelayCommand]
+    private void ToggleComment()
+    {
+        if (IsReadOnly) return;
+        var start = SelectionEnd > SelectionStart ? SelectionStart : CaretIndex;
+        var end = SelectionEnd > SelectionStart ? SelectionEnd : CaretIndex;
+        ApplyLineChange(EditorTextOperations.ToggleComment(Text, start, end, CommentPrefix), "已切换行注释。");
+    }
+
+    private void ApplyLineChange(EditorTextChange change, string status)
+    {
+        ErrorMessage = string.Empty;
+        Text = change.Text;
+        CaretIndex = Math.Clamp(change.CaretIndex, 0, Text.Length);
+        SelectionStart = CaretIndex;
+        SelectionEnd = CaretIndex;
+        CaretRequested?.Invoke(CaretIndex);
+        StatusMessage = status;
     }
 
     [RelayCommand]

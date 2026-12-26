@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 
 namespace Attoy.App.Views;
 
@@ -42,9 +43,12 @@ public sealed class AiAuditWindow : Window
             Refresh();
             _status.Text = "已清空本地 AI 审计。";
         };
+        var export = new Button { Content = "导出…" };
+        export.Click += async (_, _) => await ExportAsync();
         var close = new Button { Content = "关闭" };
         close.Click += (_, _) => Close();
         buttons.Children.Add(refresh);
+        buttons.Children.Add(export);
         buttons.Children.Add(clear);
         buttons.Children.Add(close);
         top.Children.Add(buttons);
@@ -68,7 +72,28 @@ public sealed class AiAuditWindow : Window
         _list.ItemsSource = entries.Select(Format).ToList();
         _status.Text = entries.Count == 0
             ? "还没有 AI 工具调用审计记录。"
-            : $"显示最近 {entries.Count} 条本地审计记录（最多保留 2000 条）。";
+            : $"显示最近 {entries.Count} 条本地审计记录（最多 2000 条，保留 30 天）。";
+    }
+
+    private async Task ExportAsync()
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "导出 AI 工具审计",
+            SuggestedFileName = $"attoy-ai-audit-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl",
+            DefaultExtension = "jsonl",
+        });
+        var path = file?.TryGetLocalPath();
+        if (string.IsNullOrEmpty(path)) return;
+        try
+        {
+            _log.ExportToFile(path);
+            _status.Text = "已导出脱敏审计：" + path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _status.Text = "导出失败：" + ex.Message;
+        }
     }
 
     private static string Format(AiAuditEntry entry)

@@ -3,15 +3,54 @@
              xmlns:vm="using:Attoy.App.ViewModels"
              x:Class="Attoy.App.Views.FileBrowserView"
              x:DataType="vm:FileBrowserViewModel">
-  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
-    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="0,0,0,6">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" Margin="0,0,0,6">
       <Button Content="←" Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" Padding="7,2" ToolTip.Tip="后退" />
       <Button Grid.Column="1" Content="→" Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}" Padding="7,2" Margin="4,0,0,0" ToolTip.Tip="前进" />
-      <TextBox Grid.Column="2" Text="{Binding PathInput, Mode=TwoWay}" KeyDown="OnPathKeyDown" PlaceholderText="路径，回车跳转" Margin="4,0,0,0" />
+      <Grid Grid.Column="2" Margin="4,0,0,0">
+        <TextBox Text="{Binding PathInput, Mode=TwoWay}" KeyDown="OnPathKeyDown" PlaceholderText="路径，回车跳转"
+                 IsVisible="{Binding !ShowBreadcrumb}" />
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                      IsVisible="{Binding ShowBreadcrumb}">
+          <ItemsControl ItemsSource="{Binding Breadcrumbs}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="2" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FileBreadcrumb">
+                <Button Content="{Binding Name}" Click="OnBreadcrumbClick" FontSize="11" Padding="6,2"
+                        ToolTip.Tip="{Binding Path}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
       <Button Grid.Column="3" Content="↑" Command="{Binding UpCommand}" Margin="4,0,0,0" ToolTip.Tip="上级目录" />
       <Button Grid.Column="4" Content="刷新" Command="{Binding RefreshCommand}" Margin="4,0,0,0" />
+      <Button Grid.Column="5" Content="{Binding BreadcrumbToggleLabel}" Command="{Binding ToggleBreadcrumbCommand}"
+              Margin="4,0,0,0" FontSize="11" Padding="6,2" ToolTip.Tip="在路径输入与面包屑导航之间切换" />
     </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,6">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,6">
+      <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding SelectedPlace, Mode=TwoWay}"
+                PlaceholderText="位置 / 书签" HorizontalAlignment="Stretch">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:FilePlaceItem">
+            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Button Grid.Column="1" Content="前往" Command="{Binding GoToSelectedPlaceCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="前往所选位置或书签" />
+      <Button Grid.Column="2" Content="☆ 收藏" Click="OnAddBookmark" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="把当前目录保存为位置书签（本地保存）" />
+      <Button Grid.Column="3" Content="移除" Command="{Binding RemoveSelectedBookmarkCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="移除所选收藏位置书签" />
+      <Button Grid.Column="4" Content="{Binding TreeToggleLabel}" Command="{Binding ToggleTreeCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="显示或隐藏懒加载目录树（双击目录节点跳转）" />
+    </Grid>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,6">
       <TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="筛选名称或权限" />
       <CheckBox Grid.Column="1" Content="隐藏文件" IsChecked="{Binding ShowHidden, Mode=TwoWay}" Margin="6,0,0,0" />
       <Button Grid.Column="2" Content="子文件夹" Command="{Binding SearchSubfoldersCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
@@ -19,30 +58,59 @@
       <Button Grid.Column="3" Content="{Binding SortLabel}" Command="{Binding CycleSortCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0" />
       <Button Grid.Column="4" Content="{Binding SortDirectionLabel}" Command="{Binding ToggleSortDirectionCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0" />
     </Grid>
-    <TextBlock Grid.Row="1" Text="{Binding SearchStatus}" IsVisible="{Binding HasSearchStatus}"
+    <TextBlock Grid.Row="2" Text="{Binding SearchStatus}" IsVisible="{Binding HasSearchStatus}"
                FontSize="10" Opacity="0.65" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,4,0" />
-    <ListBox Grid.Row="2" x:Name="EntriesList" ItemsSource="{Binding FilteredEntries}" SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
-             SelectionMode="Multiple" SelectionChanged="OnEntriesSelectionChanged"
-             Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
-             DragDrop.AllowDrop="True" DragDrop.DragOver="OnDragOver" DragDrop.Drop="OnDrop"
-             PointerPressed="OnEntryPointerPressed" PointerMoved="OnEntryPointerMoved" PointerReleased="OnEntryPointerReleased"
-             DoubleTapped="OnEntryDoubleTapped">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:FileEntryItem">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
-            <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" />
-            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Entry.FullPath}" />
-            <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="11" Opacity="0.6" Margin="8,0" />
-            <TextBlock Grid.Column="3" Text="{Binding Permissions}" FontSize="11" Opacity="0.45" FontFamily="monospace" />
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,*">
+      <Border Grid.Column="0" Width="168" IsVisible="{Binding IsTreeVisible}" CornerRadius="6" Padding="4"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+            <TextBlock Text="目录树" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="刷新" Command="{Binding RefreshTreeCommand}" FontSize="10" Padding="5,1" />
           </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-    <TextBlock Grid.Row="2" Text="{Binding EmptyText}" IsVisible="{Binding !HasEntries}"
-               HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.55" FontSize="12" />
-    <StackPanel Grid.Row="3" Spacing="4" Margin="0,6,0,0">
+          <TreeView x:Name="DirectoryTree" ItemsSource="{Binding TreeRoots}"
+                    Background="Transparent" BorderThickness="0"
+                    DoubleTapped="OnTreeDoubleTapped">
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate x:DataType="vm:FileTreeNodeViewModel" ItemsSource="{Binding Children}">
+                <TextBlock Text="{Binding Name}" FontSize="11" ToolTip.Tip="{Binding FullPath}" />
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+        </DockPanel>
+      </Border>
+      <Grid Grid.Column="1">
+        <ListBox x:Name="EntriesList" ItemsSource="{Binding FilteredEntries}" SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+                 SelectionMode="Multiple" SelectionChanged="OnEntriesSelectionChanged"
+                 Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                 DragDrop.AllowDrop="True" DragDrop.DragOver="OnDragOver" DragDrop.Drop="OnDrop"
+                 PointerPressed="OnEntryPointerPressed" PointerMoved="OnEntryPointerMoved" PointerReleased="OnEntryPointerReleased"
+                 DoubleTapped="OnEntryDoubleTapped">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <VirtualizingStackPanel />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:FileEntryItem">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
+                <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Entry.FullPath}" />
+                <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="11" Opacity="0.6" Margin="8,0" />
+                <TextBlock Grid.Column="3" Text="{Binding Permissions}" FontSize="11" Opacity="0.45" FontFamily="monospace" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding !HasEntries}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.55" FontSize="12" />
+      </Grid>
+    </Grid>
+    <StackPanel Grid.Row="4" Spacing="4" Margin="0,6,0,0">
       <StackPanel Orientation="Horizontal" Spacing="4">
         <Button Content="编辑" Click="OnEdit" FontSize="12" Padding="8,3" />
+        <Button Content="新建文件" Click="OnNewFile" FontSize="12" Padding="8,3" />
         <Button Content="新建目录" Click="OnNewFolder" FontSize="12" Padding="8,3" />
         <Button Content="重命名" Click="OnRename" FontSize="12" Padding="8,3" />
         <Button Content="删除" Click="OnDelete" FontSize="12" Padding="8,3" />
@@ -52,14 +120,27 @@
         <Button Content="剪切" Command="{Binding CutSelectionCommand}" FontSize="12" Padding="8,3" />
         <Button Content="粘贴" Command="{Binding PasteCommand}" FontSize="12" Padding="8,3" />
         <Button Content="全选" Command="{Binding SelectAllCommand}" FontSize="12" Padding="8,3" />
+        <Button Content="属性" Click="OnProperties" FontSize="12" Padding="8,3" />
         <Button Content="权限…" Click="OnPermissions" FontSize="12" Padding="8,3" />
         <Button Content="属主…" Click="OnOwner" FontSize="12" Padding="8,3" />
         <TextBlock Text="{Binding SelectionText}" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
       </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="4">
+        <Button Content="压缩…" Click="OnCompress" FontSize="12" Padding="8,3"
+                ToolTip.Tip="把所选条目压缩为 tar.gz 或 zip（本地/服务器端完成，缺少远端工具时直接报错）" />
+        <Button Content="解压…" Click="OnExtract" FontSize="12" Padding="8,3"
+                ToolTip.Tip="把所选压缩包解压到同目录下的新文件夹（tar.gz/zip）" />
+      </StackPanel>
     </StackPanel>
-    <StackPanel Grid.Row="4" Spacing="2" Margin="0,4,0,0">
+    <StackPanel Grid.Row="5" Spacing="2" Margin="0,4,0,0">
       <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" FontSize="11" TextWrapping="Wrap"
                  IsVisible="{Binding HasError}" />
+      <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasErrorDetail}">
+        <TextBlock Text="{Binding ErrorDetail}" Foreground="#B91C1C" FontSize="10" Opacity="0.85"
+                   FontFamily="monospace" TextWrapping="Wrap" MaxHeight="96" />
+        <Button Grid.Column="1" Content="复制" Click="OnCopyError" FontSize="10" Padding="5,1"
+                VerticalAlignment="Top" Margin="6,0,0,0" />
+      </Grid>
       <TextBlock Text="{Binding StatusMessage}" Foreground="#16A34A" FontSize="11" TextWrapping="Wrap" />
     </StackPanel>
   </Grid>

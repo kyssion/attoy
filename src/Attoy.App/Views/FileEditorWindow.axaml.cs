@@ -1,20 +1,18 @@
 using Attoy.App.ViewModels;
+using Avalonia;
 using Avalonia.Controls;
 
 namespace Attoy.App.Views;
 
 public partial class FileEditorWindow : Window
 {
+    private FileEditorViewModel? _viewModel;
+
     public FileEditorWindow()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) =>
-        {
-            if (DataContext is FileEditorViewModel vm)
-            {
-                vm.CloseRequested += Close;
-            }
-        };
+        DataContextChanged += (_, _) => AttachViewModel();
+        EditorBox.PropertyChanged += OnEditorPropertyChanged;
         Closing += async (_, e) =>
         {
             if (DataContext is not FileEditorViewModel { IsDirty: true } vm) return;
@@ -23,4 +21,47 @@ public partial class FileEditorWindow : Window
             if (await confirm.ShowDialog<bool>(this)) Close();
         };
     }
+
+    private void AttachViewModel()
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.CloseRequested -= Close;
+            _viewModel.SelectRequested -= OnSelectRequested;
+            _viewModel.CaretRequested -= OnCaretRequested;
+        }
+        _viewModel = DataContext as FileEditorViewModel;
+        if (_viewModel is null) return;
+        _viewModel.CloseRequested += Close;
+        _viewModel.SelectRequested += OnSelectRequested;
+        _viewModel.CaretRequested += OnCaretRequested;
+        UpdateViewModelCaret();
+    }
+
+    private void OnSelectRequested(int start, int length)
+    {
+        EditorBox.SelectionStart = start;
+        EditorBox.SelectionEnd = start + length;
+        EditorBox.CaretIndex = start + length;
+        EditorBox.Focus();
+    }
+
+    private void OnCaretRequested(int index)
+    {
+        EditorBox.CaretIndex = index;
+        EditorBox.SelectionStart = index;
+        EditorBox.SelectionEnd = index;
+        EditorBox.Focus();
+    }
+
+    private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == TextBox.CaretIndexProperty ||
+            e.Property == TextBox.SelectionStartProperty ||
+            e.Property == TextBox.SelectionEndProperty)
+            UpdateViewModelCaret();
+    }
+
+    private void UpdateViewModelCaret() =>
+        _viewModel?.UpdateCaret(EditorBox.CaretIndex, EditorBox.SelectionStart, EditorBox.SelectionEnd);
 }

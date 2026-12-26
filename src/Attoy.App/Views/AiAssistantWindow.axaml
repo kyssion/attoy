@@ -21,6 +21,23 @@
       </ComboBox>
       <Button Grid.Column="4" Content="清空对话" Command="{Binding ClearCommand}" />
     </Grid>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,160,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,8"
+          IsVisible="{Binding HasConversationHistory}">
+      <TextBlock Text="会话" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding Conversations}" SelectedItem="{Binding SelectedConversation, Mode=TwoWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AiConversationItem"><TextBlock Text="{Binding Summary}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Grid.Column="2" Text="标题" VerticalAlignment="Center" />
+      <TextBox Grid.Column="3" Text="{Binding ConversationTitle, Mode=TwoWay}" />
+      <Button Grid.Column="4" Content="新建" Command="{Binding NewConversationCommand}" />
+      <Button Grid.Column="5" Content="保存标题" Command="{Binding RenameConversationCommand}" />
+      <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4">
+        <Button Content="复制" Command="{Binding CopyConversationCommand}" />
+        <Button Content="删除" Command="{Binding DeleteConversationCommand}" />
+      </StackPanel>
+    </Grid>
     <Border DockPanel.Dock="Top" IsVisible="{Binding IsAgentSwitchConfirming}" Padding="10" CornerRadius="6" Margin="0,0,0,8"
             Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
       <StackPanel Spacing="6">
@@ -33,10 +50,35 @@
       </StackPanel>
     </Border>
     <TextBlock DockPanel.Dock="Top" Text="{Binding ModeHint}" FontSize="11" Opacity="0.65" Margin="0,0,0,4" TextWrapping="Wrap" />
-    <TextBlock DockPanel.Dock="Top" Text="{Binding ContextStatus}" FontSize="11" Opacity="0.55" Margin="0,0,0,6" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding ContextStatus}" FontSize="11" Opacity="0.55" Margin="0,0,0,2" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding MentionHint}" IsVisible="{Binding HasMentionHint}"
+               FontSize="11" Opacity="0.55" Margin="0,0,0,6" TextWrapping="Wrap" />
     <Border DockPanel.Dock="Bottom" Padding="0,8,0,0">
       <StackPanel Spacing="6">
         <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="添加附件" Click="OnAttachClick" />
+          <Button Content="清除附件" Command="{Binding ClearAttachmentsCommand}" IsVisible="{Binding HasAttachments}" />
+          <TextBlock Text="{Binding AttachmentsHint}" IsVisible="{Binding HasAttachments}"
+                     VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Attachments}" IsVisible="{Binding HasAttachments}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AiAttachmentItem">
+              <Border Margin="0,0,8,4" Padding="8,3" CornerRadius="4"
+                      Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}">
+                <TextBlock Text="{Binding Summary}" FontSize="11" />
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                   Text="附件仅保存在本机会话历史中；文本上限 256 KiB（超长截断为 12000 字），图片上限 5 MiB（png/jpeg/gif/webp）；本机 CLI 暂不支持图片附件。附件不会自动上传到远程主机（上传使用 sftp_upload 工具）。" />
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
           <TextBox Grid.Column="0" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="160"
                    Text="{Binding InputText, Mode=TwoWay}" PlaceholderText="{Binding InputPlaceholder}" />
@@ -51,6 +93,8 @@
         <DataTemplate x:DataType="vm:AiChatMessageView">
           <StackPanel Spacing="3" Margin="4,6">
             <TextBlock Text="{Binding Header}" FontWeight="SemiBold" FontSize="12" />
+            <TextBlock Text="{Binding AttachmentsLabel}" IsVisible="{Binding HasAttachments}"
+                       FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
             <TextBlock Text="{Binding Content}" TextWrapping="Wrap" FontSize="13" />
           </StackPanel>
         </DataTemplate>

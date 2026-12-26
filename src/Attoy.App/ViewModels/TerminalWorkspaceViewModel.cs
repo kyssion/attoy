@@ -37,7 +37,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     private bool _filePanelInitialized;
     private AppLaunchOptions? _pendingLaunch;
 
-    public FilePanelViewModel FilePanel { get; } = new();
+    public FilePanelViewModel FilePanel { get; }
     public RemoteStatsViewModel MonitorPanel { get; } = new();
     [ObservableProperty] private bool _isMonitorPanelOpen;
     [ObservableProperty] private double _monitorPanelWidth = 320;
@@ -46,6 +46,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     public event Action<TerminalSessionViewModel>? SessionCreated;
     public event Action? OpenDualPaneRequested;
     public event Action? ProcessManagerRequested;
+    public event Action? OpenTransferCenterRequested;
     public event Action? BroadcastTargetsRequested;
     public event Action? NewTabPickerRequested;
     public event Action<TerminalSessionViewModel>? BellRequested;
@@ -141,9 +142,10 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         TabStripOrientation = string.Equals(orientation, "vertical", StringComparison.OrdinalIgnoreCase) ? "Vertical" : "Horizontal";
     }
 
-    public TerminalWorkspaceViewModel(AppLaunchOptions? launch = null)
+    public TerminalWorkspaceViewModel(AppLaunchOptions? launch = null, FileBookmarkStore? bookmarkStore = null, TransferHistoryStore? transferHistory = null)
     {
         _pendingLaunch = launch;
+        FilePanel = new FilePanelViewModel(bookmarkStore: bookmarkStore, historyStore: transferHistory);
         Tabs.CollectionChanged += OnTabsChanged;
     }
 
@@ -214,6 +216,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     [RelayCommand]
     private void OpenProcessManager() => ProcessManagerRequested?.Invoke();
+
+    [RelayCommand]
+    private void OpenTransferCenter() => OpenTransferCenterRequested?.Invoke();
 
     public Task RefreshFilePanelAsync() => FilePanel.AttachAsync(SelectedSession);
 
@@ -291,7 +296,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         bool isLocked,
         bool select,
         double columnRatio = 0.5,
-        double rowRatio = 0.5)
+        double rowRatio = 0.5,
+        TerminalPaneLayout layout = TerminalPaneLayout.Automatic,
+        int gridColumns = 2)
     {
         if (sessions.Count == 0) throw new ArgumentException("At least one session is required", nameof(sessions));
         foreach (var session in sessions)
@@ -304,6 +311,8 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         }
         var tab = new TerminalTabViewModel(sessions[0]);
         tab.SplitOrientation = orientation;
+        tab.Layout = layout;
+        tab.GridColumns = Math.Clamp(gridColumns, 1, 4);
         tab.IsMaximized = isMaximized;
         tab.ColorTag = colorTag;
         tab.IsLocked = isLocked;
@@ -394,12 +403,17 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             launch = _pendingLaunch;
             _pendingLaunch = null;
         }
-        if (!string.IsNullOrWhiteSpace(shellId))
-            launch = (launch ?? new AppLaunchOptions()) with { LocalShell = shellId };
-        var session = new LocalTerminalViewModel(Preferences, launch);
+        var session = CreateLocalSession(launch, shellId);
         AddTab(session, select);
         _ = session.StartAsync();
         return session;
+    }
+
+    public LocalTerminalViewModel CreateLocalSession(AppLaunchOptions? launch, string? shellId = null)
+    {
+        if (!string.IsNullOrWhiteSpace(shellId))
+            launch = (launch ?? new AppLaunchOptions()) with { LocalShell = shellId };
+        return new LocalTerminalViewModel(Preferences, launch);
     }
 
     [RelayCommand]
@@ -408,35 +422,21 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     public SessionState CaptureSessionState()
     {
         var tabs = new List<SessionTabState>();
+        var selected = -1;
         foreach (var tab in Tabs)
         {
-            var panes = new List<SessionPaneState>();
-            foreach (var pane in tab.Panes)
-            {
-                if (pane.Session is SshTerminalViewModel ssh)
-                {
-                    panes.Add(new SessionPaneState("ssh", HostId: ssh.HostId, Title: ssh.CustomTitle));
-                }
-                else if (pane.Session is LocalTerminalViewModel local)
-                {
-                    panes.Add(new SessionPaneState("local",
-                        ShellId: local.LaunchOptions?.LocalShell,
-                        Directory: local.LaunchOptions?.Directory,
-                        Title: local.CustomTitle));
-                }
-            }
-            if (panes.Count == 0) continue;
-            var activeIndex = tab.ActivePane is null ? 0 : tab.Panes.IndexOf(tab.ActivePane);
+            if (tab.Panes.All(pane => pane.Session.IsSensitive)) continue;
+            if (ReferenceEquals(tab, SelectedTab)) selected = tabs.Count;
             tabs.Add(CaptureTabState(tab));
         }
-        var selected = SelectedTab is null ? -1 : Tabs.IndexOf(SelectedTab);
         return new SessionState(tabs, selected);
     }
 
     public SessionTabState CaptureTabState(TerminalTabViewModel tab)
     {
+        var included = tab.Panes.Where(pane => !pane.Session.IsSensitive).ToList();
         var panes = new List<SessionPaneState>();
-        foreach (var pane in tab.Panes)
+        foreach (var pane in included)
         {
             if (pane.Session is SshTerminalViewModel ssh)
                 panes.Add(new SessionPaneState("ssh", HostId: ssh.HostId, Title: ssh.CustomTitle));
@@ -444,7 +444,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
                 panes.Add(new SessionPaneState("local", ShellId: local.LaunchOptions?.LocalShell,
                     Directory: local.LaunchOptions?.Directory, Title: local.CustomTitle));
         }
-        var activeIndex = tab.ActivePane is null ? 0 : tab.Panes.IndexOf(tab.ActivePane);
+        var activeIndex = tab.ActivePane is null || tab.ActivePane.Session.IsSensitive
+            ? 0
+            : Math.Max(0, included.IndexOf(tab.ActivePane));
         return new SessionTabState(
             panes,
             activeIndex,
@@ -453,7 +455,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             tab.SplitOrientation.ToString(),
             tab.IsMaximized,
             tab.ColumnRatio,
-            tab.RowRatio);
+            tab.RowRatio,
+            tab.Layout.ToString(),
+            tab.GridColumns);
     }
 
     public void RequestMoveTabToNewWindow(TerminalTabViewModel tab)

@@ -25,6 +25,7 @@ public sealed record AiAuditEntry(
 public sealed class AiAuditLog
 {
     public const int DefaultMaxEntries = 2000;
+    public static readonly TimeSpan DefaultRetention = TimeSpan.FromDays(30);
     private static readonly Regex QuotedSecret = new(
         "(?i)(\"?(?:password|passwd|pwd|token|secret|passphrase|api[_-]?key)\"?'?\\s*[:=]\\s*)\"[^\"]*\"",
         RegexOptions.Compiled);
@@ -35,13 +36,18 @@ public sealed class AiAuditLog
 
     private readonly string _path;
     private readonly int _maxEntries;
+    private readonly TimeSpan _retention;
+    private readonly Func<DateTimeOffset> _now;
     private readonly object _sync = new();
 
-    public AiAuditLog(string path, int maxEntries = DefaultMaxEntries)
+    public AiAuditLog(string path, int maxEntries = DefaultMaxEntries, TimeSpan? retention = null, Func<DateTimeOffset>? now = null)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("audit path is required", nameof(path));
         _path = path;
         _maxEntries = Math.Max(1, maxEntries);
+        _retention = retention ?? DefaultRetention;
+        if (_retention <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(retention), "retention must be positive");
+        _now = now ?? (() => DateTimeOffset.UtcNow);
     }
 
     public string FilePath => _path;
@@ -57,7 +63,7 @@ public sealed class AiAuditLog
     {
         var args = string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson;
         var entry = new AiAuditEntry(
-            DateTimeOffset.UtcNow,
+            _now(),
             tool ?? string.Empty,
             risk,
             approved,
@@ -109,13 +115,81 @@ public sealed class AiAuditLog
         }
     }
 
+    /// <summary>Drops entries older than the retention window and beyond maxEntries; returns removed count.</summary>
+    public int Prune(DateTimeOffset? now = null)
+    {
+        lock (_sync)
+        {
+            if (!File.Exists(_path)) return 0;
+            var cutoff = (now ?? _now()) - _retention;
+            try
+            {
+                var lines = File.ReadAllLines(_path);
+                var kept = new List<string>();
+                var removed = 0;
+                foreach (var line in lines)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    try
+                    {
+                        var entry = JsonSerializer.Deserialize<AiAuditEntry>(line, AttoyJson.Options);
+                        if (entry is null || entry.Timestamp < cutoff) { removed++; continue; }
+                        kept.Add(line);
+                    }
+                    catch (JsonException)
+                    {
+                        removed++;
+                    }
+                }
+                if (kept.Count > _maxEntries)
+                {
+                    removed += kept.Count - _maxEntries;
+                    kept = kept[^_maxEntries..];
+                }
+                if (removed > 0)
+                    File.WriteAllLines(_path, kept, new UTF8Encoding(false));
+                return removed;
+            }
+            catch (IOException) { return 0; }
+        }
+    }
+
+    public void ExportToFile(string destination)
+    {
+        if (string.IsNullOrWhiteSpace(destination)) throw new ArgumentException("destination path is required", nameof(destination));
+        lock (_sync)
+        {
+            var full = Path.GetFullPath(destination);
+            var dir = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            if (File.Exists(_path))
+                File.WriteAllBytes(full, File.ReadAllBytes(_path));
+            else
+                File.WriteAllBytes(full, []);
+        }
+    }
+
     private void TrimLocked()
     {
         try
         {
+            if (!File.Exists(_path)) return;
+            var cutoff = _now() - _retention;
             var lines = File.ReadAllLines(_path);
-            if (lines.Length <= _maxEntries) return;
-            File.WriteAllLines(_path, lines[^_maxEntries..], new UTF8Encoding(false));
+            var kept = new List<string>(lines.Length);
+            foreach (var line in lines)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                try
+                {
+                    var entry = JsonSerializer.Deserialize<AiAuditEntry>(line, AttoyJson.Options);
+                    if (entry is not null && entry.Timestamp >= cutoff) kept.Add(line);
+                }
+                catch (JsonException) { }
+            }
+            if (kept.Count > _maxEntries) kept = kept[^_maxEntries..];
+            if (kept.Count != lines.Length)
+                File.WriteAllLines(_path, kept, new UTF8Encoding(false));
         }
         catch (IOException) { }
     }

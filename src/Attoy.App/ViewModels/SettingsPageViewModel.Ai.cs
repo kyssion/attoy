@@ -1,0 +1,395 @@
+using Attoy.Ai;
+using Attoy.App.Services;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Attoy.App.ViewModels;
+
+public sealed partial class SettingsPageViewModel
+{
+    private readonly Dictionary<string, AiCliAuthResult> _aiCliAuthResults = new(StringComparer.Ordinal);
+
+    public IReadOnlyList<AiProviderPreset> AiProviderPresets => Attoy.Ai.AiProviderPresets.All;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiProviderPreset? _selectedAiPreset;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiTransferRoot = string.Empty;
+    public bool IsAiCliKindSelected => SelectedAiProviderKind.Value == AiProviderKind.LocalCli;
+    public bool IsHttpAiProviderSelected => !IsAiCliKindSelected;
+    public bool HasAiCliStatus => !string.IsNullOrWhiteSpace(AiCliStatusMessage);
+
+    partial void OnAiCliStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasAiCliStatus));
+
+    private void InitializeAiTransfer()
+    {
+        _loading = true;
+        try { AiTransferRoot = _settings.GetString("ai_transfer_root"); }
+        catch (Exception) { AiTransferRoot = string.Empty; }
+        finally { _loading = false; }
+    }
+
+    partial void OnAiTransferRootChanged(string value)
+    {
+        if (_loading) return;
+        SaveSetting("ai_transfer_root", (value ?? string.Empty).Trim(), "已保存 AI 本机传输根目录。");
+    }
+
+    private void InitializeAiCliAdapters()
+    {
+        _loading = true;
+        try
+        {
+            AiCliAdapterOptions.Clear();
+            foreach (var adapter in Attoy.Ai.AiCliAdapters.All)
+                AiCliAdapterOptions.Add(new AiCliAdapterOption(adapter.Id, adapter.Name, adapter.Program, adapter.Description));
+            RefreshAiCliItems();
+            SelectedAiCliAdapter = AiCliAdapterOptions.FirstOrDefault();
+            UpdateAiCliSelectionStatus();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void RefreshAiCliItems()
+    {
+        DetectedCliAdapters.Clear();
+        foreach (var adapter in Attoy.Ai.AiCliAdapters.All)
+        {
+            var discovery = AiCliDiscovery.Discover(adapter.Id);
+            var auth = _aiCliAuthResults.TryGetValue(adapter.Id, out var result) ? AuthSummary(result.State) : "未检查";
+            DetectedCliAdapters.Add(new AiCliAdapterStatusItem(
+                adapter.Id, adapter.Name, adapter.Program, discovery.ExecutablePath, discovery.Installed, auth));
+        }
+    }
+
+    private static string AuthSummary(AiCliAuthState state) => state switch
+    {
+        AiCliAuthState.Configured => "已登录",
+        AiCliAuthState.SignedOut => "未登录",
+        AiCliAuthState.Failed => "检查失败",
+        _ => "未知/未检查",
+    };
+
+    private void UpdateAiCliSelectionStatus()
+    {
+        if (SelectedAiCliAdapter is not { } adapter)
+        {
+            AiCliStatusMessage = "请选择本机 CLI 适配器。";
+            return;
+        }
+        AiCliDiscoveryResult discovery;
+        try { discovery = AiCliDiscovery.Discover(adapter.Id, AiCliPath); }
+        catch (Exception ex)
+        {
+            AiCliStatusMessage = "检测本机 CLI 失败：" + ex.Message;
+            return;
+        }
+        var auth = _aiCliAuthResults.TryGetValue(adapter.Id, out var result) ? result.Message : "尚未检查登录状态。";
+        AiCliStatusMessage = discovery.Installed
+            ? $"{adapter.Name}：已发现 {discovery.ExecutablePath}；认证：{auth}"
+            : $"{adapter.Name}：{discovery.Message} 认证：{auth}";
+    }
+
+    partial void OnSelectedAiProviderKindChanged(AiProviderKindOption value)
+    {
+        OnPropertyChanged(nameof(IsAiCliKindSelected));
+        OnPropertyChanged(nameof(IsHttpAiProviderSelected));
+        if (!_loading) UpdateAiCliSelectionStatus();
+    }
+
+    partial void OnSelectedAiCliAdapterChanged(AiCliAdapterOption? value)
+    {
+        if (_loading) return;
+        UpdateAiCliSelectionStatus();
+    }
+
+    partial void OnAiCliPathChanged(string value)
+    {
+        if (_loading) return;
+        UpdateAiCliSelectionStatus();
+    }
+
+    [RelayCommand]
+    private void RefreshAiCliDiscovery()
+    {
+        RefreshAiCliItems();
+        UpdateAiCliSelectionStatus();
+        AiCliStatusMessage = "已刷新本机 CLI 检测。" + AiCliStatusMessage;
+    }
+
+    [RelayCommand]
+    private async Task CheckAiCliAuthAsync()
+    {
+        if (SelectedAiCliAdapter is not { } adapter)
+        {
+            AiCliStatusMessage = "请选择要检查认证状态的本机 CLI。";
+            return;
+        }
+        var id = adapter.Id;
+        var path = AiCliPath;
+        AiCliStatusMessage = $"正在检查 {adapter.Name} 的登录状态…";
+        var result = await AiCliAuthChecker.CheckAsync(id, path, TimeSpan.FromSeconds(5));
+        _aiCliAuthResults[id] = result;
+        RefreshAiCliItems();
+        UpdateAiCliSelectionStatus();
+    }
+
+    [RelayCommand]
+    private void OpenAiCliLoginTerminal()
+    {
+        if (SelectedAiCliAdapter is not { } adapter)
+        {
+            AiCliStatusMessage = "请选择要登录的本机 CLI。";
+            return;
+        }
+        var discovery = AiCliDiscovery.Discover(adapter.Id, AiCliPath);
+        if (!discovery.Installed)
+        {
+            AiCliStatusMessage = $"{adapter.Name}：{discovery.Message}";
+            return;
+        }
+        var preset = Attoy.Ai.AiCliAdapters.Find(adapter.Id);
+        AiCliStatusMessage = preset?.LoginClearsCredentials == true
+            ? $"{adapter.Name}：登录前将确认（该登录会清除已有凭据）；登录终端不记录日志/AI上下文/录制/会话恢复。"
+            : $"{adapter.Name}：正在打开敏感登录终端；该终端不记录日志/AI上下文/录制/会话恢复。";
+        OpenCliLoginRequested?.Invoke(adapter.Id, discovery.ExecutablePath);
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ApplyAiPreset()
+    {
+        if (SelectedAiPreset is not { } preset)
+        {
+            AiProviderStatusMessage = "请选择预设服务商。";
+            return;
+        }
+        AiProviderName = preset.Name;
+        SelectedAiProviderKind = AiProviderKindOptions.FirstOrDefault(o => o.Value == preset.Kind) ?? AiProviderKindOptions[0];
+        AiProviderEndpoint = preset.Endpoint;
+        AiProviderModel = preset.SuggestedModel;
+        AiProviderApiKey = string.Empty;
+        AiProviderStatusMessage = "已应用预设：" + preset.Name + "（API Key 仍需填写并写入保险库）。";
+    }
+
+    public void RefreshAiProviders()
+    {
+        AiProviders.Clear();
+        if (_aiProviders is null) return;
+        try
+        {
+            foreach (var provider in _aiProviders.List()) AiProviders.Add(new AiProviderItem(provider));
+        }
+        catch (Exception ex) { AiProviderStatusMessage = "读取 AI 服务商失败：" + ex.Message; }
+    }
+
+    partial void OnSelectedAiProviderChanged(AiProviderItem? value)
+    {
+        if (value is null) return;
+        _loading = true;
+        AiProviderName = value.Provider.Name;
+        SelectedAiProviderKind = AiProviderKindOptions.FirstOrDefault(o => o.Value == value.Provider.Kind) ?? AiProviderKindOptions[0];
+        AiProviderEndpoint = value.Provider.Endpoint;
+        AiProviderModel = value.Provider.Model;
+        AiProviderApiKey = string.Empty;
+        SelectedAiCliAdapter = value.Provider.Kind == AiProviderKind.LocalCli
+            ? AiCliAdapterOptions.FirstOrDefault(o => o.Id == value.Provider.CliAdapterId) ?? AiCliAdapterOptions.FirstOrDefault()
+            : AiCliAdapterOptions.FirstOrDefault();
+        AiCliPath = value.Provider.Kind == AiProviderKind.LocalCli ? value.Provider.CliPath : string.Empty;
+        AiModels.Clear();
+        AiProviderModelsStatus = string.Empty;
+        _loading = false;
+        UpdateAiCliSelectionStatus();
+    }
+
+    [RelayCommand]
+    private void UpdateAiProvider()
+    {
+        if (_aiProviders is null || SelectedAiProvider is null)
+        {
+            AiProviderStatusMessage = "请选择要更新的 AI 服务商。";
+            return;
+        }
+        var id = SelectedAiProvider.Id;
+        var existing = _aiProviders.Get(id);
+        var revision = _aiProviders.GetRevision(id);
+        if (existing is null || revision is null)
+        {
+            AiProviderStatusMessage = "AI 服务商不存在或已被删除。";
+            return;
+        }
+        var isCli = SelectedAiProviderKind.Value == AiProviderKind.LocalCli;
+        if (isCli && SelectedAiCliAdapter is null)
+        {
+            AiProviderStatusMessage = "请选择本机 CLI 适配器。";
+            return;
+        }
+        if (!isCli && !string.IsNullOrEmpty(AiProviderApiKey) && _vault is not { IsUnlocked: true })
+        {
+            AiProviderStatusMessage = "保险库未解锁，无法保存 API Key；请先解锁保险库或留空 Key。";
+            return;
+        }
+        try
+        {
+            var updated = _aiProviders.Update(existing with
+            {
+                Name = AiProviderName,
+                Kind = SelectedAiProviderKind.Value,
+                Endpoint = isCli ? string.Empty : AiProviderEndpoint,
+                Model = isCli && string.IsNullOrWhiteSpace(AiProviderModel) ? "default" : AiProviderModel,
+                CliAdapterId = isCli ? SelectedAiCliAdapter!.Id : string.Empty,
+                CliPath = isCli ? AiCliPath : string.Empty,
+            }, revision);
+            if (isCli)
+            {
+                if (_vault is { IsUnlocked: true } && !string.IsNullOrEmpty(updated.ApiKeyVaultName))
+                {
+                    try { _vault.DeleteSecret(updated.ApiKeyVaultName); } catch (Exception) { }
+                }
+                AiProviderApiKey = string.Empty;
+            }
+            else if (!string.IsNullOrEmpty(AiProviderApiKey) && _vault is { IsUnlocked: true })
+            {
+                _vault.SetSecret(updated.ApiKeyVaultName, AiProviderApiKey);
+            }
+            AiProviderApiKey = string.Empty;
+            RefreshAiProviders();
+            SelectedAiProvider = AiProviders.FirstOrDefault(p => p.Id == updated.Id);
+            AiProviderStatusMessage = "已更新 AI 服务商：" + updated.Name;
+        }
+        catch (AiProviderValidationException ex) { AiProviderStatusMessage = string.Join("；", ex.Errors); }
+        catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AiProviderStatusMessage = "更新失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshAiModelsAsync()
+    {
+        if (SelectedAiProviderKind.Value == AiProviderKind.LocalCli)
+        {
+            AiProviderModelsStatus = "本机 CLI 使用自身的登录账号与模型；模型名留空即 default。";
+            return;
+        }
+        if (_aiClient is null) { AiProviderModelsStatus = "AI 客户端不可用。"; return; }
+        var endpoint = AiProviderEndpoint?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(endpoint) || !Uri.TryCreate(endpoint, UriKind.Absolute, out _))
+        {
+            AiProviderModelsStatus = "请先填写有效的 Endpoint。";
+            return;
+        }
+        var apiKey = AiProviderApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey) && SelectedAiProvider is not null && _vault is { IsUnlocked: true })
+        {
+            try { apiKey = _vault.GetSecret(SelectedAiProvider.Provider.ApiKeyVaultName); }
+            catch (Exception) { }
+        }
+        var provider = new AiProvider
+        {
+            Id = SelectedAiProvider?.Id ?? string.Empty,
+            Name = string.IsNullOrWhiteSpace(AiProviderName) ? "model-refresh" : AiProviderName,
+            Kind = SelectedAiProviderKind.Value,
+            Endpoint = endpoint,
+            Model = string.IsNullOrWhiteSpace(AiProviderModel) ? "pending" : AiProviderModel,
+        };
+        AiProviderModelsStatus = "正在获取模型列表…";
+        try
+        {
+            var models = await _aiClient.ListModelsAsync(provider, string.IsNullOrWhiteSpace(apiKey) ? null : apiKey);
+            AiModels.Clear();
+            foreach (var model in models) AiModels.Add(model);
+            if (AiModels.Count > 0 && (string.IsNullOrWhiteSpace(AiProviderModel) || !AiModels.Contains(AiProviderModel)))
+                AiProviderModel = AiModels[0];
+            AiProviderModelsStatus = $"已获取 {AiModels.Count} 个模型。";
+        }
+        catch (OperationCanceledException)
+        {
+            AiProviderModelsStatus = "获取模型列表已取消。";
+        }
+        catch (Exception ex) when (ex is AiProviderException or HttpRequestException or TaskCanceledException or NotSupportedException or IOException)
+        {
+            AiProviderModelsStatus = "获取模型失败：" + (ex is TaskCanceledException ? "请求超时" : ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void AddAiProvider()
+    {
+        if (_aiProviders is null) { AiProviderStatusMessage = "AI 服务商目录不可用。"; return; }
+        if (SelectedAiProvider is not null)
+        {
+            AiProviderStatusMessage = "请先取消选择或点击「新建」再添加。";
+            return;
+        }
+        var isCli = SelectedAiProviderKind.Value == AiProviderKind.LocalCli;
+        if (isCli && SelectedAiCliAdapter is null)
+        {
+            AiProviderStatusMessage = "请选择本机 CLI 适配器。";
+            return;
+        }
+        try
+        {
+            var provider = _aiProviders.Add(new AiProvider
+            {
+                Name = AiProviderName,
+                Kind = SelectedAiProviderKind.Value,
+                Endpoint = isCli ? string.Empty : AiProviderEndpoint,
+                Model = isCli && string.IsNullOrWhiteSpace(AiProviderModel) ? "default" : AiProviderModel,
+                CliAdapterId = isCli ? SelectedAiCliAdapter!.Id : string.Empty,
+                CliPath = isCli ? AiCliPath : string.Empty,
+            });
+            if (!isCli && !string.IsNullOrEmpty(AiProviderApiKey))
+            {
+                if (_vault is not { IsUnlocked: true })
+                {
+                    _aiProviders.Delete(provider.Id);
+                    AiProviderStatusMessage = "保险库未解锁，无法保存 API Key；请先解锁保险库或留空 Key。";
+                    return;
+                }
+                _vault.SetSecret(provider.ApiKeyVaultName, AiProviderApiKey);
+            }
+            AiProviderName = string.Empty;
+            AiProviderModel = string.Empty;
+            AiProviderApiKey = string.Empty;
+            SelectedAiProvider = null;
+            RefreshAiProviders();
+            AiProviderStatusMessage = "已添加 AI 服务商：" + provider.Name;
+        }
+        catch (AiProviderValidationException ex) { AiProviderStatusMessage = string.Join("；", ex.Errors); }
+        catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException)
+        {
+            AiProviderStatusMessage = "添加失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteAiProvider()
+    {
+        if (_aiProviders is null || SelectedAiProvider is null) { AiProviderStatusMessage = "请选择要删除的 AI 服务商。"; return; }
+        try
+        {
+            var id = SelectedAiProvider.Id;
+            var vaultName = SelectedAiProvider.Provider.ApiKeyVaultName;
+            _aiProviders.Delete(id);
+            try { if (_vault is { IsUnlocked: true } && !string.IsNullOrEmpty(vaultName)) _vault.DeleteSecret(vaultName); } catch (Exception) { }
+            SelectedAiProvider = null;
+            RefreshAiProviders();
+            AiProviderStatusMessage = "AI 服务商已删除。";
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AiProviderStatusMessage = "删除失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void NewAiProvider()
+    {
+        SelectedAiProvider = null;
+        AiProviderName = string.Empty;
+        AiProviderModel = string.Empty;
+        AiProviderApiKey = string.Empty;
+        AiProviderStatusMessage = string.Empty;
+        AiCliPath = string.Empty;
+        UpdateAiCliSelectionStatus();
+    }
+}

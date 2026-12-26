@@ -8,23 +8,32 @@
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
       <DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
           <TextBlock Text="工作区模板" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Content="新建模板" Command="{Binding BeginNewCommand}" />
+          <Button Grid.Column="1" Content="保存当前布局" Command="{Binding CaptureCurrentCommand}" Margin="0,0,6,0"
+                  ToolTip.Tip="把当前终端的单标签分屏布局或纯标签工作区保存为模板" />
+          <Button Grid.Column="2" Content="新建模板" Command="{Binding BeginNewCommand}" />
         </Grid>
         <TextBlock DockPanel.Dock="Top" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
-                   FontSize="11" Opacity="0.75" TextWrapping="Wrap" Margin="2,0,2,6" />
+                   FontSize="11" Opacity="0.75" TextWrapping="Wrap" Margin="2,0,2,4" />
+        <TextBlock DockPanel.Dock="Top" Text="拖动模板卡片或使用上移/下移调整顺序" FontSize="10" Opacity="0.5"
+                   TextWrapping="Wrap" Margin="2,0,2,6" />
         <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
                    IsVisible="{Binding !HasTemplates}" Text="{Binding EmptyText}" />
         <ListBox ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}"
-                 Background="Transparent" BorderThickness="0">
+                 Background="Transparent" BorderThickness="0"
+                 DragDrop.AllowDrop="True" DragDrop.DragOver="OnTemplateDragOver" DragDrop.Drop="OnTemplateDrop">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:WorkspaceListItem">
-              <StackPanel Spacing="2" Margin="2,4">
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Summary}" FontSize="11" Opacity="0.7" />
-                <TextBlock Text="{Binding TerminalsLine}" FontSize="11" Opacity="0.55" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
+              <Border Background="Transparent" Padding="2" CornerRadius="4"
+                      PointerPressed="OnTemplatePointerPressed" PointerMoved="OnTemplatePointerMoved"
+                      PointerReleased="OnTemplatePointerReleased">
+                <StackPanel Spacing="2" Margin="2,4">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Summary}" FontSize="11" Opacity="0.7" />
+                  <TextBlock Text="{Binding TerminalsLine}" FontSize="11" Opacity="0.55" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Border>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
@@ -39,7 +48,7 @@
                     Spacing="10" MaxWidth="480">
           <TextBlock Text="选择左侧工作区模板查看、打开或编辑" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
           <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.65"
-                     Text="工作区模板保存 1–12 个终端（本机或 SSH 主机）、列数与布局，可配置每终端的工作区命令。当前版本打开后按模板顺序创建终端标签，布局网格为后续增强项。" />
+                     Text="工作区模板保存 1–12 个终端（本机或 SSH 主机）、列数与布局（Grid/SingleColumn/MainRight/MainBottom/Tabs），打开后按模板真实分屏排布；也可点击「保存当前布局」捕获当前单标签分屏或纯标签工作区。" />
           <Button Content="打开所选工作区" Command="{Binding OpenSelectedCommand}" HorizontalAlignment="Center" />
         </StackPanel>
 
@@ -102,12 +111,16 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <StackPanel Orientation="Horizontal" Spacing="10" Margin="110,6,0,0">
-              <Button Content="打开" Command="{Binding OpenSelectedCommand}" IsVisible="{Binding !IsNewTemplate}" />
-              <Button Content="保存" Command="{Binding SaveCommand}" />
-              <Button Content="删除…" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewTemplate}" />
-              <Button Content="取消" Command="{Binding CancelEditCommand}" />
-            </StackPanel>
+            <WrapPanel Margin="110,6,0,0">
+              <Button Content="临时打开（不保存）" Command="{Binding OpenDraftCommand}" Margin="0,0,10,4"
+                      ToolTip.Tip="按当前编辑内容临时打开工作区，不写入模板列表；之后可用「保存当前布局」再保存" />
+              <Button Content="打开" Command="{Binding OpenSelectedCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
+              <Button Content="保存" Command="{Binding SaveCommand}" Margin="0,0,10,4" />
+              <Button Content="上移" Command="{Binding MoveSelectedUpCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
+              <Button Content="下移" Command="{Binding MoveSelectedDownCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
+              <Button Content="删除…" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
+              <Button Content="取消" Command="{Binding CancelEditCommand}" Margin="0,0,10,4" />
+            </WrapPanel>
             <Border IsVisible="{Binding IsDeleteConfirming}" Margin="110,8,0,0" Padding="12" CornerRadius="6"
                     Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
               <StackPanel Spacing="8">

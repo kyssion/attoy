@@ -2,7 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 
 namespace Attoy.App.Views;
@@ -20,6 +22,35 @@ public partial class FileBrowserView : UserControl
     public FileBrowserView()
     {
         InitializeComponent();
+        DirectoryTree.AddHandler(TreeViewItem.ExpandedEvent, OnTreeItemExpanded);
+    }
+
+    private void OnTreeItemExpanded(object? sender, RoutedEventArgs e)
+    {
+        if (e.Source is TreeViewItem { DataContext: FileTreeNodeViewModel node })
+            _ = node.LoadChildrenAsync();
+    }
+
+    private async void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (Browser is not { } vm || DirectoryTree.SelectedItem is not FileTreeNodeViewModel node || node.IsPlaceholder) return;
+        await vm.NavigateToTreeNodeAsync(node);
+    }
+
+    private async void OnCopyError(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || string.IsNullOrWhiteSpace(vm.ErrorMessage)) return;
+        var text = string.IsNullOrWhiteSpace(vm.ErrorDetail)
+            ? vm.ErrorMessage
+            : vm.ErrorMessage + Environment.NewLine + vm.ErrorDetail;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null) return;
+        try
+        {
+            await clipboard.SetTextAsync(text);
+            vm.StatusMessage = "已复制错误详情。";
+        }
+        catch (Exception) { }
     }
 
     private FileBrowserViewModel? Browser => DataContext as FileBrowserViewModel;
@@ -101,6 +132,22 @@ public partial class FileBrowserView : UserControl
         await vm.NavigateAsync(vm.PathInput);
     }
 
+    private async void OnBreadcrumbClick(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || sender is not Control { DataContext: FileBreadcrumb segment }) return;
+        await vm.NavigateBreadcrumbAsync(segment);
+    }
+
+    private async void OnAddBookmark(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var defaultName = System.IO.Path.GetFileName(vm.CurrentPath.TrimEnd('/', '\\'));
+        if (string.IsNullOrWhiteSpace(defaultName) || defaultName is "." or "/") defaultName = "我的位置";
+        var dialog = new TextInputDialog("位置书签名称", defaultName);
+        var name = await dialog.ShowDialog<string?>(owner);
+        if (!string.IsNullOrWhiteSpace(name)) vm.AddCurrentBookmark(name);
+    }
+
     private async void OnEntryDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (Browser is not { SelectedEntry: { } entry } vm) return;
@@ -135,6 +182,67 @@ public partial class FileBrowserView : UserControl
         var dialog = new TextInputDialog("新建目录名称", string.Empty);
         var name = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(name)) await vm.CreateDirectoryAsync(name);
+    }
+
+    private async void OnNewFile(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var dialog = new TextInputDialog("新建文件名称", string.Empty);
+        var name = await dialog.ShowDialog<string?>(owner);
+        if (!string.IsNullOrWhiteSpace(name)) await vm.CreateFileAsync(name);
+    }
+
+    private async void OnCompress(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var items = vm.GetSelectedEntries();
+        if (items.Count == 0)
+        {
+            vm.ErrorMessage = "请先选择要压缩的文件或目录。";
+            return;
+        }
+        var dialog = new TextInputDialog("压缩包名称（.tar.gz / .tgz / .zip）", items[0].Name + ".tar.gz");
+        var name = await dialog.ShowDialog<string?>(owner);
+        if (!string.IsNullOrWhiteSpace(name)) await vm.CreateArchiveAsync(name);
+    }
+
+    private async void OnExtract(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var items = vm.GetSelectedEntries();
+        if (items.Count != 1 || items[0].IsDirectory)
+        {
+            vm.ErrorMessage = "请选择一个压缩包文件再解压。";
+            return;
+        }
+        if (!FileArchiveSupport.TryDetectFormat(items[0].Name, out _))
+        {
+            vm.ErrorMessage = "仅支持解压 .tar.gz/.tgz/.zip 压缩包。";
+            return;
+        }
+        var dialog = new TextInputDialog("解压到目录名称", FileArchiveSupport.SuggestFolderName(items[0].Name));
+        var name = await dialog.ShowDialog<string?>(owner);
+        if (!string.IsNullOrWhiteSpace(name)) await vm.ExtractSelectedArchiveAsync(name);
+    }
+
+    private async void OnProperties(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var entries = vm.GetSelectedEntries().Select(item => item.Entry).ToList();
+        if (entries.Count == 0)
+        {
+            vm.ErrorMessage = "请先选择要查看属性的条目。";
+            return;
+        }
+        var window = new FilePropertiesWindow
+        {
+            DataContext = new FilePropertiesViewModel(vm.Backend, entries),
+        };
+        window.Opened += async (_, _) =>
+        {
+            if (window.DataContext is FilePropertiesViewModel properties) await properties.LoadAsync();
+        };
+        await window.ShowDialog(owner);
     }
 
     private async void OnRename(object? sender, RoutedEventArgs e)

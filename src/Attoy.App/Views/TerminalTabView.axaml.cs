@@ -49,7 +49,8 @@ public partial class TerminalTabView : UserControl
 
     private void OnTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(TerminalTabViewModel.IsMaximized) or nameof(TerminalTabViewModel.SplitOrientation))
+        if (e.PropertyName is nameof(TerminalTabViewModel.IsMaximized) or nameof(TerminalTabViewModel.SplitOrientation)
+                or nameof(TerminalTabViewModel.Layout) or nameof(TerminalTabViewModel.GridColumns))
             Rebuild();
     }
 
@@ -63,6 +64,11 @@ public partial class TerminalTabView : UserControl
             ? new List<TerminalPaneViewModel> { _tab.ActivePane }
             : _tab.Panes.ToList();
         if (panes.Count == 0) return;
+        if (_tab.Layout != TerminalPaneLayout.Automatic)
+        {
+            RebuildCustom(panes);
+            return;
+        }
         var columnRatio = Math.Clamp(_tab.ColumnRatio, 0.1, 0.9);
         var rowRatio = Math.Clamp(_tab.RowRatio, 0.1, 0.9);
         var columns = panes.Count == 1 ? 1 : 2;
@@ -101,44 +107,11 @@ public partial class TerminalTabView : UserControl
             else if (panes.Count == 2 || i < 2) column = i % 2 == 0 ? 0 : 2;
             else column = 0;
             row = rows == 1 ? 0 : (panes.Count == 2 || i < 2 ? 0 : 2);
-            var host = new Border { Background = Brushes.Transparent };
-            var wrapper = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-            var header = new Border
-            {
-                Background = new SolidColorBrush(Color.FromArgb(22, 128, 128, 128)),
-                Padding = new Thickness(8, 2),
-                Child = BuildPaneHeader(pane),
-            };
-            var menu = new ContextMenu();
-            var renameItem = new MenuItem { Header = "重命名窗格…" };
-            renameItem.Click += (_, _) => _ = RenamePaneAsync(pane);
-            menu.Items.Add(renameItem);
-            var closeOthers = new MenuItem { Header = "关闭其他窗格" };
-            closeOthers.Click += (_, _) =>
-            {
-                if (_tab is not null && TryFindWorkspace() is { } workspace) workspace.CloseOtherPanes(_tab, pane);
-            };
-            menu.Items.Add(closeOthers);
-            var closePane = new MenuItem { Header = "关闭窗格" };
-            closePane.Click += (_, _) =>
-            {
-                if (_tab is not null && TryFindWorkspace() is { } workspace) workspace.ClosePane(_tab, pane);
-            };
-            menu.Items.Add(closePane);
-            header.ContextMenu = menu;
-            var view = new TerminalPageView { DataContext = pane.Session };
-            Grid.SetRow(view, 1);
-            wrapper.Children.Add(header);
-            wrapper.Children.Add(view);
-            host.Child = wrapper;
-            host.AddHandler(PointerPressedEvent, (_, _) => _tab.ActivePane = pane, RoutingStrategies.Tunnel);
+            var host = CreatePaneView(pane);
             Grid.SetColumn(host, column);
             Grid.SetRow(host, row);
             if (panes.Count == 3 && i == 2)
-            {
                 Grid.SetColumnSpan(host, 3);
-                header.ContextMenu = menu;
-            }
             Root.Children.Add(host);
         }
 
@@ -182,6 +155,181 @@ public partial class TerminalTabView : UserControl
             };
             Root.Children.Add(splitter);
         }
+    }
+
+    private void RebuildCustom(List<TerminalPaneViewModel> panes)
+    {
+        if (_tab is null) return;
+        if (panes.Count == 1)
+        {
+            AddStarColumns(1);
+            AddStarRows(1);
+            Root.Children.Add(CreatePaneView(panes[0]));
+            return;
+        }
+        switch (_tab.Layout)
+        {
+            case TerminalPaneLayout.SingleColumn:
+                AddStarColumns(1);
+                AddStarRows(panes.Count);
+                for (var i = 0; i < panes.Count; i++)
+                {
+                    var host = CreatePaneView(panes[i]);
+                    Grid.SetColumn(host, 0);
+                    Grid.SetRow(host, i);
+                    Root.Children.Add(host);
+                }
+                break;
+            case TerminalPaneLayout.Grid:
+            {
+                var cols = Math.Min(Math.Clamp(_tab.GridColumns, 1, 4), panes.Count);
+                var rows = (panes.Count + cols - 1) / cols;
+                AddStarColumns(cols);
+                AddStarRows(rows);
+                for (var i = 0; i < panes.Count; i++)
+                {
+                    var host = CreatePaneView(panes[i]);
+                    Grid.SetColumn(host, i % cols);
+                    Grid.SetRow(host, i / cols);
+                    Root.Children.Add(host);
+                }
+                break;
+            }
+            case TerminalPaneLayout.MainRight:
+            {
+                var ratio = Math.Clamp(_tab.ColumnRatio, 0.1, 0.9);
+                var rightCount = panes.Count - 1;
+                Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ratio, GridUnitType.Star) });
+                Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Pixel) });
+                Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - ratio, GridUnitType.Star) });
+                for (var r = 0; r < rightCount; r++)
+                    Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                var main = CreatePaneView(panes[0]);
+                Grid.SetColumn(main, 0);
+                Grid.SetRow(main, 0);
+                Grid.SetRowSpan(main, rightCount);
+                Root.Children.Add(main);
+                for (var i = 1; i < panes.Count; i++)
+                {
+                    var host = CreatePaneView(panes[i]);
+                    Grid.SetColumn(host, 2);
+                    Grid.SetRow(host, i - 1);
+                    Root.Children.Add(host);
+                }
+                var splitter = new GridSplitter
+                {
+                    Background = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)),
+                    ResizeDirection = GridResizeDirection.Columns,
+                    ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+                };
+                Grid.SetColumn(splitter, 1);
+                Grid.SetRow(splitter, 0);
+                Grid.SetRowSpan(splitter, rightCount);
+                splitter.PointerReleased += (_, _) =>
+                {
+                    if (_tab is null) return;
+                    var left = Root.ColumnDefinitions[0].ActualWidth;
+                    var right = Root.ColumnDefinitions[2].ActualWidth;
+                    if (left + right > 0) _tab.ColumnRatio = Math.Clamp(left / (left + right), 0.1, 0.9);
+                };
+                Root.Children.Add(splitter);
+                break;
+            }
+            case TerminalPaneLayout.MainBottom:
+            {
+                var ratio = Math.Clamp(_tab.RowRatio, 0.1, 0.9);
+                var bottomCount = panes.Count - 1;
+                var cols = Math.Min(Math.Clamp(_tab.GridColumns, 1, 4), bottomCount);
+                var bottomRows = (bottomCount + cols - 1) / cols;
+                AddStarColumns(cols);
+                Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ratio, GridUnitType.Star) });
+                Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(5, GridUnitType.Pixel) });
+                for (var r = 0; r < bottomRows; r++)
+                    Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength((1 - ratio) / bottomRows, GridUnitType.Star) });
+                var main = CreatePaneView(panes[0]);
+                Grid.SetColumn(main, 0);
+                Grid.SetColumnSpan(main, cols);
+                Grid.SetRow(main, 0);
+                Root.Children.Add(main);
+                for (var i = 1; i < panes.Count; i++)
+                {
+                    var host = CreatePaneView(panes[i]);
+                    Grid.SetColumn(host, (i - 1) % cols);
+                    Grid.SetRow(host, 2 + (i - 1) / cols);
+                    Root.Children.Add(host);
+                }
+                var splitter = new GridSplitter
+                {
+                    Background = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)),
+                    ResizeDirection = GridResizeDirection.Rows,
+                    ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+                };
+                Grid.SetColumn(splitter, 0);
+                Grid.SetColumnSpan(splitter, cols);
+                Grid.SetRow(splitter, 1);
+                splitter.PointerReleased += (_, _) =>
+                {
+                    if (_tab is null) return;
+                    var top = Root.RowDefinitions[0].ActualHeight;
+                    var bottom = 0d;
+                    for (var r = 2; r < Root.RowDefinitions.Count; r++) bottom += Root.RowDefinitions[r].ActualHeight;
+                    if (top + bottom > 0) _tab.RowRatio = Math.Clamp(top / (top + bottom), 0.1, 0.9);
+                };
+                Root.Children.Add(splitter);
+                break;
+            }
+        }
+    }
+
+    private void AddStarColumns(int count)
+    {
+        for (var i = 0; i < count; i++)
+            Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+    }
+
+    private void AddStarRows(int count)
+    {
+        for (var i = 0; i < count; i++)
+            Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+    }
+
+    private Control CreatePaneView(TerminalPaneViewModel pane)
+    {
+        var host = new Border { Background = Brushes.Transparent };
+        var wrapper = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        var header = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(22, 128, 128, 128)),
+            Padding = new Thickness(8, 2),
+            Child = BuildPaneHeader(pane),
+        };
+        var menu = new ContextMenu();
+        var renameItem = new MenuItem { Header = "重命名窗格…" };
+        renameItem.Click += (_, _) => _ = RenamePaneAsync(pane);
+        menu.Items.Add(renameItem);
+        var closeOthers = new MenuItem { Header = "关闭其他窗格" };
+        closeOthers.Click += (_, _) =>
+        {
+            if (_tab is not null && TryFindWorkspace() is { } workspace) workspace.CloseOtherPanes(_tab, pane);
+        };
+        menu.Items.Add(closeOthers);
+        var closePane = new MenuItem { Header = "关闭窗格" };
+        closePane.Click += (_, _) =>
+        {
+            if (_tab is not null && TryFindWorkspace() is { } workspace) workspace.ClosePane(_tab, pane);
+        };
+        menu.Items.Add(closePane);
+        header.ContextMenu = menu;
+        var view = new TerminalPageView { DataContext = pane.Session };
+        Grid.SetRow(view, 1);
+        wrapper.Children.Add(header);
+        wrapper.Children.Add(view);
+        host.Child = wrapper;
+        host.AddHandler(PointerPressedEvent, (_, _) =>
+        {
+            if (_tab is not null) _tab.ActivePane = pane;
+        }, RoutingStrategies.Tunnel);
+        return host;
     }
 
     private Control BuildPaneHeader(TerminalPaneViewModel pane)

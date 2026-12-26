@@ -35,6 +35,8 @@ public sealed record WorkspaceTemplate
     public WorkspaceLayout Layout { get; init; } = WorkspaceLayout.Grid;
     public int Columns { get; init; } = 2;
     public IReadOnlyList<WorkspaceTerminal> Terminals { get; init; } = [];
+    /// <summary>User-visible template order; lower values sort first (ties fall back to name).</summary>
+    public int SortOrder { get; init; }
 }
 
 public static class WorkspaceValidator
@@ -85,6 +87,7 @@ public static class WorkspaceValidator
             Title = string.IsNullOrWhiteSpace(t.Title) ? null : t.Title.Trim(),
             Command = string.IsNullOrWhiteSpace(t.Command) ? null : t.Command.Trim(),
         }).ToList(),
+        SortOrder = Math.Max(0, template.SortOrder),
     };
 
     public static string NewId() => "workspace_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
@@ -113,7 +116,13 @@ public sealed class WorkspaceCatalog
             if (record.Kind != RecordKinds.WorkspaceTemplate || record.Payload is null) continue;
             result.Add(Deserialize(record.Payload));
         }
-        result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        result.Sort((a, b) =>
+        {
+            var order = a.SortOrder.CompareTo(b.SortOrder);
+            if (order != 0) return order;
+            var name = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            return name != 0 ? name : string.CompareOrdinal(a.Id, b.Id);
+        });
         return result;
     }
 
@@ -134,6 +143,12 @@ public sealed class WorkspaceCatalog
     {
         var normalized = WorkspaceValidator.Normalize(template);
         if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = WorkspaceValidator.NewId() };
+        if (normalized.SortOrder == 0)
+        {
+            var existingTemplates = List();
+            if (existingTemplates.Count > 0)
+                normalized = normalized with { SortOrder = existingTemplates.Max(item => item.SortOrder) + 1 };
+        }
         Validate(normalized, knownHosts);
         var existing = _store.GetRecord(RecordKinds.WorkspaceTemplate, normalized.Id);
         if (existing is { Deleted: false }) throw new WorkspaceValidationException(["工作区模板 ID 已存在"]);
@@ -164,6 +179,44 @@ public sealed class WorkspaceCatalog
         change.Delete.Add(new RecordKey(RecordKinds.WorkspaceTemplate, id));
         change.Expected[new RecordKey(RecordKinds.WorkspaceTemplate, id)] = record.Payload;
         _store.Commit(change);
+    }
+
+    /// <summary>Persists a user-visible template order; unknown ids are ignored, remaining templates follow.</summary>
+    public bool Reorder(IReadOnlyList<string> orderedIds)
+    {
+        ArgumentNullException.ThrowIfNull(orderedIds);
+        var all = List();
+        if (all.Count == 0) return false;
+        var byId = all.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var ordered = new List<WorkspaceTemplate>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in orderedIds)
+        {
+            if (id is not null && byId.TryGetValue(id, out var template) && seen.Add(id))
+                ordered.Add(template);
+        }
+        foreach (var template in all)
+        {
+            if (seen.Add(template.Id)) ordered.Add(template);
+        }
+        var change = new Change { Writer = "workspace-catalog-order" };
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            var template = ordered[index];
+            if (template.SortOrder == index) continue;
+            var record = _store.GetRecord(RecordKinds.WorkspaceTemplate, template.Id);
+            if (record is not { Deleted: false, Payload: not null }) continue;
+            change.Put.Add(new RecordEntry
+            {
+                Kind = RecordKinds.WorkspaceTemplate,
+                Id = template.Id,
+                Payload = Serialize(template with { SortOrder = index }),
+            });
+            change.Expected[new RecordKey(RecordKinds.WorkspaceTemplate, template.Id)] = record.Payload;
+        }
+        if (change.Put.Count == 0) return false;
+        _store.Commit(change);
+        return true;
     }
 
     private static void Validate(WorkspaceTemplate template, IReadOnlyDictionary<string, string>? knownHosts)

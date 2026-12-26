@@ -25,10 +25,14 @@ public interface IAiProviderClient
 public sealed class HttpAiProviderClient : IAiProviderClient
 {
     private readonly HttpClient _http;
+    private readonly string _cliWorkspaceRoot;
 
-    public HttpAiProviderClient(HttpClient? http = null)
+    public HttpAiProviderClient(HttpClient? http = null, string? cliWorkspaceRoot = null)
     {
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        _cliWorkspaceRoot = string.IsNullOrWhiteSpace(cliWorkspaceRoot)
+            ? Path.Combine(Path.GetTempPath(), "attoy-ai-cli")
+            : Path.GetFullPath(cliWorkspaceRoot);
     }
 
     public async Task<AiChatResponse> CompleteAsync(
@@ -38,6 +42,17 @@ public sealed class HttpAiProviderClient : IAiProviderClient
         IReadOnlyList<AiToolDefinition>? tools = null,
         CancellationToken cancellationToken = default)
     {
+        if (provider.Kind == AiProviderKind.LocalCli)
+        {
+            try
+            {
+                return await AiCliRunner.CompleteAsync(provider, messages, tools, _cliWorkspaceRoot, cancellationToken);
+            }
+            catch (AiCliException ex)
+            {
+                throw new AiProviderException(ex.Message, inner: ex);
+            }
+        }
         return provider.Kind == AiProviderKind.Anthropic
             ? await CompleteAnthropicAsync(provider, apiKey, messages, tools, cancellationToken)
             : await CompleteOpenAiAsync(provider, apiKey, messages, tools, cancellationToken);
@@ -49,6 +64,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(provider);
+        if (provider.Kind == AiProviderKind.LocalCli) return await Task.FromResult<IReadOnlyList<string>>(["default"]);
         if (provider.Kind == AiProviderKind.Anthropic)
         {
             var endpoint = provider.Endpoint.TrimEnd('/');
@@ -329,6 +345,36 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                 }).ToList(),
             };
         }
+        if (message.Role == "user" && message.Attachments is { Count: > 0 } attachments)
+        {
+            var parts = new List<object?>();
+            if (!string.IsNullOrEmpty(message.Content))
+                parts.Add(new Dictionary<string, object?> { ["type"] = "text", ["text"] = message.Content });
+            foreach (var attachment in attachments)
+            {
+                if (attachment.IsImage && !string.IsNullOrEmpty(attachment.Base64Data))
+                {
+                    parts.Add(new Dictionary<string, object?>
+                    {
+                        ["type"] = "image_url",
+                        ["image_url"] = new Dictionary<string, object?>
+                        {
+                            ["url"] = $"data:{attachment.MediaType};base64,{attachment.Base64Data}",
+                        },
+                    });
+                }
+                else if (!string.IsNullOrEmpty(attachment.Text))
+                {
+                    parts.Add(new Dictionary<string, object?>
+                    {
+                        ["type"] = "text",
+                        ["text"] = $"附件「{attachment.Name}」:\n{attachment.Text}",
+                    });
+                }
+            }
+            if (parts.Count > 0)
+                return new Dictionary<string, object?> { ["role"] = "user", ["content"] = parts };
+        }
         return new Dictionary<string, object?>
         {
             ["role"] = message.Role,
@@ -387,6 +433,45 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                     ["content"] = blocks,
                 });
                 continue;
+            }
+            if (message.Role == "user" && message.Attachments is { Count: > 0 } attachments)
+            {
+                var blocks = new List<object?>();
+                if (!string.IsNullOrEmpty(message.Content))
+                    blocks.Add(new Dictionary<string, object?> { ["type"] = "text", ["text"] = message.Content });
+                foreach (var attachment in attachments)
+                {
+                    if (attachment.IsImage && !string.IsNullOrEmpty(attachment.Base64Data))
+                    {
+                        blocks.Add(new Dictionary<string, object?>
+                        {
+                            ["type"] = "image",
+                            ["source"] = new Dictionary<string, object?>
+                            {
+                                ["type"] = "base64",
+                                ["media_type"] = attachment.MediaType,
+                                ["data"] = attachment.Base64Data,
+                            },
+                        });
+                    }
+                    else if (!string.IsNullOrEmpty(attachment.Text))
+                    {
+                        blocks.Add(new Dictionary<string, object?>
+                        {
+                            ["type"] = "text",
+                            ["text"] = $"附件「{attachment.Name}」:\n{attachment.Text}",
+                        });
+                    }
+                }
+                if (blocks.Count > 0)
+                {
+                    chat.Add(new Dictionary<string, object?>
+                    {
+                        ["role"] = "user",
+                        ["content"] = blocks,
+                    });
+                    continue;
+                }
             }
             chat.Add(new Dictionary<string, object?>
             {

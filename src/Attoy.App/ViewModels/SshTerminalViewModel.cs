@@ -23,6 +23,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     private SshSftpClient? _sftp;
     private IFileBackend? _fileBackend;
     public bool IsUsingScp { get; private set; }
+    public bool IsShellIntegrationActive { get; private set; }
+    public string ShellIntegrationProbeResult { get; private set; } = string.Empty;
     private CancellationTokenSource? _cts;
     private Task? _readLoop;
     private bool _isConnecting;
@@ -105,6 +107,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         sb.AppendLine("AutoReconnect: " + _options.AutoReconnect);
         sb.AppendLine("StartFolder: " + (_host.StartFolder ?? string.Empty));
         sb.AppendLine("LoginCommand: " + (_host.LoginCommand ?? string.Empty));
+        sb.AppendLine("ShellIntegration: " + IsShellIntegrationActive);
+        if (!string.IsNullOrEmpty(ShellIntegrationProbeResult)) sb.AppendLine("ShellIntegrationProbe: " + ShellIntegrationProbeResult);
         sb.AppendLine("ProxyCommand: " + (_host.ProxyCommand ?? string.Empty));
         sb.AppendLine("JumpHostId: " + (_host.JumpHostId ?? string.Empty));
         sb.AppendLine("ProxyProfileId: " + (_host.ProxyProfileId ?? string.Empty));
@@ -145,12 +149,30 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             await _session.ConnectAsync(token);
             if (token.IsCancellationRequested) return;
             ReportStage("正在打开 Shell…");
-            var shell = await _session.OpenShellAsync(new SshShellRequest
+            var request = new SshShellRequest
             {
                 Columns = Engine.Columns,
                 Rows = Engine.Rows,
                 TerminalType = "xterm-256color",
-            }, token);
+            };
+            IsShellIntegrationActive = false;
+            if (Preferences.ShellIntegrationEnabled && await SupportsRemoteIntegrationAsync(token))
+            {
+                request = request with { Command = RemoteShellIntegration.BuildCommand() };
+                IsShellIntegrationActive = true;
+                ReportStage("正在启用 SSH Shell 集成…");
+            }
+            SshShell shell;
+            try
+            {
+                shell = await _session.OpenShellAsync(request, token);
+            }
+            catch (SshConnectionException) when (request.Command is not null && !token.IsCancellationRequested)
+            {
+                IsShellIntegrationActive = false;
+                ReportStage("SSH Shell 集成启动失败，回退普通 Shell。");
+                shell = await _session.OpenShellAsync(request with { Command = null }, token);
+            }
             _shell = shell;
             IsConnected = true;
             _connectedAt = DateTimeOffset.Now;
@@ -220,14 +242,15 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             _fileBackend = new ScpFileBackend(_session);
             return _fileBackend;
         }
+        var archiveExecutor = new SshRemoteCommandExecutor(_session);
         if (_host.FileProtocol == HostFileProtocol.Sftp)
         {
-            _fileBackend = new SftpFileBackend(await GetSftpAsync(cancellationToken));
+            _fileBackend = new SftpFileBackend(await GetSftpAsync(cancellationToken), archiveExecutor);
             return _fileBackend;
         }
         try
         {
-            _fileBackend = new SftpFileBackend(await GetSftpAsync(cancellationToken));
+            _fileBackend = new SftpFileBackend(await GetSftpAsync(cancellationToken), archiveExecutor);
             return _fileBackend;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -274,6 +297,31 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         });
     }
 
+    private async Task<bool> SupportsRemoteIntegrationAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            using var probe = await _session.OpenExecAsync("sh -c 'exit 0'", timeout.Token);
+            probe.WriteEof();
+            var code = await probe.WaitForExitAsync(timeout.Token);
+            ShellIntegrationProbeResult = $"exit {code}";
+            return code == 0;
+        }
+        catch (OperationCanceledException)
+        {
+            if (cancellationToken.IsCancellationRequested) throw;
+            ShellIntegrationProbeResult = "timeout";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            ShellIntegrationProbeResult = ex.GetType().Name + ": " + ex.Message;
+            return false;
+        }
+    }
+
     private async Task ResetSessionAsync()
     {
         try { _cts?.Cancel(); } catch (Exception) { }
@@ -282,6 +330,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         _sftp = null;
         _fileBackend = null;
         IsUsingScp = false;
+        IsShellIntegrationActive = false;
         IsConnected = false;
         if (shell is not null)
         {
@@ -438,6 +487,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         _sftp = null;
         _fileBackend = null;
         IsUsingScp = false;
+        IsShellIntegrationActive = false;
         try { _ = _session.DisposeAsync().AsTask(); } catch (Exception) { }
         try { _cts?.Dispose(); } catch (Exception) { }
         NotifyConnectionControls();

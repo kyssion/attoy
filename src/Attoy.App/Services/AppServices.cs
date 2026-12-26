@@ -11,6 +11,7 @@ using Attoy.Core.Snippets;
 using Attoy.Core.Triggers;
 using Attoy.Core.Workspaces;
 using Attoy.Import;
+using Attoy.Mcp;
 using Attoy.Infrastructure.Logging;
 using Attoy.Infrastructure.Storage;
 using Attoy.Security;
@@ -35,13 +36,16 @@ public sealed class AppServices : IDisposable
         Identities = new IdentityCatalog(store);
         AutofillRules = new AutofillCatalog(store);
         AiProviders = new AiProviderCatalog(store);
-        AiClient = new HttpAiProviderClient();
+        AiClient = new HttpAiProviderClient(cliWorkspaceRoot: Path.Combine(dataDirectory, "ai-cli"));
         Snippets = new SnippetCatalog(store);
         Workspaces = new WorkspaceCatalog(store);
         Imports = new HostImportService(hosts);
         SshConfigSync = new SshConfigSyncService(hosts, store);
         SessionState = new SessionStateStore(store);
+        FileBookmarks = new FileBookmarkStore(store);
+        TransferHistory = new TransferHistoryStore(store);
         SessionLogs = new SessionLogStore(Path.Combine(dataDirectory, "session-log.db"));
+        McpTokens = new McpTokenStore(Path.Combine(dataDirectory, "mcp-tokens.json"));
         CommandHistory = new CommandHistoryStore(Path.Combine(dataDirectory, "command-history.json"));
         Lock = AppLockService.Open(dataDirectory);
         DataDirectory = dataDirectory;
@@ -67,7 +71,10 @@ public sealed class AppServices : IDisposable
     public HostImportService Imports { get; }
     public SshConfigSyncService SshConfigSync { get; }
     public SessionStateStore SessionState { get; }
+    public FileBookmarkStore FileBookmarks { get; }
+    public TransferHistoryStore TransferHistory { get; }
     public SessionLogStore SessionLogs { get; }
+    public McpTokenStore McpTokens { get; }
     public CommandHistoryStore CommandHistory { get; }
     public AppLockService Lock { get; }
     public string DataDirectory { get; }
@@ -78,6 +85,13 @@ public sealed class AppServices : IDisposable
     {
         var location = Core.Platform.DataDirectory.Current();
         var dir = Core.Platform.DataDirectory.EffectiveDirectory(location);
+        return OpenDirectory(dir);
+    }
+
+    /// <summary>Opens services for an explicit data directory (used by headless CLI modes such as mcp-serve).</summary>
+    public static AppServices OpenDirectory(string directory)
+    {
+        var dir = Path.GetFullPath(directory);
         Directory.CreateDirectory(dir);
         AppLog.Initialize(dir);
         AppLog.Info("app", $"opening data directory {dir}");

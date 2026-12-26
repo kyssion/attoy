@@ -111,8 +111,8 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
         _session = session;
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
-        IsRunning = true;
         StatusMessage = $"正在启动监控（{TargetLabel}，间隔 {IntervalSeconds} 秒）…";
+        IsRunning = true;
         _runTask = Task.Run(async () =>
         {
             try
@@ -142,8 +142,8 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
         _runTask = null;
         try { cts?.Cancel(); } catch (Exception) { }
         try { cts?.Dispose(); } catch (Exception) { }
-        if (IsRunning) IsRunning = false;
         StatusMessage = status;
+        if (IsRunning) IsRunning = false;
     }
 
     private void OnSampleReceived(RemoteStatsSession session, RemoteStatsSample sample) =>
@@ -153,10 +153,8 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
     {
         if (_disposed || !ReferenceEquals(_session, session)) return;
         var item = new RemoteStatsHistoryItem(DateTimeOffset.Now, sample);
-        History.Add(item);
-        while (History.Count > MaxHistory) History.RemoveAt(0);
-        OnPropertyChanged(nameof(HasHistory));
-
+        // Update every derived field before publishing the history row so observers
+        // that wait for History.Count == 1 never see a half-applied sample.
         CpuText = item.CpuText;
         MemoryText = $"{item.MemoryText} ({sample.MemoryPercent.ToString("0.0", CultureInfo.InvariantCulture)}%)";
         SwapText = sample.SwapTotalBytes is { } swapTotal
@@ -185,6 +183,9 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
         UptimeText = RemoteStatsFormat.Uptime(sample.UptimeSeconds);
         LastUpdateText = item.TimeLabel;
         StatusMessage = $"监控运行中 · 最近采样 {item.TimeLabel}";
+        History.Add(item);
+        while (History.Count > MaxHistory) History.RemoveAt(0);
+        OnPropertyChanged(nameof(HasHistory));
     }
 
     private void CompleteRun(RemoteStatsSession session, Exception? error, bool canceled)
@@ -194,16 +195,18 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
         _runTask = null;
         try { _cts?.Dispose(); } catch (Exception) { }
         _cts = null;
-        IsRunning = false;
         if (error is not null)
         {
-            ErrorMessage = error.Message;
+            // Publish status before the error flag so observers waiting on HasError
+            // always see the terminal status as well.
             StatusMessage = "监控失败";
+            ErrorMessage = error.Message;
         }
         else
         {
             StatusMessage = canceled ? "已停止监控。" : "监控命令已结束。";
         }
+        IsRunning = false;
     }
 
     public Task? RunTask => _runTask;

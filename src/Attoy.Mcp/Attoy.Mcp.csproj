@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Attoy.Mcp</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Attoy.Ai\Attoy.Ai.csproj" />
+    <ProjectReference Include="..\Attoy.Core\Attoy.Core.csproj" />
+  </ItemGroup>
+
+</Project>

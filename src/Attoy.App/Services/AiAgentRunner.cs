@@ -73,6 +73,7 @@ public sealed class AiAgentRunner
         var messages = conversation.ToList();
         var added = new List<AiChatMessage>();
         var records = new List<AiToolCallRecord>();
+        var webApproved = false;
 
         for (var step = 0; step < _maxSteps; step++)
         {
@@ -126,7 +127,15 @@ public sealed class AiAgentRunner
                     AiAgentEventKind.ToolRequested,
                     tool.Name,
                     $"请求调用工具 {tool.Name}（风险 {risk}）"));
-                var approval = await _gate.EvaluateAsync(request, cancellationToken);
+                var isWebTool = call.Name is "web_search" or "web_fetch";
+                AiApprovalOutcome approval;
+                if (isWebTool && webApproved)
+                    approval = AiApprovalOutcome.Allow(argumentsJson);
+                else
+                {
+                    approval = await _gate.EvaluateAsync(request, cancellationToken);
+                    if (approval.Approved && isWebTool) webApproved = true;
+                }
                 if (!approval.Approved)
                 {
                     var denial = $"工具 {tool.Name} 未获批准：{approval.Reason ?? "用户拒绝"}";

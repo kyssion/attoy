@@ -3,16 +3,47 @@ using Attoy.App.Services;
 using Attoy.Core.Triggers;
 using Attoy.Core.Identities;
 using Attoy.Terminal;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using TerminalEmulator = Attoy.Terminal.TerminalEmulator;
 
 namespace Attoy.App.ViewModels;
 
-public sealed record TerminalCommandBlock(string Command, string Output, int? ExitCode, DateTimeOffset CompletedAt)
+public sealed partial class TerminalCommandBlock : ObservableObject
 {
+    private readonly int _outputLineCount;
+    private readonly int _outputLength;
+
+    public TerminalCommandBlock(string command, string output, int? exitCode, DateTimeOffset completedAt)
+    {
+        Command = command ?? string.Empty;
+        Output = output ?? string.Empty;
+        ExitCode = exitCode;
+        CompletedAt = completedAt;
+        _outputLength = Output.Length;
+        _outputLineCount = Output.Length == 0 ? 0 : Output.Count(ch => ch == '\n') + 1;
+    }
+
+    public string Command { get; }
+    public string Output { get; }
+    public int? ExitCode { get; }
+    public DateTimeOffset CompletedAt { get; }
+    [ObservableProperty] private bool _isExpanded = true;
+
     public string ExitLabel => ExitCode is null ? string.Empty : ExitCode == 0 ? "成功" : $"退出码 {ExitCode}";
     public string TimeLabel => CompletedAt.ToLocalTime().ToString("HH:mm:ss");
     public string Header => string.IsNullOrEmpty(Command) ? TimeLabel : $"{Command}    {TimeLabel} {ExitLabel}";
+    public string StatusGlyph => ExitCode is null ? "●" : ExitCode == 0 ? "✓" : "✗";
+    public IBrush StatusBrush => ExitCode is null ? Brushes.Gray : ExitCode == 0 ? Brushes.ForestGreen : Brushes.Crimson;
+    public string ToggleLabel => IsExpanded ? "折叠" : "展开";
+    public bool HasOutput => _outputLength > 0;
+    public string OutputSummary => _outputLength == 0 ? "无输出" : $"{_outputLength} 字符 · {_outputLineCount} 行";
+
+    partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(ToggleLabel));
+
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
 }
 
 /// <summary>Base for pages that render an interactive terminal session.</summary>
@@ -26,7 +57,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     private string _lastSubmittedCommand = string.Empty;
     private string _activeCommand = string.Empty;
     private bool _capturingCommandBlock;
-    private bool _blockStartedInCurrentFeed;
+    private string? _pendingStartOutput;
     private readonly StringBuilder _outputTail = new();
     private bool _promptPending;
     private TerminalOutputLogger? _outputLogger;
@@ -78,6 +109,16 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         OnPropertyChanged(nameof(CommandBlocks));
         OnPropertyChanged(nameof(HasCommandBlocks));
     }
+
+    public void CollapseAllCommandBlocks()
+    {
+        foreach (var block in CommandBlocks) block.IsExpanded = false;
+    }
+
+    public void ExpandAllCommandBlocks()
+    {
+        foreach (var block in CommandBlocks) block.IsExpanded = true;
+    }
     /// <summary>Raised when the user submits a command line (used for optional local input audit).</summary>
     public event Action<string>? CommandSubmitted;
     public IReadOnlyList<TerminalCommandBlock> CommandBlocks
@@ -123,8 +164,12 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         _activeCommand = string.IsNullOrEmpty(_lastSubmittedCommand) ? _inputLine.ToString().Trim() : _lastSubmittedCommand.Trim();
         _lastSubmittedCommand = string.Empty;
         _currentBlockOutput.Clear();
+        if (_pendingStartOutput is not null)
+        {
+            _currentBlockOutput.Append(_pendingStartOutput);
+            _pendingStartOutput = null;
+        }
         _capturingCommandBlock = true;
-        _blockStartedInCurrentFeed = true;
     }
 
     private void OnCommandBlockFinished(int? exitCode)
@@ -149,6 +194,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
 
     public void StartOutputLogging(string path)
     {
+        if (IsSensitive) return;
         StopOutputLogging();
         _outputLogger = new TerminalOutputLogger(path);
         OutputLogPath = path;
@@ -164,6 +210,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
 
     public void StartRecording(string path)
     {
+        if (IsSensitive) return;
         StopRecording();
         _recorder = new AsciicastRecorder(path, Engine.Columns, Engine.Rows, Title);
         RecordingPath = path;
@@ -201,6 +248,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
 
     partial void OnCustomTitleChanged(string? value) => OnPropertyChanged(nameof(Title));
 
+    public virtual bool IsSensitive => false;
     public virtual bool CanReconnect => false;
     public virtual bool CanCancel => false;
     public virtual bool NeedsCloseConfirmation => false;
@@ -251,20 +299,20 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         var chunkText = chunk.Length > 0 ? Encoding.UTF8.GetString(chunk) : string.Empty;
         if (wasCapturing && chunkText.Length > 0)
             _currentBlockOutput.Append(chunkText);
-        Engine.Feed(chunk);
-        if (_blockStartedInCurrentFeed && !wasCapturing && chunkText.Length > 0)
+        else if (!wasCapturing && chunkText.Length > 0)
         {
-            var marker = chunkText.LastIndexOf("\x1b]133;C", StringComparison.Ordinal);
+            var marker = chunkText.IndexOf("\x1b]133;C", StringComparison.Ordinal);
             if (marker >= 0)
             {
                 var terminator = chunkText.IndexOf('\x07', marker);
                 var stTerminator = chunkText.IndexOf("\x1b\\", marker, StringComparison.Ordinal);
                 var end = terminator >= 0 && (stTerminator < 0 || terminator < stTerminator) ? terminator
                     : stTerminator >= 0 ? stTerminator + 1 : marker + 6;
-                if (end + 1 <= chunkText.Length) _currentBlockOutput.Append(chunkText[(end + 1)..]);
+                _pendingStartOutput = end + 1 <= chunkText.Length ? chunkText[(end + 1)..] : string.Empty;
             }
         }
-        _blockStartedInCurrentFeed = false;
+        Engine.Feed(chunk);
+        _pendingStartOutput = null;
         if (_outputLogger is not null && chunk.Length > 0)
         {
             try

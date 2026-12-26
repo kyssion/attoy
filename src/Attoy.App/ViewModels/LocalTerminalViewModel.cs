@@ -12,20 +12,28 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
     private Task? _readLoop;
     private ShellIntegrationSetup? _shellIntegration;
     private readonly AppLaunchOptions? _launch;
+    private string? _loginTempDirectory;
 
     public LocalTerminalViewModel(TerminalPreferences? preferences = null, AppLaunchOptions? launch = null) : base(preferences)
     {
         _launch = launch;
-        StatusText = "正在启动本地 Shell…";
+        StatusText = IsSensitive ? "正在启动 CLI 登录终端…" : "正在启动本地 Shell…";
     }
 
-    public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? "本地终端" : CustomTitle!;
-    public override string Subtitle => $"{ShellName} · 本地 PTY（Porta.Pty / ConPTY）";
+    public override bool IsSensitive => _launch?.Sensitive == true;
+    public override string Title => string.IsNullOrWhiteSpace(CustomTitle)
+        ? IsSensitive ? "CLI 登录终端" : "本地终端"
+        : CustomTitle!;
+    public override string Subtitle => IsSensitive
+        ? $"{ShellName} · 敏感登录终端（不入日志/AI上下文/录制）"
+        : $"{ShellName} · 本地 PTY（Porta.Pty / ConPTY）";
 
     [ObservableProperty] private string _shellName = "本地 Shell";
 
-    public override TerminalSessionViewModel DuplicateSession() =>
-        new LocalTerminalViewModel(Preferences, _launch is null ? null : _launch with { Command = null });
+    public override TerminalSessionViewModel? DuplicateSession() =>
+        IsSensitive
+            ? null
+            : new LocalTerminalViewModel(Preferences, _launch is null ? null : _launch with { Command = null });
 
     public AppLaunchOptions? LaunchOptions => _launch;
 
@@ -34,47 +42,67 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
         if (_session is not null) return;
         try
         {
-            var shells = LocalShellDetector.Detect();
-            var customPath = Preferences.LocalShellPath;
             LocalShellInfo shell;
             IReadOnlyList<string> args;
-            if (!string.IsNullOrWhiteSpace(customPath) && File.Exists(customPath))
+            string? workingDirectory = _launch?.Directory;
+            if (!string.IsNullOrWhiteSpace(_launch?.LoginProgram))
             {
-                shell = new LocalShellInfo("custom", "自定义 Shell", customPath, ShellArguments.Split(Preferences.LocalShellArgs));
+                var loginProgram = _launch!.LoginProgram!;
+                if (!File.Exists(loginProgram))
+                {
+                    Post(() => StatusText = "CLI 登录程序不存在：" + loginProgram);
+                    return;
+                }
+                shell = new LocalShellInfo("cli-login", "CLI 登录", loginProgram, _launch.LoginArgs?.ToList() ?? []);
                 args = shell.Args;
+                _loginTempDirectory = Path.Combine(Path.GetTempPath(), "attoy-cli-login-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(_loginTempDirectory);
+                workingDirectory = _loginTempDirectory;
             }
             else
             {
-                if (shells.Count == 0)
+                var shells = LocalShellDetector.Detect();
+                var customPath = Preferences.LocalShellPath;
+                if (!string.IsNullOrWhiteSpace(customPath) && File.Exists(customPath))
                 {
-                    Post(() => StatusText = "未检测到可用 Shell（/bin/sh、/bin/bash 等）。");
-                    return;
+                    shell = new LocalShellInfo("custom", "自定义 Shell", customPath, ShellArguments.Split(Preferences.LocalShellArgs));
+                    args = shell.Args;
                 }
-                shell = shells[0];
-                if (!string.IsNullOrWhiteSpace(_launch?.LocalShell))
+                else
                 {
-                    var requested = _launch!.LocalShell!;
-                    var match = shells.FirstOrDefault(candidate =>
-                        candidate.Id.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
-                        candidate.Name.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
-                        candidate.Path.Equals(requested, StringComparison.OrdinalIgnoreCase));
-                    if (match is not null) shell = match;
+                    if (shells.Count == 0)
+                    {
+                        Post(() => StatusText = "未检测到可用 Shell（/bin/sh、/bin/bash 等）。");
+                        return;
+                    }
+                    shell = shells[0];
+                    if (!string.IsNullOrWhiteSpace(_launch?.LocalShell))
+                    {
+                        var requested = _launch!.LocalShell!;
+                        var match = shells.FirstOrDefault(candidate =>
+                            candidate.Id.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
+                            candidate.Name.Equals(requested, StringComparison.OrdinalIgnoreCase) ||
+                            candidate.Path.Equals(requested, StringComparison.OrdinalIgnoreCase));
+                        if (match is not null) shell = match;
+                    }
+                    args = shell.Args;
                 }
-                args = shell.Args;
             }
             var env = new Dictionary<string, string>(ShellEnvironment.Parse(Preferences.LocalShellEnv), StringComparer.Ordinal);
-            var workingDirectory = _launch?.Directory;
-            if (WslPathMapper.IsWslShell(shell.Path, shell.Id) && !string.IsNullOrWhiteSpace(workingDirectory))
+            if (string.IsNullOrWhiteSpace(_launch?.LoginProgram))
             {
-                var mapped = WslPathMapper.ToWslPath(workingDirectory!);
-                if (mapped.StartsWith('/')) args = WslPathMapper.ApplyCd(args, mapped);
-            }
-            if (Preferences.ShellIntegrationEnabled &&
-                ShellIntegrationSetup.TryApply(shell, args, env, out var integratedShell, out var integratedArgs, out var integration))
-            {
-                shell = integratedShell;
-                args = integratedArgs;
-                _shellIntegration = integration;
+                if (WslPathMapper.IsWslShell(shell.Path, shell.Id) && !string.IsNullOrWhiteSpace(workingDirectory))
+                {
+                    var mapped = WslPathMapper.ToWslPath(workingDirectory!);
+                    if (mapped.StartsWith('/')) args = WslPathMapper.ApplyCd(args, mapped);
+                }
+                if (Preferences.ShellIntegrationEnabled &&
+                    ShellIntegrationSetup.TryApply(shell, args, env, out var integratedShell, out var integratedArgs, out var integration))
+                {
+                    shell = integratedShell;
+                    args = integratedArgs;
+                    _shellIntegration = integration;
+                }
             }
             var session = await LocalPtySession.StartAsync(new LocalShellOptions
             {
@@ -90,9 +118,11 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
             {
                 ShellName = shell.Name;
                 OnPropertyChanged(nameof(Subtitle));
-                StatusText = $"已启动 {shell.Name}（PID {session.ProcessId}）";
+                StatusText = IsSensitive
+                    ? $"已启动 {shell.Name}（PID {session.ProcessId}）；敏感登录终端不记录日志/AI上下文/录制"
+                    : $"已启动 {shell.Name}（PID {session.ProcessId}）";
             });
-            if (!string.IsNullOrWhiteSpace(_launch?.Command))
+            if (string.IsNullOrWhiteSpace(_launch?.LoginProgram) && !string.IsNullOrWhiteSpace(_launch?.Command))
             {
                 try { await session.WriteAsync(System.Text.Encoding.UTF8.GetBytes(_launch!.Command + "\r")); }
                 catch (Exception) { }
@@ -157,5 +187,11 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
         try { _cts?.Dispose(); } catch (Exception) { }
         try { _shellIntegration?.Dispose(); } catch (Exception) { }
         _shellIntegration = null;
+        if (_loginTempDirectory is not null)
+        {
+            var directory = _loginTempDirectory;
+            _loginTempDirectory = null;
+            try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); } catch (Exception) { }
+        }
     }
 }

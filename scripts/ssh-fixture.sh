@@ -85,7 +85,7 @@ start_fixture() {
   : > "$main_log"; : > "$kbi_log"; : > "$jump_log"; : > "$jump2_log"; : > "$scp_log"
 
   # main allows direct-tcpip to the jump fixture (one/two-hop tests)
-  "$BIN" "$main_port" "127.0.0.1:$jump_port" > "$main_log" 2>&1 &
+  E2E_ALLOW_EXEC=1 "$BIN" "$main_port" "127.0.0.1:$jump_port" > "$main_log" 2>&1 &
   local p1=$!
   E2ESSHD_KBI=1 "$BIN" "$kbi_port" > "$kbi_log" 2>&1 &
   local p2=$!

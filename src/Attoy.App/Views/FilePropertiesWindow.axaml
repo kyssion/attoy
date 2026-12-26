@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Attoy.App.ViewModels"
+        x:Class="Attoy.App.Views.FilePropertiesWindow"
+        x:DataType="vm:FilePropertiesViewModel"
+        Title="{Binding Title}"
+        Width="560" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="18" Spacing="12">
+    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+    <Border Padding="12" CornerRadius="8"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <Grid ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="10">
+        <TextBlock Text="名称" Opacity="0.65" />
+        <TextBlock Grid.Column="1" Text="{Binding NameText}" TextWrapping="Wrap" />
+        <TextBlock Grid.Row="1" Text="路径" Opacity="0.65" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PathText}" TextWrapping="Wrap" FontFamily="monospace" FontSize="12" />
+        <TextBlock Grid.Row="2" Text="类型" Opacity="0.65" />
+        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding TypeText}" />
+        <TextBlock Grid.Row="3" Text="大小" Opacity="0.65" />
+        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SizeText}" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="4" Text="修改时间" Opacity="0.65" />
+        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ModifiedText}" />
+        <TextBlock Grid.Row="5" Text="权限" Opacity="0.65" />
+        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding PermissionsText}" FontFamily="monospace" FontSize="12" />
+      </Grid>
+    </Border>
+    <Border IsVisible="{Binding HasFolderSummary}" Padding="10,8" CornerRadius="8"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+      <TextBlock Text="{Binding FolderSummary}" TextWrapping="Wrap" FontSize="12" Opacity="0.8" />
+    </Border>
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="#DC2626" FontSize="12" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="重新计算" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}" MinWidth="88" />
+      <Button Content="关闭" Click="OnClose" MinWidth="76" />
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 using Attoy.App.Services;
+using Attoy.Remote;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -18,14 +19,23 @@ public sealed partial class FilePanelViewModel : ObservableObject
     private FileBrowserViewModel? _wiredRemoteBrowser;
     private bool _navigatingFromTerminal;
 
-    public FilePanelViewModel(string? localInitialPath = null, TransferQueueViewModel? queue = null)
+    public FilePanelViewModel(
+        string? localInitialPath = null,
+        TransferQueueViewModel? queue = null,
+        FileBookmarkStore? bookmarkStore = null,
+        TransferHistoryStore? historyStore = null)
     {
-        LocalBrowser = new FileBrowserViewModel(new LocalFileBackend(), localInitialPath ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        TransferQueue = queue ?? new TransferQueueViewModel();
+        BookmarkStore = bookmarkStore ?? new FileBookmarkStore();
+        LocalBrowser = new FileBrowserViewModel(new LocalFileBackend(), localInitialPath ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), BookmarkStore)
+        {
+            CounterpartNavigation = bookmark => NavigateCounterpartAsync(bookmark, fromLocal: true),
+        };
+        TransferQueue = queue ?? new TransferQueueViewModel(historyStore);
     }
 
     public SshTerminalViewModel? AttachedSession => _attached;
     public FileBrowserViewModel LocalBrowser { get; }
+    public FileBookmarkStore BookmarkStore { get; }
     public TransferQueueViewModel TransferQueue { get; }
 
     [ObservableProperty] private FileBrowserViewModel? _remoteBrowser;
@@ -38,6 +48,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private bool _followTerminalDirectory;
     [ObservableProperty] private bool _terminalFollowsFilePanel;
     [ObservableProperty] private bool _downloadArchiveByServerDate;
+    [ObservableProperty] private bool _compressFolders;
     [ObservableProperty] private string _remoteServerAddress = string.Empty;
     [ObservableProperty] private string _conflictPolicyValue = "keep_both";
     public event Action<double>? PanelWidthChanged;
@@ -128,11 +139,12 @@ public sealed partial class FilePanelViewModel : ObservableObject
 
     public FilePanelViewModel CloneForTab(TransferQueueViewModel sharedQueue)
     {
-        var clone = new FilePanelViewModel(LocalBrowser.CurrentPath, sharedQueue)
+        var clone = new FilePanelViewModel(LocalBrowser.CurrentPath, sharedQueue, BookmarkStore)
         {
             FollowTerminalDirectory = FollowTerminalDirectory,
             TerminalFollowsFilePanel = TerminalFollowsFilePanel,
             DownloadArchiveByServerDate = DownloadArchiveByServerDate,
+            CompressFolders = CompressFolders,
             ShowLocal = ShowLocal,
         };
         clone.ApplyConflictPolicy(ConflictPolicyValue);
@@ -169,6 +181,68 @@ public sealed partial class FilePanelViewModel : ObservableObject
         catch (Exception ex)
         {
             StatusMessage = "定位远程文件失败：" + ex.Message;
+            return false;
+        }
+    }
+
+    public async Task<bool> LocateTransferHistoryAsync(TransferHistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.Direction == TransferDirection.Upload && HasRemote && RemoteBrowser is not null &&
+            !string.IsNullOrWhiteSpace(entry.TargetPath))
+        {
+            try
+            {
+                var normalized = RemotePath.Normalize(entry.TargetPath);
+                var parent = RemotePath.Parent(normalized);
+                var name = RemotePath.FileName(normalized);
+                IsOpen = true;
+                ShowLocal = false;
+                await RemoteBrowser.NavigateAsync(parent);
+                var match = RemoteBrowser.FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+                if (match is not null) RemoteBrowser.SetSelectedEntries([match]);
+                StatusMessage = match is not null ? $"已定位远程路径：{normalized}" : $"已打开远程目录：{parent}（未找到 {name}）";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = "定位远程传输记录失败：" + ex.Message;
+            }
+        }
+        var localPath = entry.Direction == TransferDirection.Upload ? entry.SourcePath : entry.TargetPath;
+        return await LocateLocalPathAsync(localPath);
+    }
+
+    private async Task<bool> LocateLocalPathAsync(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            StatusMessage = "该历史记录没有可定位的本地路径。";
+            return false;
+        }
+        try
+        {
+            var normalized = LocalBrowser.Backend.Normalize(path);
+            var name = Path.GetFileName(normalized);
+            var directory = Path.GetDirectoryName(normalized);
+            while (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+                directory = Path.GetDirectoryName(directory);
+            if (string.IsNullOrEmpty(directory))
+            {
+                StatusMessage = "本地目录不存在：" + normalized;
+                return false;
+            }
+            IsOpen = true;
+            ShowLocal = true;
+            await LocalBrowser.NavigateAsync(directory);
+            var match = LocalBrowser.FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+            if (match is not null) LocalBrowser.SetSelectedEntries([match]);
+            StatusMessage = match is not null ? $"已定位本地路径：{normalized}" : $"已打开本地目录：{directory}（未找到 {name}）";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "定位本地传输记录失败：" + ex.Message;
             return false;
         }
     }
@@ -287,7 +361,10 @@ public sealed partial class FilePanelViewModel : ObservableObject
             ConnectionText = "正在打开远程文件…";
             var backend = await ssh.GetFileBackendAsync();
             if (!ReferenceEquals(_attached, ssh)) return;
-            var browser = new FileBrowserViewModel(backend, ".");
+            var browser = new FileBrowserViewModel(backend, ".", BookmarkStore, ssh.HostId)
+            {
+                CounterpartNavigation = bookmark => NavigateCounterpartAsync(bookmark, fromLocal: false),
+            };
             RemoteServerAddress = ssh.HostAddress;
             ApplyConflictPolicyToBrowsers(ConflictPolicyValue);
             await browser.NavigateAsync(".");
@@ -336,21 +413,39 @@ public sealed partial class FilePanelViewModel : ObservableObject
         }
         try
         {
-            var files = new List<(FileEntry Entry, string Relative)>();
+            var added = 0;
+            var skipped = new List<string>();
             foreach (var selected in selectedItems)
-                files.AddRange(await CollectFilesAsync(LocalBrowser.Backend, selected.Entry));
-            if (files.Count == 0)
             {
-                StatusMessage = "所选目录没有可上传的文件。";
+                if (selected.Entry.Kind == FileEntryKind.Directory)
+                {
+                    var scan = await FolderTransferScanner.ScanAsync(LocalBrowser.Backend, selected.Entry);
+                    if (scan.LimitReached)
+                    {
+                        skipped.Add($"{selected.Name}（{scan.LimitReason}）");
+                        continue;
+                    }
+                    var targetDirectory = remote.Backend.Combine(remote.CurrentPath, selected.Name);
+                    TransferQueue.EnqueueFolder(TransferDirection.Upload, LocalBrowser.Backend, remote.Backend,
+                        scan, targetDirectory, GetRemoteExecutor(), CompressFolders);
+                    added++;
+                }
+                else
+                {
+                    var target = remote.Backend.Combine(remote.CurrentPath, selected.Name);
+                    TransferQueue.Enqueue(TransferDirection.Upload, LocalBrowser.Backend, remote.Backend,
+                        selected.Entry.FullPath, target, selected.Entry.Size);
+                    added++;
+                }
+            }
+            if (added == 0)
+            {
+                StatusMessage = "无法上传：" + string.Join("；", skipped);
                 return;
             }
-            foreach (var (entry, relative) in files)
-            {
-                var target = remote.Backend.Combine(remote.CurrentPath, relative);
-                TransferQueue.Enqueue(TransferDirection.Upload, LocalBrowser.Backend, remote.Backend,
-                    entry.FullPath, target, entry.Size);
-            }
-            StatusMessage = $"已加入 {files.Count} 个上传任务（{selectedItems.Count} 项）。";
+            StatusMessage = skipped.Count > 0
+                ? $"已加入 {added} 个上传任务，跳过 {skipped.Count} 项：{string.Join("；", skipped)}"
+                : $"已加入 {added} 个上传任务（{selectedItems.Count} 项）。";
         }
         catch (Exception ex)
         {
@@ -373,26 +468,44 @@ public sealed partial class FilePanelViewModel : ObservableObject
         }
         try
         {
-            var files = new List<(FileEntry Entry, string Relative)>();
-            foreach (var selected in selectedItems)
-                files.AddRange(await CollectFilesAsync(remote.Backend, selected.Entry));
-            if (files.Count == 0)
-            {
-                StatusMessage = "所选目录没有可下载的文件。";
-                return;
-            }
             var downloadBase = DownloadArchivePlanner.Plan(LocalBrowser.CurrentPath, RemoteServerAddress, DateTime.Now, DownloadArchiveByServerDate);
             if (!string.Equals(downloadBase, LocalBrowser.CurrentPath, StringComparison.Ordinal))
             {
                 try { Directory.CreateDirectory(downloadBase); } catch (Exception) { }
             }
-            foreach (var (entry, relative) in files)
+            var added = 0;
+            var skipped = new List<string>();
+            foreach (var selected in selectedItems)
             {
-                var target = LocalBrowser.Backend.Combine(downloadBase, relative);
-                TransferQueue.Enqueue(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
-                    entry.FullPath, target, entry.Size);
+                if (selected.Entry.Kind == FileEntryKind.Directory)
+                {
+                    var scan = await FolderTransferScanner.ScanAsync(remote.Backend, selected.Entry);
+                    if (scan.LimitReached)
+                    {
+                        skipped.Add($"{selected.Name}（{scan.LimitReason}）");
+                        continue;
+                    }
+                    var targetDirectory = LocalBrowser.Backend.Combine(downloadBase, selected.Name);
+                    TransferQueue.EnqueueFolder(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
+                        scan, targetDirectory);
+                    added++;
+                }
+                else
+                {
+                    var target = LocalBrowser.Backend.Combine(downloadBase, selected.Name);
+                    TransferQueue.Enqueue(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
+                        selected.Entry.FullPath, target, selected.Entry.Size);
+                    added++;
+                }
             }
-            StatusMessage = $"已加入 {files.Count} 个下载任务（{selectedItems.Count} 项）。";
+            if (added == 0)
+            {
+                StatusMessage = "无法下载：" + string.Join("；", skipped);
+                return;
+            }
+            StatusMessage = skipped.Count > 0
+                ? $"已加入 {added} 个下载任务，跳过 {skipped.Count} 项：{string.Join("；", skipped)}"
+                : $"已加入 {added} 个下载任务（{selectedItems.Count} 项）。";
         }
         catch (Exception ex)
         {
@@ -430,27 +543,29 @@ public sealed partial class FilePanelViewModel : ObservableObject
     public bool ResumeTransfer(TransferItem item) => TransferQueue.Resume(item);
     public bool RetryTransfer(TransferItem item) => TransferQueue.Retry(item);
 
-    private static async Task<List<(FileEntry Entry, string Relative)>> CollectFilesAsync(IFileBackend backend, FileEntry selected)
+    private IRemoteCommandExecutor? GetRemoteExecutor()
     {
-        var result = new List<(FileEntry, string)>();
-        if (selected.Kind != FileEntryKind.Directory)
+        if (_attached is not { IsConnected: true } ssh) return null;
+        return new SshRemoteCommandExecutor(ssh.Session);
+    }
+
+    private async Task NavigateCounterpartAsync(FileBookmark bookmark, bool fromLocal)
+    {
+        if (fromLocal)
         {
-            result.Add((selected, selected.Name));
-            return result;
-        }
-        async Task WalkAsync(string directory, string prefix)
-        {
-            IReadOnlyList<FileEntry> entries;
-            try { entries = await backend.ListAsync(directory); }
-            catch (Exception) { return; }
-            foreach (var entry in entries)
+            if (string.IsNullOrWhiteSpace(bookmark.RemotePath) || !HasRemote || RemoteBrowser is null) return;
+            if (!string.IsNullOrWhiteSpace(bookmark.HostId) &&
+                !string.Equals(_attached?.HostId, bookmark.HostId, StringComparison.Ordinal))
             {
-                var relative = prefix.Length == 0 ? entry.Name : prefix + "/" + entry.Name;
-                if (entry.Kind == FileEntryKind.Directory) await WalkAsync(entry.FullPath, relative);
-                else result.Add((entry, relative));
+                StatusMessage = "书签属于其他主机，未切换远程目录。";
+                return;
             }
+            if (!string.Equals(RemoteBrowser.CurrentPath, bookmark.RemotePath, StringComparison.Ordinal))
+                await RemoteBrowser.NavigateAsync(bookmark.RemotePath);
+            return;
         }
-        await WalkAsync(selected.FullPath, selected.Name);
-        return result;
+        if (string.IsNullOrWhiteSpace(bookmark.LocalPath)) return;
+        if (!string.Equals(LocalBrowser.CurrentPath, bookmark.LocalPath, StringComparison.Ordinal))
+            await LocalBrowser.NavigateAsync(bookmark.LocalPath);
     }
 }

@@ -293,6 +293,9 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         return false;
     }
 
+    /// <summary>Reloads keychain entries after an external change (backup import / sync).</summary>
+    public void RefreshFromStore() => Reload();
+
     private void Reload()
     {
         SelectedEntry = null;

@@ -1,8 +1,19 @@
+using System.Reflection;
+using System.Text.Json;
+
 namespace Attoy.App.Services;
 
-/// <summary>Small runtime localization layer for navigation and settings category labels.</summary>
+/// <summary>
+/// Runtime localization layer. Navigation/category/page titles are resolved by id;
+/// general UI strings come from embedded JSON resources (en / zh-CN / zh-TW) with
+/// a caller-provided fallback so partially migrated screens keep working.
+/// </summary>
 public static class Localization
 {
+    private static readonly IReadOnlyDictionary<string, string> EnglishStrings = Load("en");
+    private static readonly IReadOnlyDictionary<string, string> SimplifiedChineseStrings = Load("zh-CN");
+    private static readonly IReadOnlyDictionary<string, string> TraditionalChineseStrings = Load("zh-TW");
+
     public static string Normalize(string? language) => language switch
     {
         "en" => "en",
@@ -73,45 +84,38 @@ public static class Localization
         _ => fallback,
     };
 
-    private static readonly Dictionary<string, string> EnglishStrings = new(StringComparer.Ordinal)
-    {
-        ["common.save"] = "Save",
-        ["common.cancel"] = "Cancel",
-        ["common.delete"] = "Delete",
-        ["common.import"] = "Import",
-        ["common.export"] = "Export",
-        ["common.search"] = "Search",
-        ["workspaces.title"] = "Workspaces",
-        ["workspaces.new"] = "New workspace",
-        ["snippets.title"] = "Snippets",
-        ["snippets.new"] = "New snippet",
-        ["diagnostics.export"] = "Export diagnostics",
-        ["import.title"] = "Import hosts",
-        ["sshconfig.title"] = "SSH Config sync",
-    };
-
-    private static readonly Dictionary<string, string> TraditionalChineseStrings = new(StringComparer.Ordinal)
-    {
-        ["common.save"] = "儲存",
-        ["common.cancel"] = "取消",
-        ["common.delete"] = "刪除",
-        ["common.import"] = "匯入",
-        ["common.export"] = "匯出",
-        ["common.search"] = "搜尋",
-        ["workspaces.title"] = "工作區",
-        ["workspaces.new"] = "新增工作區",
-        ["snippets.title"] = "快速指令",
-        ["snippets.new"] = "新增快速指令",
-        ["diagnostics.export"] = "匯出診斷包",
-        ["import.title"] = "匯入主機",
-        ["sshconfig.title"] = "SSH Config 同步",
-    };
-
-    /// <summary>Look up a resource key for new/updated UI; falls back to the Chinese source string.</summary>
+    /// <summary>Look up a resource key for new/updated UI; falls back to the source string.</summary>
     public static string T(string? language, string key, string fallback) => Normalize(language) switch
     {
         "en" => EnglishStrings.TryGetValue(key, out var value) ? value : fallback,
         "zh-TW" => TraditionalChineseStrings.TryGetValue(key, out var value) ? value : fallback,
-        _ => fallback,
+        _ => SimplifiedChineseStrings.TryGetValue(key, out var value) ? value : fallback,
     };
+
+    /// <summary>All keys available for a language (used by parity tests and tooling).</summary>
+    public static IReadOnlyCollection<string> Keys(string? language) => Normalize(language) switch
+    {
+        "en" => EnglishStrings.Keys.ToList(),
+        "zh-TW" => TraditionalChineseStrings.Keys.ToList(),
+        _ => SimplifiedChineseStrings.Keys.ToList(),
+    };
+
+    private static IReadOnlyDictionary<string, string> Load(string language)
+    {
+        var assembly = typeof(Localization).Assembly;
+        var name = $"Attoy.App.Resources.Localization.{language}.json";
+        using var stream = assembly.GetManifestResourceStream(name);
+        if (stream is null) return new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            var values = JsonSerializer.Deserialize<Dictionary<string, string>>(stream);
+            return values is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : new Dictionary<string, string>(values, StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
 }

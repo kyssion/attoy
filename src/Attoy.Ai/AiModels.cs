@@ -9,6 +9,7 @@ public enum AiProviderKind
 {
     OpenAiCompatible,
     Anthropic,
+    LocalCli,
 }
 
 public sealed record AiProvider
@@ -23,6 +24,8 @@ public sealed record AiProvider
     public string ApiKeyVaultName { get; init; } = string.Empty;
     public int MaxTokens { get; init; } = 1024;
     public bool Enabled { get; init; } = true;
+    public string CliAdapterId { get; init; } = string.Empty;
+    public string CliPath { get; init; } = string.Empty;
 
     public static string VaultName(string providerId) => "ai:" + providerId;
 }
@@ -35,20 +38,34 @@ public static class AiProviderValidator
         if (provider.Version != AiProvider.CurrentModelVersion) errors.Add("不支持的 AI 服务商版本");
         if (string.IsNullOrWhiteSpace(provider.Name)) errors.Add("名称不能为空");
         else if (provider.Name.Length > 256 || provider.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (!Uri.TryCreate(provider.Endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-            errors.Add("Endpoint 必须是 http(s) 绝对地址");
-        if (string.IsNullOrWhiteSpace(provider.Model)) errors.Add("模型不能为空");
+        if (provider.Kind == AiProviderKind.LocalCli)
+        {
+            if (AiCliAdapters.Find(provider.CliAdapterId) is null) errors.Add("本机 CLI 适配器无效");
+            if (provider.CliPath.Length > 1024 || provider.CliPath.Any(char.IsControl)) errors.Add("CLI 路径无效");
+        }
+        else
+        {
+            if (!Uri.TryCreate(provider.Endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                errors.Add("Endpoint 必须是 http(s) 绝对地址");
+            if (string.IsNullOrWhiteSpace(provider.Model)) errors.Add("模型不能为空");
+        }
         if (provider.MaxTokens is < 1 or > 32768) errors.Add("最大输出 token 必须在 1–32768 之间");
         return errors;
     }
 
-    public static AiProvider Normalize(AiProvider provider) => provider with
+    public static AiProvider Normalize(AiProvider provider)
     {
-        Name = (provider.Name ?? string.Empty).Trim(),
-        Endpoint = (provider.Endpoint ?? string.Empty).Trim().TrimEnd('/'),
-        Model = (provider.Model ?? string.Empty).Trim(),
-        MaxTokens = Math.Clamp(provider.MaxTokens, 1, 32768),
-    };
+        var isCli = provider.Kind == AiProviderKind.LocalCli;
+        return provider with
+        {
+            Name = (provider.Name ?? string.Empty).Trim(),
+            Endpoint = isCli ? string.Empty : (provider.Endpoint ?? string.Empty).Trim().TrimEnd('/'),
+            Model = isCli && string.IsNullOrWhiteSpace(provider.Model) ? "default" : (provider.Model ?? string.Empty).Trim(),
+            CliAdapterId = (provider.CliAdapterId ?? string.Empty).Trim().ToLowerInvariant(),
+            CliPath = (provider.CliPath ?? string.Empty).Trim(),
+            MaxTokens = Math.Clamp(provider.MaxTokens, 1, 32768),
+        };
+    }
 
     public static string NewId() => "ai_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
 }
@@ -143,7 +160,8 @@ public sealed record AiChatMessage(
     string Content,
     string? ToolCallId = null,
     string? ToolName = null,
-    IReadOnlyList<AiToolCall>? ToolCalls = null);
+    IReadOnlyList<AiToolCall>? ToolCalls = null,
+    IReadOnlyList<AiAttachment>? Attachments = null);
 
 public sealed record AiToolCall(string Id, string Name, string ArgumentsJson);
 

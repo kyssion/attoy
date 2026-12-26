@@ -1,0 +1,20 @@
+{
+  "common.save": "Save",
+  "common.cancel": "Cancel",
+  "common.delete": "Delete",
+  "common.import": "Import",
+  "common.export": "Export",
+  "common.search": "Search",
+  "common.close": "Close",
+  "common.refresh": "Refresh",
+  "common.unavailable": "Not available yet",
+  "workspaces.title": "Workspaces",
+  "workspaces.new": "New workspace",
+  "snippets.title": "Snippets",
+  "snippets.new": "New snippet",
+  "diagnostics.export": "Export diagnostics",
+  "import.title": "Import hosts",
+  "sshconfig.title": "SSH Config sync",
+  "settings.backup_sync.unavailable": "Backup and cloud sync are not enabled yet. Data currently stays in the local config.db, known_hosts and vault. This section will be enabled with S3-1.",
+  "settings.mcp.unavailable": "MCP service (S3-2): the in-app HTTP server is off by default, listens on loopback and stores its bearer token in the vault; stdio CLI `attoy mcp-serve` / `attoy mcp-bridge` are also available."
+}

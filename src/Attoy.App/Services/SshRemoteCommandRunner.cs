@@ -23,6 +23,9 @@ public sealed class SshRemoteCommandRunner : IRemoteCommandRunner
         {
             try { ((SshExecProcess)state!).Dispose(); } catch (Exception) { }
         }, process);
+        // Monitor commands do not read stdin; EOF prevents servers from keeping the
+        // exec channel open while waiting for input.
+        try { process.WriteEof(); } catch (Exception) { }
 
         var buffer = new byte[4096];
         var line = new MemoryStream(512);

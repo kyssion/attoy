@@ -89,6 +89,7 @@ public static partial class AiRiskClassifier
     {
         "sftp_read" or "sftp_list" or "host_query" or "settings_search" or "note_query" or "terminal_read" => AiRiskLevel.Low,
         "sftp_write" or "sftp_remove" or "note_edit" or "forward_create" or "forward_update" or "settings_set" => AiRiskLevel.Medium,
+        "forward_remove" => AiRiskLevel.High,
         "host_edit" or "forward_remove" or "desktop_act" => AiRiskLevel.High,
         "terminal_exec" => AiRiskLevel.High,
         _ => AiRiskLevel.Medium,

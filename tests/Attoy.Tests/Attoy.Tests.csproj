@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
     <PackageReference Include="MSTest" Version="4.0.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
   </ItemGroup>
@@ -15,6 +16,8 @@
     <ProjectReference Include="..\..\src\Attoy.Core\Attoy.Core.csproj" />
     <ProjectReference Include="..\..\src\Attoy.Ai\Attoy.Ai.csproj" />
     <ProjectReference Include="..\..\src\Attoy.Remote\Attoy.Remote.csproj" />
+    <ProjectReference Include="..\..\src\Attoy.Sync\Attoy.Sync.csproj" />
+    <ProjectReference Include="..\..\src\Attoy.Mcp\Attoy.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Attoy.Import\Attoy.Import.csproj" />
     <ProjectReference Include="..\..\src\Attoy.Infrastructure\Attoy.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Attoy.App\Attoy.App.csproj" />

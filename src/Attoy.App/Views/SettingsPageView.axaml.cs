@@ -71,4 +71,63 @@ public partial class SettingsPageView : UserControl
         var path = file?.TryGetLocalPath();
         if (!string.IsNullOrEmpty(path)) vm.ExportHighlightRules(path);
     }
+
+    private async void OnExportBackupClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "导出加密备份",
+            SuggestedFileName = $"attoy-backup-{DateTime.Now:yyyyMMdd-HHmmss}.attoybak",
+            DefaultExtension = "attoybak",
+        });
+        var path = file?.TryGetLocalPath();
+        if (string.IsNullOrEmpty(path)) return;
+        if (top is not Window owner) return;
+        var dialog = new BackupPasswordDialog(BackupPasswordMode.Export);
+        var password = await dialog.ShowDialog<string?>(owner);
+        if (password is not null) vm.ExportBackup(path, password);
+    }
+
+    private async void OnImportBackupClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "导入加密备份",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Attoy 加密备份") { Patterns = ["*.attoybak"] }],
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (string.IsNullOrEmpty(path)) return;
+        if (top is not Window owner) return;
+        var dialog = new BackupPasswordDialog(BackupPasswordMode.Import);
+        var password = await dialog.ShowDialog<string?>(owner);
+        if (password is null) return;
+        var confirm = new ConfirmDialog(
+            "导入加密备份",
+            "导入会覆盖同名记录并保留 config.db.before-restore 安全副本；保险库与系统密钥不包含在备份中。确定继续？",
+            "导入", "取消");
+        if (!await confirm.ShowDialog<bool>(owner)) return;
+        vm.ImportBackup(path, password);
+    }
+
+    private async void OnImportMottyClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "选择 Motty 数据目录（包含 config.db）",
+            AllowMultiple = false,
+        });
+        var path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (string.IsNullOrEmpty(path)) return;
+        vm.ImportMottyData(path);
+    }
 }

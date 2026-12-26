@@ -22,6 +22,9 @@ public sealed class SshRemoteCommandExecutor : IRemoteCommandExecutor
         {
             try { ((SshExecProcess)state!).Dispose(); } catch (Exception) { }
         }, process);
+        // Fixed commands never read stdin; send EOF so servers that pump the channel
+        // into the process stdin do not keep the exec request alive after exit.
+        try { process.WriteEof(); } catch (Exception) { }
 
         using var output = new MemoryStream();
         var buffer = new byte[8192];

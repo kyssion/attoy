@@ -1,6 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Attoy.App.ViewModels"
+             xmlns:ai="using:Attoy.Ai"
+             xmlns:mcp="using:Attoy.Mcp"
              x:Class="Attoy.App.Views.SettingsPageView"
              x:DataType="vm:SettingsPageViewModel">
   <Grid ColumnDefinitions="200,*">
@@ -23,6 +25,8 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <TextBlock Text="{Binding Glyph}" />
                       <TextBlock Text="{Binding Title}" />
+                      <TextBlock Text="未启用" FontSize="10" Opacity="0.55" VerticalAlignment="Center"
+                                 IsVisible="{Binding IsUnavailable}" />
                     </StackPanel>
                   </Button>
                 </DataTemplate>
@@ -224,7 +228,7 @@
 
             <StackPanel IsVisible="{Binding IsTerminalAutomation}" Spacing="8">
               <TextBlock Text="行为与自动化" FontSize="13" FontWeight="SemiBold" />
-              <CheckBox Content="启用 Shell 集成（本地 Bash/Zsh 私有启动钩子，报告目录/提示符/命令边界，新终端生效）" IsChecked="{Binding ShellIntegration, Mode=TwoWay}" />
+              <CheckBox Content="启用 Shell 集成（本地/SSH Bash/Zsh + 本地 PowerShell；报告目录/提示符/命令边界，SSH 需服务器允许 exec；新终端生效）" IsChecked="{Binding ShellIntegration, Mode=TwoWay}" />
               <CheckBox Content="输入兼容性检查（全角空格/全角减号/智能引号发送前确认）" IsChecked="{Binding InputCompatibility, Mode=TwoWay}" />
               <CheckBox Content="会话日志记录输入时间线（本机独立 SQLite，不同步/备份；含敏感输入请谨慎开启）" IsChecked="{Binding SessionLogInput, Mode=TwoWay}" />
               <CheckBox Content="记录本地命令历史（Ctrl/Cmd+Shift+H 打开历史，Ctrl/Cmd+Shift+J 补全）" IsChecked="{Binding CommandHistoryEnabled, Mode=TwoWay}" />
@@ -393,13 +397,144 @@
           </StackPanel>
         </Border>
 
-        <!-- Informational categories reserved for later stages -->
+        <!-- Backup & sync -->
         <Border IsVisible="{Binding IsBackupSyncCategory}" CornerRadius="10" Padding="18"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
-          <StackPanel Spacing="8">
+          <StackPanel Spacing="10">
             <TextBlock Text="备份与同步" FontSize="16" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.75" />
+            <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
+
+            <TextBlock Text="加密备份（.attoybak）" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                       Text="导出使用 AES-256-GCM + Argon2id 加密；导入会覆盖同名记录并保留 config.db.before-restore 安全副本。保险库与系统密钥不进入备份。" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="导出加密备份…" Click="OnExportBackupClick" />
+              <Button Content="导入备份…" Click="OnImportBackupClick" />
+              <Button Content="从 Motty 导入…" Click="OnImportMottyClick" />
+            </StackPanel>
+            <TextBlock Text="{Binding BackupStatusMessage}" IsVisible="{Binding HasBackupStatus}"
+                       FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+
+            <Separator Margin="0,6" />
+            <TextBlock Text="云同步" FontSize="14" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="同步后端" Width="180" VerticalAlignment="Center" />
+              <ComboBox Width="240" ItemsSource="{Binding SyncBackendOptions}" SelectedItem="{Binding SelectedSyncBackend, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
+              <TextBlock Text="WebDAV 地址" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncWebDavUrl, Mode=TwoWay}" PlaceholderText="https://dav.example.com/remote/" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
+              <TextBlock Text="远程文件路径" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncWebDavPath, Mode=TwoWay}" PlaceholderText="attoy-sync.bin" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
+              <TextBlock Text="用户名" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncWebDavUsername, Mode=TwoWay}" PlaceholderText="可留空" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
+              <TextBlock Text="WebDAV 密码" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncWebDavPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+            </StackPanel>
+            <CheckBox Content="允许局域网 HTTP WebDAV（不加密，仅本机保存）" IsChecked="{Binding SyncWebDavAllowInsecure, Mode=TwoWay}"
+                      IsVisible="{Binding IsWebDavBackend}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+              <TextBlock Text="S3 Endpoint" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncS3Endpoint, Mode=TwoWay}" PlaceholderText="https://s3.eu-west-1.amazonaws.com" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+              <TextBlock Text="Region" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncS3Region, Mode=TwoWay}" PlaceholderText="us-east-1 / auto" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+              <TextBlock Text="Bucket" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncS3Bucket, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+              <TextBlock Text="Object Key" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncS3Key, Mode=TwoWay}" PlaceholderText="attoy/backup.attoybak" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+              <TextBlock Text="Access Key" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncS3AccessKey, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+              <TextBlock Text="Secret Key" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncS3SecretKey, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding IsS3Backend}">
+              <CheckBox Content="Path-style URL（MinIO 等自建服务通常需要）" IsChecked="{Binding SyncS3PathStyle, Mode=TwoWay}" />
+              <CheckBox Content="允许 HTTP" IsChecked="{Binding SyncS3AllowInsecure, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
+              <TextBlock Text="Gist / 片段 ID" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncGistId, Mode=TwoWay}" PlaceholderText="GitHub gist id 或 Gitee 代码片段 id" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
+              <TextBlock Text="文件名" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncGistFile, Mode=TwoWay}" PlaceholderText="attoy-sync.bin" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
+              <TextBlock Text="API 地址（可选）" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncGistApi, Mode=TwoWay}" PlaceholderText="留空使用官方 API" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
+              <TextBlock Text="{Binding GistTokenLabel}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncGistToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+              <TextBlock Text="服务地址" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncRepoServer, Mode=TwoWay}" PlaceholderText="留空使用官方服务（gitea.com / gitlab.com）" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+              <TextBlock Text="仓库路径" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncRepoRepository, Mode=TwoWay}" PlaceholderText="owner/name 或 GitLab 完整路径" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+              <TextBlock Text="分支" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncRepoBranch, Mode=TwoWay}" PlaceholderText="main" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+              <TextBlock Text="文件路径" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncRepoPath, Mode=TwoWay}" PlaceholderText="attoy/sync.bin" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+              <TextBlock Text="{Binding RepoTokenLabel}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncRepoToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="同步加密密码" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncEncryptionPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；远端只保存加密后的同步包" />
+            </StackPanel>
+            <CheckBox Content="启动时自动同步一次（需保险库已解锁）" IsChecked="{Binding SyncAuto, Mode=TwoWay}" />
+            <TextBlock Text="同步范围（至少启用一项；空配置默认全部）" FontSize="12" Opacity="0.7" Margin="0,4,0,0" />
+            <ItemsControl ItemsSource="{Binding SyncScopes}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SyncScopeItem">
+                  <CheckBox Content="{Binding Label}" IsChecked="{Binding IsEnabled, Mode=TwoWay}" Margin="0,0,14,0" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="保存同步配置" Command="{Binding SaveSyncSettingsCommand}" />
+              <Button Content="测试连接" Command="{Binding TestSyncCommand}" />
+              <Button Content="立即同步" Command="{Binding SyncNowCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding SyncStatusMessage}" IsVisible="{Binding HasSyncStatus}"
+                       FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+            <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                       Text="S3-1：WebDAV、S3 兼容存储、GitHub Gist、Gitee、Gitea、GitLab 后端已可用；CNB 后端待补。同步包在客户端加密后上传，凭据只保存在本机保险库。" />
           </StackPanel>
         </Border>
         <Border IsVisible="{Binding IsAiCategory}" CornerRadius="10" Padding="18"
@@ -408,7 +543,20 @@
           <StackPanel Spacing="8">
             <TextBlock Text="AI 助手 · 服务商" FontSize="16" FontWeight="SemiBold" />
             <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
-                       Text="API Key 保存在保险库（ai:&lt;id&gt;），不会写入设置文件或同步记录。支持 Ask / Agent 模式、工具审批门与本地工具审计；Agent 工具调用会先按风险弹出审批。" />
+                       Text="API Key 保存在保险库（ai:&lt;id&gt;），不会写入设置文件或同步记录。支持 Ask / Agent 模式、工具审批门与本地工具审计；Agent 工具调用会先按风险弹出审批。本机 CLI 服务商使用 CLI 自身登录状态，在隔离的私有工作目录中运行；Agent 模式通过本次请求的短期回环 MCP 入口调用 Attoy 工具（结束后立即关闭，仍走同一审批门）。" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="预设服务商" VerticalAlignment="Center" />
+              <ComboBox Width="260" ItemsSource="{Binding AiProviderPresets}" SelectedItem="{Binding SelectedAiPreset, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="ai:AiProviderPreset"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Content="应用预设" Command="{Binding ApplyAiPresetCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="AI 本机传输根目录" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding AiTransferRoot, Mode=TwoWay}" PlaceholderText="留空禁用 sftp_upload/sftp_download（仅允许此目录内文件）" />
+            </StackPanel>
             <ListBox Height="120" ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:AiProviderItem">
@@ -434,26 +582,135 @@
               </StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding AiProviderEndpoint, Mode=TwoWay}" PlaceholderText="Endpoint（如 https://api.openai.com/v1）" />
+              <TextBox Grid.Column="0" Text="{Binding AiProviderEndpoint, Mode=TwoWay}" IsVisible="{Binding IsHttpAiProviderSelected}"
+                       PlaceholderText="Endpoint（如 https://api.openai.com/v1）" />
               <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                <TextBox Grid.Column="0" Text="{Binding AiProviderModel, Mode=TwoWay}" PlaceholderText="模型（如 gpt-4o-mini / claude-sonnet-4-5）" />
+                <TextBox Grid.Column="0" Text="{Binding AiProviderModel, Mode=TwoWay}" PlaceholderText="模型（API 填模型名；CLI 留空即 default）" />
                 <Button Grid.Column="1" Content="刷新模型" Command="{Binding RefreshAiModelsCommand}" />
               </Grid>
             </Grid>
+            <Border IsVisible="{Binding IsAiCliKindSelected}" CornerRadius="8" Padding="10"
+                    Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+              <StackPanel Spacing="6">
+                <TextBlock Text="本机 CLI 适配器" FontSize="13" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
+                  <TextBlock Text="适配器" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" Width="220" ItemsSource="{Binding AiCliAdapterOptions}"
+                            SelectedItem="{Binding SelectedAiCliAdapter, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:AiCliAdapterOption">
+                        <TextBlock Text="{Binding Name}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Grid.Column="2" Text="可执行路径" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="3" Text="{Binding AiCliPath, Mode=TwoWay}"
+                           PlaceholderText="留空自动查找 PATH；或指定可执行文件绝对路径" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="刷新检测" Command="{Binding RefreshAiCliDiscoveryCommand}" />
+                  <Button Content="检查登录状态" Command="{Binding CheckAiCliAuthCommand}" />
+                  <Button Content="打开登录终端" Command="{Binding OpenAiCliLoginTerminalCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding AiCliStatusMessage}" IsVisible="{Binding HasAiCliStatus}"
+                           FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
             <ComboBox ItemsSource="{Binding AiModels}" SelectedItem="{Binding AiProviderModel, Mode=TwoWay}" />
             <TextBlock Text="{Binding AiProviderModelsStatus}" IsVisible="{Binding HasAiProviderModelsStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
-            <TextBox Text="{Binding AiProviderApiKey, Mode=TwoWay}" PasswordChar="●" PlaceholderText="API Key（写入保险库；编辑已有服务商时留空表示不变）" />
+            <TextBox Text="{Binding AiProviderApiKey, Mode=TwoWay}" IsVisible="{Binding IsHttpAiProviderSelected}"
+                     PasswordChar="●" PlaceholderText="API Key（写入保险库；编辑已有服务商时留空表示不变）" />
             <TextBlock Text="{Binding AiProviderStatusMessage}" IsVisible="{Binding HasAiProviderStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+            <Separator Margin="0,6" />
+            <TextBlock Text="本机 CLI 适配器检测（7 种）" FontSize="14" FontWeight="SemiBold" />
+            <ItemsControl ItemsSource="{Binding DetectedCliAdapters}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AiCliAdapterStatusItem">
+                  <StackPanel Spacing="1" Margin="0,2">
+                    <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Summary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                       Text="CLI 运行时会禁用原生工具、用户级扩展/技能/上下文文件与第三方 MCP，仅使用私有工作目录；登录凭据只读复制到本次运行目录，不写入设置、日志或同步记录。" />
           </StackPanel>
         </Border>
         <Border IsVisible="{Binding IsMcpCategory}" CornerRadius="10" Padding="18"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
-          <StackPanel Spacing="8">
-            <TextBlock Text="MCP" FontSize="16" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.75" />
+          <StackPanel Spacing="10">
+            <TextBlock Text="MCP 服务" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
+            <CheckBox Content="启用应用内 HTTP MCP 服务（默认关闭）" IsChecked="{Binding McpEnabled, Mode=TwoWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="监听地址" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="220" Text="{Binding McpHost, Mode=TwoWay}" PlaceholderText="127.0.0.1" />
+              <TextBlock Text="端口" VerticalAlignment="Center" />
+              <TextBox Width="100" Text="{Binding McpPortText, Mode=TwoWay}" PlaceholderText="17890" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="访问级别" Width="180" VerticalAlignment="Center" />
+              <ComboBox Width="360" ItemsSource="{Binding McpAccessOptions}" SelectedItem="{Binding SelectedMcpAccess, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Bearer 令牌" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding McpToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+            </StackPanel>
+            <CheckBox Content="显式允许非回环监听（需要 ≥16 字符令牌；有安全风险）" IsChecked="{Binding McpAllowRemote, Mode=TwoWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="保存并应用 MCP 配置" Command="{Binding SaveMcpSettingsCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding McpStatusMessage}" IsVisible="{Binding HasMcpStatus}"
+                       FontSize="11" Opacity="0.8" TextWrapping="Wrap" />
+            <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                       Text="observe 仅暴露 Low 风险工具；ask 对 Medium/High 弹窗审批；all 允许 Medium/High，Critical 仍需确认。CLI 可用：attoy mcp-serve（stdio）/ attoy mcp-bridge（stdio↔HTTP）。" />
+            <Separator Margin="0,6" />
+            <TextBlock Text="客户端配置预设（15 个）" FontSize="14" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ComboBox Width="260" ItemsSource="{Binding McpClientPresets}" SelectedItem="{Binding SelectedMcpPreset, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="mcp:McpClientPreset"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Text="{Binding SelectedMcpPreset.ConfigFileHint}" VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
+            </StackPanel>
+            <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                       Text="令牌不会从保险库回显：上方输入令牌后可复制含真实令牌的配置；否则使用 &lt;MCP_TOKEN&gt; 占位符。" />
+            <TextBox Text="{Binding McpPresetConfig, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                     TextWrapping="Wrap" FontFamily="monospace" FontSize="11" Height="150" />
+            <Separator Margin="0,6" />
+            <TextBlock Text="命名令牌（非回环/多客户端；仅本机保存哈希）" FontSize="14" FontWeight="SemiBold" />
+            <ListBox Height="90" ItemsSource="{Binding McpNamedTokens}" SelectedItem="{Binding SelectedMcpNamedToken, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:McpNamedTokenItem"><TextBlock Text="{Binding Summary}" FontSize="12" /></DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox Width="200" Text="{Binding McpTokenName, Mode=TwoWay}" PlaceholderText="令牌名称" />
+              <ComboBox Width="220" ItemsSource="{Binding McpAccessOptions}" SelectedItem="{Binding SelectedMcpNamedTokenAccess, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Content="创建命名令牌" Command="{Binding CreateMcpNamedTokenCommand}" />
+              <Button Content="撤销所选" Command="{Binding DeleteMcpNamedTokenCommand}" />
+            </StackPanel>
+            <TextBox Text="{Binding McpNewToken, Mode=OneWay}" IsVisible="{Binding HasMcpNewToken}" IsReadOnly="True"
+                     TextWrapping="Wrap" FontFamily="monospace" FontSize="11"
+                     PlaceholderText="新令牌明文（仅显示一次）" />
+            <TextBlock Text="{Binding McpNamedTokenStatus}" IsVisible="{Binding HasMcpNamedTokenStatus}"
+                       FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+            <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                       Text="主令牌仅接受回环请求；非回环监听必须使用命名令牌。命名令牌按自身访问级别执行工具。" />
           </StackPanel>
         </Border>
 

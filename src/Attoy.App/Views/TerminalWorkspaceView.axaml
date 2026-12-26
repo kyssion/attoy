@@ -82,6 +82,7 @@
           <Button Content="最大化/还原" Command="{Binding ToggleMaximizeCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="关闭窗格" Command="{Binding CloseSelectedPaneCommand}" IsVisible="{Binding HasSelectedTab}" />
           <Button Content="文件" Command="{Binding ToggleFilePanelCommand}" />
+          <Button Content="传输" Command="{Binding OpenTransferCenterCommand}" ToolTip.Tip="打开传输中心（速度/ETA/筛选/批量操作）" />
           <Button Content="监控" Command="{Binding ToggleMonitorPanelCommand}" ToolTip.Tip="打开/关闭当前 SSH 会话的资源监控面板" />
           <Button Content="进程" Command="{Binding OpenProcessManagerCommand}" ToolTip.Tip="打开当前 SSH 会话的远程进程管理窗口" />
           <Button Content="双栏" Command="{Binding OpenDualPaneCommand}" ToolTip.Tip="打开本地/远程双栏文件窗口" />

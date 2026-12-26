@@ -215,10 +215,30 @@ public partial class TerminalPageView : UserControl
         return await dialog.ShowDialog<InputCompatibilityChoice>(owner);
     }
 
+    private TerminalCommandBlock? ResolveCommandBlock(object? sender) =>
+        (sender as Control)?.Tag as TerminalCommandBlock ?? _viewModel?.SelectedCommandBlock;
+
     private async void OnCopyCommandBlockClick(object? sender, RoutedEventArgs e)
     {
-        if (_viewModel?.SelectedCommandBlock is not { } block) return;
+        if (ResolveCommandBlock(sender) is not { } block) return;
         var text = string.IsNullOrEmpty(block.Command) ? block.Output : block.Command + "\n" + block.Output;
+        await CopyCommandBlockTextAsync(text);
+    }
+
+    private async void OnCopyCommandOnlyClick(object? sender, RoutedEventArgs e)
+    {
+        if (ResolveCommandBlock(sender) is not { } block) return;
+        await CopyCommandBlockTextAsync(block.Command);
+    }
+
+    private async void OnCopyOutputClick(object? sender, RoutedEventArgs e)
+    {
+        if (ResolveCommandBlock(sender) is not { } block) return;
+        await CopyCommandBlockTextAsync(block.Output);
+    }
+
+    private async Task CopyCommandBlockTextAsync(string text)
+    {
         try
         {
             var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
@@ -226,6 +246,10 @@ public partial class TerminalPageView : UserControl
         }
         catch (Exception) { }
     }
+
+    private void OnCollapseAllCommandBlocksClick(object? sender, RoutedEventArgs e) => _viewModel?.CollapseAllCommandBlocks();
+
+    private void OnExpandAllCommandBlocksClick(object? sender, RoutedEventArgs e) => _viewModel?.ExpandAllCommandBlocks();
 
     private void OnClearCommandBlocksClick(object? sender, RoutedEventArgs e) => _viewModel?.ClearCommandBlocks();
 

@@ -61,14 +61,21 @@ public sealed class ProxyTunnelBridge : IDisposable
                 using var upstream = new TcpClient();
                 await upstream.ConnectAsync(_proxy.Host, _proxy.Port, _cts.Token);
                 var remote = upstream.GetStream();
+                byte[] leftover = [];
                 if (_proxy.Type == SshProxyType.Socks5)
                     await Socks5HandshakeAsync(remote, _targetHost, _targetPort, _proxy.Username, _proxy.Password, _cts.Token);
                 else
-                    await HttpConnectHandshakeAsync(remote, _targetHost, _targetPort, _proxy.Username, _proxy.Password, _cts.Token);
+                    leftover = await HttpConnectHandshakeAsync(remote, _targetHost, _targetPort, _proxy.Username, _proxy.Password, _cts.Token);
                 _stats.ConnectionAccepted();
                 try
                 {
-                    await PumpAsync(client.GetStream(), remote, _cts.Token);
+                    var clientStream = client.GetStream();
+                    // A proxy may coalesce its CONNECT response with the first bytes from the
+                    // target (for SSH, the server banner). Those bytes were already read while
+                    // parsing headers and must be forwarded before the bidirectional pump starts.
+                    if (leftover.Length > 0)
+                        await clientStream.WriteAsync(leftover, _cts.Token);
+                    await PumpAsync(clientStream, remote, _cts.Token);
                 }
                 finally
                 {
@@ -164,7 +171,7 @@ public sealed class ProxyTunnelBridge : IDisposable
         await ReadExactAsync(stream, addressBytes, ct);
     }
 
-    private static async Task HttpConnectHandshakeAsync(Stream stream, string host, int port, string? username, string? password, CancellationToken ct)
+    private static async Task<byte[]> HttpConnectHandshakeAsync(Stream stream, string host, int port, string? username, string? password, CancellationToken ct)
     {
         var target = host.Contains(':') && !host.StartsWith('[') ? $"[{host}]:{port}" : $"{host}:{port}";
         var builder = new StringBuilder();
@@ -176,13 +183,14 @@ public sealed class ProxyTunnelBridge : IDisposable
         }
         builder.Append("\r\n");
         await stream.WriteAsync(Encoding.ASCII.GetBytes(builder.ToString()), ct);
-        var header = await ReadHeadersAsync(stream, ct);
+        var (header, leftover) = await ReadHeadersAsync(stream, ct);
         var firstLine = header.Split("\r\n", StringSplitOptions.None)[0];
         if (!firstLine.Contains(" 200", StringComparison.Ordinal))
             throw new IOException("HTTP 代理 CONNECT 失败：" + firstLine);
+        return leftover;
     }
 
-    private static async Task<string> ReadHeadersAsync(Stream stream, CancellationToken ct)
+    private static async Task<(string Header, byte[] Leftover)> ReadHeadersAsync(Stream stream, CancellationToken ct)
     {
         var buffer = new byte[4096];
         using var ms = new MemoryStream();
@@ -191,10 +199,27 @@ public sealed class ProxyTunnelBridge : IDisposable
             var read = await stream.ReadAsync(buffer, ct);
             if (read <= 0) throw new IOException("代理连接提前关闭");
             ms.Write(buffer, 0, read);
-            var text = Encoding.ASCII.GetString(ms.ToArray());
-            if (text.Contains("\r\n\r\n", StringComparison.Ordinal)) return text;
+            var bytes = ms.ToArray();
+            var end = FindHeaderEnd(bytes);
+            if (end >= 0)
+            {
+                var header = Encoding.ASCII.GetString(bytes, 0, end);
+                var leftover = bytes[(end + 4)..];
+                return (header, leftover);
+            }
         }
         throw new IOException("代理响应头过长");
+    }
+
+    private static int FindHeaderEnd(byte[] bytes)
+    {
+        for (var i = 0; i <= bytes.Length - 4; i++)
+        {
+            if (bytes[i] == (byte)'\r' && bytes[i + 1] == (byte)'\n' &&
+                bytes[i + 2] == (byte)'\r' && bytes[i + 3] == (byte)'\n')
+                return i;
+        }
+        return -1;
     }
 
     private static async Task<byte[]> ReadExactAsync(Stream stream, int count, CancellationToken ct)

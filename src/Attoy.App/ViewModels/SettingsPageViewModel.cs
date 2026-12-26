@@ -5,6 +5,7 @@ using Attoy.Ai;
 using Attoy.Core.Identities;
 using Attoy.Core.Settings;
 using Attoy.Core.Triggers;
+using Attoy.Infrastructure.Storage;
 using Attoy.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,7 +17,7 @@ public sealed record TerminalSchemeOption(string Value, string Label);
 public sealed record FontSizeOption(int Value, string Label);
 public sealed record ScrollbackOption(int Value, string Label);
 public sealed record CursorShapeOption(string Value, string Label);
-public sealed record SettingCategory(string Id, string Title, string Glyph, string Keywords);
+public sealed record SettingCategory(string Id, string Title, string Glyph, string Keywords, bool IsUnavailable = false);
 public sealed record SettingSearchItem(string Title, string CategoryId, string? Subpage, string Keywords);
 public sealed partial class SidebarPageItem : ObservableObject
 {
@@ -28,11 +29,25 @@ public sealed partial class SidebarPageItem : ObservableObject
     partial void OnIsVisibleChanged(bool value) => Changed?.Invoke(this);
 }
 public sealed record AiProviderKindOption(AiProviderKind Value, string Label);
+public sealed record AiCliAdapterOption(string Id, string Name, string Program, string Description);
+public sealed record AiCliAdapterStatusItem(
+    string Id,
+    string Name,
+    string Program,
+    string ExecutablePath,
+    bool Installed,
+    string AuthLabel)
+{
+    public string StatusText => Installed ? $"已发现：{ExecutablePath}" : "未安装（可在服务商中手动指定路径）";
+    public string Summary => Installed ? $"{StatusText} · 认证：{AuthLabel}" : $"{StatusText} · {AuthLabel}";
+}
 public sealed record AiProviderItem(AiProvider Provider)
 {
     public string Id => Provider.Id;
     public string Name => Provider.Name;
-    public string Summary => $"{Provider.Kind} · {Provider.Model} · {Provider.Endpoint}";
+    public string Summary => Provider.Kind == AiProviderKind.LocalCli
+        ? $"本机 CLI · {(AiCliAdapters.Find(Provider.CliAdapterId)?.Name ?? Provider.CliAdapterId)} · {(string.IsNullOrWhiteSpace(Provider.CliPath) ? "自动查找" : Provider.CliPath)} · 模型 {Provider.Model}"
+        : $"{Provider.Kind} · {Provider.Model} · {Provider.Endpoint}";
 }
 public sealed record ShortcutBindingItem(string CommandId, string Title, string Category, string Gesture, string DefaultGesture)
 {
@@ -97,7 +112,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private bool _loadingSidebar;
     private bool _loading;
 
-    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null, Attoy.Security.AppLockService? appLock = null, HighlightCatalog? highlights = null, TriggerCatalog? triggers = null, IdentityCatalog? identities = null, AutofillCatalog? autofill = null, AiProviderCatalog? aiProviders = null, IAiProviderClient? aiClient = null)
+    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null, Attoy.Security.AppLockService? appLock = null, HighlightCatalog? highlights = null, TriggerCatalog? triggers = null, IdentityCatalog? identities = null, AutofillCatalog? autofill = null, AiProviderCatalog? aiProviders = null, IAiProviderClient? aiClient = null, ConfigStore? store = null, Attoy.Mcp.McpTokenStore? mcpTokens = null)
     {
         _settings = settings;
         _applyTheme = applyTheme;
@@ -109,10 +124,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _autofill = autofill;
         _aiProviders = aiProviders;
         _aiClient = aiClient;
+        _store = store;
+        _mcpTokens = mcpTokens;
         AiProviderKindOptions =
         [
             new(AiProviderKind.OpenAiCompatible, "OpenAI 兼容"),
             new(AiProviderKind.Anthropic, "Anthropic"),
+            new(AiProviderKind.LocalCli, "本机 CLI"),
         ];
         _selectedAiProviderKind = AiProviderKindOptions[0];
         _selectedTriggerAction = TriggerActionOptions[0];
@@ -201,7 +219,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new SettingCategory("connection", "连接", "🔌", "连接 connection 超时 timeout 保活 keepalive 重连 reconnect 代理 proxy 跳板 jump"),
             new SettingCategory("files", "文件传输", "📁", "文件 sftp file 传输 transfer 并发 parallel 冲突 conflict 保留时间 压缩 跟随 follow 面板宽度 自动打开"),
             new SettingCategory("security", "安全与密钥", "🔐", "安全 security 应用锁 lock 保险库 vault 主密码 密钥 keychain 凭据"),
-            new SettingCategory("backup-sync", "备份与同步", "☁", "备份 backup 同步 sync 恢复 restore 导入 导出 .attoybak"),
+            new SettingCategory("backup-sync", "备份与同步", "☁", "备份 backup 同步 sync 恢复 restore 导入 导出 .attoybak webdav"),
             new SettingCategory("ai", "AI 助手", "🤖", "AI 助手 assistant 服务商 model 模型 权限"),
             new SettingCategory("mcp", "MCP", "🔗", "MCP 模型上下文协议 tools 令牌 token 自动化"),
             new SettingCategory("shortcuts", "快捷键", "⌨", "快捷键 shortcut 键盘 key 热键 命令面板 分屏 标签"),
@@ -301,7 +319,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _terminalSubpage = TerminalSubpageOptions[0];
         NotifyCategoryVisibility();
         RefreshVaultEntries();
+        InitializeAiCliAdapters();
         RefreshAiProviders();
+        InitializeBackupSync();
+        InitializeMcp();
+        InitializeAiTransfer();
     }
 
     public override string Title => "设置";
@@ -396,14 +418,15 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public bool IsBackupSyncCategory => SelectedCategory?.Id == "backup-sync";
     public bool IsAiCategory => SelectedCategory?.Id == "ai";
     public bool IsMcpCategory => SelectedCategory?.Id == "mcp";
+    public bool IsUnavailableCategory => SelectedCategory?.IsUnavailable == true;
     public bool IsTerminalDisplay => IsTerminalCategory && TerminalSubpage?.Value == "display";
     public bool IsTerminalInput => IsTerminalCategory && TerminalSubpage?.Value == "input";
     public bool IsTerminalShell => IsTerminalCategory && TerminalSubpage?.Value == "shell";
     public bool IsTerminalAutomation => IsTerminalCategory && TerminalSubpage?.Value == "automation";
     public string CurrentCategoryDescription => SelectedCategory?.Id switch
     {
-        "backup-sync" => "加密备份与多端同步属于阶段 3 能力：当前阶段的数据保存在本机 config.db/known_hosts/保险库，设置页已为后续备份/同步入口预留分类。",
-        "mcp" => "MCP 服务端/工具/令牌管理属于阶段 2/3 能力，当前阶段未启用 MCP。",
+        "backup-sync" => "S3-1：加密备份（.attoybak）与 WebDAV/S3/Gist/Gitee/Gitea/GitLab 同步已可用；CNB 后端与 Motty 更多记录类型后续补齐。",
+        "mcp" => "MCP 服务（S3-2）：应用内 HTTP 服务默认关闭、默认仅监听回环、Bearer 令牌写入保险库；也可使用 stdio 命令 attoy mcp-serve / attoy mcp-bridge。",
         _ => string.Empty,
     };
     public bool HasCategoryDescription => !string.IsNullOrEmpty(CurrentCategoryDescription);
@@ -428,6 +451,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? TerminalSchemeChanged;
     public event Action? TerminalPreferencesChanged;
     public event Action? UpdateCheckRequested;
+    public event Action<string, string>? OpenCliLoginRequested;
     public event Action? SettingsResetAll;
     public event Action? SftpSettingsChanged;
     public event Action? WorkspaceSettingsChanged;
@@ -488,10 +512,15 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _commandHistoryEnabled;
     public ObservableCollection<SidebarPageItem> SidebarPages { get; } = [];
     public ObservableCollection<AiProviderItem> AiProviders { get; } = [];
+    public ObservableCollection<AiCliAdapterOption> AiCliAdapterOptions { get; } = [];
+    public ObservableCollection<AiCliAdapterStatusItem> DetectedCliAdapters { get; } = [];
     public IReadOnlyList<AiProviderKindOption> AiProviderKindOptions { get; }
     [ObservableProperty] private AiProviderItem? _selectedAiProvider;
     [ObservableProperty] private string _aiProviderName = string.Empty;
     [ObservableProperty] private AiProviderKindOption _selectedAiProviderKind;
+    [ObservableProperty] private AiCliAdapterOption? _selectedAiCliAdapter;
+    [ObservableProperty] private string _aiCliPath = string.Empty;
+    [ObservableProperty] private string _aiCliStatusMessage = string.Empty;
     [ObservableProperty] private string _aiProviderEndpoint = "https://api.openai.com/v1";
     [ObservableProperty] private string _aiProviderModel = string.Empty;
     [ObservableProperty] private string _aiProviderApiKey = string.Empty;
@@ -622,6 +651,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(IsBackupSyncCategory));
         OnPropertyChanged(nameof(IsAiCategory));
         OnPropertyChanged(nameof(IsMcpCategory));
+        OnPropertyChanged(nameof(IsUnavailableCategory));
         OnPropertyChanged(nameof(IsShortcutsCategory));
         OnPropertyChanged(nameof(IsUpdatesCategory));
         OnPropertyChanged(nameof(IsAboutCategory));
@@ -1402,526 +1432,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         }
     }
 
-    public void RefreshHighlightRules()
-    {
-        HighlightRules.Clear();
-        if (_highlights is null) return;
-        try
-        {
-            foreach (var rule in _highlights.List()) HighlightRules.Add(new HighlightRuleListItem(rule));
-        }
-        catch (Exception ex)
-        {
-            HighlightStatusMessage = "读取高亮规则失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void AddHighlightRule()
-    {
-        if (_highlights is null) { HighlightStatusMessage = "高亮规则不可用。"; return; }
-        try
-        {
-            var rule = new HighlightRule
-            {
-                Name = HighlightName,
-                Pattern = HighlightPattern,
-                IsRegex = HighlightRegex,
-                CaseSensitive = HighlightCaseSensitive,
-                Color = HighlightColor,
-                Priority = 10,
-            };
-            var saved = _highlights.Add(rule);
-            RefreshHighlightRules();
-            HighlightName = string.Empty;
-            HighlightPattern = string.Empty;
-            HighlightStatusMessage = $"已添加高亮规则：{saved.Name}";
-            HighlightRulesChanged?.Invoke();
-        }
-        catch (HighlightValidationException ex)
-        {
-            HighlightStatusMessage = string.Join("；", ex.Errors);
-        }
-        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigStoreException)
-        {
-            HighlightStatusMessage = "添加失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void DeleteHighlightRule()
-    {
-        if (_highlights is null || SelectedHighlightRule is null) { HighlightStatusMessage = "请选择要删除的自定义规则。"; return; }
-        try
-        {
-            _highlights.Delete(SelectedHighlightRule.Id);
-            SelectedHighlightRule = null;
-            RefreshHighlightRules();
-            HighlightStatusMessage = "高亮规则已删除。";
-            HighlightRulesChanged?.Invoke();
-        }
-        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
-        {
-            HighlightStatusMessage = "删除失败：" + ex.Message;
-        }
-    }
-
-    public void ImportHighlightRules(string path)
-    {
-        if (_highlights is null) { HighlightStatusMessage = "高亮规则不可用。"; return; }
-        try
-        {
-            var parsed = HighlightRuleImportExport.Parse(File.ReadAllText(path));
-            var existing = _highlights.List();
-            var added = 0;
-            foreach (var rule in parsed.Rules)
-            {
-                if (existing.Any(e => e.Pattern == rule.Pattern && e.IsRegex == rule.IsRegex && e.CaseSensitive == rule.CaseSensitive)) continue;
-                _highlights.Add(rule);
-                added++;
-            }
-            RefreshHighlightRules();
-            HighlightRulesChanged?.Invoke();
-            HighlightStatusMessage = $"已导入 {added} 条高亮规则" + (parsed.Skipped > 0 ? $"，跳过 {parsed.Skipped} 条" : string.Empty) +
-                (parsed.Messages.Count > 0 ? " · " + string.Join("；", parsed.Messages.Take(2)) : string.Empty);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HighlightValidationException or System.Text.Json.JsonException)
-        {
-            HighlightStatusMessage = "导入失败：" + ex.Message;
-        }
-    }
-
-    public void ExportHighlightRules(string path)
-    {
-        if (_highlights is null) { HighlightStatusMessage = "高亮规则不可用。"; return; }
-        try
-        {
-            File.WriteAllText(path, HighlightRuleImportExport.ExportJson(_highlights.List()));
-            HighlightStatusMessage = "已导出高亮规则：" + path;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            HighlightStatusMessage = "导出失败：" + ex.Message;
-        }
-    }
-
-    public void RefreshTriggerRules()
-    {
-        TriggerRules.Clear();
-        if (_triggers is null) return;
-        try
-        {
-            foreach (var rule in _triggers.List()) TriggerRules.Add(new TriggerRuleItem(rule));
-        }
-        catch (Exception ex) { TriggerStatusMessage = "读取触发器失败：" + ex.Message; }
-    }
-
-    [RelayCommand]
-    private void AddTriggerRule()
-    {
-        if (_triggers is null) { TriggerStatusMessage = "触发器不可用。"; return; }
-        if (!int.TryParse(TriggerCooldownText.Trim(), out var cooldown) || cooldown is < 0 or > 3600)
-        {
-            TriggerStatusMessage = "冷却时间必须是 0–3600 的整数。";
-            return;
-        }
-        try
-        {
-            var rule = new TriggerRule
-            {
-                Name = TriggerName,
-                Pattern = TriggerPattern,
-                IsRegex = TriggerRegex,
-                CaseSensitive = TriggerCaseSensitive,
-                Instant = TriggerInstant,
-                OncePerSession = TriggerOncePerSession,
-                CooldownSeconds = cooldown,
-                Actions = [new TriggerAction { Kind = SelectedTriggerAction.Value, Text = TriggerActionText, AppendEnter = TriggerActionAppendEnter }],
-            };
-            var saved = _triggers.Add(rule);
-            RefreshTriggerRules();
-            TriggerName = string.Empty;
-            TriggerPattern = string.Empty;
-            TriggerActionText = string.Empty;
-            TriggerStatusMessage = $"已添加触发器：{saved.Name}";
-            TriggerRulesChanged?.Invoke();
-        }
-        catch (TriggerValidationException ex) { TriggerStatusMessage = string.Join("；", ex.Errors); }
-        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
-        {
-            TriggerStatusMessage = "添加失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void DeleteTriggerRule()
-    {
-        if (_triggers is null || SelectedTriggerRule is null) { TriggerStatusMessage = "请选择要删除的触发器。"; return; }
-        try
-        {
-            _triggers.Delete(SelectedTriggerRule.Id);
-            SelectedTriggerRule = null;
-            RefreshTriggerRules();
-            TriggerStatusMessage = "触发器已删除。";
-            TriggerRulesChanged?.Invoke();
-        }
-        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
-        {
-            TriggerStatusMessage = "删除失败：" + ex.Message;
-        }
-    }
-
-    public void ImportTriggerRules(string path)
-    {
-        if (_triggers is null) { TriggerStatusMessage = "触发器不可用。"; return; }
-        try
-        {
-            var parsed = TriggerImportExport.Parse(File.ReadAllText(path));
-            var existing = _triggers.List();
-            var added = 0;
-            foreach (var rule in parsed.Rules)
-            {
-                if (existing.Any(e => e.Pattern == rule.Pattern && e.Actions.Count == rule.Actions.Count && e.Actions[0].Kind == rule.Actions[0].Kind)) continue;
-                _triggers.Add(rule);
-                added++;
-            }
-            RefreshTriggerRules();
-            TriggerRulesChanged?.Invoke();
-            TriggerStatusMessage = $"已导入 {added} 条触发器" + (parsed.Skipped > 0 ? $"，跳过 {parsed.Skipped} 条" : string.Empty) +
-                (parsed.Messages.Count > 0 ? " · " + string.Join("；", parsed.Messages.Take(2)) : string.Empty);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TriggerValidationException or System.Text.Json.JsonException)
-        {
-            TriggerStatusMessage = "导入失败：" + ex.Message;
-        }
-    }
-
-    public void ExportTriggerRules(string path)
-    {
-        if (_triggers is null) { TriggerStatusMessage = "触发器不可用。"; return; }
-        try
-        {
-            File.WriteAllText(path, TriggerImportExport.ExportJson(_triggers.List()));
-            TriggerStatusMessage = "已导出触发器：" + path;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            TriggerStatusMessage = "导出失败：" + ex.Message;
-        }
-    }
-
-    public void RefreshIdentityAndAutofill()
-    {
-        Identities.Clear();
-        if (_identities is not null)
-        {
-            try
-            {
-                foreach (var identity in _identities.List()) Identities.Add(new IdentityListItem(identity));
-            }
-            catch (Exception ex) { IdentityStatusMessage = "读取密码身份失败：" + ex.Message; }
-        }
-        var previousIdentity = SelectedAutofillIdentity?.Value ?? string.Empty;
-        AutofillIdentityOptions.Clear();
-        AutofillIdentityOptions.Add(new AutofillIdentityOption(string.Empty, "无（使用固定文本）"));
-        foreach (var item in Identities) AutofillIdentityOptions.Add(new AutofillIdentityOption(item.Id, item.Summary));
-        SelectedAutofillIdentity = AutofillIdentityOptions.FirstOrDefault(o => o.Value == previousIdentity) ?? AutofillIdentityOptions[0];
-
-        AutofillRules.Clear();
-        if (_autofill is not null)
-        {
-            try
-            {
-                foreach (var rule in _autofill.List())
-                {
-                    var identityLabel = rule.IdentityId is null ? "(固定文本)" : Identities.FirstOrDefault(i => i.Id == rule.IdentityId)?.Summary ?? "(未知身份)";
-                    AutofillRules.Add(new AutofillRuleItem(rule, identityLabel));
-                }
-            }
-            catch (Exception ex) { AutofillStatusMessage = "读取自动填充规则失败：" + ex.Message; }
-        }
-    }
-
-    [RelayCommand]
-    private void AddIdentity()
-    {
-        if (_identities is null) { IdentityStatusMessage = "密码身份不可用。"; return; }
-        if (string.IsNullOrWhiteSpace(IdentityName)) { IdentityStatusMessage = "名称不能为空。"; return; }
-        if (string.IsNullOrEmpty(IdentityPassword)) { IdentityStatusMessage = "密码不能为空。"; return; }
-        if (_vault is null || !_vault.IsUnlocked) { IdentityStatusMessage = "保险库未解锁，无法保存密码身份。"; return; }
-        try
-        {
-            var saved = _identities.Add(new Identity { Name = IdentityName, Username = IdentityUsername });
-            _vault.SetSecret(saved.VaultName, IdentitySecret.Serialize(new IdentitySecret(IdentityPassword)));
-            IdentityName = string.Empty;
-            IdentityUsername = string.Empty;
-            IdentityPassword = string.Empty;
-            RefreshIdentityAndAutofill();
-            IdentityStatusMessage = $"已保存密码身份：{saved.Name}";
-        }
-        catch (Exception ex) when (ex is IdentityValidationException or Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException)
-        {
-            IdentityStatusMessage = "保存失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void DeleteIdentity()
-    {
-        if (_identities is null || SelectedIdentity is null) { IdentityStatusMessage = "请选择要删除的密码身份。"; return; }
-        try
-        {
-            _identities.Delete(SelectedIdentity.Id);
-            try { _vault?.DeleteSecret(SelectedIdentity.Identity.VaultName); } catch (Exception) { }
-            SelectedIdentity = null;
-            RefreshIdentityAndAutofill();
-            IdentityStatusMessage = "密码身份已删除。";
-        }
-        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
-        {
-            IdentityStatusMessage = "删除失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void AddAutofillRule()
-    {
-        if (_autofill is null) { AutofillStatusMessage = "自动填充规则不可用。"; return; }
-        if (!int.TryParse(AutofillPriorityText.Trim(), out var priority) || priority is < -1000 or > 1000)
-        {
-            AutofillStatusMessage = "优先级必须是 -1000–1000 的整数。";
-            return;
-        }
-        try
-        {
-            var rule = new AutofillRule
-            {
-                Name = AutofillName,
-                Pattern = AutofillPattern,
-                IsRegex = AutofillRegex,
-                Action = SelectedAutofillAction.Value,
-                IdentityId = string.IsNullOrEmpty(SelectedAutofillIdentity.Value) ? null : SelectedAutofillIdentity.Value,
-                Text = AutofillText,
-                Scope = AutofillScope,
-                SendWithoutConfirm = AutofillSendWithoutConfirm,
-                Priority = priority,
-            };
-            var saved = _autofill.Add(rule);
-            AutofillName = string.Empty;
-            AutofillPattern = string.Empty;
-            AutofillText = string.Empty;
-            AutofillScope = string.Empty;
-            RefreshIdentityAndAutofill();
-            AutofillStatusMessage = $"已添加自动填充规则：{saved.Name}";
-        }
-        catch (AutofillValidationException ex) { AutofillStatusMessage = string.Join("；", ex.Errors); }
-        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
-        {
-            AutofillStatusMessage = "添加失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void DeleteAutofillRule()
-    {
-        if (_autofill is null || SelectedAutofillRule is null) { AutofillStatusMessage = "请选择要删除的自动填充规则。"; return; }
-        try
-        {
-            _autofill.Delete(SelectedAutofillRule.Id);
-            SelectedAutofillRule = null;
-            RefreshIdentityAndAutofill();
-            AutofillStatusMessage = "自动填充规则已删除。";
-        }
-        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
-        {
-            AutofillStatusMessage = "删除失败：" + ex.Message;
-        }
-    }
-
-    public void RefreshAiProviders()
-    {
-        AiProviders.Clear();
-        if (_aiProviders is null) return;
-        try
-        {
-            foreach (var provider in _aiProviders.List()) AiProviders.Add(new AiProviderItem(provider));
-        }
-        catch (Exception ex) { AiProviderStatusMessage = "读取 AI 服务商失败：" + ex.Message; }
-    }
-
-    partial void OnSelectedAiProviderChanged(AiProviderItem? value)
-    {
-        if (value is null) return;
-        _loading = true;
-        AiProviderName = value.Provider.Name;
-        SelectedAiProviderKind = AiProviderKindOptions.FirstOrDefault(o => o.Value == value.Provider.Kind) ?? AiProviderKindOptions[0];
-        AiProviderEndpoint = value.Provider.Endpoint;
-        AiProviderModel = value.Provider.Model;
-        AiProviderApiKey = string.Empty;
-        AiModels.Clear();
-        AiProviderModelsStatus = string.Empty;
-        _loading = false;
-    }
-
-    [RelayCommand]
-    private void UpdateAiProvider()
-    {
-        if (_aiProviders is null || SelectedAiProvider is null)
-        {
-            AiProviderStatusMessage = "请选择要更新的 AI 服务商。";
-            return;
-        }
-        var id = SelectedAiProvider.Id;
-        var existing = _aiProviders.Get(id);
-        var revision = _aiProviders.GetRevision(id);
-        if (existing is null || revision is null)
-        {
-            AiProviderStatusMessage = "AI 服务商不存在或已被删除。";
-            return;
-        }
-        if (!string.IsNullOrEmpty(AiProviderApiKey) && _vault is not { IsUnlocked: true })
-        {
-            AiProviderStatusMessage = "保险库未解锁，无法保存 API Key；请先解锁保险库或留空 Key。";
-            return;
-        }
-        try
-        {
-            var updated = _aiProviders.Update(existing with
-            {
-                Name = AiProviderName,
-                Kind = SelectedAiProviderKind.Value,
-                Endpoint = AiProviderEndpoint,
-                Model = AiProviderModel,
-            }, revision);
-            if (!string.IsNullOrEmpty(AiProviderApiKey) && _vault is { IsUnlocked: true })
-                _vault.SetSecret(updated.ApiKeyVaultName, AiProviderApiKey);
-            AiProviderApiKey = string.Empty;
-            RefreshAiProviders();
-            SelectedAiProvider = AiProviders.FirstOrDefault(p => p.Id == updated.Id);
-            AiProviderStatusMessage = "已更新 AI 服务商：" + updated.Name;
-        }
-        catch (AiProviderValidationException ex) { AiProviderStatusMessage = string.Join("；", ex.Errors); }
-        catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
-        {
-            AiProviderStatusMessage = "更新失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private async Task RefreshAiModelsAsync()
-    {
-        if (_aiClient is null) { AiProviderModelsStatus = "AI 客户端不可用。"; return; }
-        var endpoint = AiProviderEndpoint?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(endpoint) || !Uri.TryCreate(endpoint, UriKind.Absolute, out _))
-        {
-            AiProviderModelsStatus = "请先填写有效的 Endpoint。";
-            return;
-        }
-        var apiKey = AiProviderApiKey;
-        if (string.IsNullOrWhiteSpace(apiKey) && SelectedAiProvider is not null && _vault is { IsUnlocked: true })
-        {
-            try { apiKey = _vault.GetSecret(SelectedAiProvider.Provider.ApiKeyVaultName); }
-            catch (Exception) { }
-        }
-        var provider = new AiProvider
-        {
-            Id = SelectedAiProvider?.Id ?? string.Empty,
-            Name = string.IsNullOrWhiteSpace(AiProviderName) ? "model-refresh" : AiProviderName,
-            Kind = SelectedAiProviderKind.Value,
-            Endpoint = endpoint,
-            Model = string.IsNullOrWhiteSpace(AiProviderModel) ? "pending" : AiProviderModel,
-        };
-        AiProviderModelsStatus = "正在获取模型列表…";
-        try
-        {
-            var models = await _aiClient.ListModelsAsync(provider, string.IsNullOrWhiteSpace(apiKey) ? null : apiKey);
-            AiModels.Clear();
-            foreach (var model in models) AiModels.Add(model);
-            if (AiModels.Count > 0 && (string.IsNullOrWhiteSpace(AiProviderModel) || !AiModels.Contains(AiProviderModel)))
-                AiProviderModel = AiModels[0];
-            AiProviderModelsStatus = $"已获取 {AiModels.Count} 个模型。";
-        }
-        catch (OperationCanceledException)
-        {
-            AiProviderModelsStatus = "获取模型列表已取消。";
-        }
-        catch (Exception ex) when (ex is AiProviderException or HttpRequestException or TaskCanceledException or NotSupportedException or IOException)
-        {
-            AiProviderModelsStatus = "获取模型失败：" + (ex is TaskCanceledException ? "请求超时" : ex.Message);
-        }
-    }
-
-    [RelayCommand]
-    private void AddAiProvider()
-    {
-        if (_aiProviders is null) { AiProviderStatusMessage = "AI 服务商目录不可用。"; return; }
-        if (SelectedAiProvider is not null)
-        {
-            AiProviderStatusMessage = "请先取消选择或点击「新建」再添加。";
-            return;
-        }
-        try
-        {
-            var provider = _aiProviders.Add(new AiProvider
-            {
-                Name = AiProviderName,
-                Kind = SelectedAiProviderKind.Value,
-                Endpoint = AiProviderEndpoint,
-                Model = AiProviderModel,
-            });
-            if (!string.IsNullOrEmpty(AiProviderApiKey))
-            {
-                if (_vault is not { IsUnlocked: true })
-                {
-                    _aiProviders.Delete(provider.Id);
-                    AiProviderStatusMessage = "保险库未解锁，无法保存 API Key；请先解锁保险库或留空 Key。";
-                    return;
-                }
-                _vault.SetSecret(provider.ApiKeyVaultName, AiProviderApiKey);
-            }
-            AiProviderName = string.Empty;
-            AiProviderModel = string.Empty;
-            AiProviderApiKey = string.Empty;
-            SelectedAiProvider = null;
-            RefreshAiProviders();
-            AiProviderStatusMessage = "已添加 AI 服务商：" + provider.Name;
-        }
-        catch (AiProviderValidationException ex) { AiProviderStatusMessage = string.Join("；", ex.Errors); }
-        catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException)
-        {
-            AiProviderStatusMessage = "添加失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void DeleteAiProvider()
-    {
-        if (_aiProviders is null || SelectedAiProvider is null) { AiProviderStatusMessage = "请选择要删除的 AI 服务商。"; return; }
-        try
-        {
-            var id = SelectedAiProvider.Id;
-            var vaultName = SelectedAiProvider.Provider.ApiKeyVaultName;
-            _aiProviders.Delete(id);
-            try { if (_vault is { IsUnlocked: true } && !string.IsNullOrEmpty(vaultName)) _vault.DeleteSecret(vaultName); } catch (Exception) { }
-            SelectedAiProvider = null;
-            RefreshAiProviders();
-            AiProviderStatusMessage = "AI 服务商已删除。";
-        }
-        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
-        {
-            AiProviderStatusMessage = "删除失败：" + ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void NewAiProvider()
-    {
-        SelectedAiProvider = null;
-        AiProviderName = string.Empty;
-        AiProviderModel = string.Empty;
-        AiProviderApiKey = string.Empty;
-        AiProviderStatusMessage = string.Empty;
-    }
 
     public void ConfigureSidebar(IEnumerable<NavItem> items, Action apply)
     {
@@ -2099,6 +1609,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public void RefreshFromSettings()
     {
         SyncAllControls();
+        RefreshBackupSyncControls();
+        RefreshMcpControls();
         OnPropertyChanged(nameof(LanguageValue));
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));
@@ -2122,6 +1634,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private void ReloadValues()
     {
         SyncAllControls();
+        RefreshBackupSyncControls();
+        RefreshMcpControls();
         OnPropertyChanged(nameof(LanguageValue));
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));

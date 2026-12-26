@@ -85,6 +85,8 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     public bool IsLocalTarget => !IsHostTarget;
     public string EmptyText => "还没有工作区模板。点击「新建模板」开始。";
     public event Action<WorkspaceTemplate>? OpenRequested;
+    public event Action<WorkspaceTemplate>? OpenDraftRequested;
+    public event Action? CaptureCurrentRequested;
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
@@ -99,6 +101,9 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         if (_loading || value is null) return;
         LoadEditor(value.Template);
     }
+
+    /// <summary>Reloads templates after an external change (backup import / sync).</summary>
+    public void RefreshFromStore() => Reload();
 
     private void Reload()
     {
@@ -216,23 +221,71 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         for (var i = 0; i < items.Count; i++) EditorTerminals.Add(new WorkspaceTerminalItem(items[i], i));
     }
 
-    [RelayCommand]
-    private void Save()
+    private bool TryBuildEditorTemplate(bool requireName, out WorkspaceTemplate template, out string error)
     {
-        ErrorMessage = string.Empty;
+        template = new WorkspaceTemplate();
+        error = string.Empty;
         if (!int.TryParse(ColumnsText.Trim(), out var columns) || columns is < 1 or > 4)
         {
-            ErrorMessage = "列数必须是 1–4 的整数。";
-            return;
+            error = "列数必须是 1–4 的整数。";
+            return false;
         }
-        var template = new WorkspaceTemplate
+        if (EditorTerminals.Count == 0)
+        {
+            error = "请至少添加一个终端。";
+            return false;
+        }
+        var name = Name.Trim();
+        if (requireName && string.IsNullOrWhiteSpace(name))
+        {
+            error = "名称不能为空。";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(name)) name = "临时工作区";
+        var built = new WorkspaceTemplate
         {
             Id = IsNewTemplate ? string.Empty : SelectedTemplate?.Template.Id ?? string.Empty,
-            Name = Name,
+            Name = name,
             Layout = SelectedLayout.Value,
             Columns = columns,
             Terminals = EditorTerminals.Select(t => t.Terminal).ToList(),
         };
+        IReadOnlyDictionary<string, string>? known = null;
+        if (_hosts is not null)
+            known = _hosts.List().ToDictionary(h => h.Id, h => h.Label, StringComparer.Ordinal);
+        var errors = WorkspaceValidator.Validate(built, known);
+        if (errors.Count > 0)
+        {
+            error = string.Join("；", errors);
+            return false;
+        }
+        template = built;
+        return true;
+    }
+
+    [RelayCommand]
+    private void OpenDraft()
+    {
+        ErrorMessage = string.Empty;
+        if (!TryBuildEditorTemplate(requireName: false, out var template, out var error))
+        {
+            ErrorMessage = error;
+            return;
+        }
+        template = template with { Id = string.Empty, SortOrder = 0 };
+        OpenDraftRequested?.Invoke(template);
+        StatusMessage = $"已临时打开工作区「{template.Name}」（未保存为模板）。";
+    }
+
+    [RelayCommand]
+    private void Save()
+    {
+        ErrorMessage = string.Empty;
+        if (!TryBuildEditorTemplate(requireName: true, out var template, out var error))
+        {
+            ErrorMessage = error;
+            return;
+        }
         IReadOnlyDictionary<string, string>? known = null;
         if (_hosts is not null)
             known = _hosts.List().ToDictionary(h => h.Id, h => h.Label, StringComparer.Ordinal);
@@ -296,6 +349,62 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
             IsDeleteConfirming = false;
             Reload();
         }
+    }
+
+    [RelayCommand]
+    private void CaptureCurrent() => CaptureCurrentRequested?.Invoke();
+
+    public bool MoveTemplate(WorkspaceListItem dragged, WorkspaceListItem target)
+    {
+        if (ReferenceEquals(dragged, target)) return false;
+        var items = Templates.ToList();
+        var from = items.IndexOf(dragged);
+        var to = items.IndexOf(target);
+        if (from < 0 || to < 0) return false;
+        var movingDown = from < to;
+        items.RemoveAt(from);
+        var targetIndex = items.IndexOf(target);
+        items.Insert(movingDown ? targetIndex + 1 : targetIndex, dragged);
+        try
+        {
+            _catalog.Reorder(items.Select(item => item.Id).ToList());
+            Reload();
+            _loading = true;
+            SelectedTemplate = Templates.FirstOrDefault(item => item.Id == dragged.Id);
+            _loading = false;
+            StatusMessage = $"已调整模板顺序：{dragged.Name}";
+            return true;
+        }
+        catch (Attoy.Core.Records.ConfigStoreException ex)
+        {
+            ErrorMessage = ex.Message;
+            Reload();
+            return false;
+        }
+        catch (Attoy.Core.Records.ConfigConflictException ex)
+        {
+            ErrorMessage = ex.Message;
+            Reload();
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private void MoveSelectedUp()
+    {
+        if (SelectedTemplate is null) return;
+        var index = Templates.IndexOf(SelectedTemplate);
+        if (index <= 0) return;
+        MoveTemplate(SelectedTemplate, Templates[index - 1]);
+    }
+
+    [RelayCommand]
+    private void MoveSelectedDown()
+    {
+        if (SelectedTemplate is null) return;
+        var index = Templates.IndexOf(SelectedTemplate);
+        if (index < 0 || index >= Templates.Count - 1) return;
+        MoveTemplate(SelectedTemplate, Templates[index + 1]);
     }
 
     [RelayCommand]

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Attoy.Protocols.Ssh;
+using Attoy.Remote;
 
 namespace Attoy.App.Services;
 
@@ -46,6 +47,15 @@ public interface IFileBackend
     /// <summary>Changes owner using "uid:gid" (either part may be empty to keep it).</summary>
     Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("owner editing is not supported by this backend");
+    /// <summary>Creates a new empty file; fails when the path already exists.</summary>
+    Task CreateFileAsync(string path, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("file creation is not supported by this backend");
+    /// <summary>Creates a tar.gz/zip archive in the same directory as the selected entries.</summary>
+    Task CreateArchiveAsync(string archivePath, IReadOnlyList<FileEntry> entries, ArchiveFormat format, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("archive creation is not supported by this backend");
+    /// <summary>Extracts a tar.gz/zip archive into a new destination directory.</summary>
+    Task ExtractArchiveAsync(string archivePath, string destinationDirectory, ArchiveFormat format, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("archive extraction is not supported by this backend");
 }
 
 /// <summary>Parses Unix permission strings for local and SFTP backends.</summary>
@@ -254,6 +264,24 @@ public sealed class LocalFileBackend : IFileBackend
         return Task.CompletedTask;
     }
 
+    public Task CreateFileAsync(string path, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested) throw new OperationCanceledException(cancellationToken);
+        var normalized = Normalize(path);
+        if (File.Exists(normalized) || Directory.Exists(normalized) || IsSymlink(normalized))
+            throw new IOException("目标已存在：" + Path.GetFileName(normalized));
+        var directory = Path.GetDirectoryName(normalized);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        using var stream = new FileStream(normalized, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        return Task.CompletedTask;
+    }
+
+    public Task CreateArchiveAsync(string archivePath, IReadOnlyList<FileEntry> entries, ArchiveFormat format, CancellationToken cancellationToken = default) =>
+        LocalFileArchiveOperations.CreateAsync(this, archivePath, entries, format, cancellationToken);
+
+    public Task ExtractArchiveAsync(string archivePath, string destinationDirectory, ArchiveFormat format, CancellationToken cancellationToken = default) =>
+        LocalFileArchiveOperations.ExtractAsync(this, archivePath, destinationDirectory, format, cancellationToken);
+
     public Task SetPermissionsAsync(string path, string permissions, CancellationToken cancellationToken = default)
     {
         if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows 暂不支持 Unix 权限编辑");
@@ -393,8 +421,13 @@ public sealed class LocalFileBackend : IFileBackend
 public sealed class SftpFileBackend : IFileBackend
 {
     private readonly SshSftpClient _client;
+    private readonly IRemoteCommandExecutor? _executor;
 
-    public SftpFileBackend(SshSftpClient client) => _client = client;
+    public SftpFileBackend(SshSftpClient client, IRemoteCommandExecutor? executor = null)
+    {
+        _client = client;
+        _executor = executor;
+    }
 
     public bool IsRemote => true;
     public string Normalize(string path) => RemotePath.Normalize(path);
@@ -421,7 +454,12 @@ public sealed class SftpFileBackend : IFileBackend
                     : entry.Type.Contains("File", StringComparison.OrdinalIgnoreCase)
                         ? FileEntryKind.File
                         : FileEntryKind.Other;
-            var fullPath = normalizedEntryPath.StartsWith('/') ? Normalize(normalizedEntryPath) : Combine(normalized, name);
+            // Keep FullPath relative when the requested directory is relative,
+            // matching CurrentPath regardless of whether the server reports
+            // absolute paths in directory listings.
+            var fullPath = normalized.StartsWith('/')
+                ? (normalizedEntryPath.StartsWith('/') ? Normalize(normalizedEntryPath) : Combine(normalized, name))
+                : Combine(normalized, name);
             result.Add(new FileEntry(name, fullPath, entry.Length, kind, entry.Permissions, null));
         }
         return result;
@@ -478,6 +516,30 @@ public sealed class SftpFileBackend : IFileBackend
         var (uid, gid) = UnixPermissionParser.ParseOwner(owner);
         await _client.SetOwnerAsync(Normalize(path), uid ?? -1, gid ?? -1, cancellationToken);
     }
+
+    public async Task CreateFileAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var normalized = Normalize(path);
+        if (await ExistsAsync(normalized, cancellationToken))
+            throw new IOException("目标已存在：" + RemotePath.FileName(normalized));
+        try
+        {
+            await _client.WriteAllBytesAsync(normalized, ReadOnlyMemory<byte>.Empty, overwrite: false, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new IOException("新建文件失败：" + ex.Message, ex);
+        }
+    }
+
+    private IRemoteCommandExecutor RequireExecutor() =>
+        _executor ?? throw new NotSupportedException("当前 SFTP 会话未提供远程命令执行器，无法使用服务器端压缩/解压。");
+
+    public Task CreateArchiveAsync(string archivePath, IReadOnlyList<FileEntry> entries, ArchiveFormat format, CancellationToken cancellationToken = default) =>
+        FileArchiveRemoteOperations.CreateAsync(RequireExecutor(), this, archivePath, entries, format, cancellationToken);
+
+    public Task ExtractArchiveAsync(string archivePath, string destinationDirectory, ArchiveFormat format, CancellationToken cancellationToken = default) =>
+        FileArchiveRemoteOperations.ExtractAsync(RequireExecutor(), this, archivePath, destinationDirectory, format, cancellationToken);
 
     public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default)
     {
@@ -577,6 +639,7 @@ public sealed class ScpFileBackend : IFileBackend
     private async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(string command, CancellationToken cancellationToken)
     {
         using var process = await _session.OpenExecAsync(command, cancellationToken);
+        try { process.WriteEof(); } catch (Exception) { }
         var reader = new StreamReader(process.StandardOutput, System.Text.Encoding.UTF8);
         var stdout = await reader.ReadToEndAsync(cancellationToken);
         var exit = await process.WaitForExitAsync(cancellationToken);
@@ -734,4 +797,22 @@ public sealed class ScpFileBackend : IFileBackend
 
     public Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("SCP 不支持修改属主。");
+
+    public async Task CreateFileAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var normalized = Normalize(path);
+        var quoted = ScpClient.Quote(normalized);
+        var command = $"if [ -e {quoted} ] || [ -L {quoted} ]; then echo '目标已存在' >&2; exit 1; fi; : > {quoted}";
+        var (exit, _, stderr) = await RunAsync(command, cancellationToken);
+        if (exit != 0)
+            throw new IOException("SCP 新建文件失败：" + (string.IsNullOrWhiteSpace(stderr) ? $"退出码 {exit}" : stderr.Trim()));
+    }
+
+    private IRemoteCommandExecutor ArchiveExecutor() => new SshRemoteCommandExecutor(_session);
+
+    public Task CreateArchiveAsync(string archivePath, IReadOnlyList<FileEntry> entries, ArchiveFormat format, CancellationToken cancellationToken = default) =>
+        FileArchiveRemoteOperations.CreateAsync(ArchiveExecutor(), this, archivePath, entries, format, cancellationToken);
+
+    public Task ExtractArchiveAsync(string archivePath, string destinationDirectory, ArchiveFormat format, CancellationToken cancellationToken = default) =>
+        FileArchiveRemoteOperations.ExtractAsync(ArchiveExecutor(), this, archivePath, destinationDirectory, format, cancellationToken);
 }

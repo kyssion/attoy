@@ -636,6 +636,9 @@ func serve(sshConn ssh.Conn, sftpRoot string, login *loginMessage, bastion *bast
 					}()
 					continue
 				}
+				// Run from the fixture's SFTP root so relative paths match the
+				// user's home directory, as they do on a real sshd.
+				command.Dir = sftpRoot
 				// The client's integration upload sends the script on stdin; a
 				// real sshd hands it to the command. Without the channel here the
 				// upload only creates an empty file and integration silently fails.

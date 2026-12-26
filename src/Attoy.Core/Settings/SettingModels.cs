@@ -388,6 +388,143 @@ public sealed class SettingsRegistry
             Key = "sftp_conflict_policy", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"keep_both\"",
             AllowedStrings = ["keep_both", "skip", "replace"], Description = "Default file transfer/paste conflict policy",
         });
+        // Backup / sync configuration is device-local; secrets live in the vault.
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_backend", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            AllowedStrings = ["", "webdav", "s3", "gist", "gitee", "gitea", "gitlab", "cnb"],
+            Description = "Active cloud sync backend",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_webdav_url", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "WebDAV base URL",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_webdav_path", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"attoy-sync.bin\"",
+            Description = "WebDAV remote sync file path",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_webdav_username", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "WebDAV username",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_webdav_allow_insecure", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Allow plain HTTP WebDAV endpoints on the local network",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_auto", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Run a sync once at startup when a backend is configured",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_scopes", Scope = SettingScope.Device, Type = SettingType.StringArray, DefaultJson = "[]",
+            Description = "Enabled sync scopes; empty means all scopes",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_s3_endpoint", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "S3-compatible endpoint URL",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_s3_region", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"us-east-1\"",
+            Description = "S3 signing region",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_s3_bucket", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "S3 bucket",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_s3_key", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"attoy/backup.attoybak\"",
+            Description = "S3 object key",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_s3_access_key", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "S3 access key id",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_s3_path_style", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Use path-style S3 URLs (needed by MinIO and most self-hosted services)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_s3_allow_insecure", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Allow plain HTTP S3 endpoints on the local network",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_gist_id", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "GitHub Gist or Gitee snippet id",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_gist_file", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"attoy-sync.bin\"",
+            Description = "File name inside the gist/snippet",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_gist_api", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Optional custom gist API base URL",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_repo_server", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Gitea or GitLab server base URL",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_repo_repository", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Repository owner/name or full GitLab path",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_repo_branch", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"main\"",
+            Description = "Repository branch for the sync file",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "sync_repo_path", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"attoy/sync.bin\"",
+            Description = "File path inside the repository",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "mcp_enabled", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Enable the in-app HTTP MCP server",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "mcp_host", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"127.0.0.1\"",
+            Description = "HTTP MCP listen address (loopback by default)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "mcp_port", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "17890",
+            MinInteger = 1, MaxInteger = 65535, Description = "HTTP MCP listen port",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "mcp_access", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"observe\"",
+            AllowedStrings = ["observe", "ask", "all"], Description = "HTTP MCP tool access level",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "mcp_allow_remote", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Explicitly allow the HTTP MCP server to listen on a non-loopback address",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "ai_transfer_root", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Local directory authorized for AI/MCP sftp_upload and sftp_download (empty disables them)",
+        });
         return registry;
     }
 }

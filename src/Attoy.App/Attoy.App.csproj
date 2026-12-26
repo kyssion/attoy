@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />
+    <EmbeddedResource Include="Resources/Localization/*.json" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,6 +26,8 @@
     <ProjectReference Include="..\Attoy.Core\Attoy.Core.csproj" />
     <ProjectReference Include="..\Attoy.Ai\Attoy.Ai.csproj" />
     <ProjectReference Include="..\Attoy.Remote\Attoy.Remote.csproj" />
+    <ProjectReference Include="..\Attoy.Sync\Attoy.Sync.csproj" />
+    <ProjectReference Include="..\Attoy.Mcp\Attoy.Mcp.csproj" />
     <ProjectReference Include="..\Attoy.Import\Attoy.Import.csproj" />
     <ProjectReference Include="..\Attoy.Infrastructure\Attoy.Infrastructure.csproj" />
     <ProjectReference Include="..\Attoy.Terminal\Attoy.Terminal.csproj" />

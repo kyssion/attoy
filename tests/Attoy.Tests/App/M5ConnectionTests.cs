@@ -448,7 +448,6 @@ public sealed class JumpAndProxyTests
                             await stream.WriteAsync("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"u8.ToArray());
                             return;
                         }
-                        await stream.WriteAsync("HTTP/1.1 200 Connection Established\r\n\r\n"u8.ToArray(), _cts.Token);
                     }
                     else
                     {
@@ -467,10 +466,13 @@ public sealed class JumpAndProxyTests
                         host = Encoding.UTF8.GetString(await ReadExactAsync(stream, len));
                         var portBytes = await ReadExactAsync(stream, 2);
                         targetPort = (portBytes[0] << 8) | portBytes[1];
-                        await stream.WriteAsync(new byte[] { 5, 0, 0, 1, 127, 0, 0, 1, 0, 0 }, _cts.Token);
                     }
                     using var upstream = new TcpClient();
                     await upstream.ConnectAsync(host, targetPort, _cts.Token);
+                    if (_http)
+                        await stream.WriteAsync("HTTP/1.1 200 Connection Established\r\n\r\n"u8.ToArray(), _cts.Token);
+                    else
+                        await stream.WriteAsync(new byte[] { 5, 0, 0, 1, 127, 0, 0, 1, 0, 0 }, _cts.Token);
                     var up = upstream.GetStream();
                     var a = stream.CopyToAsync(up, _cts.Token);
                     var b = up.CopyToAsync(stream, _cts.Token);

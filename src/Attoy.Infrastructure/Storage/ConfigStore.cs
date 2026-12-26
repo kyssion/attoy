@@ -51,6 +51,9 @@ public sealed class ConfigStore : IRecordStore
     private string? _sharedKey;
     private bool _disposed;
 
+    /// <summary>Raised after a local commit/restore changes records (not after Merge from sync).</summary>
+    public event Action? Changed;
+
     private ConfigStore(string path, SqliteConnection db, int format, TimeProvider time)
     {
         _path = path;
@@ -269,6 +272,59 @@ public sealed class ConfigStore : IRecordStore
 
     public int Restore(Change change) => CommitCore(change, restore: true);
 
+    public int RestoreRecords(IReadOnlyList<Record> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            foreach (var record in records)
+            {
+                if (!ConfigLimits.ValidName(record.Kind) || !ConfigLimits.ValidName(record.Id))
+                    throw new ConfigStoreException("config store: a record needs a kind and an id");
+                if (!record.Stamp.IsValid)
+                    throw new ConfigStoreException($"config store: {record.Kind} {record.Id} has an invalid stamp");
+                if (record.Deleted)
+                {
+                    if (record.Payload is { Length: > 0 })
+                        throw new ConfigStoreException($"config store: deleted record {record.Kind} {record.Id} has a payload");
+                }
+                else
+                {
+                    if (record.Payload is null || record.Payload.Length > ConfigLimits.MaxPayload ||
+                        !ConfigLimits.IsValidJson(record.Payload))
+                        throw new ConfigStoreException($"config store: {record.Kind} {record.Id} has no valid JSON payload");
+                }
+            }
+            KeepBeforeRestore();
+            var savedClock = _clock.SaveText;
+            using var tx = _db.BeginTransaction();
+            try
+            {
+                var written = 0;
+                foreach (var record in records)
+                {
+                    var normalized = record.Deleted ? record with { Payload = null } : record;
+                    WriteRecord(tx, normalized);
+                    _clock.Observe(normalized.Stamp);
+                    written++;
+                }
+                if (written > 0) SetMeta(tx, "clock", _clock.SaveText);
+                SetMeta(tx, "writer", "restore");
+                tx.Commit();
+                if (written > 0) Changed?.Invoke();
+                return written;
+            }
+            catch
+            {
+                tx.Rollback();
+                _clock = new HybridLogicalClock(_clock.Device);
+                _clock.Load(savedClock);
+                throw;
+            }
+        }
+    }
+
     private int CommitCore(Change change, bool restore)
     {
         lock (_gate)
@@ -442,6 +498,7 @@ public sealed class ConfigStore : IRecordStore
                 if (written > 0) SetMeta(tx, "clock", _clock.SaveText);
                 if (!string.IsNullOrEmpty(change.Writer)) SetMeta(tx, "writer", change.Writer);
                 tx.Commit();
+                if (written > 0) Changed?.Invoke();
                 return written;
             }
             catch

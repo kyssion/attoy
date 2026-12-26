@@ -22,11 +22,16 @@ public sealed class ShellIntegrationSetup : IDisposable
         updatedShell = shell;
         updatedArgs = args;
         setup = None;
-        if (OperatingSystem.IsWindows()) return false;
         var file = Path.GetFileName(shell.Path).ToLowerInvariant();
-        var isBash = file == "bash";
-        var isZsh = file == "zsh";
+        if (file is "pwsh" or "pwsh.exe" or "powershell" or "powershell.exe")
+        {
+            updatedArgs = [.. args, "-NoLogo", "-NoExit", "-Command", PowerShellIntegration];
+            return true;
+        }
+        var isBash = file is "bash" or "bash.exe";
+        var isZsh = file is "zsh" or "zsh.exe";
         if (!isBash && !isZsh) return false;
+        if (OperatingSystem.IsWindows() && isZsh) return false;
         try
         {
             var temp = Path.Combine(Path.GetTempPath(), "attoy-shell-" + Guid.NewGuid().ToString("N"));
@@ -71,19 +76,60 @@ public sealed class ShellIntegrationSetup : IDisposable
 
         __attoy_prompt() {
           local __attoy_status=$?
+          __attoy_armed=0
           printf '\033]133;D;%s\007' "$__attoy_status"
           printf '\033]133;A\007'
           printf '\033]7;file://%s%s\007' "${HOSTNAME:-localhost}" "$PWD"
+          return "$__attoy_status"
         }
-        if [ -n "${PROMPT_COMMAND:-}" ]; then
-          PROMPT_COMMAND="__attoy_prompt; ${PROMPT_COMMAND}"
-        else
-          PROMPT_COMMAND="__attoy_prompt"
-        fi
         _attoy_base_ps1="${PS1:-\u@\h:\w\$ }"
         PS1="\[\033]133;A\007\]${_attoy_base_ps1}\[\033]133;B\007\]"
-        PS0="\[\033]133;C\007\]${PS0:-}"
+        if [ -n "${BASH_VERSINFO:-}" ] && { [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]:-0}" -ge 4 ]; }; }; then
+          PS0="\[\033]133;C\007\]${PS0:-}"
+          if [ -n "${PROMPT_COMMAND:-}" ]; then
+            PROMPT_COMMAND="__attoy_prompt; ${PROMPT_COMMAND}"
+          else
+            PROMPT_COMMAND="__attoy_prompt"
+          fi
+        else
+          __attoy_disarm() { local __attoy_status=$?; __attoy_armed=0; return "$__attoy_status"; }
+          __attoy_arm() { __attoy_armed=1; }
+          __attoy_debug() {
+            case "${BASH_COMMAND:-}" in
+              *__attoy_disarm*) return 0 ;;
+            esac
+            if [ "${__attoy_armed:-0}" = 1 ] && [ -z "${COMP_POINT:-}" ]; then
+              __attoy_armed=0
+              printf '\033]133;C\007'
+            fi
+          }
+          _attoy_debug_file="${TMPDIR:-/tmp}/attoy-debug-trap-$$"
+          trap -p DEBUG > "$_attoy_debug_file" 2>/dev/null
+          _attoy_prev_debug=""
+          if [ -s "$_attoy_debug_file" ]; then IFS= read -r _attoy_prev_debug < "$_attoy_debug_file"; fi
+          command rm -f -- "$_attoy_debug_file"
+          _attoy_user_debug=""
+          if [ -n "$_attoy_prev_debug" ]; then
+            eval "set -- ${_attoy_prev_debug#trap -- }"
+            _attoy_user_debug="${1:-}"
+          fi
+          if [ -n "$_attoy_user_debug" ]; then
+            trap -- "${_attoy_user_debug}
+        __attoy_debug" DEBUG
+          else
+            trap -- '__attoy_debug' DEBUG
+          fi
+          unset _attoy_prev_debug _attoy_user_debug _attoy_debug_file
+          _attoy_armed=0
+          if [ -n "${PROMPT_COMMAND:-}" ]; then
+            PROMPT_COMMAND="__attoy_disarm; __attoy_prompt; ${PROMPT_COMMAND}; __attoy_arm"
+          else
+            PROMPT_COMMAND="__attoy_disarm; __attoy_prompt; __attoy_arm"
+          fi
+        fi
         """;
+
+    public const string PowerShellIntegration = "$global:__AttoyOriginalPrompt = $function:prompt; function global:prompt { $attoyEsc = [char]27; $attoyBel = [char]7; $attoyUri = $null; if ($pwd.Provider.Name -eq 'FileSystem') { $attoyPath = $pwd.ProviderPath.Replace('\\','/'); if ($attoyPath -match '^[A-Za-z]:') { $attoyUri = '/' + $attoyPath } elseif ($attoyPath.StartsWith('/')) { $attoyUri = $attoyPath } }; $attoyReport = \"$attoyEsc]133;A$attoyBel\"; if ($attoyUri) { $attoyReport += \"$attoyEsc]7;file://localhost$attoyUri$attoyBel\" }; $attoyPrompt = & $global:__AttoyOriginalPrompt; return \"$attoyReport$attoyPrompt$attoyEsc]133;B$attoyBel\" }";
 
     public const string ZshRc = """
         # Attoy shell integration (generated; removed when the session closes)

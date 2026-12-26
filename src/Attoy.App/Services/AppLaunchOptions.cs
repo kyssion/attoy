@@ -13,6 +13,11 @@ public sealed record AppLaunchOptions
     public string? StartPage { get; init; }
     public Host? QuickConnect { get; init; }
     public string? Error { get; init; }
+    /// <summary>Trusted login terminal: excluded from logs, AI context, recording and session restore.</summary>
+    public bool Sensitive { get; init; }
+    /// <summary>When set, the local PTY runs this executable directly instead of a user shell.</summary>
+    public string? LoginProgram { get; init; }
+    public string[]? LoginArgs { get; init; }
 
     public static AppLaunchOptions Parse(IReadOnlyList<string> args)
     {

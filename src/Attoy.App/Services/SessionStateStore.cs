@@ -22,7 +22,9 @@ public sealed record SessionTabState(
     string SplitOrientation = "Columns",
     bool IsMaximized = false,
     double ColumnRatio = 0.5,
-    double RowRatio = 0.5);
+    double RowRatio = 0.5,
+    string Layout = "Automatic",
+    int GridColumns = 2);
 
 /// <summary>Persisted workspace intent: tabs in order and the selected tab index.</summary>
 public sealed record SessionState(IReadOnlyList<SessionTabState> Tabs, int SelectedIndex = -1);

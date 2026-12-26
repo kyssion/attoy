@@ -57,6 +57,8 @@ public sealed record SshShellRequest
     public int WidthPixels { get; init; } = 640;
     public int HeightPixels { get; init; } = 480;
     public string TerminalType { get; init; } = "xterm-256color";
+    /// <summary>Optional command executed with a PTY (used by the private shell-integration wrapper).</summary>
+    public string? Command { get; init; }
 }
 
 public sealed record SshFileEntry(string Path, long Length, string Type, string Permissions);

@@ -39,6 +39,45 @@ public sealed class ShellIntegrationTests
     }
 
     [TestMethod]
+    public void Remote_shell_integration_wrapper_builds_private_bash_zsh_hooks_and_quotes_command()
+    {
+        var command = Attoy.Protocols.Ssh.RemoteShellIntegration.BuildCommand();
+        StringAssert.StartsWith(command, "sh -c '");
+        var script = Attoy.Protocols.Ssh.RemoteShellIntegration.ScriptForTests;
+        StringAssert.Contains(script, "ATTOY_BASH_RC");
+        StringAssert.Contains(script, "ATTOY_ZSH_RC");
+        StringAssert.Contains(script, "133;A");
+        StringAssert.Contains(script, "133;C");
+        StringAssert.Contains(script, "133;D");
+        StringAssert.Contains(script, "]7;file://");
+        StringAssert.Contains(script, "--rcfile");
+        StringAssert.Contains(script, "ZDOTDIR=$_atto_dir");
+        StringAssert.Contains(script, "command rm -rf -- \"$ATTOY_SHELL_DIR\"");
+        StringAssert.Contains(script, "ATTOY_SHELL_DIR=$_atto_dir");
+        Assert.IsFalse(script.Contains(">> \"${HOME}/", StringComparison.Ordinal));
+        if (!OperatingSystem.IsWindows())
+        {
+            var temp = Path.Combine(Path.GetTempPath(), "attoy-remote-integration-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try
+            {
+                var path = Path.Combine(temp, "wrapper.sh");
+                File.WriteAllText(path, script);
+                var psi = new System.Diagnostics.ProcessStartInfo("/bin/sh") { UseShellExecute = false, RedirectStandardError = true };
+                psi.ArgumentList.Add("-n");
+                psi.ArgumentList.Add(path);
+                using var process = System.Diagnostics.Process.Start(psi)!;
+                process.WaitForExit(5000);
+                Assert.AreEqual(0, process.ExitCode, process.StandardError.ReadToEnd());
+            }
+            finally
+            {
+                try { Directory.Delete(temp, true); } catch (IOException) { }
+            }
+        }
+    }
+
+    [TestMethod]
     public void Local_bash_and_zsh_integration_inject_private_hooks_and_clean_up()
     {
         if (OperatingSystem.IsWindows()) Assert.Inconclusive("Unix shell integration test");
@@ -54,7 +93,10 @@ public sealed class ShellIntegrationTests
             var text = File.ReadAllText(rc);
             StringAssert.Contains(text, "133;A");
             StringAssert.Contains(text, "133;C");
-            StringAssert.Contains(text, "OSC7" == "x" ? "" : "]7;file://");
+            StringAssert.Contains(text, "]7;file://");
+            StringAssert.Contains(text, "__attoy_debug");
+            StringAssert.Contains(text, "BASH_VERSINFO");
+            StringAssert.Contains(text, "PS0");
             var dir = Path.GetDirectoryName(rc)!;
             setup.Dispose();
             Assert.IsFalse(Directory.Exists(dir));
@@ -71,6 +113,51 @@ public sealed class ShellIntegrationTests
             StringAssert.Contains(File.ReadAllText(Path.Combine(zEnv["ZDOTDIR"], ".zshrc")), "__attoy_precmd");
         }
         finally { zSetup.Dispose(); }
+
+        var powershell = new LocalShellInfo("powershell", "PowerShell", "pwsh.exe", []);
+        Assert.IsTrue(ShellIntegrationSetup.TryApply(powershell, [], new Dictionary<string, string>(), out _, out var pwshArgs, out var pwshSetup));
+        try
+        {
+            CollectionAssert.Contains(pwshArgs.ToList(), "-NoExit");
+            var commandIndex = pwshArgs.ToList().IndexOf("-Command");
+            Assert.IsGreaterThanOrEqualTo(0, commandIndex);
+            var script = pwshArgs[commandIndex + 1];
+            StringAssert.Contains(script, "133;A");
+            StringAssert.Contains(script, "133;B");
+            StringAssert.Contains(script, "]7;file://");
+            StringAssert.Contains(script, "__AttoyOriginalPrompt");
+            StringAssert.Contains(script, "$pwd.ProviderPath");
+        }
+        finally { pwshSetup.Dispose(); }
+    }
+
+    [TestMethod]
+    public async Task Local_bash_command_blocks_work_with_old_bash_debug_trap_fallback()
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists("/bin/bash")) Assert.Inconclusive("Unix bash integration test");
+        var preferences = TerminalPreferences.Default with { LocalShellPath = "/bin/bash", LocalShellArgs = string.Empty };
+        var vm = new LocalTerminalViewModel(preferences);
+        var blockSeen = new TaskCompletionSource<TerminalCommandBlock>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.CommandBlockCompleted += block =>
+        {
+            if (block.Command.Contains("ATTOY_BASH_BLOCK", StringComparison.Ordinal)) blockSeen.TrySetResult(block);
+        };
+        try
+        {
+            await vm.StartAsync();
+            await vm.SendInputAsync(Encoding.UTF8.GetBytes("echo ATTOY_BASH_BLOCK_$((40+2))\n"));
+            var completed = await Task.WhenAny(blockSeen.Task, Task.Delay(TimeSpan.FromSeconds(8)));
+            if (completed != blockSeen.Task)
+                Assert.Fail("bash command block missing; status=" + vm.StatusText + "; screen=" + vm.Engine.GetScreenText());
+            var block = await blockSeen.Task;
+            Assert.AreEqual(0, block.ExitCode);
+            StringAssert.Contains(block.Output, "ATTOY_BASH_BLOCK_42");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(vm.Engine.CurrentDirectory));
+        }
+        finally
+        {
+            vm.Close();
+        }
     }
 
     [TestMethod]

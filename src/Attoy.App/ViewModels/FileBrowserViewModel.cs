@@ -80,6 +80,81 @@ public sealed class FileClipboard
     }
 }
 
+public sealed record FileBreadcrumb(string Name, string Path);
+
+public sealed record FilePlaceItem(string Name, string Path, bool IsBookmark, string? BookmarkId = null, FileBookmark? Bookmark = null)
+{
+    public string Label => IsBookmark ? "★ " + Name : Name;
+}
+
+/// <summary>Lazy folder tree node; children are listed only when the node is expanded.</summary>
+public sealed partial class FileTreeNodeViewModel : ObservableObject
+{
+    private readonly FileBrowserViewModel? _owner;
+    private bool _loaded;
+
+    internal FileTreeNodeViewModel(FileBrowserViewModel owner, string name, string fullPath)
+    {
+        _owner = owner;
+        Name = name;
+        FullPath = fullPath;
+        Children.Add(new FileTreeNodeViewModel());
+    }
+
+    private FileTreeNodeViewModel()
+    {
+        Name = "…";
+        FullPath = string.Empty;
+        IsPlaceholder = true;
+    }
+
+    public string Name { get; }
+    public string FullPath { get; }
+    public bool IsPlaceholder { get; }
+    public ObservableCollection<FileTreeNodeViewModel> Children { get; } = [];
+
+    [ObservableProperty] private bool _isExpanded;
+    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private string _errorMessage = string.Empty;
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
+
+    partial void OnIsExpandedChanged(bool value)
+    {
+        if (value) _ = LoadChildrenAsync();
+    }
+
+    public async Task LoadChildrenAsync()
+    {
+        if (_owner is null || IsPlaceholder || _loaded || IsLoading) return;
+        IsLoading = true;
+        ErrorMessage = string.Empty;
+        try
+        {
+            var entries = await _owner.Backend.ListAsync(FullPath);
+            var directories = entries
+                .Where(entry => entry.Kind == FileEntryKind.Directory && entry.Name is not ("." or ".."))
+                .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            Children.Clear();
+            foreach (var directory in directories)
+                Children.Add(new FileTreeNodeViewModel(_owner, directory.Name, directory.FullPath));
+            _loaded = true;
+        }
+        catch (Exception ex)
+        {
+            Children.Clear();
+            Children.Add(new FileTreeNodeViewModel());
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+}
+
 /// <summary>Local or remote directory browser with sorting, hidden/search filters and basic file operations.</summary>
 public sealed partial class FileBrowserViewModel : ObservableObject
 {
@@ -88,21 +163,33 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     private readonly List<string> _backStack = [];
     private readonly List<string> _forwardStack = [];
     private readonly List<FileEntryItem> _recursiveResults = [];
+    private readonly FileBookmarkStore _bookmarks;
+    private readonly string? _hostId;
     private CancellationTokenSource? _searchCts;
     private bool _showingRecursive;
     private bool _syncingSelection;
 
-    public FileBrowserViewModel(IFileBackend backend, string? initialPath = null)
+    public FileBrowserViewModel(IFileBackend backend, string? initialPath = null, FileBookmarkStore? bookmarkStore = null, string? hostId = null)
     {
         Backend = backend;
+        _bookmarks = bookmarkStore ?? new FileBookmarkStore();
+        _hostId = hostId;
         CurrentPath = backend.Normalize(initialPath ?? (backend.IsRemote ? "." : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
         PathInput = CurrentPath;
+        RebuildBreadcrumbs();
+        RefreshPlaces();
+        RebuildTreeRoots();
     }
 
     public IFileBackend Backend { get; }
     public bool IsRemote => Backend.IsRemote;
     public string Title => Backend.IsRemote ? "远程" : "本地";
     public ObservableCollection<FileEntryItem> FilteredEntries { get; } = [];
+    public ObservableCollection<FilePlaceItem> Places { get; } = [];
+    public ObservableCollection<FileBreadcrumb> Breadcrumbs { get; } = [];
+    public ObservableCollection<FileTreeNodeViewModel> TreeRoots { get; } = [];
+    /// <summary>Optional hook used by the file panel to move the paired pane after a bookmark opens.</summary>
+    public Func<FileBookmark, Task>? CounterpartNavigation { get; set; }
 
     [ObservableProperty] private string _currentPath;
     [ObservableProperty] private string _pathInput;
@@ -116,6 +203,17 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isSearching;
     [ObservableProperty] private string _searchStatus = string.Empty;
+    [ObservableProperty] private FilePlaceItem? _selectedPlace;
+    [ObservableProperty] private bool _showBreadcrumb;
+    [ObservableProperty] private bool _isTreeVisible;
+    [ObservableProperty] private string _errorDetail = string.Empty;
+
+    public string BreadcrumbToggleLabel => ShowBreadcrumb ? "路径" : "面包屑";
+    public string TreeToggleLabel => IsTreeVisible ? "隐藏树" : "目录树";
+    public bool HasErrorDetail => !string.IsNullOrWhiteSpace(ErrorDetail);
+    partial void OnShowBreadcrumbChanged(bool value) => OnPropertyChanged(nameof(BreadcrumbToggleLabel));
+    partial void OnIsTreeVisibleChanged(bool value) => OnPropertyChanged(nameof(TreeToggleLabel));
+    partial void OnErrorDetailChanged(string value) => OnPropertyChanged(nameof(HasErrorDetail));
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool CanGoBack => _backStack.Count > 0;
@@ -174,7 +272,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
             if (_selected.Count > 0) SetSelectedEntries([]);
             return;
         }
-        if (!_selected.Contains(value) || _selected.Count == 1 && ReferenceEquals(_selected[0], value)) return;
+        if (_selected.Count == 1 && ReferenceEquals(_selected[0], value)) return;
         SetSelectedEntries([value]);
     }
 
@@ -258,8 +356,220 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         PathInput = normalized;
         StatusMessage = string.Empty;
         ApplyEntries(entries);
+        RebuildBreadcrumbs();
+        RefreshPlaces();
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanGoForward));
+    }
+
+    [RelayCommand]
+    private void ToggleBreadcrumb() => ShowBreadcrumb = !ShowBreadcrumb;
+
+    [RelayCommand]
+    private void ToggleTree() => IsTreeVisible = !IsTreeVisible;
+
+    [RelayCommand]
+    private void RefreshTree() => RebuildTreeRoots();
+
+    public async Task NavigateBreadcrumbAsync(FileBreadcrumb segment)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        await NavigateAsync(segment.Path);
+    }
+
+    public async Task NavigateToTreeNodeAsync(FileTreeNodeViewModel node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.IsPlaceholder) return;
+        await NavigateAsync(node.FullPath);
+    }
+
+    private void RebuildTreeRoots()
+    {
+        TreeRoots.Clear();
+        if (IsRemote)
+        {
+            TreeRoots.Add(new FileTreeNodeViewModel(this, "~ (家目录)", "."));
+            TreeRoots.Add(new FileTreeNodeViewModel(this, "/ (根目录)", "/"));
+            return;
+        }
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var root = string.IsNullOrWhiteSpace(CurrentPath) ? null : Path.GetPathRoot(CurrentPath);
+        if (!string.IsNullOrWhiteSpace(home) && Directory.Exists(home))
+            TreeRoots.Add(new FileTreeNodeViewModel(this, "主目录 (~)", Backend.Normalize(home)));
+        if (!string.IsNullOrWhiteSpace(root) && Directory.Exists(root) &&
+            (string.IsNullOrWhiteSpace(home) || !string.Equals(Backend.Normalize(root), Backend.Normalize(home), StringComparison.Ordinal)))
+            TreeRoots.Add(new FileTreeNodeViewModel(this, "根目录 (" + root + ")", Backend.Normalize(root)));
+    }
+
+    public void RefreshPlaces()
+    {
+        var previousBookmarkId = SelectedPlace?.BookmarkId;
+        Places.Clear();
+        foreach (var place in BuiltInPlaces()) Places.Add(place);
+        foreach (var bookmark in _bookmarks.List())
+        {
+            var path = IsRemote ? bookmark.RemotePath : bookmark.LocalPath;
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            if (IsRemote && !string.IsNullOrWhiteSpace(bookmark.HostId) &&
+                !string.IsNullOrWhiteSpace(_hostId) &&
+                !string.Equals(bookmark.HostId, _hostId, StringComparison.Ordinal)) continue;
+            Places.Add(new FilePlaceItem(bookmark.Name, path, true, bookmark.Id, bookmark));
+        }
+        SelectedPlace =
+            (previousBookmarkId is null ? null : Places.FirstOrDefault(place => place.BookmarkId == previousBookmarkId))
+            ?? Places.FirstOrDefault(place => string.Equals(place.Path, CurrentPath, StringComparison.Ordinal));
+    }
+
+    private IEnumerable<FilePlaceItem> BuiltInPlaces()
+    {
+        if (IsRemote)
+        {
+            yield return new FilePlaceItem("家目录 (~)", ".", false);
+            yield return new FilePlaceItem("根目录 (/)", "/", false);
+            yield break;
+        }
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var places = new List<FilePlaceItem>();
+        void AddLocal(string label, string path)
+        {
+            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+                places.Add(new FilePlaceItem(label, Backend.Normalize(path), false));
+        }
+        AddLocal("主目录", home);
+        AddLocal("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        AddLocal("下载", string.IsNullOrWhiteSpace(home) ? string.Empty : Path.Combine(home, "Downloads"));
+        AddLocal("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        AddLocal("图片", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+        AddLocal("音乐", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
+        AddLocal("视频", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));
+        var root = string.IsNullOrWhiteSpace(home) ? string.Empty : Path.GetPathRoot(home) ?? string.Empty;
+        AddLocal(string.IsNullOrEmpty(root) ? "根目录" : "根目录 (" + root + ")", root);
+        foreach (var place in places) yield return place;
+    }
+
+    [RelayCommand]
+    private async Task GoToSelectedPlaceAsync()
+    {
+        if (SelectedPlace is not { } place)
+        {
+            SetError("请选择一个位置或书签。");
+            return;
+        }
+        var target = Backend.Normalize(place.Path);
+        await NavigateAsync(target);
+        if (HasError) return;
+        if (!string.Equals(CurrentPath, target, StringComparison.Ordinal))
+        {
+            SetError("无法前往位置：" + place.Name);
+            return;
+        }
+        if (place.Bookmark is not null && CounterpartNavigation is not null)
+        {
+            try
+            {
+                await CounterpartNavigation(place.Bookmark);
+            }
+            catch (Exception ex)
+            {
+                SetError("切换配对位置失败：" + ex.Message, ex);
+                return;
+            }
+        }
+        ClearError();
+        StatusMessage = "已前往位置：" + place.Name;
+    }
+
+    public void AddCurrentBookmark(string name)
+    {
+        try
+        {
+            var bookmark = _bookmarks.Add(new FileBookmark
+            {
+                Name = name,
+                LocalPath = IsRemote ? null : CurrentPath,
+                RemotePath = IsRemote ? CurrentPath : null,
+                HostId = IsRemote ? _hostId : null,
+            });
+            ClearError();
+            RefreshPlaces();
+            SelectedPlace = Places.FirstOrDefault(place => place.BookmarkId == bookmark.Id) ?? SelectedPlace;
+            StatusMessage = "已收藏位置：" + bookmark.Name;
+        }
+        catch (Exception ex)
+        {
+            SetError("收藏位置失败：" + ex.Message, ex, CurrentPath);
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveSelectedBookmark()
+    {
+        if (SelectedPlace is not { IsBookmark: true, BookmarkId: { } id })
+        {
+            SetError("请选择一个已收藏的位置。");
+            return;
+        }
+        if (_bookmarks.Remove(id))
+        {
+            ClearError();
+            StatusMessage = "已移除收藏位置。";
+            RefreshPlaces();
+        }
+    }
+
+    private void RebuildBreadcrumbs()
+    {
+        Breadcrumbs.Clear();
+        var path = CurrentPath;
+        if (string.IsNullOrEmpty(path)) return;
+        if (IsRemote)
+        {
+            if (path == ".")
+            {
+                Breadcrumbs.Add(new FileBreadcrumb("~", "."));
+                return;
+            }
+            if (path == "/")
+            {
+                Breadcrumbs.Add(new FileBreadcrumb("/", "/"));
+                return;
+            }
+            var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (!path.StartsWith('/'))
+            {
+                Breadcrumbs.Add(new FileBreadcrumb("~", "."));
+                var relative = string.Empty;
+                foreach (var part in parts)
+                {
+                    relative = relative.Length == 0 ? part : relative + "/" + part;
+                    Breadcrumbs.Add(new FileBreadcrumb(part, relative));
+                }
+                return;
+            }
+            Breadcrumbs.Add(new FileBreadcrumb("/", "/"));
+            var absolute = string.Empty;
+            foreach (var part in parts)
+            {
+                absolute += "/" + part;
+                Breadcrumbs.Add(new FileBreadcrumb(part, absolute));
+            }
+            return;
+        }
+        var root = Path.GetPathRoot(path) ?? string.Empty;
+        if (root.Length == 0)
+        {
+            Breadcrumbs.Add(new FileBreadcrumb(path, path));
+            return;
+        }
+        Breadcrumbs.Add(new FileBreadcrumb(root, root));
+        var rest = path[root.Length..];
+        var local = root;
+        foreach (var part in rest.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            local = Path.Combine(local, part);
+            Breadcrumbs.Add(new FileBreadcrumb(part, local));
+        }
     }
 
     [RelayCommand]
@@ -373,12 +683,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     {
         try
         {
-            ErrorMessage = string.Empty;
+            ClearError();
             return await Backend.ListAsync(path);
         }
         catch (Exception ex)
         {
-            ErrorMessage = "读取目录失败：" + ex.Message;
+            SetError("读取目录失败：" + ex.Message, ex, path);
             return null;
         }
     }
@@ -437,14 +747,119 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(name)) return;
         try
         {
-            ErrorMessage = string.Empty;
+            ClearError();
             await Backend.CreateDirectoryAsync(Backend.Combine(CurrentPath, name.Trim()));
             StatusMessage = $"已新建目录：{name.Trim()}";
             await RefreshCoreAsync();
         }
         catch (Exception ex)
         {
-            ErrorMessage = "新建目录失败：" + ex.Message;
+            SetError("新建目录失败：" + ex.Message, ex, Backend.Combine(CurrentPath, name.Trim()));
+        }
+    }
+
+    public async Task CreateFileAsync(string name)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0) return;
+        try
+        {
+            FileArchiveSupport.ValidateEntryName(trimmed, "文件名");
+            ClearError();
+            var target = Backend.Combine(CurrentPath, trimmed);
+            if (await Backend.ExistsAsync(target))
+            {
+                SetError("目标已存在：" + trimmed);
+                return;
+            }
+            await Backend.CreateFileAsync(target);
+            StatusMessage = $"已新建文件：{trimmed}";
+            await RefreshCoreAsync();
+            var created = FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, trimmed, StringComparison.Ordinal));
+            if (created is not null) SetSelectedEntries([created]);
+        }
+        catch (Exception ex)
+        {
+            SetError("新建文件失败：" + ex.Message, ex, Backend.Combine(CurrentPath, trimmed));
+        }
+    }
+
+    public async Task CreateArchiveAsync(string archiveName)
+    {
+        var items = EffectiveSelection();
+        if (items.Count == 0)
+        {
+            SetError("请先选择要压缩的文件或目录。");
+            return;
+        }
+        var name = (archiveName ?? string.Empty).Trim();
+        if (!FileArchiveSupport.TryDetectFormat(name, out var format))
+        {
+            SetError("压缩包名称需以 .tar.gz/.tgz 或 .zip 结尾。");
+            return;
+        }
+        try
+        {
+            FileArchiveSupport.ValidateEntryName(name, "压缩包名称");
+            ClearError();
+            var target = Backend.Combine(CurrentPath, name);
+            if (await Backend.ExistsAsync(target))
+            {
+                SetError("目标已存在：" + name);
+                return;
+            }
+            StatusMessage = "正在压缩…";
+            await Backend.CreateArchiveAsync(target, items.Select(item => item.Entry).ToList(), format);
+            StatusMessage = $"已创建压缩包：{name}";
+            await RefreshCoreAsync();
+            var created = FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+            if (created is not null) SetSelectedEntries([created]);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = string.Empty;
+            SetError(ex.Message.StartsWith("压缩失败", StringComparison.Ordinal) ? ex.Message : "压缩失败：" + ex.Message, ex);
+        }
+    }
+
+    public async Task ExtractSelectedArchiveAsync(string? folderName = null)
+    {
+        var items = EffectiveSelection();
+        if (items.Count != 1 || items[0].IsDirectory)
+        {
+            SetError("请选择一个压缩包文件再解压。");
+            return;
+        }
+        var archive = items[0];
+        if (!FileArchiveSupport.TryDetectFormat(archive.Name, out var format))
+        {
+            SetError("仅支持解压 .tar.gz/.tgz/.zip 压缩包。");
+            return;
+        }
+        var destinationName = string.IsNullOrWhiteSpace(folderName)
+            ? FileArchiveSupport.SuggestFolderName(archive.Name)
+            : folderName.Trim();
+        try
+        {
+            FileArchiveSupport.ValidateEntryName(destinationName, "解压目标目录名称");
+            ClearError();
+            var destination = Backend.Combine(CurrentPath, destinationName);
+            if (await Backend.ExistsAsync(destination))
+            {
+                SetError("目标目录已存在：" + destinationName);
+                return;
+            }
+            StatusMessage = "正在解压…";
+            await Backend.ExtractArchiveAsync(archive.Entry.FullPath, destination, format);
+            StatusMessage = $"已解压到：{destinationName}";
+            await RefreshCoreAsync();
+            var created = FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, destinationName, StringComparison.Ordinal));
+            if (created is not null) SetSelectedEntries([created]);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = string.Empty;
+            SetError(ex.Message.StartsWith("解压失败", StringComparison.Ordinal) ? ex.Message : "解压失败：" + ex.Message, ex);
         }
     }
 
@@ -453,14 +868,14 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         if (SelectedEntry is not { } item || string.IsNullOrWhiteSpace(newName)) return;
         try
         {
-            ErrorMessage = string.Empty;
+            ClearError();
             await Backend.RenameAsync(item.Entry.FullPath, newName.Trim());
             StatusMessage = $"已重命名：{item.Name} → {newName.Trim()}";
             await RefreshCoreAsync();
         }
         catch (Exception ex)
         {
-            ErrorMessage = "重命名失败：" + ex.Message;
+            SetError("重命名失败：" + ex.Message, ex, item.Entry.FullPath);
         }
     }
 
@@ -471,7 +886,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         try
         {
             UnixPermissionParser.ParseMode(mode);
-            ErrorMessage = string.Empty;
+            ClearError();
             foreach (var item in items)
                 await Backend.SetPermissionsAsync(item.Entry.FullPath, mode);
             StatusMessage = $"已修改 {items.Count} 项权限为 {mode}";
@@ -479,7 +894,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorMessage = "修改权限失败：" + ex.Message;
+            SetError("修改权限失败：" + ex.Message, ex, items.Count == 1 ? items[0].Entry.FullPath : null);
         }
     }
 
@@ -490,7 +905,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         try
         {
             UnixPermissionParser.ParseOwner(owner);
-            ErrorMessage = string.Empty;
+            ClearError();
             foreach (var item in items)
                 await Backend.SetOwnerAsync(item.Entry.FullPath, owner);
             StatusMessage = $"已修改 {items.Count} 项属主为 {owner}";
@@ -498,7 +913,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorMessage = "修改属主失败：" + ex.Message;
+            SetError("修改属主失败：" + ex.Message, ex, items.Count == 1 ? items[0].Entry.FullPath : null);
         }
     }
 
@@ -508,7 +923,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         if (items.Count == 0) return;
         try
         {
-            ErrorMessage = string.Empty;
+            ClearError();
             foreach (var item in items)
                 await Backend.DeleteAsync(item.Entry);
             StatusMessage = items.Count == 1 ? $"已删除：{items[0].Name}" : $"已删除 {items.Count} 项";
@@ -517,7 +932,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorMessage = "删除失败：" + ex.Message;
+            SetError("删除失败：" + ex.Message, ex, items.Count == 1 ? items[0].Entry.FullPath : null);
         }
     }
 
@@ -552,7 +967,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         var moved = new List<FileEntry>();
         try
         {
-            ErrorMessage = string.Empty;
+            ClearError();
             foreach (var entry in sourceEntries)
             {
                 if (entry.Kind == FileEntryKind.Link)
@@ -592,9 +1007,29 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorMessage = "粘贴失败：" + ex.Message;
+            SetError("粘贴失败：" + ex.Message, ex, targetDir);
             if (string.Equals(CurrentPath, targetDir, StringComparison.Ordinal)) await RefreshCoreAsync();
         }
+    }
+
+    private void ClearError()
+    {
+        ErrorMessage = string.Empty;
+        ErrorDetail = string.Empty;
+    }
+
+    private void SetError(string message, Exception? ex = null, string? path = null)
+    {
+        ErrorMessage = message;
+        var lines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(path)) lines.Add("目标：" + path);
+        if (ex is not null)
+        {
+            lines.Add(ex.GetType().Name + ": " + ex.Message);
+            if (ex.InnerException is { } inner && !string.Equals(inner.Message, ex.Message, StringComparison.Ordinal))
+                lines.Add("原因：" + inner.GetType().Name + ": " + inner.Message);
+        }
+        ErrorDetail = string.Join(Environment.NewLine, lines);
     }
 
     private async Task<string> UniqueTargetPathAsync(string directory, string name, bool directoryEntry)

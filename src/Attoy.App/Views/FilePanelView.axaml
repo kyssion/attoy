@@ -45,7 +45,8 @@
     </Grid>
 
     <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6" Margin="0,8,0,4">
-      <Button Content="上传选中 ↑" Command="{Binding UploadCommand}" FontSize="12" Padding="8,3" />
+      <Button Content="上传选中 ↑" Command="{Binding UploadCommand}" FontSize="12" Padding="8,3"
+              ToolTip.Tip="上传所选文件或目录；目录在启用“压缩传输目录”时优先 tar.gz 压缩上传，远端缺少 tar/gzip 自动回退逐文件上传" />
       <Button Content="下载选中 ↓" Command="{Binding DownloadCommand}" FontSize="12" Padding="8,3" />
       <Button Content="在终端打开" Command="{Binding OpenRemoteInTerminalCommand}" IsVisible="{Binding IsRemoteVisible}" FontSize="12" Padding="8,3"
               ToolTip.Tip="向当前 SSH 终端发送 cd 到远程面板当前目录（需空闲提示符/Shell 集成）" />
@@ -71,10 +72,12 @@
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:TransferItem">
           <StackPanel Spacing="3" Margin="0,3">
-            <Grid ColumnDefinitions="Auto,*,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
               <TextBlock Text="{Binding DirectionText}" FontSize="10" Opacity="0.65" Margin="0,0,6,0" />
               <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
-              <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="11" Opacity="0.75" Margin="6,0,0,0" />
+              <TextBlock Grid.Column="2" Text="{Binding FileCountText}" IsVisible="{Binding HasFileCount}"
+                         FontSize="10" Opacity="0.55" Margin="6,0,0,0" />
+              <TextBlock Grid.Column="3" Text="{Binding StateText}" FontSize="11" Opacity="0.75" Margin="6,0,0,0" />
             </Grid>
             <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="4" />
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">

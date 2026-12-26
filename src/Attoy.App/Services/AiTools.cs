@@ -36,17 +36,20 @@ public sealed class AiToolHost : IDisposable
         Func<IRemoteCommandExecutor?>? remoteExecutor = null,
         Func<string>? hostLabel = null,
         Func<IRemoteCommandRunner?>? remoteStreamRunner = null,
-        Func<CancellationToken, Task<IFileBackend?>>? fileBackendProvider = null)
+        Func<CancellationToken, Task<IFileBackend?>>? fileBackendProvider = null,
+        AiWebService? webService = null)
     {
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _remoteExecutor = remoteExecutor ?? (() => null);
         _hostLabel = hostLabel ?? (() => "当前 SSH 会话");
         _remoteStreamRunner = remoteStreamRunner ?? (() => null);
         _fileBackendProvider = fileBackendProvider ?? (_ => Task.FromResult<IFileBackend?>(null));
+        Web = webService;
         BackgroundTasks = new AiBackgroundTaskManager();
     }
 
     public AppServices Services => _services;
+    public AiWebService? Web { get; }
     public AiBackgroundTaskManager BackgroundTasks { get; }
     public string HostLabel => _hostLabel();
     public IRemoteCommandExecutor? GetRemoteExecutor() => _remoteExecutor();
@@ -256,6 +259,85 @@ public sealed class ForwardListTool : AiTool
     }
 }
 
+public sealed class WebSearchTool : AiTool
+{
+    public override string Name => "web_search";
+    public override string Description => "在本机搜索公共网页（Bing RSS），返回标题、URL 与摘要；查询词会发送给 Bing，不要放入私密信息。同一用户请求的首次联网调用需要审批。";
+    public override string ParametersJsonSchema => "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10,\"default\":5}},\"required\":[\"query\"],\"additionalProperties\":false}";
+    public override AiRiskLevel BaseRisk => AiRiskLevel.Medium;
+
+    public override string DescribeImpact(string argumentsJson)
+    {
+        if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out _)) return Description;
+        var query = AiToolArguments.GetString(root, "query", 500) ?? string.Empty;
+        return "将在本机搜索公共网页，查询词会发送给 Bing：" + AiToolParsing.Format(query, 200);
+    }
+
+    public override async Task<AiToolExecutionResult> ExecuteAsync(AiToolHost host, string argumentsJson, CancellationToken cancellationToken = default)
+    {
+        if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out var error))
+            return new AiToolExecutionResult(false, error);
+        var query = AiToolArguments.GetString(root, "query", 501)?.Trim();
+        if (string.IsNullOrWhiteSpace(query)) return new AiToolExecutionResult(false, "缺少 query 参数。");
+        if (query.Length > AiWebService.MaxQueryLength) return new AiToolExecutionResult(false, "query 超过 500 字符上限。");
+        var limit = 5;
+        if (root.TryGetProperty("limit", out var limitElement))
+        {
+            if (limitElement.ValueKind != JsonValueKind.Number || !limitElement.TryGetInt32(out limit) || limit is < 1 or > 10)
+                return new AiToolExecutionResult(false, "limit 必须是 1..10 的整数。");
+        }
+        if (host.Web is null) return new AiToolExecutionResult(false, "联网搜索工具不可用。");
+        try
+        {
+            return new AiToolExecutionResult(true, await host.Web.SearchAsync(query, limit, cancellationToken));
+        }
+        catch (Exception ex) when (ex is AiWebException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            return new AiToolExecutionResult(false, "联网搜索失败：" + ex.Message);
+        }
+    }
+}
+
+public sealed class WebFetchTool : AiTool
+{
+    public override string Name => "web_fetch";
+    public override string Description => "在本机读取公共 HTTPS 网页并返回有界文本；URL 会发送给对应网站，不要放入凭据或私密信息。同一用户请求的首次联网调用需要审批。";
+    public override string ParametersJsonSchema => "{\"type\":\"object\",\"properties\":{\"url\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":4096}},\"required\":[\"url\"],\"additionalProperties\":false}";
+    public override AiRiskLevel BaseRisk => AiRiskLevel.Medium;
+
+    public override string DescribeImpact(string argumentsJson)
+    {
+        if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out _)) return Description;
+        var url = AiToolArguments.GetString(root, "url", 4096) ?? string.Empty;
+        return "将在本机读取公共 HTTPS 网页：" + AiToolParsing.Format(url, 300);
+    }
+
+    public override async Task<AiToolExecutionResult> ExecuteAsync(AiToolHost host, string argumentsJson, CancellationToken cancellationToken = default)
+    {
+        if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out var error))
+            return new AiToolExecutionResult(false, error);
+        var url = AiToolArguments.GetString(root, "url", AiWebService.MaxUrlLength + 1)?.Trim();
+        if (string.IsNullOrWhiteSpace(url)) return new AiToolExecutionResult(false, "缺少 url 参数。");
+        try
+        {
+            _ = AiWebService.ValidatePublicHttpsUrl(url);
+        }
+        catch (AiWebException ex)
+        {
+            return new AiToolExecutionResult(false, ex.Message);
+        }
+        if (host.Web is null) return new AiToolExecutionResult(false, "网页读取工具不可用。");
+        try
+        {
+            return new AiToolExecutionResult(true, await host.Web.FetchAsync(url, cancellationToken));
+        }
+        catch (Exception ex) when (ex is AiWebException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            return new AiToolExecutionResult(false, "读取网页失败：" + ex.Message);
+        }
+    }
+}
+
 public sealed class AiToolCatalog
 {
     private readonly Dictionary<string, AiTool> _tools = new(StringComparer.Ordinal);
@@ -274,4 +356,29 @@ public sealed class AiToolCatalog
         _tools.Values.Select(tool => new AiToolDefinition(tool.Name, tool.Description, tool.ParametersJsonSchema)).ToList();
 
     public bool TryGet(string name, out AiTool tool) => _tools.TryGetValue(name, out tool!);
+
+    /// <summary>The built-in tool set shared by the AI assistant window, MCP server and mcp-serve CLI.</summary>
+    public static AiToolCatalog CreateDefault() => new(
+    [
+        new TerminalExecTool(),
+        new TerminalStartTool(),
+        new TerminalPollTool(),
+        new TerminalStopTool(),
+        new HostQueryTool(),
+        new HostEditTool(),
+        new SettingsSearchTool(),
+        new SettingsSetTool(),
+        new ForwardListTool(),
+        new ForwardCreateTool(),
+        new ForwardUpdateTool(),
+        new ForwardRemoveTool(),
+        new SftpListTool(),
+        new SftpReadTool(),
+        new SftpWriteTool(),
+        new SftpDeleteTool(),
+        new SftpUploadTool(),
+        new SftpDownloadTool(),
+        new WebSearchTool(),
+        new WebFetchTool(),
+    ]);
 }

@@ -507,12 +507,15 @@ public sealed class TmdsSshSession : ISshSession
         RemoteProcess process;
         try
         {
-            process = await client.ExecuteShellAsync(new ExecuteOptions
+            var options = new ExecuteOptions
             {
                 AllocateTerminal = true,
                 TerminalType = request.TerminalType,
                 TerminalSize = new TerminalSize(request.Columns, request.Rows, request.WidthPixels, request.HeightPixels),
-            }, cancellationToken);
+            };
+            process = string.IsNullOrWhiteSpace(request.Command)
+                ? await client.ExecuteShellAsync(options, cancellationToken)
+                : await client.ExecuteAsync(request.Command, options, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

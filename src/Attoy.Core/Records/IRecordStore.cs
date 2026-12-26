@@ -23,6 +23,12 @@ public interface IRecordStore : IDisposable
     /// <summary>Like <see cref="Commit"/>, but keeps a recovery copy before replacing data.</summary>
     int Restore(Change change);
 
+    /// <summary>
+    /// Restores records with their original HLC stamps (used by encrypted backups),
+    /// keeping a recovery copy before replacing data.
+    /// </summary>
+    int RestoreRecords(IReadOnlyList<Record> records);
+
     MergeResult Merge(IReadOnlyList<Record> received);
     int Prune(TimeSpan keep);
     bool Acceptable(Stamp stamp);

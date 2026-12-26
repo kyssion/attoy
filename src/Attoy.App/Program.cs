@@ -9,6 +9,16 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "mcp-serve")
+        {
+            Environment.ExitCode = McpCli.RunServeAsync(args[1..]).GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Length > 0 && args[0] == "mcp-bridge")
+        {
+            Environment.ExitCode = McpCli.RunBridgeAsync(args[1..]).GetAwaiter().GetResult();
+            return;
+        }
         if (args.Any(arg => arg is "--version" or "--version-probe" or "-V"))
         {
             Console.WriteLine("Attoy " + AppVersion.Value);
@@ -26,6 +36,11 @@ internal static class Program
                   --new-window            Open a new window even when Attoy is running
                   --start-page <page>     Initial page (hosts/terminal/settings/...)
                   --version               Print version
+                MCP:
+                  attoy mcp-serve [--data-dir <path>] [--access observe|ask|all] [--allow-shell]
+                                          Headless stdio MCP server (no window/no port)
+                  attoy mcp-bridge [--url http://127.0.0.1:17890/mcp] [--token <token>]
+                                          Bridge stdio MCP to a running Attoy HTTP MCP server
                 """);
             return;
         }

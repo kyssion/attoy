@@ -15,6 +15,7 @@ public sealed partial class MainWindowViewModel
         Commands.Register(new AppCommand("app.export_diagnostics", "导出诊断包", "版本与日志摘要（脱敏）", "帮助", null, ExportDiagnostics));
         Commands.Register(new AppCommand("ai.open", "打开 AI 助手…", "Ask / Agent 模式 · 审批门 · 工具", "AI", null, OpenAiAssistant));
         Commands.Register(new AppCommand("ai.audit", "查看 AI 工具审计…", "本地 ai-audit.jsonl（参数脱敏摘要）", "AI", null, OpenAiAudit));
+        Commands.Register(new AppCommand("transfer.center", "打开传输中心…", "上传/下载队列、速度/ETA、筛选、批量重试/取消/清理", "文件", null, OpenTransferCenter));
         Commands.Register(new AppCommand("monitor.open", "打开监控台", "实时 CPU / 内存 / 网络采样（需已连接 SSH 终端）", "监控", null, () => Select("monitor")));
         Commands.Register(new AppCommand("process.open", "打开远程进程管理…", "当前 SSH 会话的进程列表 / SIGTERM / SIGKILL / nice", "监控", null, OpenRemoteProcesses));
         Commands.Register(new AppCommand("terminal.new_tab", "新建标签…", "主机 / 本地 Shell / ssh://", "终端", null, () => _ = ShowNewTabPickerAsync()));
