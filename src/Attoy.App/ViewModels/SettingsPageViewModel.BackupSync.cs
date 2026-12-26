@@ -104,6 +104,7 @@ public sealed partial class SettingsPageViewModel
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Identities, Label = "身份与自动填充规则" });
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.AiProviders, Label = "AI 服务商配置" });
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Notes, Label = "笔记（S3-5 启用）" });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.FileBookmarks, Label = "文件书签" });
         RefreshBackupSyncControls();
     }
 

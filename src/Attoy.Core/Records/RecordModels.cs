@@ -35,6 +35,7 @@ public static class RecordKinds
     public const string JumpRoute = "jump-route";
     public const string ProxyProfile = "proxy-profile";
     public const string KeychainEntry = "keychain-entry";
+    public const string FileBookmark = "file-bookmark";
 }
 
 /// <summary>The live version of a record that a caller wants written.</summary>

@@ -218,7 +218,7 @@ public sealed class BackupSyncSettingsTests
     public void Sync_settings_save_validation_scopes_and_vault_secrets()
     {
         var vm = CreateVm();
-        Assert.HasCount(13, vm.SyncScopes);
+        Assert.HasCount(14, vm.SyncScopes);
         vm.SelectedSyncBackend = vm.SyncBackendOptions.Single(o => o.Value == "webdav");
         vm.SyncWebDavUrl = "https://dav.example.test/remote/";
         vm.SyncWebDavPath = "attoy-sync.bin";
@@ -235,7 +235,7 @@ public sealed class BackupSyncSettingsTests
         Assert.AreEqual("sync-secret", _vault.GetSecret("sync:encryption"));
         Assert.AreEqual(string.Empty, vm.SyncWebDavPassword);
         Assert.AreEqual(string.Empty, vm.SyncEncryptionPassword);
-        Assert.HasCount(13, _settings.Get<List<string>>("sync_scopes"));
+        Assert.HasCount(14, _settings.Get<List<string>>("sync_scopes"));
 
         foreach (var scope in vm.SyncScopes) scope.IsEnabled = false;
         vm.SaveSyncSettingsCommand.Execute(null);

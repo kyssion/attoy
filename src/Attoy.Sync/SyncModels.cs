@@ -19,8 +19,9 @@ public enum SyncScope
     Identities = 1 << 10,
     AiProviders = 1 << 11,
     Notes = 1 << 12,
+    FileBookmarks = 1 << 13,
     All = Settings | Hosts | Snippets | Highlights | Triggers | JumpRoutes | Forwards |
-          ProxyProfiles | WorkspaceTemplates | Keychain | Identities | AiProviders | Notes,
+          ProxyProfiles | WorkspaceTemplates | Keychain | Identities | AiProviders | Notes | FileBookmarks,
 }
 
 public static class SyncScopeMapper
@@ -41,6 +42,7 @@ public static class SyncScopeMapper
         RecordKinds.Identity or RecordKinds.AutofillRule => SyncScope.Identities,
         RecordKinds.AiProvider => SyncScope.AiProviders,
         RecordKinds.Note or RecordKinds.NoteFolder => SyncScope.Notes,
+        RecordKinds.FileBookmark => SyncScope.FileBookmarks,
         _ => null,
     };
 
