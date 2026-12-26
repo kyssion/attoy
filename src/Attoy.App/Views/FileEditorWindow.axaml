@@ -11,13 +11,14 @@
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="6">
-        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
           <Button Grid.Column="0" Content="保存" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsReadOnly}" />
           <Button Grid.Column="1" Content="重新载入" Command="{Binding LoadCommand}" Margin="6,0,0,0" />
           <Button Grid.Column="2" Content="强制覆盖" Command="{Binding ForceSaveCommand}" IsVisible="{Binding HasConflict}" Margin="6,0,0,0" />
-          <TextBlock Grid.Column="3" Text="{Binding FilePath}" FontSize="11" Opacity="0.6" VerticalAlignment="Center"
+          <Button Grid.Column="3" Content="与磁盘比较" Command="{Binding CompareWithDiskCommand}" Margin="6,0,0,0" />
+          <TextBlock Grid.Column="4" Text="{Binding FilePath}" FontSize="11" Opacity="0.6" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FilePath}" Margin="8,0" />
-          <Button Grid.Column="4" Content="关闭" Command="{Binding CloseCommand}" />
+          <Button Grid.Column="5" Content="关闭" Command="{Binding CloseCommand}" />
         </Grid>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <TextBlock Text="编码" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />

@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Attoy.App.ViewModels"
+        xmlns:svc="using:Attoy.App.Services"
+        x:Class="Attoy.App.Views.FileDiffWindow"
+        x:DataType="vm:FileDiffViewModel"
+        Title="{Binding Title}"
+        Width="920" Height="640" MinWidth="560" MinHeight="360">
+  <Window.Styles>
+    <Style Selector="TextBlock.diff-added"><Setter Property="Foreground" Value="#16A34A" /></Style>
+    <Style Selector="TextBlock.diff-removed"><Setter Property="Foreground" Value="#DC2626" /></Style>
+  </Window.Styles>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="10,6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Summary}" FontSize="11" Opacity="0.65" />
+        </StackPanel>
+        <Button Grid.Column="1" Content="关闭" Click="OnClose" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <Grid>
+      <ListBox ItemsSource="{Binding Lines}" IsVisible="{Binding HasLines}"
+               Background="Transparent" BorderThickness="0" Padding="0"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="svc:DiffLine">
+            <Grid ColumnDefinitions="42,42,18,*" Margin="4,0">
+              <TextBlock Text="{Binding OldLineText}" FontSize="11" Opacity="0.45" HorizontalAlignment="Right"
+                         FontFamily="monospace" Margin="0,0,6,0" />
+              <TextBlock Grid.Column="1" Text="{Binding NewLineText}" FontSize="11" Opacity="0.45" HorizontalAlignment="Right"
+                         FontFamily="monospace" Margin="0,0,6,0" />
+              <TextBlock Grid.Column="2" Text="{Binding Prefix}" FontSize="12" FontFamily="monospace" />
+              <TextBlock Grid.Column="3" Text="{Binding Text}" FontSize="12" FontFamily="monospace"
+                         TextWrapping="NoWrap" Classes.added="{Binding IsAdded}" Classes.removed="{Binding IsRemoved}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Text="无差异内容。" IsVisible="{Binding !HasLines}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Opacity="0.55" FontSize="13" />
+    </Grid>
+  </DockPanel>
+</Window>

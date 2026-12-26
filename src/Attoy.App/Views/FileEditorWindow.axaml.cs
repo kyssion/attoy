@@ -29,13 +29,28 @@ public partial class FileEditorWindow : Window
             _viewModel.CloseRequested -= Close;
             _viewModel.SelectRequested -= OnSelectRequested;
             _viewModel.CaretRequested -= OnCaretRequested;
+            _viewModel.DiffRequested -= OnDiffRequested;
         }
         _viewModel = DataContext as FileEditorViewModel;
         if (_viewModel is null) return;
         _viewModel.CloseRequested += Close;
         _viewModel.SelectRequested += OnSelectRequested;
         _viewModel.CaretRequested += OnCaretRequested;
+        _viewModel.DiffRequested += OnDiffRequested;
         UpdateViewModelCaret();
+    }
+
+    private async void OnDiffRequested(Attoy.App.Services.DiffResult diff)
+    {
+        try
+        {
+            var window = new FileDiffWindow
+            {
+                DataContext = new FileDiffViewModel(diff, _viewModel?.FileName ?? string.Empty),
+            };
+            await window.ShowDialog(this);
+        }
+        catch (Exception) { }
     }
 
     private void OnSelectRequested(int start, int length)

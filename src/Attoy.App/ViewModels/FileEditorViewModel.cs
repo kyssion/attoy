@@ -67,6 +67,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public event Action? CloseRequested;
     public event Action<int, int>? SelectRequested;
     public event Action<int>? CaretRequested;
+    public event Action<DiffResult>? DiffRequested;
 
     partial void OnTextChanged(string value)
     {
@@ -397,6 +398,57 @@ public sealed partial class FileEditorViewModel : ObservableObject
         SelectionEnd = CaretIndex;
         CaretRequested?.Invoke(CaretIndex);
         StatusMessage = status;
+    }
+
+    [RelayCommand]
+    public async Task CompareWithDiskAsync()
+    {
+        ErrorMessage = string.Empty;
+        if (_detected.IsBinary)
+        {
+            ErrorMessage = "二进制文件不支持文本差异比较。";
+            return;
+        }
+        if (IsReadOnly)
+        {
+            ErrorMessage = "当前文件为只读，无法比较。";
+            return;
+        }
+        var temp = Path.Combine(Path.GetTempPath(), "attoy-editor-diff-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await _backend.DownloadAsync(_entry.FullPath, temp, null);
+            var length = new FileInfo(temp).Length;
+            if (length > TextDiffService.MaxBytes)
+            {
+                ErrorMessage = $"差异内容超过 {TextDiffService.MaxBytes / 1024} KiB 上限。";
+                return;
+            }
+            var bytes = await File.ReadAllBytesAsync(temp);
+            var detected = TextFileCodec.Detect(bytes);
+            if (detected.IsBinary)
+            {
+                ErrorMessage = "磁盘文件是二进制内容，不支持文本差异比较。";
+                return;
+            }
+            var diskText = TextFileCodec.DecodeText(bytes, detected);
+            var diff = TextDiffService.Compute(diskText, Text);
+            if (diff.Truncated)
+            {
+                ErrorMessage = diff.Error ?? "差异内容超过上限。";
+                return;
+            }
+            StatusMessage = $"与磁盘比较：新增 {diff.Added} 行，删除 {diff.Removed} 行。";
+            DiffRequested?.Invoke(diff);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "比较差异失败：" + ex.Message;
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
+        }
     }
 
     [RelayCommand]

@@ -169,6 +169,15 @@ public partial class FileBrowserView : UserControl
     private async Task OpenEditorAsync(FileBrowserViewModel browser, FileEntryItem entry)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (ImagePreviewService.LooksLikeImageName(entry.Name))
+        {
+            var preview = new ImagePreviewViewModel(browser.Backend, entry.Entry);
+            var previewWindow = new ImagePreviewWindow { DataContext = preview };
+            previewWindow.Opened += async (_, _) => await preview.LoadAsync();
+            await previewWindow.ShowDialog(owner);
+            await browser.RefreshCommand.ExecuteAsync(null);
+            return;
+        }
         var editor = new FileEditorViewModel(browser.Backend, entry.Entry);
         await editor.LoadAsync();
         var window = new FileEditorWindow { DataContext = editor };
