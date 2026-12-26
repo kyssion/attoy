@@ -18,6 +18,8 @@ public partial class FileBrowserView : UserControl
     private Point _pressPoint;
     private bool _dragging;
     private bool _syncingSelection;
+    private EditorWorkspaceWindow? _editorWindow;
+    private EditorWorkspaceViewModel? _editorWorkspace;
 
     public FileBrowserView()
     {
@@ -157,32 +159,64 @@ public partial class FileBrowserView : UserControl
             return;
         }
         if (entry.IsDirectory) await vm.NavigateAsync(entry.Entry.FullPath);
-        else await OpenEditorAsync(vm, entry);
+        else if (ImagePreviewService.LooksLikeImageName(entry.Name)) await OpenImagePreviewAsync(vm, entry);
+        else await OpenEditorsAsync(vm, [entry]);
     }
 
     private async void OnEdit(object? sender, RoutedEventArgs e)
     {
-        if (Browser is not { SelectedEntry: { } entry } vm || entry.IsDirectory) return;
-        await OpenEditorAsync(vm, entry);
-    }
-
-    private async Task OpenEditorAsync(FileBrowserViewModel browser, FileEntryItem entry)
-    {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        if (ImagePreviewService.LooksLikeImageName(entry.Name))
+        if (Browser is not { } vm) return;
+        var files = vm.GetSelectedEntries().Where(item => !item.IsDirectory).ToList();
+        if (files.Count == 0) return;
+        if (files.Count == 1 && ImagePreviewService.LooksLikeImageName(files[0].Name))
         {
-            var preview = new ImagePreviewViewModel(browser.Backend, entry.Entry);
-            var previewWindow = new ImagePreviewWindow { DataContext = preview };
-            previewWindow.Opened += async (_, _) => await preview.LoadAsync();
-            await previewWindow.ShowDialog(owner);
-            await browser.RefreshCommand.ExecuteAsync(null);
+            await OpenImagePreviewAsync(vm, files[0]);
             return;
         }
-        var editor = new FileEditorViewModel(browser.Backend, entry.Entry);
-        await editor.LoadAsync();
-        var window = new FileEditorWindow { DataContext = editor };
-        await window.ShowDialog(owner);
+        await OpenEditorsAsync(vm, files);
+    }
+
+    private async Task OpenImagePreviewAsync(FileBrowserViewModel browser, FileEntryItem entry)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var preview = new ImagePreviewViewModel(browser.Backend, entry.Entry);
+        var previewWindow = new ImagePreviewWindow { DataContext = preview };
+        previewWindow.Opened += async (_, _) => await preview.LoadAsync();
+        await previewWindow.ShowDialog(owner);
         await browser.RefreshCommand.ExecuteAsync(null);
+    }
+
+    private async Task OpenEditorsAsync(FileBrowserViewModel browser, IReadOnlyList<FileEntryItem> entries)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var editable = entries.Where(entry => !ImagePreviewService.LooksLikeImageName(entry.Name)).ToList();
+        if (editable.Count == 0)
+        {
+            if (entries.Count > 0) await OpenImagePreviewAsync(browser, entries[0]);
+            return;
+        }
+        if (_editorWindow is { IsVisible: true } && _editorWorkspace is { } existing)
+        {
+            foreach (var entry in editable)
+                await existing.AddFileAsync(browser.Backend, entry.Entry);
+            _editorWindow.Activate();
+            return;
+        }
+        var workspace = new EditorWorkspaceViewModel();
+        var window = new EditorWorkspaceWindow { DataContext = workspace };
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_editorWindow, window))
+            {
+                _editorWindow = null;
+                _editorWorkspace = null;
+            }
+        };
+        _editorWindow = window;
+        _editorWorkspace = workspace;
+        window.Show(owner);
+        foreach (var entry in editable)
+            await workspace.AddFileAsync(browser.Backend, entry.Entry);
     }
 
     private async void OnNewFolder(object? sender, RoutedEventArgs e)

@@ -23,6 +23,8 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private bool _loading;
     private bool _syncingEncoding;
     private int _findCursor;
+    private ExternalEditorSession? _externalSession;
+    private CancellationTokenSource? _externalCts;
 
     public FileEditorViewModel(IFileBackend backend, FileEntry entry, int maxBytes = DefaultMaxBytes)
     {
@@ -58,7 +60,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+    public string TabTitle => FileName + (IsDirty ? " *" : string.Empty);
     public bool IsMarkdown => Path.GetExtension(FileName).ToLowerInvariant() is ".md" or ".markdown";
+    partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(TabTitle));
     public Avalonia.Media.TextWrapping TextWrappingMode => WordWrap
         ? Avalonia.Media.TextWrapping.Wrap
         : Avalonia.Media.TextWrapping.NoWrap;
@@ -436,6 +440,87 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public Task<ExternalEditorSession> StageExternalAsync(CancellationToken cancellationToken = default) =>
         ExternalEditorSession.StageAsync(_backend, _entry, cancellationToken);
+
+    public async Task<bool> StartExternalEditAsync(string choice, CancellationToken cancellationToken = default)
+    {
+        if (IsReadOnly)
+        {
+            ErrorMessage = "当前文件为只读，无法外部编辑。";
+            return false;
+        }
+        if (IsDirty)
+        {
+            await SaveAsync();
+            if (HasError) return false;
+        }
+        StopExternalEdit();
+        try
+        {
+            var session = await StageExternalAsync(cancellationToken);
+            _externalSession = session;
+            _externalCts = new CancellationTokenSource();
+            await ExternalEditorService.LaunchAsync(choice, session.TempFilePath, cancellationToken);
+            ErrorMessage = string.Empty;
+            StatusMessage = $"外部编辑器已启动（{choice.Trim()}），正在监视临时文件…";
+            _ = MonitorExternalAsync(session, _externalCts.Token);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StopExternalEdit();
+            ErrorMessage = "启动外部编辑失败：" + ex.Message;
+            return false;
+        }
+    }
+
+    private async Task MonitorExternalAsync(ExternalEditorSession session, CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                if (!await session.WaitForChangeAsync(TimeSpan.FromMilliseconds(300), token)) continue;
+                var result = await session.ApplyAsync(force: false, token);
+                if (result.Kind == ExternalApplyKind.Applied)
+                {
+                    await LoadAsync();
+                    StatusMessage = result.Message;
+                }
+                else if (result.Kind == ExternalApplyKind.Conflict)
+                {
+                    ErrorMessage = "外部编辑冲突：" + result.Message + " 可使用“重新载入”或“强制覆盖”处理。";
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex)
+        {
+            ErrorMessage = "外部编辑监视失败：" + ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_externalSession, session))
+            {
+                session.Dispose();
+                _externalSession = null;
+                _externalCts?.Dispose();
+                _externalCts = null;
+            }
+        }
+    }
+
+    public void StopExternalEdit()
+    {
+        try { _externalCts?.Cancel(); } catch (Exception) { }
+        _externalCts?.Dispose();
+        _externalCts = null;
+        _externalSession?.Dispose();
+        _externalSession = null;
+    }
+
+    public void Dispose() => StopExternalEdit();
 
     [RelayCommand]
     public async Task CompareWithDiskAsync()
