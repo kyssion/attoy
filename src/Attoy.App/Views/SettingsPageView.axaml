@@ -358,6 +358,11 @@
               <TextBox Width="110" Text="{Binding SftpPanelWidthText, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="文件预览上限（MB）" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="110" Text="{Binding FilePreviewLimitText, Mode=TwoWay}" />
+              <TextBlock Text="默认 20 MB；0 表示不限制（对之后打开的文件生效）" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="冲突处理策略" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding ConflictPolicyOptions}" SelectedItem="{Binding SelectedConflictPolicy, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>

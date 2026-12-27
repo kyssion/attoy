@@ -10,6 +10,14 @@ public sealed partial class EditorWorkspaceViewModel : ObservableObject, IDispos
 {
     private bool _disposed;
 
+    public EditorWorkspaceViewModel(long maxBytes = FileEditorViewModel.DefaultMaxBytes)
+    {
+        MaxBytes = maxBytes;
+    }
+
+    /// <summary>Load limit for files opened from this workspace afterwards (0 = unlimited).</summary>
+    public long MaxBytes { get; set; } = FileEditorViewModel.DefaultMaxBytes;
+
     public ObservableCollection<FileEditorViewModel> Editors { get; } = [];
     [ObservableProperty] private FileEditorViewModel? _selectedEditor;
 
@@ -33,7 +41,7 @@ public sealed partial class EditorWorkspaceViewModel : ObservableObject, IDispos
 
     public async Task<FileEditorViewModel> AddFileAsync(IFileBackend backend, FileEntry entry)
     {
-        var editor = new FileEditorViewModel(backend, entry);
+        var editor = new FileEditorViewModel(backend, entry, MaxBytes);
         await editor.LoadAsync();
         AddEditor(editor);
         return editor;

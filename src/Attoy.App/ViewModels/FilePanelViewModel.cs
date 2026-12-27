@@ -55,7 +55,13 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private bool _preserveTimes = true;
     [ObservableProperty] private string _remoteServerAddress = string.Empty;
     [ObservableProperty] private string _conflictPolicyValue = "keep_both";
+    [ObservableProperty] private long _editorMaxFileBytes = FileEditorViewModel.DefaultMaxBytes;
     public event Action<double>? PanelWidthChanged;
+    partial void OnEditorMaxFileBytesChanged(long value)
+    {
+        LocalBrowser.EditorMaxFileBytes = value;
+        if (RemoteBrowser is not null) RemoteBrowser.EditorMaxFileBytes = value;
+    }
     public event Action<string>? ConflictPolicyChanged;
     public ConflictPolicyOption? SelectedConflictPolicyOption
     {
@@ -157,6 +163,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             CompressFolders = CompressFolders,
             PreserveTimes = PreserveTimes,
             ShowLocal = ShowLocal,
+            EditorMaxFileBytes = EditorMaxFileBytes,
         };
         clone.ApplyConflictPolicy(ConflictPolicyValue);
         return clone;
@@ -466,6 +473,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             var browser = new FileBrowserViewModel(backend, path, BookmarkStore, ssh.HostId)
             {
                 CounterpartNavigation = bookmark => NavigateCounterpartAsync(bookmark, fromLocal: false),
+                EditorMaxFileBytes = EditorMaxFileBytes,
             };
             await browser.NavigateAsync(path);
             RemoteBrowser = browser;
@@ -501,6 +509,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             var browser = new FileBrowserViewModel(backend, ".", BookmarkStore, ssh.HostId)
             {
                 CounterpartNavigation = bookmark => NavigateCounterpartAsync(bookmark, fromLocal: false),
+                EditorMaxFileBytes = EditorMaxFileBytes,
             };
             await browser.NavigateAsync(path);
             RemoteBrowser = browser;
@@ -531,6 +540,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             var browser = new FileBrowserViewModel(backend, ".", BookmarkStore, ssh.HostId)
             {
                 CounterpartNavigation = bookmark => NavigateCounterpartAsync(bookmark, fromLocal: false),
+                EditorMaxFileBytes = EditorMaxFileBytes,
             };
             RemoteServerAddress = ssh.HostAddress;
             ApplyConflictPolicyToBrowsers(ConflictPolicyValue);

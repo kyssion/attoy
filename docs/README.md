@@ -9,6 +9,7 @@
 | [features.md](features.md) | 当前已实现功能与未实现边界 |
 | [testing.md](testing.md) | 构建与测试命令、e2esshd 夹具、性能回归 |
 | [packaging.md](packaging.md) | 三平台打包、CI/发布、签名/公证、更新检查、URL Scheme |
+| [roadmap.md](roadmap.md) | 现状分析、Motty 0.5.5 差距矩阵与分阶段可执行路线图（S4–S8） |
 | [adr/README.md](adr/README.md) | 已实现契约：`.attoybak`、同步范围、MCP 访问模型 |
 
 ## 维护约定

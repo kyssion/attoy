@@ -12,10 +12,10 @@ public sealed record EditorMatch(int Index, int Length, int Line);
 /// <summary>Built-in text editor over a local/SFTP backend with encoding preservation and conflict detection.</summary>
 public sealed partial class FileEditorViewModel : ObservableObject
 {
-    public const int DefaultMaxBytes = 20 * 1024 * 1024;
+    public const long DefaultMaxBytes = 20L * 1024 * 1024;
     private readonly IFileBackend _backend;
     private readonly FileEntry _entry;
-    private readonly int _maxBytes;
+    private readonly long _maxBytes;
     private byte[] _originalBytes = [];
     private string _originalHash = string.Empty;
     private DetectedTextFile _detected = new(new UTF8Encoding(false, true), 0, "UTF-8", "\n", false, false);
@@ -28,12 +28,16 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private ExternalEditorSession? _externalSession;
     private CancellationTokenSource? _externalCts;
 
-    public FileEditorViewModel(IFileBackend backend, FileEntry entry, int maxBytes = DefaultMaxBytes)
+    public FileEditorViewModel(IFileBackend backend, FileEntry entry, long maxBytes = DefaultMaxBytes)
     {
         _backend = backend;
         _entry = entry;
-        _maxBytes = Math.Max(1024, maxBytes);
+        _maxBytes = maxBytes <= 0 ? long.MaxValue : Math.Max(1024, maxBytes);
     }
+
+    /// <summary>Converts the user-facing MiB limit to bytes; 0 means unlimited (passed through as 0).</summary>
+    public static long LimitBytesFromMiB(int megabytes) =>
+        megabytes <= 0 ? 0 : Math.Min(10240L, megabytes) * 1024L * 1024L;
 
     public string FilePath => _entry.FullPath;
     public string FileName => _entry.Name;
@@ -413,7 +417,16 @@ public sealed partial class FileEditorViewModel : ObservableObject
             }
             var bytes = TextFileCodec.EncodeText(Text, _detected, _detected.NewLine);
             await File.WriteAllBytesAsync(temp, bytes);
+            UnixFileMode? preservedMode = null;
+            if (!_backend.IsRemote && !OperatingSystem.IsWindows() && File.Exists(_entry.FullPath))
+            {
+                try { preservedMode = File.GetUnixFileMode(_entry.FullPath); } catch (Exception) { }
+            }
             await _backend.UploadAsync(temp, _entry.FullPath, null);
+            if (preservedMode is { } mode && !_backend.IsRemote && !OperatingSystem.IsWindows())
+            {
+                try { File.SetUnixFileMode(_entry.FullPath, mode); } catch (Exception) { }
+            }
             _originalBytes = bytes;
             _originalHash = Convert.ToHexString(SHA256.HashData(bytes));
             _savedText = Text;

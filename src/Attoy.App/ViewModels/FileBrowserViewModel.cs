@@ -184,6 +184,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     public IFileBackend Backend { get; }
     public bool IsRemote => Backend.IsRemote;
     public string Title => Backend.IsRemote ? "远程" : "本地";
+    /// <summary>Text editor load limit in bytes applied to files opened from this browser (0 = unlimited).</summary>
+    public long EditorMaxFileBytes { get; set; } = FileEditorViewModel.DefaultMaxBytes;
     public ObservableCollection<FileEntryItem> FilteredEntries { get; } = [];
     public ObservableCollection<FilePlaceItem> Places { get; } = [];
     public ObservableCollection<FileBreadcrumb> Breadcrumbs { get; } = [];

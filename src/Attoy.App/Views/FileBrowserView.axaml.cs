@@ -213,12 +213,13 @@ public partial class FileBrowserView : UserControl
         }
         if (_editorWindow is { IsVisible: true } && _editorWorkspace is { } existing)
         {
+            existing.MaxBytes = browser.EditorMaxFileBytes;
             foreach (var entry in editable)
                 await existing.AddFileAsync(browser.Backend, entry.Entry);
             _editorWindow.Activate();
             return;
         }
-        var workspace = new EditorWorkspaceViewModel();
+        var workspace = new EditorWorkspaceViewModel(browser.EditorMaxFileBytes);
         var window = new EditorWorkspaceWindow { DataContext = workspace };
         window.Closed += (_, _) =>
         {

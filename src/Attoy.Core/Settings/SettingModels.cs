@@ -260,10 +260,6 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
-            Key = "terminal_ligatures_off", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
-        });
-        registry.Register(new SettingDefinition
-        {
             Key = "tab_orientation", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"horizontal\"",
             AllowedStrings = ["horizontal", "vertical"], Description = "Tab strip orientation",
         });
@@ -392,6 +388,11 @@ public sealed class SettingsRegistry
         {
             Key = "sftp_conflict_policy", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"keep_both\"",
             AllowedStrings = ["keep_both", "skip", "replace"], Description = "Default file transfer/paste conflict policy",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "file_preview_limit_mb", Scope = SettingScope.Shared, Type = SettingType.Integer, DefaultJson = "20",
+            MinInteger = 0, MaxInteger = 10240, Description = "Built-in editor text preview/load limit in MiB (0 = unlimited)",
         });
         // Backup / sync configuration is device-local; secrets live in the vault.
         registry.Register(new SettingDefinition

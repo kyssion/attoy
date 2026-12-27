@@ -36,6 +36,7 @@ public sealed partial class FileDualPaneViewModel : ObservableObject
             tab.DownloadArchiveByServerDate = current.DownloadArchiveByServerDate;
             tab.DownloadDirectory = current.DownloadDirectory;
             tab.PreserveTimes = current.PreserveTimes;
+            tab.EditorMaxFileBytes = current.EditorMaxFileBytes;
         }
         _ = tab.InitializeAsync();
         Tabs.Add(tab);

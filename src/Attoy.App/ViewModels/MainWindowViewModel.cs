@@ -658,6 +658,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _terminalWorkspace.FilePanel.PreserveTimes = _services.Settings.GetString("sftp_keep_times") != "off";
             _terminalWorkspace.FilePanel.TransferQueue.Parallelism = Math.Clamp(_services.Settings.GetInt("sftp_parallel"), 1, 4);
             _terminalWorkspace.FilePanel.ApplyConflictPolicy(_services.Settings.GetString("sftp_conflict_policy"));
+            _terminalWorkspace.FilePanel.EditorMaxFileBytes =
+                FileEditorViewModel.LimitBytesFromMiB(_services.Settings.GetInt("file_preview_limit_mb"));
         }
         catch (Exception) { }
     }

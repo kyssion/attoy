@@ -217,7 +217,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new SettingCategory("appearance", "外观", "🎨", "theme 主题 配色 scheme 语言 language 深色 浅色 标签栏 tab 最大标签 max_tabs 悬停 hover 双击 double click"),
             new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard shell 自定义 shell 内边距 padding 行高 背景 background 透明度 opacity 补全"),
             new SettingCategory("connection", "连接", "🔌", "连接 connection 超时 timeout 保活 keepalive 重连 reconnect 代理 proxy 跳板 jump"),
-            new SettingCategory("files", "文件传输", "📁", "文件 sftp file 传输 transfer 并发 parallel 冲突 conflict 保留时间 压缩 跟随 follow 面板宽度 自动打开"),
+            new SettingCategory("files", "文件传输", "📁", "文件 sftp file 传输 transfer 并发 parallel 冲突 conflict 保留时间 压缩 跟随 follow 面板宽度 自动打开 文件预览上限 预览 preview 上限 limit"),
             new SettingCategory("security", "安全与密钥", "🔐", "安全 security 应用锁 lock 保险库 vault 主密码 密钥 keychain 凭据"),
             new SettingCategory("backup-sync", "备份与同步", "☁", "备份 backup 同步 sync 恢复 restore 导入 导出 .attoybak webdav"),
             new SettingCategory("ai", "AI 助手", "🤖", "AI 助手 assistant 服务商 model 模型 权限"),
@@ -299,6 +299,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _sessionLogInput = settings.GetBool("session_log_input");
         _commandHistoryEnabled = settings.GetBool("command_history_enabled");
         _sftpPanelWidthText = settings.GetInt("sftp_panel_width").ToString();
+        _filePreviewLimitText = settings.GetInt("file_preview_limit_mb").ToString();
         _sftpAutoOpen = settings.GetBool("sftp_auto_open");
         var conflictPolicy = settings.GetString("sftp_conflict_policy");
         _selectedConflictPolicy = ConflictPolicyOptions.FirstOrDefault(option => option.Value == conflictPolicy) ?? ConflictPolicyOptions[0];
@@ -362,6 +363,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         new("连接超时 / 保活 / 重连", "connection", null, "timeout keepalive reconnect 连接"),
         new("出站代理 / accept-new", "connection", null, "proxy 代理 accept-new known_hosts"),
         new("文件传输并发 / 冲突策略", "files", null, "sftp parallel conflict 冲突 并发"),
+        new("文件预览上限（编辑器大文件限制）", "files", null, "preview limit 预览 上限 编辑器 大文件 edit 20MB"),
         new("下载归档 / 目录跟随", "files", null, "download archive 归档 跟随"),
         new("应用锁 / 保险库", "security", null, "lock vault 应用锁 保险库 主密码"),
         new("密码身份 / 自动填充规则", "security", null, "identity autofill 身份 自动填充"),
@@ -596,6 +598,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         new(TriggerActionKind.SetTitle, "设置标题"),
     ];
     [ObservableProperty] private string _sftpPanelWidthText;
+    [ObservableProperty] private string _filePreviewLimitText = "20";
     [ObservableProperty] private bool _sftpAutoOpen;
     [ObservableProperty] private ConflictPolicyUiOption _selectedConflictPolicy;
     [ObservableProperty] private bool _notificationsEnabled;
@@ -689,7 +692,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink", "terminal_intense_bold",
             "terminal_background_opacity", "terminal_background_image", "local_shell_path", "local_shell_args", "local_shell_env"],
         "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile", "known_hosts_accept_new"],
-        "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_download_archive", "sftp_download_directory", "sftp_panel_width", "sftp_auto_open", "sftp_conflict_policy"],
+        "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_download_archive", "sftp_download_directory", "sftp_panel_width", "file_preview_limit_mb", "sftp_auto_open", "sftp_conflict_policy"],
         "updates" => ["update_channel", "update_auto_check"],
         _ => [],
     };
@@ -1094,6 +1097,21 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             SaveSetting("sftp_panel_width", width, "已保存文件面板宽度。", raiseTerminal: false);
     }
 
+    partial void OnFilePreviewLimitTextChanged(string value)
+    {
+        if (_loading) return;
+        if (int.TryParse((value ?? string.Empty).Trim(), out var megabytes) && megabytes is >= 0 and <= 10240)
+        {
+            SaveSetting("file_preview_limit_mb", megabytes,
+                megabytes == 0 ? "文件预览上限已设为不限制。" : $"已保存文件预览上限：{megabytes} MB。", workspace: false);
+            SftpSettingsChanged?.Invoke();
+        }
+        else if (!string.IsNullOrWhiteSpace(value))
+        {
+            StatusMessage = "文件预览上限必须是 0–10240 的整数（0 表示不限制）。";
+        }
+    }
+
     partial void OnSftpAutoOpenChanged(bool value)
     {
         if (_loading) return;
@@ -1272,6 +1290,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SessionLogInput = _settings.GetBool("session_log_input");
         CommandHistoryEnabled = _settings.GetBool("command_history_enabled");
         SftpPanelWidthText = _settings.GetInt("sftp_panel_width").ToString();
+        FilePreviewLimitText = _settings.GetInt("file_preview_limit_mb").ToString();
         SftpAutoOpen = _settings.GetBool("sftp_auto_open");
         var conflictPolicy = _settings.GetString("sftp_conflict_policy");
         SelectedConflictPolicy = ConflictPolicyOptions.FirstOrDefault(option => option.Value == conflictPolicy) ?? ConflictPolicyOptions[0];

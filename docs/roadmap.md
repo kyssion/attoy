@@ -1,0 +1,610 @@
+# Attoy 现状分析、Motty 对标与实施路线图
+
+> 版本：v1.0（2026-12-27）
+> Attoy 基线：`4ee49b1`（`master`，2026-12-27 15:21 +0800，工作区干净）
+> Motty 基线：`283281b3`（Motty `0.5.5` 后 2 个提交，Go 1.26 + Viva）
+> 用途：描述当前系统真实状态，给出与 Motty 0.5.5 的能力差距矩阵，并按可执行批次安排后续阶段。
+> 配套文档：[`features.md`](features.md)（当前功能与边界）、[`architecture.md`](architecture.md)（模块职责）、[`testing.md`](testing.md)（验证基线）、[`packaging.md`](packaging.md)（发布）、[`adr/README.md`](adr/README.md)（已实现契约）。
+
+---
+
+## 0. 执行摘要
+
+### 0.1 结论
+
+Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台 SSH 工作台**：SSH 认证/跳板/代理/四类转发、自绘终端、SFTP/SCP 文件面板与传输队列、内置编辑器、密钥链/OTP/自动填充/保险库、工作区模板、记录级同步与加密备份、AI Ask/Agent + 审批门、HTTP/stdio MCP、Linux 远程监控/进程、9 类客户端导入、三平台 CI/打包均已打通，且构建 0 警告、默认测试 508 通过。
+
+但与 Motty 0.5.5 相比，仍有**完整的 5 大能力域缺口**和若干高频体验收口项：
+
+1. **笔记系统**：`note`/`note-folder` 只有记录常量与同步范围映射，导航页是隐藏占位；
+2. **远程桌面**：VNC / RDP / SPICE、统一桌面框架与桌面 AI 工具完全空白；
+3. **非 SSH 连接协议与终端内通道**：Telnet、串口、ADB、FTP/FTPS、Mosh、ET 仅有枚举/字段；X11 转发、SSH 浏览器、本地代理隧道、容器终端/文件均未实现；
+4. **服务器工具长尾**：监控仅 Linux SSH 资源与进程最小闭环；缺少本地/Windows/WSL 监控、多主机仪表盘、容器生命周期与文件、远程日志、主机信息、批量安全工具；
+5. **AI/MCP 与同步/迁移的深度**：AI 工具只有 20 个（外部 MCP 18 个），缺少会话/多主机/持久 Shell/sudo/输出分页/传输状态/笔记/桌面/本地代理等 Motty 工具；MCP stdio 缺少 `--host`/`--allow-tool` 等按客户端限制；同步缺 CNB 后端、`known_hosts` 同步与更多 Motty 记录导入。
+
+此外，工作台定制（工具栏停靠、通用侧边面板/独立窗口、主题编辑器与 200+ 配色）、终端高级能力（内联图片、ZMODEM/TRZSZ/XMODEM/YMODEM、连字/光标拖尾/win32-input-mode/字符集、SSH PowerShell 与完整触发器）、编辑器（语法高亮、更多格式化、Markdown 行内图片）、文件工作台（sudo 全操作、队列恢复、压缩进度、框选/显示列）以及平台发布（真实签名/公证、安装器、包管理器、原地更新、Web/relay 浏览器版）仍未补齐。
+
+### 0.2 关键数字（本轮实测）
+
+| 指标 | 结果 |
+| --- | --- |
+| 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
+| 默认测试 | `dotnet test Attoy.slnx --no-build`：**508 通过 + 29 跳过 = 537**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| 夹具测试（文档基线） | 531 通过 + 1 跳过（Windows DPAPI）；见 [`testing.md`](testing.md) |
+| 代码规模 | `src` 58,253 行 + `tests` 21,531 行 = **79,784 行**（C# + AXAML，382 个文件，不含 bin/obj） |
+| 工程规模 | 12 个源码项目 + 1 个测试项目；96 个测试源码文件 + AssemblyInfo；537 个 `[TestMethod]` |
+| 界面与设置 | 12 个可见真实页面 + 1 个隐藏占位页「笔记」；92 项设置（22 共享 / 70 设备级） |
+| Motty 对照规模 | 86 个 `internal` 包；`workbench` 1,130 个 Go 文件（782 个非测试）；`internal` 非测试 Go 约 53.4 万行、测试约 22.5 万行；`go test` 约 5,511 个测试函数 |
+| Motty 基线提交 | `283281b3`（版本 `0.5.5`，v0.5.5 后 2 个修复提交） |
+
+### 0.3 建议路线（摘要）
+
+按“**先高频闭环与工程收口，再数据/服务端能力，再连接协议与远程桌面，最后平台发布/Web 终验**”推进：
+
+| 阶段 | 主题 | 相对窗口 | 核心功能 |
+| --- | --- | --- | --- |
+| **S4** | 基础与高频体验收口 | W1–W10 | 工作台定制/主题、终端生产力（Shell 集成、行内命令块、内联图片、触发器/高亮/日志/补全）、编辑器语法高亮/Markdown/健壮性、AI 助手产品化、CLI 模型/隔离、首批导入器、隐私/安全文档与工程基线 |
+| **S5** | 笔记、服务器工具与数据闭环 | W9–W18 | 笔记库与集成、监控/多主机仪表盘/进程/容器/日志/批量工具、CNB 与同步备份收尾、Motty 导入扩展、AI/MCP 工具矩阵第一批（会话/终端/传输/转发/笔记/主机资源）、文件收尾与 ZMODEM 系列 |
+| **S6** | 连接协议与安全扩展 | W17–W28 | SSH 认证/CA/agent 转发/连接复用、Telnet、串口、ADB、FTP/FTPS、Mosh、ET、X11 外置转发、SSH 浏览器、本地代理隧道、端口转发收尾、保险库/OTP/自动填充管理、FTP/ADB/容器文件整合 |
+| **S7** | 远程桌面 | Spike W8–W10；实现 W22–W38 | RDP 路线 spike、统一桌面框架、VNC、RDP、SPICE、远程桌面链接/证书/SSH 隧道、桌面 AI/MCP 工具 |
+| **S8** | 平台发布、Web 与终验 | W34+ | 签名/公证/安装器/包管理器/更新管理、生物识别/系统代理/WSL/无障碍终验、内置 X11/ET 等长尾、Web/relay + Docker、全量性能/安全/回归验收 |
+
+> 窗口按“2 名主力开发 + 0.5–1 名测试/工程”并行估算（S5/S6、S6/S7、S7/S8 有重叠批次）；若只有 1 名开发串行推进，整体日历约延长 1.5–2 倍。人周估算见第 5.1 节，时间仅作计划参考，不是承诺。
+
+### 0.4 状态标记与已完成基线
+
+**标记约定**：`[x]` / ✅ = 已完成（截至 2026-12-27 基线 `4ee49b1`，有代码/测试/文档证据）；`[ ]` / ⬜ = 未完成（S4–S8 待办任务，完成后改为 `[x]` 并附证据）。
+
+**已完成基线（截至 `4ee49b1`）**：
+
+- [x] ✅ 配置与存储底座：SQLite `config.db`（records/local/meta、WAL、HLC、墓碑、合并、快照、`.before-restore`、`OpenShared`）、92 项设置（22 共享 / 70 设备级）、多窗口数据共享。
+- [x] ✅ 安全与凭据：AES-256-GCM + Argon2id 保险库、三平台系统密钥库与文件回退、应用锁、密钥链/OTP/身份/自动填充、known_hosts/`accept-new`、登录后多步 expect/send、日志/诊断脱敏。
+- [x] ✅ SSH 与网络：密码/私钥/agent/Kerberos 标志/多问 KBI/PPK/用户证书/FIDO2、多级跳板、SOCKS5/HTTP CONNECT 代理、ProxyCommand、四类端口转发（状态/流量/Waiting 续启）、连接日志/超时/保活/重连。
+- [x] ✅ 终端与工作区：自绘 VT 终端核心与交互、查找/链接/粘贴审查/11 套配色、多标签/分屏/广播/竖排侧栏/命令面板/自定义快捷键/会话恢复、五种工作区布局模板与保存/排序/恢复、单实例/多窗口/托盘/全局热键/通知/更新检查。
+- [x] ✅ Shell 生产力：本地/SSH Bash/Zsh 私有 Shell 集成（含 bash<4.4 DEBUG trap）、本地 PowerShell 提示符/目录、命令块侧栏、高亮规则/基础触发器/快捷命令变量模板、输出日志、会话日志、`.cast` 录制回放、命令历史/补全、输入兼容审查、密码提示自动填充。
+- [x] ✅ 文件工作台：SFTP/SCP 面板与双栏多标签、队列/续传/暂停/重试/并发槽/修改时间保留、压缩上传回退、递归文件夹传输、传输历史（搜索/筛选/导出/批量重试）、位置书签同步、权限/属主/属性/强制删除/冲突覆盖/文件名校验/系统显示/本地拖出/受限 sudo。
+- [x] ✅ 内置编辑器（基础能力）：多标签工作区、15 编码/往返校验、查找替换、行操作/跳转/自动换行/缩进/括号配对/智能 Enter、行列与括号匹配、行号/当前行高亮、代码折叠、JSON/花括号格式化、Myers diff、外部编辑器、Markdown 分栏预览、只读图片预览、保存前哈希冲突、可配置文件预览上限（默认 20MB，0 不限制）、本地保存保留 Unix 权限（语法高亮等高级项见 FILE-01–04）。
+- [x] ✅ 备份与同步：`.attoybak` 加密备份/恢复、14 类记录级同步（含预留笔记）、HLC/墓碑/客户端加密、跨进程锁/失败分类、WebDAV/S3/Gist/Gitee/Gitea/GitLab 六后端、设置页 UI、Motty `config.db` 只读导入（host/snippet/highlight/known_hosts/schemes）。
+- [x] ✅ AI 与 MCP：11 个 AI 预设、OpenAI 兼容/Anthropic 客户端、Ask/Agent/审批门/风险分级/脱敏/取消/会话历史/`@` 多终端/联网工具/审计、20 个工具、7 个 CLI 适配器（发现/隔离/认证检查/登录终端/MCP 工具桥/兼容探测）、HTTP MCP + `mcp-serve` + `mcp-bridge` + 命名令牌/访问级别/15 客户端预设。
+- [x] ✅ 监控与远程进程：SSH Linux 资源采样、监控台页、终端侧边监控、进程列表/详情/信号/renice 固定命令与确认。
+- [x] ✅ 导入、互操作与平台：9 类导入器（OpenSSH/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel）、SSH Config 双向同步、快捷命令/高亮/触发器导入导出、`attoy://`/`ssh://`/`.xsh`/CLI 参数、协议注册脚本、三平台自包含打包与 CI/Release、GitHub Releases 更新检查。
+- [x] ✅ 工程验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 508 通过 + 29 跳过 = 537；`Localization` 三语资源键一致性测试；Headless UI 冒烟（窗口/导航/设置/命令面板/截图帧）；3 条性能基线（终端吞吐/SQLite 提交/MainWindow 构造）；ADR-001/002/003 与当前状态文档已落地。
+
+> 说明：S4–S8 中已完成的基线/前置子项已在阶段任务内用 `- [x] ✅` 标出，尚未完成的差距项保持 `- [ ] ⬜`；完成整项后改为 `- [x] ✅` 并在第 6 节记录证据。
+
+---
+
+## 1. 当前系统现状
+
+### 1.1 验证基线（2026-12-27，本机 macOS arm64）
+
+```sh
+export PATH="$HOME/.dotnet:$PATH"
+dotnet build Attoy.slnx --nologo
+# -> 成功，0 个警告，0 个错误
+
+dotnet test Attoy.slnx --no-build --nologo
+# -> 通过: 508，跳过: 29，总计: 537，约 3s
+```
+
+e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹具覆盖 5 个 loopback SSH/SFTP/转发/SCP-only 实例，文档记录默认 + 夹具连续通过；当前环境本轮未重复启动夹具。
+
+### 1.2 架构与模块职责
+
+| 项目 | 当前行数（C# + AXAML） | 职责 |
+| --- | ---: | --- |
+| `src/Attoy.App` | 37,526 | Avalonia 12 桌面应用：12 页面 + 隐藏笔记占位、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
+| `src/Attoy.Core` | 4,461 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
+| `src/Attoy.Protocols.Ssh` | 2,807 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、四类转发、ProxyCommand、代理隧道、exec、Shell 集成启动器、流量统计 |
+| `src/Attoy.Terminal` | 2,128 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区、配色方案、高亮、输入兼容性检查 |
+| `src/Attoy.Sync` | 2,061 | `.attoybak` 加密备份/恢复；记录级同步引擎；WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 六后端；Motty 数据只读导入 |
+| `src/Attoy.Import` | 1,697 | OpenSSH/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel 导入器与 SSH Config 同步 |
+| `src/Attoy.Infrastructure` | 1,069 | SQLite `config.db`（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、`OpenShared`）与 `session-log.db` |
+| `src/Attoy.Security` | 1,055 | AES-256-GCM 保险库、Argon2id 主密码、应用锁、macOS SecItem / Windows DPAPI / Linux secret-tool / 文件密钥库 |
+| `src/Attoy.Ai` | 3,334 | 服务商/模型/Catalog/HTTP 客户端、11 个预设、附件、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、兼容性探测 |
+| `src/Attoy.Remote` | 880 | 远程资源固定脚本采样与有界解码、进程固定命令/解析 |
+| `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
+| `src/Attoy.Protocols.Local` | 356 | Porta.Pty/ConPTY 本地 Shell、Shell 探测、本地 Bash/Zsh/PowerShell 集成钩子 |
+| `tests/Attoy.Tests` | 21,531 | MSTest 4 单元/VM/Headless UI/性能/夹具 gated 测试 |
+
+### 1.3 已打通的端到端能力（按域，✅ 已完成）
+
+- ✅ **配置与存储**：`config.db` 记录库（HLC、90 天墓碑、字段级 patch/合并、乐观并发、快照、`.before-restore`、跨进程 `OpenShared`）、92 项设置（类型/范围/枚举校验、共享/设备语义）、多窗口数据共享。
+- ✅ **安全与凭据**：AES-256-GCM + Argon2id 保险库、三平台系统密钥库与文件回退、应用锁、密钥链（Ed25519/导入导出/OTP/部署 `authorized_keys`）、TOTP/HOTP、身份与自动填充规则、密码提示候选、known_hosts 读写（含通配/否定/哈希/`@revoked`/`@cert-authority` 行保留）、`accept-new`、日志/诊断脱敏。
+- ✅ **SSH 与连接**：密码/加密私钥/agent/Kerberos 标志/多问 keyboard-interactive/PPK v2-v3/用户证书自动发现/FIDO2（系统 agent）；多级跳板链；命名 SOCKS5/HTTP CONNECT 代理与全局默认代理；`ProxyCommand`；四类端口转发（状态机、真实流量、Waiting 续启、会话清理）；登录后多步 expect/send；连接阶段日志/耗时/取消/超时/保活/重连。
+- ✅ **终端与工作区**：自绘 VT（SGR 16/256/真彩、备用屏、有界/无限回滚、宽/组合字符、重新布局、括号粘贴、鼠标 X10/SGR/urxvt、焦点上报、Kitty 键盘基础/CSI-u、OSC 0/2/7/8/52、DECSCUSR、同步输出延迟）；选择/复制/粘贴审查/查找高亮/链接/字号/11 套配色/字体/背景图/透明度；多标签、分屏、广播、竖排标签、命令面板、可自定义快捷键、会话恢复、Toast/通知/托盘/全局热键/多窗口/单实例；工作区五种真实布局模板、保存当前布局、排序与恢复。
+- ✅ **Shell 生产力**：本地/SSH Bash/Zsh 私有 Shell 集成（含 bash<4.4 DEBUG trap）、本地 PowerShell 提示符/目录集成；命令块侧栏（OSC 133）；高亮规则（10 内置 + 自定义）；输出触发器（基础动作/捕获组/冷却/每会话一次）；快捷命令（变量模板/分组/导入导出）；输出日志手动开关与轮转；会话日志 SQLite（可选输入）；`.cast` 录制/回放；命令历史（5000）与内置命令补全；输入兼容性审查；密码提示自动填充。
+- ✅ **文件工作台**：侧边本地/远程文件面板、双栏多标签、前进/后退、面包屑/路径输入、懒加载目录树、筛选/隐藏/排序/大目录虚拟滚动、递归子目录查找（20 万项/32 层/5000 匹配）、位置书签（记录级同步/备份）；新建/重命名冲突/普通与强制删除/复制剪切粘贴/拖放/跨本地远程/权限属主/属性与文件夹大小/平台文件名校验/本机文件管理器显示/本地拖出；本地与远端 tar.gz/zip 压缩解压（zip-slip 防护）；传输队列并发 1-4、进度/速度/ETA/暂停/续传（`.attoy-part` + SHA-256 前缀校验）/取消/重试、文件夹递归（100k/128 层）、压缩上传回退、修改时间保留、固定/归档下载目录、另存为、传输历史 500 条（搜索/筛选/导出 CSV·JSON/批量重试/失败定位）；受限 sudo 后端。
+- ✅ **内置编辑器**：多标签工作区（复用窗口/脏标签确认/外部编辑监视）、15 编码检测/往返校验/BOM/换行保留、查找替换（大小写/整词/正则/捕获/全部）、行操作/注释切换/跳转行/自动换行/缩进/成对输入/智能 Enter/行列与括号匹配、行号与当前行高亮、花括号代码折叠、JSON 与花括号语言格式化、Myers 磁盘 diff、外部编辑器（system/VSCode/Zed/自定义）、Markdown 分栏预览（表格/独立图片/滚动同步）、只读图片预览（16MP/32MiB）、可配置文件预览上限（默认 20MB，0 不限制）/本地保存保留 Unix 权限/保存前哈希冲突。
+- ✅ **备份与同步**：`.attoybak` AES-256-GCM + Argon2id 导出/预览/导入/恢复副本；14 类记录级同步范围（含预留笔记）、HLC 合并、墓碑、客户端加密同步包、跨进程锁、失败分类、启动/防抖/手动同步；WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 六后端（HTTPS 不降级、ETag/条件写、重定向安全）；设置页备份/同步/范围/后端 UI；Motty `config.db` 只读导入（host/snippet/highlight + known_hosts/schemes）。
+- ✅ **AI 与 MCP**：11 个 AI 预设、OpenAI 兼容/Anthropic 客户端、模型列表/多模态附件；Ask/Agent、审批门与风险分级、上下文脱敏/预算/取消/30 分钟超时、会话历史（新建/重命名/复制/删除）、多终端 `@` 提及、联网搜索/网页读取（每请求首次审批）、AI 审计（30 天/2000 条/脱敏导出）；20 个工具；7 个本机 CLI 适配器（发现/指定路径/隔离运行/认证检查/登录终端/短期 MCP 工具桥/第三方插件与 OpenCode 兼容探测）；HTTP MCP（默认关闭/回环/bearer/命名令牌/observe-ask-all/审计/15 客户端预设）、stdio `attoy mcp-serve`、`attoy mcp-bridge`。
+- ✅ **监控与远程进程**：SSH Linux 资源采样（CPU/内存/Swap/磁盘/网络/负载/uptime/可选 NVIDIA GPU）、监控台页、终端侧边监控；进程列表/搜索/排序/详情/TERM-KILL/renice 固定命令与窗口确认。
+- ✅ **导入、互操作与平台**：9 类导入器；SSH Config 双向同步（托管区块/备份/去重）；Excel 主机目录导出；快捷命令/高亮/触发器导入导出；`attoy://`/`ssh://`/`.xsh`/CLI 参数；单实例/多窗口/`--reuse-window`/窗口状态记忆/托盘/全局热键/系统通知/URL 协议注册；三平台自包含打包与 GitHub Actions CI/Release；GitHub Releases 更新检查；三平台自包含 RID 打包。
+
+### 1.4 明确边界与未实现（证据：`docs/features.md`）
+
+| 领域 | 未实现 / 边界 |
+| --- | --- |
+| 连接协议 | `HostProtocol` 枚举含 Telnet/Serial/Adb/Mosh/Et/Ftp/Rdp/Vnc/Spice，但非 SSH 连接会明确报「后端尚未接入」；无 X11 通道、SSH 浏览器、本地代理隧道、容器/ET/Mosh 等 |
+| 认证与安全 | `@cert-authority` 不实际校验；无 retrust/算法选择器；无自定义 agent socket、默认密钥发现策略、agent 转发实际通道；登录步骤不支持等待/OTP/正则；无 Touch ID/Windows Hello；应用锁不覆盖全部独立窗口；无隐私掩码与完整威胁模型文档 |
+| 终端 | 无 SSH PowerShell / PowerShell C/D 命令边界与真实 Windows 验证；无内联图片（Kitty/iTerm2/SIXEL）；无 ZMODEM/TRZSZ/XMODEM/YMODEM；无连字、光标拖尾、win32-input-mode、字符集转换；无完整无障碍；命令块只有侧栏无行内折叠/底色；触发器动作不完整；无自动输出日志设置/会话日志筛选导出/`.mottyrec`/内联灰字补全/命令库在线更新 |
+| 编辑器/文件 | 编辑器无语法高亮、折叠 gutter 交互/region/注释折叠、通用语言格式化、实时合并 diff、Markdown 行内图片/HTML/脚注/任务列表；保存保留符号链接/原子替换等健壮性未完成（本地权限与可配置预览上限已完成）；传输队列不跨重启；压缩无进度/合并策略；sudo 不支持上传/压缩/权限/属主/续传/时间；容器/FTP/ADB 文件未实现；反向目录同步/WSL 文件映射不完整；无双栏子标签锁定/右侧/跨栏拖放/框选/批量另存为/显示列设置 |
+| AI/MCP | 缺笔记/桌面/本地代理/rzsz 工具；缺会话打开/复制/重连/关闭、终端读取/发送/多主机执行、sudo/持久 Shell、输出分页；缺 transfer_status/cancel/stat/checksum、forward_start/stop、host_resources/activity；MCP stdio 缺 `--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo` 等；无按客户端主机/工具范围；无自定义指令/推理档位/Office 附件提取/上传到 SSH 主机 UI/会话搜索/单条继续/inbox |
+| 同步/导入 | 无 CNB 后端；无 `known_hosts` 同步范围；无远端覆盖恢复 UI/冲突报告；Motty 导入仅 host/snippet/highlight/known_hosts/schemes，不支持 `.mottybak`、triggers/forwards/settings/AI 等；无其余 8 类客户端导入器及 Xshell `.xts`/UniTerm 密码/WindTerm/Tabby 解锁；无 AI 服务商导入/`.xresources` 导入；URL Scheme 仅 `attoy://`/`ssh://`/`.xsh` 等 |
+| 监控/远程工具 | 仅 SSH Linux 资源与进程最小闭环；无本地/Windows/WSL 监控、AMD/ARM GPU、sudo 采样、多主机并行/仪表盘/曲线历史；进程缺端口/容器归属/完整命令行与环境变量/批量/Windows；无容器管理/容器终端/容器文件/远程日志/主机信息/批量安全工具 |
+| 笔记/远程桌面 | 笔记页为隐藏占位；`note`/`note-folder` 仅有同步映射；VNC/RDP/SPICE 与统一桌面框架完全空白 |
+| 平台/发布 | 无真实 Apple 签名/公证、Windows 签名与 Inno 实编、Homebrew/Scoop、原地/差分更新；无 Web/relay 浏览器版与 Docker 镜像；无 Touch ID/Hello、系统代理跟随、WSL 完整文件集成、三平台真机 IME 验证 |
+
+### 1.5 工程与产品问题（含证据）
+
+| 问题 | 证据 | 影响 | 行动 |
+| --- | --- | --- | --- |
+| 主 VM 仍偏大 | `MainWindowViewModel.cs` 2,055 行、`SettingsPageViewModel.cs` 1,659 行、`FileBrowserViewModel.cs` 1,229 行、`FileEditorViewModel.cs` 913 行 | 每加一个域继续膨胀，测试/合并成本高 | S4-0 继续拆 Navigation/SessionLifecycle/Dialog/FileBrowser 服务/设置子 VM；新域独立项目（如 Notes/Desktop/Protocols.*） |
+| 基础设施薄 | `AppServices` 手工构造 15+ Catalog；无统一 DI/后台任务/事件总线 | 同步/AI 长任务/监控/协议会话生命周期难统一取消、重试、审计 | 引入最小组合根、后台任务注册表、领域事件；不强制大框架 |
+| i18n 不完整 | 已建 `Localization` 资源键框架与三语资源，但存量 UI 仍大量硬编码中文（例如 `MainWindowViewModel`/`SettingsPageViewModel`/视图文案） | 英文/繁体无法完整交付 | S4-0/S8 做存量清扫；新改 UI 必须资源化 |
+| 设置与实现一致性 | 本轮已移除未接线的 `terminal_ligatures_off` 设置，并把固定 20MB 改为可配置的 `file_preview_limit_mb`（设置页 + 编辑器路径 + 测试）；仍需持续防止新增“设置存在但未生效” | 用户误以为功能存在/无法调优 | 新设置必须带运行路径、设置页/搜索与自动化测试；S4 继续清理存量不一致 |
+| 占位/承诺不一致 | 隐藏笔记页、同步页写「笔记（尚未实现）」、设置页文案提到 CNB 未实现 | 文档/UI 与能力边界需持续同步 | S4-0 规范：未实现入口不暴露；每批更新 `features.md`/本路线图勾选状态 |
+| 测试形态偏单测 | 537 个测试、默认跳过 29 个 gated；Windows CI 不跑 e2esshd 夹具；性能仅 3 条基线（终端吞吐/SQLite 提交/MainWindow 构造） | 很多 UI/布局/焦点/真实协议仍靠手工；平台差异风险 | 扩 Headless UI/视觉基线、协议互操作夹具、启动/帧时间/SFTP/转发/内存基准；评估 Windows 夹具或明确边界 |
+| 远程工具安全模式需保持 | 远程采样/进程使用固定脚本/命令、参数校验；文档已记录 | 新增容器/批量/日志功能若引入自由拼接会有注入风险 | 所有远程命令继续固定文本/参数校验/超时/取消/审计；安全测试覆盖 |
+| 发布未闭环 | 仅更新检查，无真实签名/公证/原地升级；安装器依赖外部工具 | 无法正式广泛分发 | S8-0 完成签名/安装/更新/包管理器与三平台回归 |
+
+---
+
+## 2. 与 Motty 0.5.5 对比
+
+### 2.1 Motty 能力面（对照基线）
+
+- **连接协议**：SSH（含 CA 校验、重信任/算法选择、自定义 agent、agent 转发、硬件安全密钥、堡垒机自动菜单）、Telnet、串口、ADB、FTP/FTPS、Mosh、ET、VNC/RDP/SPICE 远程桌面、X11 转发（内置 + 外置）、SSH 浏览器、本地代理隧道、容器终端/Docker/Podman/containerd/CRI-O 工具与容器文件。
+- **终端**：完整 VT/Kitty/win32-input-mode/连字/光标拖尾/同步更新/字符集、200+ 配色与自定义主题编辑器、内联图片（Kitty/iTerm2/SIXEL）、ZMODEM/TRZSZ/XMODEM/YMODEM、行内命令块/折叠、高亮规则管理/导入导出、12 类输出触发器（含本机命令/高亮/超链接/注入/停止处理）、自动输出日志轮转、会话日志查询/导出、`.mottyrec`、命令补全内联建议与在线命令库、快捷命令多目标/快捷键/后台执行、密码提示辅助、终端预测、链接监视/选区操作/启动状态、Shell 集成 + 反向目录同步 + Remembered Directory + WSL。
+- **文件/编辑器**：SFTP/SCP 多选/队列/原子替换/续传/压缩解压/sudo、容器/FTP/ADB 文件、后台独立连接渐进搜索、完整编辑器（语法高亮/折叠/格式化/XML/TOML/YAML/diff/二进制防护/图片缩放/外部编辑/15 编码/大文件设置）、Markdown 预览/行内图片/表格/查找替换、传输中心与历史、可显示权限/属主/组列、框选、多选另存为、双栏子标签管理。
+- **服务器工具**：本地/Windows/WSL/远程 Linux 资源监控、GPU（NVIDIA/AMD/ARM）、多主机仪表盘与曲线、进程（端口/容器归属/命令行/环境变量/批量/Windows 远程）、容器（Docker/Podman/nerdctl/containerd/crictl/CRI-O、Compose、生命周期、日志、exec、容器文件）、远程日志跟随、主机信息、批量安全工具。
+- **AI/MCP/笔记**：Ask/Agent、CLI 7 适配器（登录、模型刷新、隔离）、自定义指令、推理档位、多连接上下文上限、附件 Office 文本提取、上传到 SSH 主机、会话搜索/单条继续/inbox、MCP HTTP/stdio/bridge（按客户端 `--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo`、输出分页、缓存、会话归属、审计）、大量工具（会话/终端/sudo/持久 Shell/SFTP 完整/transfer/rzsz/转发启停/本地代理/笔记/桌面/主机资源/活动）、笔记库（文件夹/标签/固定/修订合并/Markdown 预览/主机关联/链接本机 Markdown/同步/AI/MCP）。
+- **同步/导入/平台**：`.mottybak`、WebDAV/S3/Gist/Gitee/Gitea/GitLab/CNB 七后端、记录级同步范围（含 known_hosts、可选密码/密钥、笔记）、远端覆盖恢复、更多客户端导入来源（SecureCRT/FinalShell/Xterminal/XPipe/UniTerm/Netcatty/RDM/mRemoteNG/FileZilla 等，含 Xshell `.xts`、UniTerm 密码、WindTerm/Tabby 解锁）、AI 服务商导入、`.xresources`、JMS/xshell/xftp/rdp/vnc 等 URL Scheme、签名/公证/安装器/Homebrew/Scoop/Velopack 原地更新、Web 浏览器版 Docker + relay、系统代理、WSL、三平台 IME 验证。
+
+### 2.2 差距矩阵
+
+> 状态说明：下表中的差距均为 Motty 已有而 Attoy 尚未实现或明确有限的能力；优先级 P0=数据/安全/高频阻塞，P1=高频体验或差异化，P2=进阶/长尾，P3=可延后或先做决策。
+> 阶段列表示计划落地阶段；同一 ID 跨阶段时在阶段详情中拆分交付。
+
+#### A. 工作台、主题与窗口（WB）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| WB-01 | 工具栏停靠与自定义：窗口/终端/SFTP 工具栏图标拖到顶部/侧栏/底栏、右键移动/隐藏/恢复默认、图标尺寸、终端工具栏左右位置、布局持久化并作为共享设置记录同步；当前仅侧栏显隐/排序与部分工具栏设置 | P1 | S4 |
+| WB-02 | 通用侧边工具面板/独立窗口：主机/文件/AI/监控/笔记/传输中心/会话日志可开合、换边、调宽、拖出独立窗口，多窗口共享状态与托盘后台保活 | P1 | S4 |
+| WB-03 | 垂直标签聚合/自动收起与工作区细节：同连接目标标签聚合（仅显示不合并连接）、窗格内多标签/窗格工具条/空窗格校验、工作区每面板命令顺序与缺失主机保留/移除、临时工作区标题/折叠 | P1 | S4 |
+| WB-04 | 主题与外观完整化：主题编辑器（界面颜色/ANSI 16 色/实时预览/保存应用重置/复制删除）、背景图透明度/模糊、Logo 颜色/尺寸、界面字体/字号、圆角/动画、外观跟随终端配色、200+ 配色与 `schemes/*.xresources` 导入；当前只有 11 套内置配色与少量外观设置 | P1 | S4 |
+| WB-05 | 命令面板/新标签选择器增强：拼音首字母/全拼检索、主机/快捷命令/工作区统一检索、协议 URL 快速连接候选、最近连接 | P2 | S4 |
+| WB-06 | 会话生命周期/状态收尾：指定启动主机/终端列表、连接复用入口、会话结束策略、断开保留末帧并回车重连、RTT/终端延迟显示、状态灯、通知点击聚焦、托盘版本/会话数、窗口标题随会话、纯本地模式 AI 入口 | P2 | S4 |
+| WB-07 | 交互与无障碍：完整菜单键盘助记/导航、鼠标模式 Shift+右键打开应用菜单、统一文件/颜色选择器与焦点顺序、Automation 角色/状态/高对比/缩放/键盘导航 | P2 | S4/S8 |
+| WB-08 | 设置中心收尾：单项默认冲突提示、管理面板（编辑器/自定义 Shell/规则）、完整设置搜索定位、更新日志/版本说明/导出日志与保留策略 | P2 | S4 |
+
+#### B. 终端与 Shell 生产力（TERM）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| TERM-01 | Shell 集成完善：PowerShell 命令开始/结束边界、SSH PowerShell 集成、真实 Windows PowerShell 验证、WSL 发行版列表/文件映射、Remembered Directory、严格空闲提示符校验、在终端中打开文件夹；当前已有本地/SSH Bash/Zsh 与本地 PowerShell 提示符/目录，反向跟随已存在但边界需补齐 | P1 | S4 |
+| TERM-02 | 行内命令块：交替底色、行内折叠/展开、右键复制命令与输出、搜索保持语义、备用屏/本地状态不误触发、无 OSC 133 时根据提示符/回显本地记录；当前只有侧栏面板 | P1 | S4 |
+| TERM-03 | 内联图片：Kitty/iTerm2/SIXEL 解码、内存/尺寸上限、缩放与清理、Sixel 广告开关与每主机覆盖 | P1 | S4 |
+| TERM-04 | 终端流传输：ZMODEM 自动接管、TRZSZ、XMODEM/YMODEM 手动态、进度/取消、文件名纯化/路径校验/不覆盖已有文件 | P1 | S5 |
+| TERM-05 | 渲染与协议高级项：连字整形（当前设置未接线）、光标拖尾（关/快/平滑/自定义）、强制光标样式、滚动条宽度、win32-input-mode（Windows 本地）、字符集转换/主机编码选择器、Kitty 扩展/fuzz 语料、终端预测式本地回显 | P1 | S4 |
+| TERM-06 | 高亮/触发器/链接/选区/密码/启动状态：高亮拖拽排序、颜色选择器、内置规则开关、旧格式兼容、JSON/txt 导入；触发器全部动作（Run Command/Notify/Alert/Ring/Set Title/Highlight Text/Highlight Line/Hyperlink/Inject Data/Report Directory/Stop Processing）、主机/组范围、Instant/延迟/捕获组/参数入保险库/正则超时；自动识别链接开关、文件链接右键下载、单词分隔符、选区复制/粘贴、Shift+右键、密码提示键盘/后台/失败重选/用户名过滤、启动状态灯 | P1 | S4 |
+| TERM-07 | 日志/历史/录制/补全：自动输出日志设置/命名/分段/保留数量/清理、会话日志搜索筛选导出/保留/异常恢复/脱敏、`.mottyrec`/拖放打开/大小限制/状态提示、内联灰字建议/命令库在线更新/完整历史分页、快捷命令多目标/单条快捷键/拖拽排序/后台执行 | P1 | S4 |
+
+#### C. 主机、SSH、协议与网络（CONN）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| CONN-01 | SSH 认证与安全收尾：`@cert-authority` 实际校验/未知证书确认/retrust UI/算法选择器/`StrictHostKeyChecking` 映射；自定义 agent socket（1Password/Bitwarden/Windows 命名管道）、默认密钥发现策略、`IdentitiesOnly` 与 agent 匹配、agent 转发实际通道（默认关）、SetEnv；登录/堡垒机自动菜单步骤（等待提示词、TOTP/OTP 逐位输入、正则、手动接管、失败重试）；测试连接含 OTP | P1 | S6 |
+| CONN-02 | 连接共享/会话复用：多标签/分屏/复制标签复用底层 SSH、复制标签跳过登录步骤与登录命令、单通道服务器回退语义、tmux/zellij 会话识别与恢复 | P2 | S6 |
+| CONN-03 | Telnet：选项协商（回显/抑制 go-ahead/终端类型/窗口大小/二进制）、自动登录应答、`telnet://`、明文警告、MCP 设备控制台语义 | P2 | S6 |
+| CONN-04 | 串口：端口枚举、数据位/校验/停止位/流控、毫秒时间戳、自动日志、X/YMODEM 联动 | P2 | S6 |
+| CONN-05 | ADB：`adb` 路径探测（PATH/ANDROID_HOME）、设备检测/无线连接、`adb shell`、临时脚本注入与清理、近似文件列表、流式上传下载 | P2 | S6 |
+| CONN-06 | FTP/FTPS：显式 TLS 默认、隐式 FTPS、拒绝静默降级、明文警告、被动模式、独立会话、复用文件面板、FileZilla 站点导入 | P2 | S6 |
+| CONN-07 | Mosh：SSH bootstrap、`mosh-server` 密钥/端口、UDP 会话、SSP 预测、locale 探测、退出 shutdown、不静默回退、无 SFTP/转发/监控边界提示 | P2 | S6 |
+| CONN-08 | ET：`etterminal`/`etserver` 握手、重连保留会话；先做真实环境评估与维护成本决策 | P3 | S8 |
+| CONN-09 | X11 转发：SSH X11 通道请求、每会话伪/真 cookie 校验替换、外置 X 服务端（XQuartz/VcXsrv/Xorg）先行、失败降级与主机选项；内置 X 服务端（核心/SHAPE/RENDER/XKEYBOARD/EWMH/XIM）后置 | P2（内置 P3） | S6（内置 S8） |
+| CONN-10 | SSH 浏览器与本地代理隧道：Chromium 家族探测/临时 profile/SOCKS5 隧道/清理；本机 HTTP 代理反向暴露到远端回环、shell 与 Docker 环境配置/恢复命令、自动停止、MCP 控制 | P2 | S6 |
+| CONN-11 | 端口转发/网络收尾：标记转发在启动时自动启动、复制规则、主机删除引用保护、IPv6/端口冲突策略、`no_proxy`/本地终端代理/系统代理跟随、连接历史与错误分类/诊断、转发状态事件共享 | P2 | S6 |
+| CONN-12 | 主机管理细节：标签筛选 chips、批量编辑、隐私掩码、按协议筛选、主机排序/最近使用、连接共享设置、Excel 密码列/加密导出边界 | P3 | S6 |
+
+#### D. 文件工作台与编辑器（FILE）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| FILE-01 | 编辑器语法高亮：自动/手选语言、状态栏语言选择、增量词法高亮与虚拟化、常用语言（C/C++/C#/JS/TS/Go/Rust/Python/Java/Kotlin/Swift/CSS/HTML/XML/JSON/YAML/TOML/SQL/Markdown/Shell 等）与大文件降级；当前完全无语法高亮 | P1 | S4 |
+| FILE-02 | 代码折叠与格式化增强：折叠 gutter 图标/逐行点击/region/注释/缩进折叠、XML/TOML/YAML/CSS/SQL 等深格式化并保留注释/命名空间/实体/CDATA/`xml:space`、格式化快捷键、diff 实时防抖/双向冲突合并；当前折叠为整块占位、只有 JSON 与花括号缩进 | P1 | S4 |
+| FILE-03 | Markdown 预览增强：行内图片、HTML、脚注、任务列表、表格内图片、代码高亮、预览选择/复制、预览查找替换、滚动同步完善；当前行内图片仅文本、无 HTML/脚注/任务列表 | P1 | S4 |
+| FILE-04 | 编辑器健壮性：保存保留符号链接/原子替换、只读/断线/失效处理、大文件替换预览、读取文件制表符偏好、图片缩放/平移、二进制/SQLite 等明确拒绝提示（本地保存权限与可配置预览上限已完成） | P1 | S4 |
+| FILE-05 | 传输与文件操作收尾：队列跨重启恢复、压缩包进度/覆盖合并策略、sudo 全操作（上传/压缩解压/权限/属主/续传/修改时间）与真实 sudo e2e、SCP 属主/校验和/压缩/旧版兼容、双栏子标签锁定/关闭其他/右侧/拖到对侧/状态恢复、框选多选、批量/文件夹另存为、显示列设置（权限/属主/组）、子目录搜索结果独立操作 | P2 | S5 |
+| FILE-06 | 文件来源整合：容器文件面板（依赖 SRV-04）、FTP/ADB 文件面板（依赖 CONN-05/06）、反向目录同步/Remembered Directory/WSL 文件映射联动（依赖 TERM-01） | P2 | S5/S6 |
+
+#### E. 远程桌面（DESK）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| DESK-01 | RDP 技术路线 spike：FreeRDP C ABI 嵌入 vs 原生/部分自研的许可、包体、三平台构建、TLS/NLA/CredSSP、RDPGFX/AVC420/AVC444、剪贴板/音频/RDPDR/多显示器/SSH 隧道、性能与维护成本对比；产出 ADR 与最小 PoC | P1（前置） | S7（W8–W10 启动） |
+| DESK-02 | 统一远程桌面框架：桌面标签/窗格、适应/100% 缩放、全屏浮动栏与停靠、焦点捕获/释放 `Ctrl+Alt+G`/`Ctrl+Alt+Enter`、只读/纯画面、剪贴板文本/图片/文件接收确认、RTT 状态、断线保留末帧与重连、证书固定、SSH 隧道、隐藏标签停止拉流、IME/指针/滚轮/键盘 | P1 | S7 |
+| DESK-03 | VNC 后端：RFB 3.3/3.7/3.8、安全类型 None/VNC Auth/RealVNC RA2（RSA-AES）、编码 Raw/CopyRect/RRE/Hextile/ZRLE、桌面尺寸变化/显示器选择、文本剪贴板、只读模式、SSH 隧道、证书 pin、`vnc://`、真实服务互操作与边界文档 | P1 | S7 |
+| DESK-04 | RDP 后端：TLS/NLA/CredSSP/NTLMv2/SPNEGO/MIC、证书固定/变更、图形更新（RDPGFX/ClearCodec/RemoteFX/AVC420/AVC444 按 spike 边界）、fast-path/bitmap、显示通道 resize/DPI/多显示器、剪贴板/图片/文件接收、音频/麦克风、RDPDR 共享文件夹、键盘映射、Alternate shell、`rdp://` 参数（shell/width/height/resolution/size）、连接结束与重连策略、SSH 隧道、质量/带宽设置 | P1 | S7 |
+| DESK-05 | SPICE 后端：QEMU 5930/TLS 证书 pin、QXL 显示（QUIC/LZ/GLZ/LZ4/JPEG）、指针/键盘/光标形状、剪贴板/resize（vdagent）、ticket 密码、SSH 隧道、`spice:` pin 与边界 | P2 | S7/S8 |
+| DESK-06 | 桌面 AI/MCP 工具：`desktop_screenshot`/`desktop_act`（千分比坐标、1–12 步动作、按键释放、停止/超时、风险审批、外部 MCP 屏幕共享同意） | P2 | S7 |
+| DESK-07 | 远程桌面链接与集成：`rdp://`、`vnc://`、`rdp+ssh://`、`vnc+ssh://`、JMS（如适用）、参数解析；主机编辑器桌面字段（质量/缩放/音频/共享文件夹/Alternate shell/只读/剪贴板）；远程桌面证书记录与备份/同步边界 | P2 | S7 |
+
+#### F. 服务器监控与远程工具（SRV）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| SRV-01 | 监控补齐：本地 macOS/Linux/Windows/WSL、远程 Windows、主机信息、GPU（NVIDIA/AMD/ARM）、CPU 核心/磁盘/挂载点、sudo 采样、面板宽度/位置/默认打开/多主机并行、采集历史持久化 | P1 | S5 |
+| SRV-02 | 多主机仪表盘：主机卡片、CPU/内存/网络曲线、采样间隔/保留期/历史存储、自定义面板、批量启停/选择器 | P1 | S5 |
+| SRV-03 | 进程工具补齐：端口列、容器归属、完整命令行/环境变量按需读取、批量操作、Windows 远程进程、采集时间、权限/大小限制详情 | P1 | S5 |
+| SRV-04 | 容器管理：Docker/Podman/nerdctl/containerd/crictl/CRI-O 探测、context/Compose 分组、列表/生命周期/详情/日志/top/usage/镜像/卷/网络/exec 新标签（bash/sh/ash 或自定义）、复制 ID/名称、引擎路径复用、容器文件面板 | P1 | S5 |
+| SRV-05 | 远程日志与工具窗口：日志跟随（路径/glob 上限、64KiB 行、2MiB 缓冲/5000 行、取消、不向终端注入内容）、主机信息面板（OS/内核/CPU/内存/磁盘/网络/uptime/包管理）、每会话独立可移动缩放工具窗口/重复聚焦/关闭取消/会话关闭联动 | P1 | S5 |
+| SRV-06 | 批量安全工具：多主机并发命令/进程/容器操作、取消/超时/部分失败汇总、sudo 选项、固定命令与参数校验/注入测试/审计 | P2 | S5 |
+
+#### G. AI 助手与 MCP（AI）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| AI-01 | AI 助手产品化：自定义指令（≤256）、默认推理档位/思考展示、主机数量上限与多连接上下文选择、`@` 笔记提及、Office 文档文本提取附件、上传到 SSH 主机（模型仅见文件名/大小/临时 ID，确认后经 SFTP/SCP，默认不覆盖，取消即停）、会话搜索/复制整条/单条继续、运行中 inbox/interject、运行状态/hooks、Ask→Agent 切换审批、按会话撤销批准 | P1 | S4 |
+| AI-02 | CLI 适配器产品化：CLI 模型列表动态刷新/默认与手动模型/推理档位、Pi/Antigravity 私有目录隔离与 Codex 资源拒绝等 fail-closed 探测、CLI 认证状态与登录终端细节完善、外部网关环境继承（已有登录/检查/7 适配器/工具桥基础上补齐） | P1 | S4 |
+| AI-03 | 工具矩阵补齐：`list_sessions`/`terminal_open`/`terminal_duplicate`/`session_reconnect`/`session_close`/`terminal_read`/`terminal_send`/`terminal_exec_many`/`terminal_sudo_exec`/`terminal_shell_open`/`terminal_shell_send`/`tool_output_read`、`sftp_stat`/`sftp_checksum`/`transfer_status`/`transfer_cancel`、`rzsz_*`、`forward_start`/`forward_stop`、`host_resources`/`host_activity`、`local_proxy_*`、`note_*`、`desktop_*`；输出分页/structuredContent/截断/超时/会话归属 | P1 | S5/S6/S7 |
+| AI-04 | MCP 服务器收尾：`mcp-serve --host`（唯一匹配、启动锁定、撤销即时生效）、`--allow-tool`、`--transfer-root`、`--allow-sudo`/`--sudo-nopasswd`、`--http-client` 签发独立令牌/`--revoke-http-client`、按令牌主机+工具范围、有效权限取较低级、Ask 审批、输出缓存与会话隔离（4MiB/10min/16MiB、404 -32001、bridge 重连）、按主机授权界面、最近 30 天活动审计、审计不可用 fail-closed、应用锁/关闭最后窗口结束终端、全部允许风险确认与持续警告 | P1 | S5 |
+
+#### H. 笔记系统（NOTE）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| NOTE-01 | 笔记核心：`note`/`note-folder` 记录产品 UI；文件夹树/标签/固定/排序/拖拽/搜索/批量删除；修订版本与祖先链合并/冲突副本；Markdown 编辑/预览/格式工具栏/语法高亮/滚动同步/图片（粘贴/本地/远程/表格内）/查找替换/导入导出（≤1MiB）；草稿与未保存保护；独立窗口/侧边栏 | P1 | S5 |
+| NOTE-02 | 笔记集成：关联主机/分组/内联主机标记/主机选择器；关联本机 Markdown/文件夹双向同步（基线指纹/BOM/换行/原子替换/外部修改 `file_conflict` 保留磁盘/草稿冲突副本，本机路径不同步）；AI `@` 提及与上下文；MCP `note_query`/`note_edit`（版本冲突）；接入同步/备份/搜索；Web 端能力边界 | P1 | S5 |
+
+#### I. 备份、同步与导入互操作（SYNC/IMP）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| SYNC-01 | CNB 同步后端：仓库/文件条件写、字段与 UI、HTTPS 默认与显式不安全 HTTP 开关、契约测试与文档（当前 6 后端单活，缺 CNB） | P1 | S5 |
+| SYNC-02 | 同步/备份收尾：`known_hosts` 同步范围、从远端覆盖恢复（确认 + `.before-restore` + 冲突/失败报告）、同步配置/工具栏共享记录白名单、Motty 数据导入扩展到 triggers/forwards/settings/AI providers/notes 等、`.mottybak` 兼容评估；可选凭据/密钥同步范围的明确安全决策（默认不塞入同步包） | P2 | S5 |
+| IMP-01 | 导入器补齐：SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、Remote Desktop Manager、mRemoteNG（8 类），Xshell `.xts`，UniTerm 加密导出密码，Electerm/Netcatty 明文密码确认导入，WindTerm/Tabby 主密码解锁，FileZilla（随 FTP），跳过/警告报告与编码歧义 | P1 | S4 |
+| IMP-02 | 互操作与协议注册：AI 服务商导入（cc-switch/magpie）、`.xresources` 配色导入、JMS/xshell/xftp 等 URL scheme 与外部启动器参数（PuTTY/Xshell/SecureCRT）、Markdown/目录关联、Excel 密码列/加密导出边界 | P2 | S5/S6 |
+
+#### J. 安全、隐私与平台发布（SEC/PLAT）
+
+| ID | 缺口与现状 | 优先级 | 阶段 |
+| --- | --- | --- | --- |
+| SEC-01 | 生物识别与锁屏：Touch ID / Windows Hello 解锁（取消/失败回退主密码）、应用锁覆盖全部独立窗口/托盘恢复/多窗口 | P2 | S8 |
+| SEC-02 | 保险库/OTP/自动填充管理收尾：条目浏览/编辑/复制/分组/搜索/旧格式迁移、便携版仅主密码策略；OTP 主机绑定/复制/参数展示；自动填充规则排序/导入导出/每会话确认状态/规则测试 | P2 | S6 |
+| SEC-03 | 隐私与安全工程：隐私掩码开关、诊断包敏感项审核/最近错误中心、日志保留/清理策略、正式威胁模型/安全边界文档、AI/MCP 审批绕过测试矩阵、依赖许可/SBOM | P1 | S4 |
+| PLAT-01 | 发布闭环：Apple Developer ID 签名/公证、Windows 签名、Inno Setup 实编、deb/rpm/AppImage 稳定产物、Homebrew cask/Scoop、Velopack 或自更新差分/原地升级（含便携版策略）、更新管理与更新日志/版本说明、三平台安装/升级/卸载回归 | P2 | S8 |
+| PLAT-02 | 平台集成收尾：WSL 完整文件集成、三平台真机 IME 验证、系统代理跟随/本地终端代理、文件管理器/外部编辑器集成细节、Linux Wayland/X11、托盘/通知交互与版本会话提示 | P2 | S8 |
+| PLAT-03 | Web/relay 浏览器版：ASP.NET Core relay + WebSocket/HTTP 会话代理 + 同步 relay + 浏览器前端 + Docker（linux/amd64+arm64、`/data` 卷、`MOTTY_PASSWORD`/`MOTTY_SECURE_COOKIES`/TLS 反代、登录安全、Web 能力边界文档）；先最小 SSH 终端+文件闭环，再扩监控/AI | P3 | S8 |
+| PLAT-04 | 工程质量横切：主 VM 继续拆分、组合根/后台任务/事件总线、i18n 全量资源化（en/zh-CN/zh-TW）、Headless UI/视觉基线扩展、性能/内存/启动/SFTP/转发基准、fuzz/协议夹具、Windows CI 夹具/平台回归、文档与能力矩阵状态维护 | P0（横切） | S4–S8 |
+
+### 2.3 高杠杆缺口排序与依赖
+
+1. **先补高频体验与工程基线**：S4 的工作台/主题、终端生产力、编辑器语法高亮、AI 产品化与 CLI 细节、隐私/安全文档与架构拆分，用户感知强且不依赖新协议。
+2. **笔记/服务器工具/AI-MCP/同步收尾**：S5 复用现有编辑器、记录同步、SSH 执行与固定命令安全模式，形成“工作台 + 知识库 + 服务器工具 + 外部 agent”的完整闭环；容器文件与后续 FTP/ADB/桌面工具都按接口接入。
+3. **协议扩展按风险和复用排序**：S6 先做 Telnet/串口/ADB/FTP/SSH 认证/连接复用/本地代理，再评估 Mosh/ET；X11 外置先行，内置 X 服务端风险高后置。
+4. **远程桌面独立高风险**：RDP spike 必须在 S4/S5 期间提前启动（W8–W10），不阻塞主线；按 spike 决定 FreeRDP 嵌入或自研/子集路径，再决定 S7 硬承诺。VNC 可先建立统一桌面框架。
+5. **Web/relay、内置 X11、签名发布放在 S8**：等桌面核心、协议与数据闭环稳定后再做，避免过早引入 Web 安全与发布运维复杂度。
+
+### 2.4 风险与待决策清单
+
+| 风险/决策 | 选项 | 建议 | 截止 |
+| --- | --- | --- | --- |
+| RDP 实现路径 | FreeRDP C ABI 嵌入 / 纯 .NET 协议子集 / 混合 | S7-0 spike 量化许可、包体、三平台构建、NLA/CredSSP、RDPGFX/H.264/AVC444、音频/rdpdr/多屏/SSH 隧道、内存与维护成本；先 PoC 再承诺 | W10 |
+| 远程桌面功能边界 | 全量对齐 / 定义明确边界 | 与 Motty 一样写边界文档（不支持打印机/智能卡/USB、部分编解码/显示器场景等），按真实服务器互操作验收 | S7 启动 |
+| 同步凭据/密钥 | 永不同步 / 显式可选 | 默认保持不把密码/私钥/OTP/API Key 放入云同步包；如提供，仅作为本机显式开启的单独范围并复用加密与风险确认 | S5 前 |
+| X11 内置服务端 | 先外置 / 直接内置 | 外置先交付（CONN-09），内置 X 服务端作为 S8 可选项，避免拖慢 S6 | S6 前 |
+| ET/Mosh 投入 | 全部实现 / 先评估 | Mosh 优先；ET 在真实环境与维护成本评估后决定是否实现或记录有据差异 | S6 中 |
+| Web 端技术路线 | ASP.NET Core + 原生/Blazor/React / 复用桌面同步 | S8-0 先定协议与安全边界；Web 仅实现有限能力并明确文档，不承诺本机文件/桌面独有功能 | S8 启动 |
+| 签名/公证/Store 凭据 | 自签/CI 注入/人工 | 仓库只放脚本与 docs，凭据走 CI secrets/真机；无凭据时产物明确标未签名 | S8 前 |
+| 测试与平台不对称 | Windows 夹具/WSL/明确边界 | 评估 Windows runner 启 OpenSSH/WSL 夹具；不可行则列出手工验证清单并在 CI 增强 Headless/单元回归 | S4 初 |
+
+---
+
+## 3. 路线图总览
+
+### 3.1 规划原则与完成定义（DoD）
+
+> 勾选规则：已完成的基线/前置子项使用 `- [x] ✅`；未完成项使用 `- [ ] ⬜`。完成一项后改为 `- [x] ✅`，同步更新阶段总览、出口门与第 6 节执行记录（提交/测试/边界）。
+
+- **垂直闭环**：每个任务必须交付“用户可见入口 + 真实后端 + 明确边界 + 自动化测试 + 文档状态”；未实现前不暴露假按钮/占位页。
+- **安全默认**：凭据只入保险库/系统密钥库；远程命令使用固定文本/参数校验/超时/取消/审计；HTTP MCP 默认关闭、回环、token；同步/备份客户端加密；新增入口必须有脱敏与威胁模型更新。
+- **可验证**：单测 + VM/Headless UI + 协议/夹具集成；关键特性带真实或 loopback 互操作；性能基线不退化；新增远程/协议能力必须包含 fuzz/边界用例。
+- **可维护**：新域独立项目或子模块；主 VM 不新增无边界代码；新 UI 全部接入 en/zh-CN/zh-TW 资源键与 Automation 名称。
+- **文档同步**：每批更新 `README.md`、`docs/architecture.md`、`docs/features.md`、`docs/testing.md`，本路线图勾选状态与证据；跨模块契约写 ADR。
+
+### 3.2 阶段总览
+
+| 阶段 | 主题 | 相对窗口 | 估算人周 | 主要 gap ID | 出口标志 |
+| --- | --- | --- | ---: | --- | --- |
+| **S4** | 基础与高频体验收口 | W1–W10 | 22–27 | WB-01–08、TERM-01/02/03/05/06/07、FILE-01–04、AI-01/02、IMP-01、SEC-03、PLAT-04（首批） | 工作台/主题/终端/编辑器/AI 高频主路径收口；导入器补齐；首份威胁模型/ADR；Headless/性能基线扩展 |
+| **S5** | 笔记、服务器工具与数据闭环 | W9–W18 | 19–24 | NOTE-01/02、SRV-01–06、SYNC-01/02、AI-03（笔记/终端/传输/主机资源部分）、AI-04、FILE-05/06（容器）、TERM-04、IMP-02 | 笔记产品可用并进入同步/AI/MCP；多主机仪表盘/容器/日志/批量工具；CNB 后端；MCP 按客户端限制与工具闭环 |
+| **S6** | 连接协议与安全扩展 | W17–W28 | 16–20 | CONN-01–07/09/10/11/12、FILE-06（FTP/ADB）、SEC-02、AI-03（本地代理/rzsz 部分） | SSH 认证/agent/连接复用收口；Telnet/串口/ADB/FTP 文件面板；Mosh；X11 外置；SSH 浏览器/本地代理 |
+| **S7** | 远程桌面 | Spike W8–W10；实现 W22–W38 | 23–32 | DESK-01–07、AI-03（desktop 部分）、DESK 相关 URL/证书 | RDP spike 结论落地；统一框架 + VNC/RDP/SPICE 可用；真实服务器互操作；桌面 AI/MCP 工具与边界文档 |
+| **S8** | 平台发布、Web 与终验 | W34+ | 20–30 | PLAT-01–04、SEC-01、CONN-08、CONN-09（内置）、WB-07（完整无障碍）、长尾 | 三平台签名安装/升级发布候选；Web relay/Docker；ET/内置 X11 等有结论；全量回归/性能/安全/文档收口 |
+
+### 3.3 S4：基础与高频体验收口（W1–W10）
+
+**目标**：在不引入新协议大风险的前提下，把最常用的工作台/终端/编辑器/AI 体验补齐，完成工程与安全基线，启动 RDP spike。
+
+#### S4-0 工程与安全基线（W1–W2，约 3–4 人周，与功能批并行）
+- [x] ✅ **已完成前置（PLAT-04 部分）**：`MainWindowViewModel` 已拆 `Theme`/Toast partial 与 `SessionLogCoordinator`；`SettingsPageViewModel` 已拆 `Ai`/`Automation`/`BackupSync`/`Mcp` partial；`Localization` 三语资源键框架与 key 一致性测试已落地。
+- [ ] ⬜ **PLAT-04（首批）/架构拆分（剩余）**：`MainWindowViewModel` 继续拆 NavigationController/CommandRegistry 协调/SessionLifecycle/Dialog 协调；`SettingsPageViewModel` 分类子 VM；`FileBrowserViewModel`/`TerminalWorkspaceViewModel` 抽服务；保持行为不变、现有 537 测试全绿；新增域项目边界（Notes/Desktop/Protocols.* 规划写入 ADR）。
+- [x] ✅ **已完成前置（事件/后台任务基础）**：`ConfigStore.Changed` 事件、`AiBackgroundTasks` 与 `SessionLogCoordinator` 已存在。
+- [ ] ⬜ **组合根/后台任务/事件（剩余）**：最小 DI 或手工组合根整理；统一后台任务注册表（取消/超时/审计/UI 调度）；Session/Task 事件体系；避免把新业务塞回 `AppServices`。
+- [x] ✅ **已完成前置（i18n 框架）**：嵌入式 `en`/`zh-CN`/`zh-TW` 资源文件与三语 key 一致性测试已建立，新文案已接入框架。
+- [ ] ⬜ **i18n 清扫（剩余）**：盘点并资源化所有存量硬编码中文字符串（导航/设置/视图/对话框）；新增测试或脚本防回退。
+- [x] ✅ **已完成前置（测试/性能基线）**：Avalonia.Headless UI 冒烟（窗口/导航/设置/命令面板/截图帧）与 3 条性能基线（终端吞吐/SQLite 提交/MainWindow 构造）已存在。
+- [ ] ⬜ **测试与性能基线（剩余）**：Headless UI 覆盖新页面/对话框/快捷键/焦点；截图基线至少 3 张关键页面；扩 3 条以上性能基线（启动到首窗口、编辑大文件、SFTP 小文件、转发吞吐/内存）；评估 Windows CI 夹具。
+- [x] ✅ **已完成前置（ADR/文档）**：ADR-001 `.attoybak`、ADR-002 同步范围、ADR-003 MCP 访问模型以及 `features.md`/`architecture.md`/`testing.md`/`packaging.md` 当前态文档已落地。
+- [x] ✅ **已完成（ADR/死设置清理）**：ADR-004 远程桌面/协议后端框架（含 RDP spike 计划）、ADR-005 笔记数据模型与同步合并、ADR-006 协议后端抽象与固定命令安全模式已创建；未接线的 `terminal_ligatures_off` 设置已移除。
+- [ ] ⬜ **ADR/文档/安全（剩余）**：威胁模型/安全边界文档；SBOM/依赖许可清单；持续清理“设置存在但未生效”不一致。
+- [ ] ⬜ **RDP spike 启动**：DESK-01 评估矩阵、候选库试验、三平台 PoC 计划（W8–W10 出结论，不阻塞 S4）。
+
+**S4-0 验收**：构建 0 警告；默认测试 ≥537 全绿；Headless/性能新基线进 CI；ADR 评审记录入库；无新增占位入口/死设置。
+
+#### S4-1 工作台与主题（W3–W6，约 5–6 人周）
+- [ ] ⬜ **WB-01 工具栏停靠**：布局模型、拖拽目标区域（顶部左右/左右侧栏上下/底栏左右）、右键移动/隐藏/自定义/恢复默认、尺寸、持久化与本机/共享记录边界；Headless/VM 测试 + 拖拽失败恢复。
+- [x] ✅ **已完成前置（WB-02 部分）**：文件面板/终端侧边监控、AI 助手窗口、传输中心、双栏文件窗口、远程进程窗口与编辑器多标签窗口已存在；侧栏显隐/排序与宽度记忆可持久化。
+- [ ] ⬜ **WB-02 侧边面板/独立窗口（剩余）**：通用面板注册表与状态共享；主机/文件/AI/监控/笔记/传输中心/会话日志的面板开合/换边/宽度/拖出/回收；多窗口同步与托盘后台保活；关闭确认与状态恢复。
+- [x] ✅ **已完成前置（WB-03 部分）**：五种工作区布局模板、保存当前布局、拖拽/上下移排序、草稿打开与随会话恢复、竖排标签栏已落地。
+- [ ] ⬜ **WB-03 垂直标签与工作区细节（剩余）**：垂直聚合（同连接目标分组；账号/协议/端口/环境不同不合并；仅显示不合并连接）、自动收起不改变终端宽度；窗格多标签/工具条/空窗格校验；每面板工作区命令（登录命令后执行、单行长度校验）；缺失主机保留/移除确认；临时工作区标题/折叠。
+- [x] ✅ **已完成前置（WB-04 部分）**：深浅/跟随系统主题、11 套内置终端配色（深浅独立）、字体/字号/内边距/行高/光标形状与闪烁/亮色加粗/背景图与透明度/滚动条/Toast 位置等基础外观已落地。
+- [ ] ⬜ **WB-04 主题与外观（剩余）**：主题模型（界面颜色/背景/面板/正文/次要/强调/边框/悬停/按下/标签状态 + ANSI 16 色）；主题编辑器（新建/复制/编辑/删除/预览/保存应用/重置/最大化）；`schemes/*.xresources` 导入与 200+ 调色板；背景图模糊、Logo 颜色/尺寸、界面字体/字号、圆角/动画、外观跟随终端配色；主题随共享设置同步策略与测试。
+- [x] ✅ **已完成前置（WB-05/07/08 部分）**：命令面板、可自定义快捷键、应用菜单栏、侧栏显隐/排序、Toast 六位置、设置分类搜索与恢复默认、纯本地模式入口已落地。
+- [ ] ⬜ **WB-05/WB-07/WB-08 命令、交互与设置（剩余）**：命令面板拼音/全拼、主机/快捷命令/工作区/最近连接检索、协议 URL 快速连接；菜单键盘助记/导航与 Shift+右键细则、统一选择器/焦点顺序（完整无障碍在 S8 收口）；设置搜索定位/单项默认冲突提示/管理面板入口；更新日志/版本说明/导出日志入口。
+- [x] ✅ **已完成前置（WB-06 部分）**：多标签/分屏/恢复、会话状态保存、自动重连 off/on/ask、退出关闭确认、托盘/全局热键/系统通知、多窗口/单实例/`--reuse-window`、纯本地模式已落地。
+- [ ] ⬜ **WB-06 会话生命周期细节（剩余）**：启动主机/终端列表、连接复用入口、会话结束策略、断开末帧与重连提示、RTT/终端延迟/状态灯、通知点击聚焦、托盘版本/会话数、窗口标题随会话、纯本地模式 AI 入口；按设置项接入运行路径。
+
+**S4-1 验收**：拖拽停靠/面板独立窗口/主题编辑器/垂直聚合有 Headless 或 VM 回归；重启后布局/主题/面板状态恢复；设置项全部有真实读写路径；文档更新。
+
+#### S4-2 终端生产力（W4–W8，约 6–7 人周）
+- [x] ✅ **已完成前置（TERM-01 部分）**：本地/SSH Bash/Zsh 私有 Shell 集成（OSC 133/OSC 7、bash<4.4 DEBUG trap 回退）、本地 PowerShell 提示符/目录集成、终端跟随文件面板/面板跟随终端开关已落地。
+- [ ] ⬜ **TERM-01 Shell 集成（剩余）**：PowerShell C/D 命令边界；SSH PowerShell 提示符/命令开始结束/退出码/目录；本地 Windows PowerShell/Git Bash/WSL 发行版列表与图标；Remembered Directory；严格空闲提示符校验与“在终端中打开文件夹”；WSL 路径映射（`C:\` ↔ `/mnt/c`、`\\wsl.localhost`）；真实/脚本化 Windows 验证清单。
+- [x] ✅ **已完成前置（TERM-02 部分）**：基于 OSC 133 的命令块捕获、侧栏折叠/展开/状态/逐块复制与命令历史联动已落地。
+- [ ] ⬜ **TERM-02 行内命令块（剩余）**：交替底色、行内折叠/展开、右键复制命令与输出、搜索语义保持、备用屏不生成；无 OSC 133 时按屏幕提示与命令回显记录命令块；退出码/运行中状态与侧栏一致。
+- [ ] ⬜ **TERM-03 内联图片**：Kitty/iTerm2/SIXEL 解析与网格占位、内存/像素上限、缩放/清理/清屏/回滚处理、Sixel 广告开关与主机覆盖；协议 fixture/内存测试。
+- [x] ✅ **已完成前置（TERM-05 部分）**：UTF-8 流式解码、SGR 16/256/真彩与属性、备用屏、有界/无限回滚、宽字符/组合字符、resize 软换行重排、鼠标 X10/SGR/urxvt、焦点上报、DECSCUSR、同步输出延迟、Kitty 键盘基础/CSI-u、OSC 0/2/7/8/52、DA1/DSR、协议 fixture/模糊语料已落地。
+- [ ] ⬜ **TERM-05 渲染/协议（剩余）**：连字整形（实现后新增合适设置）、光标拖尾、强制光标样式、滚动条宽度、win32-input-mode、主机编码/字符集转换、Kitty 键盘扩展、终端预测式回显（SSH/Mosh 可配）、fuzz/语料扩展。
+- [x] ✅ **已完成前置（TERM-06 部分）**：10 条内置 + 自定义高亮规则、基础输出触发器（捕获组/冷却/每会话一次）、HTTP/OSC 8/文件路径/`vscode://` 链接识别、密码提示候选/身份与自动填充规则、基础追踪反馈已落地。
+- [ ] ⬜ **TERM-06 高亮/触发器/交互（剩余）**：高亮规则拖拽排序/颜色选择器/内置开关/旧格式兼容/JSON+txt 导入；触发器全部动作、主机/组范围、Instant/延迟/捕获组/参数入保险库/正则超时；自动识别链接开关、文件/绝对路径链接右键下载、单词分隔符、选区复制/粘贴、Shift+右键；密码提示辅助键盘选择/后台提示/失败重选/用户名过滤；启动状态灯（等待首输出/已输出）。
+- [x] ✅ **已完成前置（TERM-07 部分）**：手动输出日志开始/停止与轮转、SQLite 会话日志（可选输入）、`.cast` 录制/回放、5000 条命令历史与内置命令补全、快捷命令变量模板/分组/导入导出已落地。
+- [ ] ⬜ **TERM-07 日志/历史/录制/补全（剩余）**：自动输出日志设置（目录/命名/时间戳/单文件大小/保留数量/清理）、会话日志搜索/筛选/时间线/导出/保留期/异常恢复/脱敏；`.mottyrec` 录制/拖放回放/大小上限/状态提示；命令补全内联灰字/命令库在线更新（含镜像失败提示）/历史分页；快捷命令多终端目标/单条快捷键/拖拽排序/后台执行通知。
+
+**S4-2 验收**：真实 bash/zsh/PowerShell（可用的平台）会话集成不污染用户 rc；命令块行内/折叠/复制测试；内联图片协议 fixture 不破坏吞吐；日志/触发/补全边界测试；性能基线不退化。
+
+#### S4-3 编辑器与 AI 产品化（W5–W9，约 6–7 人周）
+- [ ] ⬜ **FILE-01 语法高亮**：语言注册表 + 自动/手选语言 + 状态栏选择；增量词法高亮（注释/字符串/关键字/数字/类型/函数/标签）与虚拟化可见行渲染；大文件阈值降级/关闭；常用语言覆盖与测试（C#/JS/TS/JSON/XML/Markdown/Shell/YAML/TOML 等）。
+- [x] ✅ **已完成前置（FILE-02 部分）**：花括号块代码折叠（嵌套/占位只读/展开折叠全折叠）、JSON 完整格式化、C/C#/JS/TS/Go/Rust/Kotlin/Swift/CSS 等花括号语言缩进格式化、Myers 磁盘 diff 与跳转行已落地。
+- [ ] ⬜ **FILE-02 折叠/格式化/diff（剩余）**：折叠 gutter 图标/点击/region/注释/缩进折叠（折叠时只读语义保留）；XML/TOML/YAML/CSS/SQL 等深格式化并保留注释/命名空间/实体/CDATA/`xml:space`；格式化快捷键；diff 实时防抖与合并/保留两边冲突处理。
+- [x] ✅ **已完成前置（FILE-03 部分）**：Markdown 分栏预览（标题/段落/列表/引用/代码块/分隔线/行内样式/链接/表头与列对齐/独立图片块异步加载与 alt-title/滚动同步）已落地。
+- [ ] ⬜ **FILE-03 Markdown 预览（剩余）**：行内图片加载/缓存/尺寸限制、HTML 安全渲染、脚注、任务列表、表格内图片、代码高亮、预览选择/复制、预览查找替换、滚动同步边界；XSS/资源加载安全测试。
+- [x] ✅ **已完成前置（FILE-04 部分）**：15 编码检测/BOM/换行/往返校验、保存前哈希冲突检测与强制覆盖、二进制/超大只读提示、外部编辑器哈希校验、只读图片预览（16MP/32MiB）、可配置文件预览上限（`file_preview_limit_mb` 默认 20MB/0 不限制）、本地保存保留 Unix 权限已落地。
+- [ ] ⬜ **FILE-04 编辑器健壮性（剩余）**：保存保留符号链接/原子替换、只读/断线恢复/失效处理、大文件批量替换预览、读取文件制表符偏好、图片缩放/平移、二进制/SQLite 等更明确拒绝提示。
+- [x] ✅ **已完成前置（AI-01 部分）**：Ask/Agent、审批门/风险分级、上下文脱敏/预算、会话历史（重命名/复制/删除）、多终端 `@` 提及、文本/图片附件基础、联网搜索/网页读取与每请求首次审批、AI 审计已落地。
+- [ ] ⬜ **AI-01 AI 助手（剩余）**：自定义指令（本机保存 ≤256 字符）、推理档位/思考展示、主机数量上限（1–64）与多连接选择、`@` 笔记、Office 文档文本提取（docx/xlsx/pptx 等，限额/取消）、上传到 SSH 主机确认流程（临时文件 ID，不把路径/内容给模型，SFTP/SCP，不覆盖，取消即停）、会话搜索/复制整条/单条继续、inbox/interject、运行状态/hooks、Ask→Agent 切换审批与撤销。
+- [x] ✅ **已完成前置（AI-02 部分）**：7 个本机 CLI 适配器、自动发现/指定路径、隔离运行目录、认证状态检查、敏感登录终端、短期回环 MCP 工具桥、第三方插件/OpenCode v1/v2 与外部 MCP 探测已落地。
+- [ ] ⬜ **AI-02 CLI 适配器（剩余）**：CLI 模型列表动态刷新/默认与手动模型/推理档位；Pi/Antigravity 私有目录隔离、Codex 资源拒绝、OpenCode/Claude/CodeBuddy/Qoder 第三方插件/技能/规则/MCP 的 fail-closed 探测与版本/参数报告；认证状态提示不拦截；完善登录终端生命周期。
+- [x] ✅ **已完成前置（IMP-01 部分）**：9 类导入器（OpenSSH config/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel）、SSH Config 托管区块双向同步、Excel 主机目录导出已落地。
+- [ ] ⬜ **IMP-01 首批导入器（剩余）**：SecureCRT、FinalShell、Xterminal、XPipe、UniTerm（含加密导出密码/跳过解锁）、Netcatty（明文密码确认导入）、Remote Desktop Manager、mRemoteNG；Xshell `.xts`；WindTerm 主密码解锁；统一跳过/警告报告与编码处理；fixture 测试。
+
+**S4-3 验收**：编辑器语法高亮/折叠/格式化/Markdown/健壮性 headless/单元测试；AI 新流程有 VM/审批/脱敏测试；导入器有 fixture 与密码不泄露断言；文档边界更新。
+
+#### S4-4 安全/隐私与文档（W6–W10，约 2–3 人周，可与 S4-3 并行）
+- [x] ✅ **已完成前置（SEC-03 部分）**：应用日志轮转与脱敏、崩溃日志、诊断包导出、会话日志输入开关、清理入口、AI/MCP 审批门/审计、MCP 回环/bearer/命名令牌与 ADR-003 访问模型已落地。
+- [ ] ⬜ **SEC-03（剩余）**：隐私掩码开关；诊断包敏感项审核/最近错误中心；日志保留/清理策略；正式 `docs/security.md`（主机密钥先验、保险库/系统密钥库/便携策略、AI 审批、MCP 回环/token、同步/备份加密、无遥测声明）；AI/MCP 审批绕过测试矩阵与依赖/SBOM 清单；验收与文档同步。
+- [x] ✅ **已完成前置（横切文档）**：`features.md`/`architecture.md`/`testing.md`/`packaging.md`/`README.md` 已按 2026-12-27 基线更新；本路线图已建立状态勾选与证据规则。
+- [ ] ⬜ **横切收尾（持续）**：每个交付批次按实测同步更新 `features.md`/`architecture.md`/`testing.md`/`packaging.md`、README 快照数字与路线图勾选/证据。
+
+**S4 出口门**：默认 + 夹具测试全绿；新增 Headless/性能基线稳定；工作台/终端/编辑器/AI 高频 gap 全部完成或有据差异；首批导入器与隐私/威胁模型/ADR 入库；S5 的 Notes/SRV 接口契约冻结。
+
+### 3.4 S5：笔记、服务器工具与数据闭环（W9–W18）
+
+**目标**：把 Attoy 从“终端工作台”扩展为包含知识库、服务器工具、云同步和外部 agent 完整闭环的工作台。
+
+#### S5-0 笔记系统（W9–W13，约 5–6 人周）
+- [x] ✅ **已完成前置（NOTE-01 部分）**：`note`/`note-folder` 记录常量、同步范围映射与隐藏导航占位已预留。
+- [ ] ⬜ **NOTE-01**：新增 `Attoy.Notes` 或 App 内独立模块；`note`/`note-folder` 记录落产品；文件夹树/标签/固定/排序/拖拽/搜索/批量删除；修订版本/祖先链合并/冲突副本；Markdown 编辑器（语法高亮/格式工具栏/预览/分屏/滚动同步/图片粘贴·本地·远程·表格内/查找替换/导入导出/1MiB 限制）；草稿/未保存关闭保护；独立笔记窗口与侧边栏；恢复导航页。
+- [ ] ⬜ **NOTE-02**：关联主机/分组/内联主机标记/主机选择器；关联本机 Markdown/文件夹双向同步（基线指纹/BOM/换行/原子替换/外部修改 `file_conflict` 保留磁盘/草稿冲突副本/本机路径不同步）；AI `@` 笔记提及与上下文；MCP `note_query`/`note_edit` 版本校验；接入同步/备份/搜索；Web 边界说明。
+- [ ] ⬜ **验收**：笔记 CRUD/文件夹/标签/版本合并/冲突副本/导入导出/链接文件冲突/同步/AI/MCP e2e；大笔记边界与未保存恢复测试。
+
+#### S5-1 服务器监控与远程工具（W10–W15，约 6–8 人周）
+- [x] ✅ **已完成前置（SRV-01 部分）**：SSH Linux 固定脚本资源采样（CPU/内存/Swap/磁盘/网络/负载/运行时间/可选 NVIDIA GPU 字段）、监控台间隔/历史/错误状态、终端侧边监控面板已落地。
+- [ ] ⬜ **SRV-01 监控（剩余）**：本地 macOS/Linux/Windows/WSL 采样、远程 Windows、主机信息、GPU（NVIDIA/AMD/ARM）、CPU 核心/磁盘/挂载点、sudo 采样、面板宽度/位置/默认打开、多主机并行、历史持久化。
+- [ ] ⬜ **SRV-02 仪表盘**：多主机卡片/曲线/采样间隔/保留期/自定义面板/批量启停/主机选择器；内存/历史存储上限与虚拟化绘制。
+- [x] ✅ **已完成前置（SRV-03 部分）**：进程列表/搜索/排序/详情、TERM/KILL 信号、renice、关闭取消、危险操作确认与固定命令解析已落地。
+- [ ] ⬜ **SRV-03 进程（剩余）**：端口列、容器归属、完整命令行/环境变量按需读取、批量动作、Windows 远程进程、采集时间、权限/大小限制详情。
+- [ ] ⬜ **SRV-04 容器**：Docker/Podman/nerdctl/containerd/crictl/CRI-O 探测与上下文/Compose 分组、列表/生命周期/详情/日志/top/usage/镜像/卷/网络/exec 新标签（bash/sh/ash 或自定义）、复制 ID/名称、引擎路径复用、容器文件面板（依赖 FILE-06）。
+- [x] ✅ **已完成前置（SRV-05 部分）**：远程进程独立工具窗口、会话关闭取消查询与固定命令安全模式已落地。
+- [ ] ⬜ **SRV-05 远程日志/工具窗口（剩余）**：日志跟随（路径/glob 上限/64KiB 行/2MiB/5000 行/取消/不注入终端）、主机信息、每会话独立可移动缩放工具窗口/重复聚焦/关闭取消/会话关闭联动。
+- [ ] ⬜ **SRV-06 批量安全操作**：多主机并发/取消/超时/部分失败汇总/sudo/固定命令参数校验/注入测试/审计。
+- [ ] ⬜ **验收**：本地/远程 Linux/Windows/WSL 夹具（可用平台）；monitor 采样/重试/取消；容器 mock/真实 Docker；日志大文件与取消；批量部分失败/注入防护；远程工具窗口 headless UI。
+
+#### S5-2 同步、备份与迁移（W12–W16，约 3–4 人周）
+- [ ] ⬜ **SYNC-01 CNB**：CNB 仓库/文件条件写实现（参考 Motty `internal/cloudsync`/`internal/gitsmart` 行为，不照搬 Go 代码）；设置项/字段/测试连接/不安全 HTTP 开关/契约测试/错误分类；文档更新。
+- [x] ✅ **已完成前置（SYNC-02 部分）**：`.attoybak` 导出/导入/预览/恢复副本、14 类记录级同步与 HLC/墓碑合并、六后端单活、跨进程锁/失败分类、Motty 只读导入（host/snippet/highlight/known_hosts/schemes）已落地。
+- [ ] ⬜ **SYNC-02（剩余）**：`known_hosts` 同步范围与合并规则/测试；远端覆盖恢复（确认、`.before-restore`、恢复后重载页面）；同步冲突/失败报告 UI；共享设置/工具栏记录白名单；Motty 数据导入扩展（triggers/forwards/settings/AI providers/notes 等，只读、预览/跳过报告）；`.mottybak` 兼容评估结论；凭据/密钥同步安全决策文档。
+- [x] ✅ **已完成前置（IMP-02 部分）**：快捷命令/高亮/触发器导入导出、Excel 主机目录导出、`attoy://`/`ssh://`/`.xsh`/CLI 外部启动与协议注册脚本已落地。
+- [ ] ⬜ **IMP-02（剩余）**：AI 服务商导入（cc-switch/magpie 格式）、`.xresources` 配色导入、JMS/xshell/xftp/外部启动器参数、Markdown/目录关联、Excel 密码列/加密导出边界；URL Scheme 注册脚本更新。
+- [ ] ⬜ **验收**：三设备同步收敛 + 墓碑；CNB 契约测试；覆盖恢复安全副本；导入器 fixture/不泄露密码；配置文件同步不覆盖设备项。
+
+#### S5-3 AI/MCP 工具闭环与文件收尾（W13–W18，约 5–6 人周）
+- [ ] ⬜ **AI-03（第一批）**：会话工具（`list_sessions`/`terminal_open`/`terminal_duplicate`/`session_reconnect`/`session_close`/`terminal_read`/`terminal_send`/`terminal_exec_many`/`terminal_sudo_exec`/`terminal_shell_open`/`terminal_shell_send`/`tool_output_read`）；传输工具（`sftp_stat`/`sftp_checksum`/`transfer_status`/`transfer_cancel`，复用现有 SFTP/SCP 与并发限制）；`forward_start`/`forward_stop`；`host_resources`/`host_activity`；笔记工具（随 NOTE）；输出分页/structuredContent/超时/会话归属与测试。
+- [x] ✅ **已完成前置（AI-04 部分）**：HTTP MCP 默认关闭/回环/bearer/`Mcp-Session-Id`、命名令牌与 observe/ask/all 访问级别、15 客户端预设、`attoy mcp-serve`（--data-dir/--access/--allow-shell）、`attoy mcp-bridge`、30 天审计保留/导出、按主机 AllowMcpConnect 基础授权已落地。
+- [ ] ⬜ **AI-04 MCP（剩余）**：`mcp-serve` 参数（`--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo`/`--sudo-nopasswd`/`--http-client`/`--revoke-http-client`）；按令牌主机+工具范围与权限降级；输出缓存/会话隔离/404 -32001/bridge 重连；按主机授权 UI、活动审计、审计不可用 fail-closed、应用锁/关闭窗口联动、全部允许风险确认；真实外部 MCP 客户端端到端测试。
+- [x] ✅ **已完成前置（FILE-05 部分）**：SFTP/SCP 双栏多标签/共享队列/暂停继续/重试/`.attoy-part` 续传/SHA-256 前缀校验/属性/权限属主/强制删除/压缩解压/传输历史/递归搜索/受限 sudo 已落地。
+- [ ] ⬜ **FILE-05（剩余）**：传输队列跨重启恢复；压缩进度/覆盖合并策略；sudo 全操作（上传/归档/权限/属主/续传/时间）与真实 sudo fixture e2e；SCP 属主/校验和/压缩/旧版兼容；双栏子标签管理/状态恢复/框选/批量另存为/显示列设置；子目录搜索独立连接与结果操作。
+- [ ] ⬜ **TERM-04**：ZMODEM/TRZSZ/XMODEM/YMODEM 解析与文件传输、进度/取消/安全路径/不覆盖/拖拽集成、协议互操作测试；串口控制器可用后接入 CONN-04 测试。
+- [ ] ⬜ **FILE-06（容器部分）**：容器文件面板（依赖 SRV-04），浏览/上传/下载/重命名/删除走固定容器命令/参数校验。
+- [ ] ⬜ **验收**：真实 MCP 客户端完成会话/终端/传输/转发/笔记工具与审批拒绝路径；MCP 权限/会话隔离/审计测试；sudo/压缩/队列/双栏/ZMODEM 测试；性能基线扩展（大文件/SFTP）。
+
+**S5 出口门**：笔记页恢复可见且 e2e/同步/AI/MCP 完整；服务器工具覆盖监控/仪表盘/进程/容器/日志/批量；CNB + 覆盖恢复 + 导入扩展完成；MCP 工具与权限矩阵按阶段完成；文件/终端流传输收尾；文档/测试同步。
+
+### 3.5 S6：连接协议与安全扩展（W17–W28）
+
+**目标**：补齐 SSH 认证与连接复用长尾，交付设备/文件协议、X11/浏览器/本地代理，并收口保险库/OTP/自动填充管理。
+
+#### S6-0 SSH、连接复用与网络（W17–W21，约 5–6 人周）
+- [x] ✅ **已完成前置（CONN-01 部分）**：密码/私钥/agent/Kerberos 标志/多问 KBI/PPK v2-v3/用户证书自动发现/FIDO2（系统 agent）、主机密钥未知/变更/撤销确认、known_hosts 读写与 `accept-new`、连接阶段日志/超时/保活/重连、登录后多步 expect/send 已落地。
+- [ ] ⬜ **CONN-01（剩余）**：CA 证书校验（`@cert-authority`）、未知证书确认/retrust UI、主机密钥算法选择器、StrictHostKeyChecking 映射；自定义 agent socket/默认密钥发现/`IdentitiesOnly`/agent 转发实际通道/SetEnv；登录后堡垒机自动菜单（等待、TOTP 逐位、正则、手动接管、失败重试、测试连接含 OTP）；与 Tmds.Ssh 能力核对/必要 adapter 扩展与 e2esshd 集成测试。
+- [ ] ⬜ **CONN-02**：SSH 连接共享/会话管理器：多标签/分屏/复制标签复用底层连接、复制标签跳过登录命令、单通道/断开回退、tmux/zellij 标签识别/恢复；UI 与冲突处理。
+- [x] ✅ **已完成前置（CONN-11 部分）**：跳板路由、命名 SOCKS5/HTTP CONNECT 代理、`ProxyCommand`、四类转发规则 CRUD/状态机/真实流量统计/Waiting 随连接续启/会话清理已落地。
+- [ ] ⬜ **CONN-11（剩余）**：转发自动启动选项/复制规则/主机删除保护/IPv6/端口冲突策略/`no_proxy`/本地终端代理/系统代理跟随/连接历史与错误分类/诊断导出；转发状态事件与 MCP 联动。
+- [x] ✅ **已完成前置（SEC-02 部分）**：保险库主密码/系统密钥库/应用锁、密钥链生成导入导出/证书/显示私钥/OTP/部署 `authorized_keys`、身份管理、自动填充规则基础、密码提示候选/OTP 自动填入已落地。
+- [ ] ⬜ **SEC-02（剩余）**：保险库条目管理（查看/编辑/复制/分组/搜索/旧格式迁移/便携仅主密码策略）、OTP 主机绑定/复制/参数、自动填充规则排序/导入导出/每会话状态/规则测试。
+- [ ] ⬜ **验收**：CA/retrust/算法/agent 转发/login 步骤/e2esshd 与真实 OpenSSH 互操作；连接复制/共享/回退测试；代理/转发/网络错误分类测试；保险库/OTP/自动填充安全测试。
+
+#### S6-1 设备与文件协议（W19–W25，约 6–8 人周）
+- [ ] ⬜ **CONN-03 Telnet**：选项协商、自动登录提示（用户名/密码等按边界）、`telnet://`、明文警告、MCP 设备控制台语义；loopback 测试服务器。
+- [ ] ⬜ **CONN-04 串口**：端口枚举/线路参数/数据位校验停止位流控/毫秒时间戳/自动日志/X-YMODEM 联动；跨平台串口层或库选型与测试。
+- [ ] ⬜ **CONN-05 ADB**：`adb` 路径发现、设备检测/无线 connect、`adb shell`、临时 env 脚本清理、失败回退、近似文件列表、流式上传下载、MCP 终端语义。
+- [ ] ⬜ **CONN-06 FTP/FTPS**：显式 TLS 默认、隐式 FTPS、拒绝降级、明文警告、被动模式、独立会话、接入文件面板/双栏/队列/属性；FileZilla 导入；loopback FTP/FTPS 服务测试。
+- [ ] ⬜ **FILE-06（FTP/ADB）**：FTP/ADB 文件面板与传输复用现有 `IFileBackend`/传输队列，明确近似属性与失败边界。
+- [ ] ⬜ **验收**：每个协议有真实或 loopback fixture 连接/终端/文件/断开/错误测试；明文警告/拒绝降级/临时清理/超时/取消；主界面协议选择/新建主机/测试连接可用；文档边界。
+
+#### S6-2 高级通道与长尾评估（W22–W28，约 5–6 人周）
+- [ ] ⬜ **CONN-07 Mosh**：SSH bootstrap/mosh-server 握手、UDP 传输、SSP 预测、locale、关闭清理、无 SFTP/转发/监控边界提示；真实 mosh-server 1.4 loopback 验证。
+- [ ] ⬜ **CONN-09 X11（外置）**：SSH X11 通道请求、会话 cookie 校验替换、X11 服务端自动/仅外置探测、失败降级与主机选项；外置 X server 联调或 headless 验证；内置 X 服务端排 S8。
+- [ ] ⬜ **CONN-10 SSH 浏览器/本地代理**：Chromium 家族探测/临时 profile/SOCKS5 隧道/清理；本地 HTTP 代理反向暴露到远端回环/环境变量与 Docker 配置恢复/自动停止/MCP `local_proxy_*` 工具；UI 面板与安全边界。
+- [ ] ⬜ **AI-03（第二批）**：`rzsz_upload`/`rzsz_download`/`rzsz_status`、`local_proxy_status/start/stop/test` 工具与审批/可见终端限制/超时。
+- [ ] ⬜ **CONN-08 评估**：ET `etterminal` 协议与真实服务器评估报告；如投入可控则实现，否则记录有据差异与替代方案（在 S8 决策）。
+- [x] ✅ **已完成前置（CONN-12 部分）**：主机列表/搜索/新建编辑删除/批量删除/批量移动分组/分组/标签/备注/颜色图标/协议端口用户认证字段/SSH Config 同步/工作区模板引用已落地。
+- [ ] ⬜ **CONN-12（剩余）**：主机管理细节（标签筛选 chips、批量编辑、隐私掩码、按协议筛选、排序/最近使用、连接共享设置、密码列导入边界）。
+- [ ] ⬜ **验收**：Mosh/SSH 浏览器/本地代理/X11 外置各自有真实/loopback 验证与失败路径；本地代理恢复命令与 Docker 配置测试；MCP 工具接入；性能/安全测试。
+
+**S6 出口门**：SSH 认证/agent/连接复用/转发收尾；Telnet/串口/ADB/FTP/FTPS 可用且文件面板打通；Mosh/本地代理/SSH 浏览器/X11 外置可用；ET 有决策；保险库/OTP/自动填充管理收口；文档与测试更新。
+
+### 3.6 S7：远程桌面（Spike W8–W10；实现 W22–W38，可并行）
+
+**目标**：交付统一远程桌面框架与 VNC/RDP/SPICE，覆盖证书固定、SSH 隧道、剪贴板/文件接收、音频/共享文件夹/多显示器按边界，并接入 AI/MCP。
+
+#### S7-0 RDP 路线 spike（W8–W10，约 2–3 人周）
+- [ ] ⬜ **DESK-01**：完成免费/开源许可、三平台构建/分发、包体/启动/内存、TLS/NLA/CredSSP/NTLMv2/SPNEGO/MIC、证书固定、RDPGFX/ClearCodec/RemoteFX/AVC420/AVC444/系统解码、fast-path/ZGFX/MPPC、显示通道 resize/DPI/多显示器、CLIPRDR 文本/图片/文件、rdpsnd 音频/麦克风、RDPDR 共享文件夹、键盘映射/Alternate shell、SSH 隧道、连接结束策略的评估；最小 PoC（至少 TLS+NLA+基本图形/输入）与 ADR 评审；明确支持/不支持边界。
+
+#### S7-1 框架与 VNC（W22–W28，约 6–8 人周）
+- [ ] ⬜ **DESK-02 统一框架**：桌面会话接口/标签模型/缩放适应·100%·平移/全屏浮动栏停靠/焦点捕获释放/只读/纯画面/剪贴板同步策略/文件与图片接收确认/RTT 状态/重连/证书存储/SSH 隧道/隐藏标签停流/IME/指针滚轮键盘/剪贴板反转与安全提示。
+- [ ] ⬜ **DESK-03 VNC**：RFB 3.3/3.7/3.8、None/VNC Auth/RealVNC RA2（RSA-AES）、Raw/CopyRect/RRE/Hextile/ZRLE、扩展桌面尺寸/显示器选择、文本剪贴板、只读、SSH 隧道、证书 pin、`vnc://`、真实服务互操作（TigerVNC/RealVNC 或 fixture）与边界文档。
+
+#### S7-2 RDP（W24–W36，约 10–14 人周）
+- [ ] ⬜ **DESK-04**：按 spike 结论实现完整 RDP 能力（TLS/NLA/CredSSP/证书 pin、图形管线/编码/解码、显示大小/DPI/多显示器、剪贴板文本/图片/文件接收确认、音频/麦克风、RDPDR 共享文件夹、Mac 键位映射、Alternate shell、`rdp://` 参数 shell/width/height/resolution/size、连接结束/服务器登出不自动重连、SSH 隧道、质量/带宽设置）；真实 Windows/xrdp 互操作与模糊/恢复测试。
+- [ ] ⬜ **DESK-07**：主机编辑器桌面字段（质量/缩放/音频/共享文件夹/Alternate shell/只读/剪贴板/分辨率）；URL scheme（`rdp://`/`rdp+ssh://`/`vnc://`/`vnc+ssh://`/JMS 如适用）与协议注册；桌面证书记录/备份/同步边界。
+
+#### S7-3 SPICE 与 AI 桌面工具（W30–W38，约 5–7 人周）
+- [ ] ⬜ **DESK-05 SPICE**：QEMU 5930/TLS 证书 pin、QXL 显示解码（QUIC/LZ/GLZ/LZ4/JPEG）、指针/键盘/光标、剪贴板/resize（vdagent）、ticket 密码、SSH 隧道、`spice:` 条目与边界；真实/loopback 验证。
+- [ ] ⬜ **DESK-06 桌面 AI/MCP**：`desktop_screenshot`/`desktop_act`（千分比坐标、动作序列、按键释放、停止/超时、风险审批、外部 MCP 屏幕共享同意）、与 UI 浮层/Host 授权集成测试。
+- [ ] ⬜ **AI-03（desktop 部分）**：工具注册/审批/审计/输出边界；与统一框架/会话生命周期一致。
+
+#### S7 出口门
+- RDP spike ADR 评审通过；统一框架 + VNC + RDP 核心通过真实服务器互操作（至少覆盖 NLA、图形、输入、剪贴板、SSH 隧道）；SPICE/桌面工具完成或按边界交付；证书固定/只读/剪贴板/文件确认/焦点键盘安全测试；性能/隐藏标签不拉流/断线恢复测试；边界文档写入 `features.md`。
+
+### 3.7 S8：平台发布、Web 与终验（W34+）
+
+**目标**：完成正式发布能力、Web/relay 浏览器版、平台特性和长尾收口，达成“所有 gap 关闭或有据差异”。
+
+#### S8-0 发布闭环（约 3–5 人周）
+- [x] ✅ **已完成前置（PLAT-01 部分）**：三平台自包含打包脚本/RID 产物与 SHA256、GitHub Actions CI/Release、`attoy://`/`.xsh` 协议注册脚本、GitHub Releases 更新检查（stable/beta/自动检查/手动检查）、便携数据目录解析已落地。
+- [ ] ⬜ **PLAT-01（剩余）**：Apple 签名/公证、Windows 签名、Inno Setup 实编、Linux deb/rpm/AppImage 产物稳定；Homebrew cask/Scoop 清单；Velopack 或自更新器原地/差分升级与便携版数据保留；更新管理/更新日志/版本说明；三平台安装/升级/卸载/冒烟回归；CI 发布 secrets 与产物校验。
+
+#### S8-1 平台与安全长尾（约 5–7 人周）
+- [ ] ⬜ **SEC-01**：Touch ID/Windows Hello 解锁/失败回退/全窗口应用锁覆盖/独立窗口锁状态。
+- [x] ✅ **已完成前置（PLAT-02 部分）**：单实例/多窗口/窗口状态记忆/关闭到托盘/托盘菜单/三平台全局热键/系统通知/URL Scheme/`.xsh`/外部启动参数（`--dir`/`--local-shell`/`--command`/`--reuse-window`）已落地。
+- [ ] ⬜ **PLAT-02（剩余）**：WSL 完整文件集成/路径映射、系统代理跟随/本地终端代理、三平台真机 IME 验证（含 Windows 拼音、macOS、Linux）、Wayland/X11/托盘/通知点击聚焦/文件管理器集成细节。
+- [ ] ⬜ **CONN-08 ET**：按 S6 评估结论实现或记录有据差异/替代方案。
+- [ ] ⬜ **CONN-09（内置 X 服务端）**：核心/SHAPE/RENDER/XKEYBOARD/EWMH/XIM 与窗口呈现；按资源与真实需求评审后实施。
+- [x] ✅ **已完成前置（WB-07/PLAT-04 部分）**：基础无障碍节点与输入法预编辑/候选位置、三语资源框架与 key 一致性测试、Headless UI 冒烟、3 条性能基线、协议 fixture 与模糊语料基础已落地。
+- [ ] ⬜ **WB-07（完整无障碍）/PLAT-04（剩余）**：Automation 全角色/状态/高对比/缩放/键盘导航三平台验证；全量 i18n 清扫与 en/zh-CN/zh-TW 一致性；性能/内存/启动/终端/SFTP/转发/远程桌面基准；fuzz/协议夹具扩展；Windows CI 夹具或明确手工清单。
+
+#### S8-2 Web/relay 与 Docker（约 10–15 人周，可与 S8-0/1 并行）
+- [ ] ⬜ **PLAT-03**：ASP.NET Core relay（静态页面 + WebSocket/HTTP 会话代理 + `/sync` 同步 relay/数据目录）；浏览器前端（先 SSH 终端 + SFTP 文件 + 监控/AI 最小闭环）；`MOTTY_PASSWORD`/`MOTTY_SECURE_COOKIES`/TLS 反代/登录会话安全/容器 `/data` 卷；Docker linux/amd64+arm64；Web 能力边界文档（不含本机文件功能/桌面专属功能/MCP 限制等）；真实浏览器/容器冒烟与安全测试。
+
+#### S8-3 终验与收口（约 2–3 人周）
+- [ ] 全量回归：默认/夹具/三平台 CI/打包冒烟；性能基线对比；安全威胁模型/审批绕过/MCP/桌面/同步/备份；文档与路线图全部勾选与证据；无占位页/假按钮/死设置；发布候选与发布说明。
+
+**S8 出口门**：三平台签名安装包与原地升级验证；Web/Docker 最小闭环可用且边界文档完整；所有 gap 矩阵行状态为完成或有 ADR 记录的有据差异；性能/安全/无障碍/国际化终验通过；`docs/features.md` 与 README 快照更新。
+
+### 3.8 并行工程轨（贯穿 S4–S8）
+
+| 工程轨 | 内容 | 门禁 |
+| --- | --- | --- |
+| 质量与测试 | 每任务单测 + VM/Headless + 集成/fixture；终端/协议/解析器 fuzz；gated 稳定性；Headless 视觉回归；性能基准扩展 | 每批默认+夹具全绿；新协议/解析器必须有 fuzz/边界；失败测试注释/日志保留 |
+| 架构与文档 | VM 拆分、组合根/后台任务/事件总线、新域独立项目、ADR、能力矩阵/路线图状态、README/features/architecture/testing 同步 | 新域先定 ADR/接口；PR/提交写明 gap ID、测试命令、边界；未实现入口不暴露 |
+| i18n/无障碍 | 资源键 en/zh-CN/zh-TW、硬编码清理、Automation 名称/焦点/键盘/高对比/缩放 | 新改 UI 100% 资源化 + Automation；S8 做终验 |
+| 安全与隐私 | 威胁模型、凭据/备份/同步加密、MCP/AI 审批绕过测试、远程命令固定文本、诊断/日志脱敏、SBOM/许可 | 每个凭据/网络/工具入口安全评审；默认最小权限；审计 fail-closed |
+| 发布与平台 | 自包含包/签名/CI/更新/包管理器/真机验证 | 每阶段产出自包含包并冒烟；发布前完成签名/安装/升级回归 |
+
+---
+
+## 4. 立即启动清单（未来两周）
+
+按优先级可直接开工：
+
+1. 将本路线图加入 [`docs/README.md`](README.md) 索引；确认 `features.md` 为当前状态唯一事实源，路线图只做计划/勾选。
+2. 复跑基线并记录：`dotnet build Attoy.slnx --nologo`、默认测试 508/29/537、夹具测试；把结果写入 `testing.md`。
+3. 冻结 3 份 ADR：ADR-004 远程桌面/协议后端（含 S7-0 RDP spike 提纲）、ADR-005 笔记模型与同步合并、ADR-006 协议后端抽象/固定命令安全模式；同步更新 `adr/README.md`。
+4. 启动 S4-0 架构拆分：先拆 `MainWindowViewModel`（Navigation/Commands/SessionLifecycle/Dialog 协调）与 `SettingsPageViewModel` 分类子 VM，保持 537 测试全绿。
+5. ✅ 已完成首批：移除未接线的 `terminal_ligatures_off`；新增 `file_preview_limit_mb`（设置页/搜索/编辑器路径/测试）并保留本地保存权限；后续继续执行“新设置必须带运行路径与测试”检查清单。
+6. 启动 S4-3 FILE-01 语法高亮最小闭环：语言检测/状态栏选择/虚拟化行渲染/C#/JSON/XML/Markdown 测试；与现有折叠/行号/当前行高亮兼容。
+7. 启动 S4-1 WB-04 主题编辑器数据模型与 Headless 预览原型（界面色 + ANSI 16 色 + 保存/应用/重置）。
+8. 启动 S4-2 TERM-01 的 PowerShell C/D 边界与 SSH PowerShell 集成设计；同时建立 Windows/真机验证清单。
+9. 启动 S7-0 RDP spike：收集 FreeRDP C ABI/许可/三平台构建资料，搭最小 PoC 分支/原型，W10 前产出结论。
+10. 在 S4-0 完成 Headless 视觉基线/性能基线首批扩展（启动、编辑大文件、SFTP 小文件/转发吞吐/内存），并把 S5 笔记/服务器工具接口契约评审排入日程。
+
+---
+
+## 5. 工作量、验收与维护
+
+### 5.1 工作量估算假设
+
+- 按 2 名主力开发 + 0.5–1 名测试/工程并行估算（与路线图时间窗口一致）；若只有 1 名开发串行推进，总日历约延长 1.5–2 倍。
+- 人周为相对估算，含测试/文档/评审，不含外部签名/公证等待、第三方协议库问题与真机采购等待。
+- 每阶段可按实际代码复核裁剪/重排；S4–S8 合计约 100–133 人周（含 RDP spike）。
+
+| 阶段 | 相对人周 | 主要不确定性 |
+| --- | ---: | --- |
+| S4 | 22–27 | 主题/停靠/编辑器语法高亮/导入器工作量；i18n 清扫范围 |
+| S5 | 19–24 | 笔记完整度、容器/Windows 监控、CNB 协议、MCP 权限矩阵 |
+| S6 | 16–20 | 串口/ADB/FTP 跨平台库与夹具、X11/SSH 浏览器、登录自动菜单 |
+| S7 | 23–32 | RDP 路线（FreeRDP 嵌入 vs 自研）、真实服务器互操作、SPICE 解码 |
+| S8 | 20–30 | Web/relay 前端与安全、签名/公证外部凭据、内置 X11/无障碍 |
+
+### 5.2 验收口径与文档维护
+
+- **单任务 DoD**：用户入口可见且真实可用（无占位/假按钮）；后端/远程命令满足固定文本/参数校验/超时/取消/权限/审计；单测 + VM/Headless + 必要集成/fixture 通过；不泄露秘密到日志/诊断/审计/备份/同步；新增/改 UI 有 en/zh-CN/zh-TW 资源键与无障碍名称；性能不退化；`features.md`/`architecture.md`/`testing.md`/本路线图状态与证据更新。
+- **阶段门禁**：每阶段结束跑 `dotnet build`（0 警告）、默认测试、夹具测试（macOS/Linux）、相关打包冒烟；更新 `README.md` 快照数字；在路线图对应任务勾选并给出提交/测试证据。
+- **状态管理**：本文件是滚动计划；已完成任务改为 `[x]` 并在阶段末尾附“完成记录（日期/提交/测试/边界）”；需求变化时同步更新对应 gap ID 与阶段，不在未评审情况下删除已承诺能力。
+- **与 `features.md` 的关系**：`features.md` 只描述当前已实现与明确边界；本文件中的未完成项不得出现在 `features.md` 的“已实现”，完成后再迁移记录。
+
+### 5.3 参考与源码锚点
+
+| 领域 | Attoy 锚点 | Motty 对照 |
+| --- | --- | --- |
+| 入口/服务组装 | `src/Attoy.App/Program.cs`、`Services/AppServices.cs`、`ViewModels/MainWindowViewModel.cs` | `cmd/motty`、`internal/workbench` |
+| 终端/Shell | `src/Attoy.Terminal/TerminalEmulator.cs`、`Controls/TerminalControl.cs`、`Protocols.Local/ShellIntegration.cs`、`Protocols.Ssh/RemoteShellIntegration.cs`、`ViewModels/TerminalWorkspaceViewModel.cs` | `internal/term`、`internal/workbench/terminal*.go`、`internal/zmodem`、`trzsz`、`xymodem`、`internal/localshell` |
+| 主机/SSH/协议 | `src/Attoy.Protocols.Ssh/TmdsSshSession.cs`、`Protocols.Ssh/ScpClient.cs`、`Core/Hosts/HostModels.cs`、`Services/SshConnectionFactory.cs` | `internal/sshconn`、`sftpclient`、`scpclient`、`telnet`、`serial`、`adb`、`mosh`、`et`、`ftpclient`、`x11` |
+| 文件/编辑器 | `ViewModels/FilePanelViewModel.cs`、`FileBrowserViewModel.cs`、`FileEditorViewModel.cs`、`Services/FileBackends.cs`、`EditorTextOperations.cs`、`TextFileCodec.cs` | `internal/workbench/sftp*.go`、`editor.go`、`file_*.go`、`internal/filecontent` |
+| 安全/同步 | `src/Attoy.Security/VaultStore.cs`、`AppLockService.cs`、`App/Services/SudoFileBackend.cs`、`src/Attoy.Sync/*`、`src/Attoy.Infrastructure/Storage/ConfigStore.cs` | `internal/vault`、`autofill`、`otp`、`backup`、`cloudsync`、`webdav`、`s3`、`gist`、`repofile`、`gitsmart` |
+| AI/MCP | `src/Attoy.Ai/*`、`App/Services/Ai*.cs`、`src/Attoy.Mcp/*`、`App/Services/McpServerHost.cs`、`McpCli.cs` | `internal/ai/*`、`internal/workbench/agent_*.go`、`ai_mcp_*.go` |
+| 监控/远程工具 | `src/Attoy.Remote/*`、`ViewModels/RemoteStatsViewModel.cs`、`RemoteProcessesViewModel.cs` | `internal/remotestats`、`remotetools`、`monitoring`、`workbench/remote_*.go` |
+| 笔记/远程桌面/平台 | 当前无实现（规划新增 `src/Attoy.Notes`、`src/Attoy.Desktop` 或等价模块）；平台脚本 `scripts/package.sh`、`.github/workflows` | `internal/workbench/notes*.go`、`internal/desktop`、`internal/rfb`、`internal/rdpcore`、`internal/spice`、`internal/websession`、`web/`、`docker/` |
+| Motty 参考文档 | — | `README.zh-CN.md`、`docs/*.md`、`website/content/docs/**/*.zh.mdx`、`docs/releases/0.5.x.md` |
+
+---
+
+## 6. 执行记录
+
+> 在每阶段完成后追加：日期、提交、完成项、测试命令与结果、遗留边界/有据差异。
+
+### 2026-12-27 基线审计（未开始实现）
+
+- 审计基线与差距矩阵建立；`dotnet build` 0 警告、默认测试 508 通过/29 跳过/537 总计（夹具 536 通过/1 跳过/537）；代码规模 79,784 行；`features.md` 与 Motty 0.5.5 对照完成。
+- 已按 2026-12-27 基线代码/文档/测试证据添加勾选标记：0.4 已完成基线 12 项 + 阶段内已完成前置子项，均使用 `- [x] ✅`；S4–S8 尚未完成的差距项保持 `- [ ] ⬜`。
+- 待开始：S4-0 剩余工程基线、S4-1 工作台/主题、S4-2 终端生产力、S4-3 编辑器/AI/导入、S4-4 安全文档、S7-0 RDP spike。
+
+### 2026-12-27 开发批次 1（S4-0 文档/死设置清理 + S4-3 FILE-04 部分）
+
+- 新增 ADR-004（远程桌面协议后端框架与 RDP spike 计划）、ADR-005（笔记模型/版本合并/同步）、ADR-006（协议后端抽象与固定命令安全模式），更新 `docs/adr/README.md` 状态为“规划”。
+- 清理未接线设置 `terminal_ligatures_off`；新增共享设置 `file_preview_limit_mb`（Integer 0–10240，默认 20MB，0 不限），设置页“文件传输”可编辑、参与搜索/分类恢复默认，并接入 `MainWindowViewModel` 文件面板与 `EditorWorkspaceViewModel` 加载路径。
+- 编辑器本地保存保留 Unix 文件权限（0600 等）；新增 `tests/Attoy.Tests/App/S40EditorPreviewLimitTests.cs` 5 项测试。
+- 验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 508 通过/29 跳过/537；e2esshd 夹具 536 通过/1 跳过/537；同步更新 `README.md`/`docs/architecture.md`/`docs/features.md`/`docs/testing.md` 快照数字。
+- 未改动 S4-0 剩余架构拆分/威胁模型/SBOM 与 S4-1/S4-2 等后续任务。
