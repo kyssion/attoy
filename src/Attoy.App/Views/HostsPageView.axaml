@@ -197,6 +197,16 @@
               <TextBox Width="340" Text="{Binding LoginCommand, Mode=TwoWay}" PlaceholderText="例如：cd /srv/app（可选）" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="登录步骤" Width="120" VerticalAlignment="Top" Margin="0,4,0,0" />
+              <StackPanel Width="340" Spacing="4">
+                <TextBox Text="{Binding LoginStepsText, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
+                         MinHeight="64" MaxHeight="120"
+                         PlaceholderText="每行：提示文本 => 发送内容（例如 Password: => {password}）" />
+                <TextBlock Text="按顺序匹配提示并发送；{password} 使用登录后凭据，不写入主机配置。"
+                           FontSize="10" Opacity="0.55" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
               <TextBlock Text="跳板/路由" Width="120" VerticalAlignment="Center" />
               <ComboBox Width="340" ItemsSource="{Binding JumpOptions}" SelectedItem="{Binding SelectedJump, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>

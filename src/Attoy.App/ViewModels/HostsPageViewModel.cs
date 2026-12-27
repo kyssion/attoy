@@ -138,6 +138,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private string _identityFile = string.Empty;
     [ObservableProperty] private string _startFolder = string.Empty;
     [ObservableProperty] private string _loginCommand = string.Empty;
+    [ObservableProperty] private string _loginStepsText = string.Empty;
     [ObservableProperty] private bool _x11Forwarding;
     [ObservableProperty] private bool _agentForwarding;
     [ObservableProperty] private bool _allowMcpConnect;
@@ -326,6 +327,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         IdentityFile = string.Empty;
         StartFolder = string.Empty;
         LoginCommand = string.Empty;
+        LoginStepsText = string.Empty;
         X11Forwarding = false;
         AgentForwarding = false;
         AllowMcpConnect = false;
@@ -354,6 +356,16 @@ public sealed partial class HostsPageViewModel : PageViewModel
         try
         {
             environment = ParseEnvironment(EnvironmentText);
+        }
+        catch (FormatException ex)
+        {
+            ErrorMessage = ex.Message;
+            return;
+        }
+        IReadOnlyList<HostLoginStep> loginSteps;
+        try
+        {
+            loginSteps = ParseLoginSteps(LoginStepsText);
         }
         catch (FormatException ex)
         {
@@ -396,6 +408,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
             IdentityFile = NullIfEmpty(IdentityFile),
             StartFolder = NullIfEmpty(StartFolder),
             LoginCommand = NullIfEmpty(LoginCommand),
+            LoginSteps = loginSteps,
             X11Forwarding = X11Forwarding,
             AgentForwarding = AgentForwarding,
             AllowMcpConnect = AllowMcpConnect,
@@ -806,6 +819,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         IdentityFile = host.IdentityFile ?? string.Empty;
         StartFolder = host.StartFolder ?? string.Empty;
         LoginCommand = host.LoginCommand ?? string.Empty;
+        LoginStepsText = FormatLoginSteps(host.LoginSteps);
         X11Forwarding = host.X11Forwarding;
         AgentForwarding = host.AgentForwarding;
         AllowMcpConnect = host.AllowMcpConnect;
@@ -826,6 +840,34 @@ public sealed partial class HostsPageViewModel : PageViewModel
         _loadingEditor = false;
         RefreshEditorOptions(host.Id, host.JumpHostId, host.ProxyProfileId, host.CredentialId, host.LoginCredentialId);
     }
+
+    /// <summary>Parses one "expect => send" login step per line; blank and # comment lines are ignored.</summary>
+    public static IReadOnlyList<HostLoginStep> ParseLoginSteps(string? text)
+    {
+        var result = new List<HostLoginStep>();
+        if (string.IsNullOrWhiteSpace(text)) return result;
+        var lineNumber = 0;
+        foreach (var rawLine in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            lineNumber++;
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var separator = line.IndexOf("=>", StringComparison.Ordinal);
+            if (separator < 0)
+                throw new FormatException($"登录步骤第 {lineNumber} 行格式应为 expect => send。");
+            var expect = line[..separator].Trim();
+            var send = line[(separator + 2)..].Trim();
+            if (expect.Length == 0)
+                throw new FormatException($"登录步骤第 {lineNumber} 行缺少期望文本。");
+            if (send.Length == 0)
+                throw new FormatException($"登录步骤第 {lineNumber} 行缺少发送内容。");
+            result.Add(new HostLoginStep(expect, send));
+        }
+        return result;
+    }
+
+    public static string FormatLoginSteps(IReadOnlyList<HostLoginStep>? steps) =>
+        string.Join(Environment.NewLine, (steps ?? []).Select(step => $"{step.Expect} => {step.Send}"));
 
     /// <summary>Parses the "KEY=VALUE" per-line environment editor (blank lines ignored).</summary>
     public static Dictionary<string, string> ParseEnvironment(string? text)

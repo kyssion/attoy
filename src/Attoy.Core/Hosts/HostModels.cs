@@ -36,6 +36,9 @@ public enum HostAuthMethod
     KerberosGssapi,
 }
 
+/// <summary>One ordered expect/send automation step after the shell starts. Send may contain {password}.</summary>
+public sealed record HostLoginStep(string Expect, string Send);
+
 /// <summary>
 /// A saved connection target. Secrets are never stored in the host record:
 /// <see cref="CredentialId"/> and <see cref="LoginCredentialId"/> reference vault entries.
@@ -69,6 +72,7 @@ public sealed record Host
     public string? StartFolder { get; init; }
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
     public string? LoginCommand { get; init; }
+    public IReadOnlyList<HostLoginStep> LoginSteps { get; init; } = [];
     public string? Encoding { get; init; }
     public int? KeepAliveSeconds { get; init; }
     public int? KeepAliveCountMax { get; init; }
@@ -145,6 +149,9 @@ public static class HostValidator
     public const int MaxGroupLength = 1024;
     public const int MaxTagLength = 64;
     public const int MaxTags = 64;
+    public const int MaxLoginSteps = 32;
+    public const int MaxLoginStepExpectLength = 256;
+    public const int MaxLoginStepSendLength = 1024;
 
     public static IReadOnlyList<string> Validate(Host host)
     {
@@ -221,6 +228,25 @@ public static class HostValidator
                 errors.Add("登录后命令包含无效控制字符");
         }
 
+        if (host.LoginSteps is null) errors.Add("登录步骤不能为空值");
+        else
+        {
+            if (host.LoginSteps.Count > MaxLoginSteps) errors.Add($"登录步骤最多允许 {MaxLoginSteps} 条");
+            foreach (var step in host.LoginSteps)
+            {
+                if (step is null) { errors.Add("登录步骤不能包含空项"); continue; }
+                var expect = step.Expect ?? string.Empty;
+                var send = step.Send ?? string.Empty;
+                if (expect.Trim().Length == 0) errors.Add("登录步骤的期望文本不能为空");
+                else if (expect.Length > MaxLoginStepExpectLength)
+                    errors.Add($"登录步骤期望文本不能超过 {MaxLoginStepExpectLength} 个字符");
+                if (HasControl(expect)) errors.Add("登录步骤期望文本不能包含控制字符");
+                if (send.Length > MaxLoginStepSendLength)
+                    errors.Add($"登录步骤发送内容不能超过 {MaxLoginStepSendLength} 个字符");
+                if (HasControl(send)) errors.Add("登录步骤发送内容不能包含控制字符");
+            }
+        }
+
         if (host.IdentityFile is not null && (host.IdentityFile.Length > 4096 || HasControl(host.IdentityFile)))
             errors.Add("私钥文件路径无效");
         if (host.StartFolder is not null && (host.StartFolder.Length > 4096 || HasControl(host.StartFolder)))
@@ -258,6 +284,8 @@ public static class HostValidator
             Group = NormalizeGroup(host.Group),
             Notes = host.Notes ?? string.Empty,
             Tags = tags,
+            LoginSteps = (host.LoginSteps ?? []).Select(step => new HostLoginStep(
+                (step.Expect ?? string.Empty).Trim(), (step.Send ?? string.Empty).Trim())).ToList(),
             Environment = new Dictionary<string, string>(host.Environment ?? new Dictionary<string, string>(), StringComparer.Ordinal),
         };
     }

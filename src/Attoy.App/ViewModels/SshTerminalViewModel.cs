@@ -16,6 +16,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     private readonly List<string> _stageTimings = [];
     private readonly string? _loginPassword;
     private bool _loginPromptAnswered;
+    private LoginStepRunner? _loginSteps;
     private Stopwatch? _connectStopwatch;
     private DateTimeOffset _connectedAt;
     private TmdsSshSession _session;
@@ -107,6 +108,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         sb.AppendLine("AutoReconnect: " + _options.AutoReconnect);
         sb.AppendLine("StartFolder: " + (_host.StartFolder ?? string.Empty));
         sb.AppendLine("LoginCommand: " + (_host.LoginCommand ?? string.Empty));
+        sb.AppendLine("LoginSteps: " + (_host.LoginSteps?.Count ?? 0));
         sb.AppendLine("ShellIntegration: " + IsShellIntegrationActive);
         if (!string.IsNullOrEmpty(ShellIntegrationProbeResult)) sb.AppendLine("ShellIntegrationProbe: " + ShellIntegrationProbeResult);
         sb.AppendLine("ProxyCommand: " + (_host.ProxyCommand ?? string.Empty));
@@ -137,6 +139,9 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             await ResetSessionAsync();
         _isConnecting = true;
         _loginPromptAnswered = false;
+        _loginSteps = _host.LoginSteps is { Count: > 0 } loginSteps
+            ? new LoginStepRunner(loginSteps, _loginPassword)
+            : null;
         _connectStopwatch = Stopwatch.StartNew();
         lock (_stageTimings) _stageTimings.Clear();
         ConnectionDuration = null;
@@ -380,7 +385,15 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 var read = await shell.ReadAsync(buffer, cancellationToken);
                 if (read <= 0) break;
                 var chunk = _encoding.ToEmulator(buffer.AsSpan(0, read));
-                MaybeAnswerLoginPrompt(shell, Encoding.UTF8.GetString(chunk));
+                var text = Encoding.UTF8.GetString(chunk);
+                if (_loginSteps is not null)
+                {
+                    if (_loginSteps.Feed(text) is { } stepAction) ApplyLoginStep(shell, stepAction);
+                }
+                else
+                {
+                    MaybeAnswerLoginPrompt(shell, text);
+                }
                 Post(() => FeedAndRedraw(chunk));
             }
             if (ReferenceEquals(_shell, shell))
@@ -435,6 +448,25 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             ReportStage("已使用登录后凭据自动应答提示。");
         }
         catch (Exception) { }
+    }
+
+    private void ApplyLoginStep(SshShell shell, LoginStepAction action)
+    {
+        if (!action.HasSend)
+        {
+            ReportStage(action.Message);
+            return;
+        }
+        try
+        {
+            var payload = _encoding.EncodeText(action.Send + "\r");
+            _ = shell.WriteAsync(payload, CancellationToken.None).AsTask();
+            ReportStage(action.Message);
+        }
+        catch (Exception ex)
+        {
+            ReportStage("自动应答登录步骤失败：" + ex.Message);
+        }
     }
 
     private bool ShouldAutoReconnect() => !_closed && !_isConnecting && _options.AutoReconnect;
