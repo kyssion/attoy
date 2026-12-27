@@ -863,20 +863,49 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
     }
 
-    public async Task RenameSelectedAsync(string newName)
+    [ObservableProperty] private bool _hasRenameConflict;
+
+    public async Task<bool> RenameSelectedAsync(string newName, bool overwrite = false)
     {
-        if (SelectedEntry is not { } item || string.IsNullOrWhiteSpace(newName)) return;
+        if (SelectedEntry is not { } item || string.IsNullOrWhiteSpace(newName)) return false;
+        var trimmed = newName.Trim();
+        HasRenameConflict = false;
+        if (string.Equals(trimmed, item.Name, StringComparison.Ordinal))
+        {
+            ClearError();
+            StatusMessage = "名称未变，未执行重命名。";
+            return false;
+        }
         try
         {
             ClearError();
-            await Backend.RenameAsync(item.Entry.FullPath, newName.Trim());
-            StatusMessage = $"已重命名：{item.Name} → {newName.Trim()}";
+            var target = Backend.Combine(Backend.Parent(item.Entry.FullPath), trimmed);
+            if (!overwrite && await Backend.ExistsAsync(target))
+            {
+                HasRenameConflict = true;
+                ErrorMessage = $"重命名冲突：目标「{trimmed}」已存在。";
+                StatusMessage = string.Empty;
+                return false;
+            }
+            await Backend.RenameAsync(item.Entry.FullPath, trimmed, overwrite);
+            HasRenameConflict = false;
+            StatusMessage = $"已重命名：{item.Name} → {trimmed}";
             await RefreshCoreAsync();
+            return true;
         }
         catch (Exception ex)
         {
+            HasRenameConflict = false;
             SetError("重命名失败：" + ex.Message, ex, item.Entry.FullPath);
+            return false;
         }
+    }
+
+    public void CancelRenameConflict()
+    {
+        HasRenameConflict = false;
+        ClearError();
+        StatusMessage = "已取消重命名。";
     }
 
     public async Task ChangePermissionsAsync(string mode)

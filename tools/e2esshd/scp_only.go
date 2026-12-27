@@ -24,6 +24,8 @@ import (
 var (
 	quotedWord   = `'(?:[^']|'\\'')*'`
 	renameShape  = regexp.MustCompile(`^if \[ -e (` + quotedWord + `) \] \|\| \[ -L (` + quotedWord + `) \]; then echo "rename: destination exists" >&2; exit 1; fi; mv -- (` + quotedWord + `) (` + quotedWord + `)$`)
+	renameOverwriteShape = regexp.MustCompile(
+		`^if \[ -e (` + quotedWord + `) \] \|\| \[ -L (` + quotedWord + `) \]; then if \[ -d (` + quotedWord + `) \]; then echo "rename: destination is a directory" >&2; exit 1; fi; if \[ -d (` + quotedWord + `) \] && \[ ! -L (` + quotedWord + `) \]; then echo "rename: directory overwrite not supported" >&2; exit 1; fi; rm -f -- (` + quotedWord + `) \|\| exit 1; fi; mv -- (` + quotedWord + `) (` + quotedWord + `)$`)
 	plainWord    = regexp.MustCompile(`^[A-Za-z0-9_=+%.,:/@-]+$`)
 	listAltSplit = " || "
 )
@@ -124,6 +126,35 @@ func scpCommand(root, command string) ([][]string, bool) {
 		}
 		if _, err := os.Lstat(target); err == nil {
 			return [][]string{{"sh", "-c", `echo "rename: destination exists" >&2; exit 1`}}, true
+		}
+		return [][]string{{"mv", "--", source, target}}, true
+	}
+	if match := renameOverwriteShape.FindStringSubmatch(command); match != nil {
+		targetRaw := unquote(match[1])
+		for _, index := range []int{2, 3, 6, 8} {
+			if unquote(match[index]) != targetRaw {
+				return nil, false
+			}
+		}
+		sourceRaw := unquote(match[7])
+		for _, index := range []int{4, 5} {
+			if unquote(match[index]) != sourceRaw {
+				return nil, false
+			}
+		}
+		source, ok := within(root, sourceRaw)
+		target, ok2 := within(root, targetRaw)
+		if !ok || !ok2 {
+			return nil, false
+		}
+		if _, err := os.Lstat(target); err == nil {
+			if info, err := os.Stat(target); err == nil && info.IsDir() {
+				return [][]string{{"sh", "-c", `echo "rename: destination is a directory" >&2; exit 1`}}, true
+			}
+			if info, err := os.Lstat(source); err == nil && info.IsDir() {
+				return [][]string{{"sh", "-c", `echo "rename: directory overwrite not supported" >&2; exit 1`}}, true
+			}
+			return [][]string{{"mv", "-f", "--", source, target}}, true
 		}
 		return [][]string{{"mv", "--", source, target}}, true
 	}

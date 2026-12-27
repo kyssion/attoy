@@ -297,7 +297,17 @@ public partial class FileBrowserView : UserControl
         }
         var dialog = new TextInputDialog("重命名为", selected.Name);
         var name = await dialog.ShowDialog<string?>(owner);
-        if (!string.IsNullOrWhiteSpace(name)) await vm.RenameSelectedAsync(name);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        if (await vm.RenameSelectedAsync(name)) return;
+        if (!vm.HasRenameConflict) return;
+        var confirm = new ConfirmDialog(
+            "重命名冲突",
+            $"目标「{name.Trim()}」已存在，是否覆盖？\n覆盖将删除原目标内容。",
+            "覆盖", "取消");
+        if (await confirm.ShowDialog<bool>(owner))
+            await vm.RenameSelectedAsync(name, overwrite: true);
+        else
+            vm.CancelRenameConflict();
     }
 
     private async void OnPermissions(object? sender, RoutedEventArgs e)

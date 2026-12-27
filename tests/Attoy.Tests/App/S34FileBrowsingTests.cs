@@ -331,7 +331,7 @@ public sealed class S34FileBrowsingTests
             Task.FromResult<IReadOnlyList<FileEntry>>(_entries.TryGetValue(Normalize(path), out var entries) ? entries : []);
         public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task RenameAsync(string path, string newName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -362,7 +362,7 @@ public sealed class S34FileBrowsingTests
             if (FailCreateFile) throw new IOException("create denied");
             return _inner.CreateFileAsync(path, cancellationToken);
         }
-        public Task RenameAsync(string path, string newName, CancellationToken cancellationToken = default) => _inner.RenameAsync(path, newName, cancellationToken);
+        public Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default) => _inner.RenameAsync(path, newName, overwrite, cancellationToken);
         public Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default) => _inner.DeleteAsync(entry, cancellationToken);
         public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default) =>
             _inner.UploadAsync(localPath, remotePath, progress, cancellationToken);

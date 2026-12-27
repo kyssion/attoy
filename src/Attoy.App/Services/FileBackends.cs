@@ -29,7 +29,7 @@ public interface IFileBackend
     Task<IReadOnlyList<FileEntry>> ListAsync(string path, CancellationToken cancellationToken = default);
     Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default);
     Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default);
-    Task RenameAsync(string path, string newName, CancellationToken cancellationToken = default);
+    Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default);
     Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default);
     /// <summary>Copies a local source file to the target represented by this backend (local copy or SFTP upload).</summary>
     Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default);
@@ -233,15 +233,26 @@ public sealed class LocalFileBackend : IFileBackend
         return Task.CompletedTask;
     }
 
-    public Task RenameAsync(string path, string newName, CancellationToken cancellationToken = default)
+    public Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(newName) || newName.IndexOfAny(['/', '\\']) >= 0 || newName is "." or "..")
             throw new ArgumentException("名称无效");
-        var target = Combine(Parent(path), newName.Trim());
-        if (File.Exists(target) || Directory.Exists(target))
-            throw new IOException("目标已存在：" + newName);
-        if (!IsSymlink(path) && Directory.Exists(path)) Directory.Move(path, target);
-        else File.Move(path, target);
+        var source = Normalize(path);
+        var trimmed = newName.Trim();
+        var target = Combine(Parent(source), trimmed);
+        if (string.Equals(source, target, StringComparison.Ordinal)) return Task.CompletedTask;
+        if (File.Exists(target) || Directory.Exists(target) || IsSymlink(target))
+        {
+            if (!overwrite) throw new IOException("目标已存在：" + trimmed);
+            if (Directory.Exists(target))
+                throw new IOException("目标目录已存在，无法覆盖：" + trimmed);
+            if (!IsSymlink(source) && Directory.Exists(source))
+                throw new IOException("目录重命名不支持覆盖已有目标：" + trimmed);
+            File.Move(source, target, overwrite: true);
+            return Task.CompletedTask;
+        }
+        if (!IsSymlink(source) && Directory.Exists(source)) Directory.Move(source, target);
+        else File.Move(source, target);
         return Task.CompletedTask;
     }
 
@@ -485,11 +496,28 @@ public sealed class SftpFileBackend : IFileBackend
     public async Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
         await _client.CreateDirectoryAsync(Normalize(path), createParents: true, cancellationToken);
 
-    public async Task RenameAsync(string path, string newName, CancellationToken cancellationToken = default)
+    public async Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(newName) || newName.IndexOfAny(['/', '\\']) >= 0 || newName is "." or "..")
             throw new ArgumentException("名称无效");
-        await _client.RenameAsync(Normalize(path), Combine(Parent(path), newName.Trim()), cancellationToken);
+        var source = Normalize(path);
+        var trimmed = newName.Trim();
+        var parent = Parent(source);
+        var target = Combine(parent, trimmed);
+        if (string.Equals(source, target, StringComparison.Ordinal)) return;
+        var entries = await ListAsync(parent, cancellationToken);
+        var sourceEntry = entries.FirstOrDefault(entry => string.Equals(entry.Name, RemotePath.FileName(source), StringComparison.Ordinal));
+        var targetEntry = entries.FirstOrDefault(entry => string.Equals(entry.Name, RemotePath.FileName(target), StringComparison.Ordinal));
+        if (targetEntry is not null)
+        {
+            if (!overwrite) throw new IOException("目标已存在：" + trimmed);
+            if (targetEntry.Kind == FileEntryKind.Directory)
+                throw new IOException("目标目录已存在，无法覆盖：" + trimmed);
+            if (sourceEntry?.Kind == FileEntryKind.Directory)
+                throw new IOException("目录重命名不支持覆盖已有目标：" + trimmed);
+            await DeleteAsync(targetEntry, cancellationToken);
+        }
+        await _client.RenameAsync(source, target, cancellationToken);
     }
 
     public async Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default)
@@ -722,17 +750,22 @@ public sealed class ScpFileBackend : IFileBackend
         if (exit != 0) throw new IOException("SCP 创建目录失败：" + stderr.Trim());
     }
 
-    public async Task RenameAsync(string path, string newName, CancellationToken cancellationToken = default)
+    public async Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(newName) || newName.IndexOfAny(['/', '\\']) >= 0 || newName is "." or "..")
             throw new ArgumentException("名称无效");
         var source = Normalize(path);
-        var target = Combine(Parent(source), newName.Trim());
+        var trimmed = newName.Trim();
+        var target = Combine(Parent(source), trimmed);
+        if (string.Equals(source, target, StringComparison.Ordinal)) return;
         var s = ScpClient.Quote(source);
         var t = ScpClient.Quote(target);
-        var command = $"if [ -e {t} ] || [ -L {t} ]; then echo \"rename: destination exists\" >&2; exit 1; fi; mv -- {s} {t}";
+        var command = overwrite
+            ? $"if [ -e {t} ] || [ -L {t} ]; then if [ -d {t} ]; then echo \"rename: destination is a directory\" >&2; exit 1; fi; if [ -d {s} ] && [ ! -L {s} ]; then echo \"rename: directory overwrite not supported\" >&2; exit 1; fi; rm -f -- {t} || exit 1; fi; mv -- {s} {t}"
+            : $"if [ -e {t} ] || [ -L {t} ]; then echo \"rename: destination exists\" >&2; exit 1; fi; mv -- {s} {t}";
         var (exit, _, stderr) = await RunAsync(command, cancellationToken);
-        if (exit != 0) throw new IOException("SCP 重命名失败：" + (string.IsNullOrWhiteSpace(stderr) ? $"退出码 {exit}" : stderr.Trim()));
+        if (exit != 0)
+            throw new IOException("SCP 重命名失败：" + (string.IsNullOrWhiteSpace(stderr) ? $"退出码 {exit}" : stderr.Trim()));
     }
 
     public async Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default)
