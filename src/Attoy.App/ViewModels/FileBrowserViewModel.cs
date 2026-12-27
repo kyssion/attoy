@@ -744,17 +744,21 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
     public async Task CreateDirectoryAsync(string name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return;
+        var trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0) return;
+        string? target = null;
         try
         {
+            FileNameValidator.Validate(trimmed, "目录名");
             ClearError();
-            await Backend.CreateDirectoryAsync(Backend.Combine(CurrentPath, name.Trim()));
-            StatusMessage = $"已新建目录：{name.Trim()}";
+            target = Backend.Combine(CurrentPath, trimmed);
+            await Backend.CreateDirectoryAsync(target);
+            StatusMessage = $"已新建目录：{trimmed}";
             await RefreshCoreAsync();
         }
         catch (Exception ex)
         {
-            SetError("新建目录失败：" + ex.Message, ex, Backend.Combine(CurrentPath, name.Trim()));
+            SetError("新建目录失败：" + ex.Message, ex, target ?? CurrentPath);
         }
     }
 
@@ -762,11 +766,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     {
         var trimmed = (name ?? string.Empty).Trim();
         if (trimmed.Length == 0) return;
+        string? target = null;
         try
         {
-            FileArchiveSupport.ValidateEntryName(trimmed, "文件名");
+            FileNameValidator.Validate(trimmed, "文件名");
             ClearError();
-            var target = Backend.Combine(CurrentPath, trimmed);
+            target = Backend.Combine(CurrentPath, trimmed);
             if (await Backend.ExistsAsync(target))
             {
                 SetError("目标已存在：" + trimmed);
@@ -780,7 +785,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            SetError("新建文件失败：" + ex.Message, ex, Backend.Combine(CurrentPath, trimmed));
+            SetError("新建文件失败：" + ex.Message, ex, target ?? CurrentPath);
         }
     }
 
@@ -878,6 +883,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
         try
         {
+            FileNameValidator.Validate(trimmed, "名称");
             ClearError();
             var target = Backend.Combine(Backend.Parent(item.Entry.FullPath), trimmed);
             if (!overwrite && await Backend.ExistsAsync(target))
@@ -907,6 +913,37 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         ClearError();
         StatusMessage = "已取消重命名。";
     }
+
+    public bool CanRevealInFileManager => !Backend.IsRemote;
+
+    public async Task<bool> RevealInFileManagerAsync(string? path = null)
+    {
+        if (Backend.IsRemote)
+        {
+            ClearError();
+            ErrorMessage = "仅本地文件支持在系统文件管理器中显示。";
+            StatusMessage = string.Empty;
+            return false;
+        }
+        var target = path ?? SelectedEntry?.Entry.FullPath ?? CurrentPath;
+        try
+        {
+            ClearError();
+            await FileManagerService.LaunchRevealAsync(target);
+            StatusMessage = path is null && SelectedEntry is not null
+                ? $"已在系统文件管理器中显示：{SelectedEntry.Name}"
+                : $"已打开系统文件管理器：{target}";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SetError("打开系统文件管理器失败：" + ex.Message, ex, target);
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RevealInFileManager() => await RevealInFileManagerAsync();
 
     public async Task ChangePermissionsAsync(string mode)
     {

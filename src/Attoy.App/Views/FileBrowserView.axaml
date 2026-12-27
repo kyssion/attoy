@@ -130,6 +130,9 @@
                 ToolTip.Tip="把所选条目压缩为 tar.gz 或 zip（本地/服务器端完成，缺少远端工具时直接报错）" />
         <Button Content="解压…" Click="OnExtract" FontSize="12" Padding="8,3"
                 ToolTip.Tip="把所选压缩包解压到同目录下的新文件夹（tar.gz/zip）" />
+        <Button Content="系统显示" Command="{Binding RevealInFileManagerCommand}" IsEnabled="{Binding CanRevealInFileManager}"
+                FontSize="12" Padding="8,3"
+                ToolTip.Tip="在当前系统的文件管理器中打开当前目录或显示所选文件（仅本地）" />
       </StackPanel>
     </StackPanel>
     <StackPanel Grid.Row="5" Spacing="2" Margin="0,4,0,0">
