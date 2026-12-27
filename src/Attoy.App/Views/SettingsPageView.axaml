@@ -25,8 +25,6 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <TextBlock Text="{Binding Glyph}" />
                       <TextBlock Text="{Binding Title}" />
-                      <TextBlock Text="未启用" FontSize="10" Opacity="0.55" VerticalAlignment="Center"
-                                 IsVisible="{Binding IsUnavailable}" />
                     </StackPanel>
                   </Button>
                 </DataTemplate>
@@ -540,7 +538,7 @@
             <TextBlock Text="{Binding SyncStatusMessage}" IsVisible="{Binding HasSyncStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
-                       Text="S3-1：WebDAV、S3 兼容存储、GitHub Gist、Gitee、Gitea、GitLab 后端已可用；CNB 后端待补。同步包在客户端加密后上传，凭据只保存在本机保险库。" />
+                       Text="WebDAV、S3 兼容存储、GitHub Gist、Gitee、Gitea、GitLab 后端已可用；CNB 后端尚未实现。同步包在客户端加密后上传，凭据只保存在本机保险库。" />
           </StackPanel>
         </Border>
         <Border IsVisible="{Binding IsAiCategory}" CornerRadius="10" Padding="18"

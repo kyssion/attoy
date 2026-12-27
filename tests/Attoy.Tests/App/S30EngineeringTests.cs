@@ -16,7 +16,7 @@ namespace Attoy.Tests.App;
 public sealed class LocalizationResourceTests
 {
     [TestMethod]
-    public void Embedded_resources_have_key_parity_and_new_keys_resolve()
+    public void Embedded_resources_have_key_parity_and_expected_translations()
     {
         var en = Localization.Keys("en").OrderBy(k => k).ToList();
         var zhCn = Localization.Keys("zh-CN").OrderBy(k => k).ToList();
@@ -24,16 +24,17 @@ public sealed class LocalizationResourceTests
         CollectionAssert.AreEqual(en, zhCn);
         CollectionAssert.AreEqual(en, zhTw);
         Assert.IsGreaterThanOrEqualTo(15, en.Count);
-        Assert.AreEqual("Not available yet", Localization.T("en", "common.unavailable", "fallback"));
-        Assert.AreEqual("尚未启用", Localization.T("zh-CN", "common.unavailable", "fallback"));
-        Assert.AreEqual("尚未啟用", Localization.T("zh-TW", "common.unavailable", "fallback"));
-        StringAssert.Contains(Localization.T("en", "settings.backup_sync.unavailable", "fallback"), "S3-1");
-        StringAssert.Contains(Localization.T("zh-CN", "settings.mcp.unavailable", "fallback"), "S3-2");
+        Assert.AreEqual("Workspaces", Localization.T("en", "workspaces.title", "fallback"));
+        Assert.AreEqual("工作区", Localization.T("zh-CN", "workspaces.title", "fallback"));
+        Assert.AreEqual("工作區", Localization.T("zh-TW", "workspaces.title", "fallback"));
+        Assert.DoesNotContain("common.unavailable", en);
+        Assert.DoesNotContain("settings.backup_sync.unavailable", en);
+        Assert.DoesNotContain("settings.mcp.unavailable", en);
     }
 }
 
 [TestClass]
-public sealed class PlaceholderSettingsTests
+public sealed class SettingsCategoryDescriptionTests
 {
     private string _dir = null!;
     private ConfigStore _store = null!;
@@ -41,7 +42,7 @@ public sealed class PlaceholderSettingsTests
     [TestInitialize]
     public void Setup()
     {
-        _dir = Path.Combine(Path.GetTempPath(), "attoy-s30-settings-" + Guid.NewGuid().ToString("N"));
+        _dir = Path.Combine(Path.GetTempPath(), "attoy-settings-category-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
         _store = ConfigStore.Open(Path.Combine(_dir, "config.db"));
     }
@@ -54,21 +55,21 @@ public sealed class PlaceholderSettingsTests
     }
 
     [TestMethod]
-    public void Unimplemented_categories_are_marked_unavailable_and_describe_their_wave()
+    public void Implemented_categories_describe_current_state_without_roadmap_labels()
     {
         var vm = new SettingsPageViewModel(new SettingsService(_store), _ => { });
         var backup = vm.Categories.Single(c => c.Id == "backup-sync");
         var mcp = vm.Categories.Single(c => c.Id == "mcp");
-        Assert.IsFalse(backup.IsUnavailable);
-        Assert.IsFalse(mcp.IsUnavailable);
-        Assert.IsFalse(vm.Categories.Single(c => c.Id == "ai").IsUnavailable);
+
         vm.SelectCategoryCommand.Execute(mcp);
-        Assert.IsFalse(vm.IsUnavailableCategory);
         StringAssert.Contains(vm.CurrentCategoryDescription, "MCP");
         StringAssert.Contains(vm.CurrentCategoryDescription, "mcp-serve");
+        Assert.IsFalse(vm.CurrentCategoryDescription.Contains("S3-", StringComparison.Ordinal));
+
         vm.SelectCategoryCommand.Execute(backup);
-        Assert.IsFalse(vm.IsUnavailableCategory);
         StringAssert.Contains(vm.CurrentCategoryDescription, "WebDAV");
+        StringAssert.Contains(vm.CurrentCategoryDescription, "尚未实现");
+        Assert.IsFalse(vm.CurrentCategoryDescription.Contains("S3-", StringComparison.Ordinal));
     }
 }
 
@@ -219,6 +220,8 @@ public sealed class BackupSyncSettingsTests
     {
         var vm = CreateVm();
         Assert.HasCount(14, vm.SyncScopes);
+        Assert.IsFalse(vm.SyncScopes.Any(s => s.Label.Contains("S3-", StringComparison.Ordinal)));
+        StringAssert.Contains(vm.SyncScopes.Single(s => s.Scope == Attoy.Sync.SyncScope.Notes).Label, "尚未实现");
         vm.SelectedSyncBackend = vm.SyncBackendOptions.Single(o => o.Value == "webdav");
         vm.SyncWebDavUrl = "https://dav.example.test/remote/";
         vm.SyncWebDavPath = "attoy-sync.bin";

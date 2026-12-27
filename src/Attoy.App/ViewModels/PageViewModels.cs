@@ -15,7 +15,7 @@ public sealed class PlaceholderPageViewModel : PageViewModel
     {
         Title = title;
         Subtitle = subtitle;
-        Note = note ?? "此页面将按迁移路线图后续阶段接入。";
+        Note = note ?? "此页面尚未实现。";
     }
 
     public override string Title { get; }

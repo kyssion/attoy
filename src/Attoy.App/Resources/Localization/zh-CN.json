@@ -7,14 +7,11 @@
   "common.search": "搜索",
   "common.close": "关闭",
   "common.refresh": "刷新",
-  "common.unavailable": "尚未启用",
   "workspaces.title": "工作区",
   "workspaces.new": "新建工作区",
   "snippets.title": "快捷命令",
   "snippets.new": "新建快捷命令",
   "diagnostics.export": "导出诊断包",
   "import.title": "导入主机",
-  "sshconfig.title": "SSH Config 同步",
-  "settings.backup_sync.unavailable": "尚未启用：加密备份与多端同步将在 S3-1 上线。当前数据保存在本机 config.db、known_hosts 与保险库中。",
-  "settings.mcp.unavailable": "MCP 服务（S3-2）：应用内 HTTP 服务默认关闭、默认仅监听回环、Bearer 令牌写入保险库；也可使用 stdio 命令 attoy mcp-serve / attoy mcp-bridge。"
+  "sshconfig.title": "SSH Config 同步"
 }

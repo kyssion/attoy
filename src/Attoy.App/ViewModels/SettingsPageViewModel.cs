@@ -17,7 +17,7 @@ public sealed record TerminalSchemeOption(string Value, string Label);
 public sealed record FontSizeOption(int Value, string Label);
 public sealed record ScrollbackOption(int Value, string Label);
 public sealed record CursorShapeOption(string Value, string Label);
-public sealed record SettingCategory(string Id, string Title, string Glyph, string Keywords, bool IsUnavailable = false);
+public sealed record SettingCategory(string Id, string Title, string Glyph, string Keywords);
 public sealed record SettingSearchItem(string Title, string CategoryId, string? Subpage, string Keywords);
 public sealed partial class SidebarPageItem : ObservableObject
 {
@@ -419,15 +419,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public bool IsBackupSyncCategory => SelectedCategory?.Id == "backup-sync";
     public bool IsAiCategory => SelectedCategory?.Id == "ai";
     public bool IsMcpCategory => SelectedCategory?.Id == "mcp";
-    public bool IsUnavailableCategory => SelectedCategory?.IsUnavailable == true;
     public bool IsTerminalDisplay => IsTerminalCategory && TerminalSubpage?.Value == "display";
     public bool IsTerminalInput => IsTerminalCategory && TerminalSubpage?.Value == "input";
     public bool IsTerminalShell => IsTerminalCategory && TerminalSubpage?.Value == "shell";
     public bool IsTerminalAutomation => IsTerminalCategory && TerminalSubpage?.Value == "automation";
     public string CurrentCategoryDescription => SelectedCategory?.Id switch
     {
-        "backup-sync" => "S3-1：加密备份（.attoybak）与 WebDAV/S3/Gist/Gitee/Gitea/GitLab 同步已可用；CNB 后端与 Motty 更多记录类型后续补齐。",
-        "mcp" => "MCP 服务（S3-2）：应用内 HTTP 服务默认关闭、默认仅监听回环、Bearer 令牌写入保险库；也可使用 stdio 命令 attoy mcp-serve / attoy mcp-bridge。",
+        "backup-sync" => "加密备份（.attoybak）与 WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 同步已可用；CNB 后端与 Motty 其余记录类型导入尚未实现。",
+        "mcp" => "应用内 HTTP MCP 默认关闭、默认仅监听回环，Bearer 令牌保存在保险库；也可使用 stdio 命令 attoy mcp-serve / attoy mcp-bridge。",
         _ => string.Empty,
     };
     public bool HasCategoryDescription => !string.IsNullOrEmpty(CurrentCategoryDescription);
@@ -653,7 +652,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(IsBackupSyncCategory));
         OnPropertyChanged(nameof(IsAiCategory));
         OnPropertyChanged(nameof(IsMcpCategory));
-        OnPropertyChanged(nameof(IsUnavailableCategory));
         OnPropertyChanged(nameof(IsShortcutsCategory));
         OnPropertyChanged(nameof(IsUpdatesCategory));
         OnPropertyChanged(nameof(IsAboutCategory));

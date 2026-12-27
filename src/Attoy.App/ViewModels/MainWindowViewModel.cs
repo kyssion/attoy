@@ -232,7 +232,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ["forwards"] = _forwardsPage,
             ["known-hosts"] = _knownHostsPage,
             ["snippets"] = _snippetsPage,
-            ["notes"] = new PlaceholderPageViewModel("笔记", "Markdown 笔记库。"),
+            ["notes"] = new PlaceholderPageViewModel("笔记", "笔记功能尚未实现。"),
         };
         _currentPage = _hostsPage;
         _currentPageTitle = _hostsPage.Title;

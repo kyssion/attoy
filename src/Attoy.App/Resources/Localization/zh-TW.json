@@ -7,14 +7,11 @@
   "common.search": "搜尋",
   "common.close": "關閉",
   "common.refresh": "重新整理",
-  "common.unavailable": "尚未啟用",
   "workspaces.title": "工作區",
   "workspaces.new": "新增工作區",
   "snippets.title": "快速指令",
   "snippets.new": "新增快速指令",
   "diagnostics.export": "匯出診斷包",
   "import.title": "匯入主機",
-  "sshconfig.title": "SSH Config 同步",
-  "settings.backup_sync.unavailable": "尚未啟用：加密備份與多端同步將在 S3-1 上線。目前資料保存在本機 config.db、known_hosts 與保險庫中。",
-  "settings.mcp.unavailable": "MCP 服務（S3-2）：應用內 HTTP 服務預設關閉、預設僅監聽回環、Bearer 權杖寫入保險庫；也可使用 stdio 指令 attoy mcp-serve / attoy mcp-bridge。"
+  "sshconfig.title": "SSH Config 同步"
 }
