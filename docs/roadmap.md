@@ -12,7 +12,7 @@
 
 ### 0.1 结论
 
-Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台 SSH 工作台**：SSH 认证/跳板/代理/四类转发、自绘终端、SFTP/SCP 文件面板与传输队列、内置编辑器、密钥链/OTP/自动填充/保险库、工作区模板、记录级同步与加密备份、AI Ask/Agent + 审批门、HTTP/stdio MCP、Linux 远程监控/进程、9 类客户端导入、三平台 CI/打包均已打通，且构建 0 警告、默认测试 518 通过。
+Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台 SSH 工作台**：SSH 认证/跳板/代理/四类转发、自绘终端、SFTP/SCP 文件面板与传输队列、内置编辑器、密钥链/OTP/自动填充/保险库、工作区模板、记录级同步与加密备份、AI Ask/Agent + 审批门、HTTP/stdio MCP、Linux 远程监控/进程、9 类客户端导入、三平台 CI/打包均已打通，且构建 0 警告、默认测试 523 通过。
 
 但与 Motty 0.5.5 相比，仍有**完整的 5 大能力域缺口**和若干高频体验收口项：
 
@@ -29,10 +29,10 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 | 指标 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | `dotnet test Attoy.slnx --no-build`：**518 通过 + 29 跳过 = 547**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| 夹具测试 | 546 通过 + 1 跳过（Windows DPAPI）；见 [`testing.md`](testing.md) |
-| 代码规模 | `src` 58,692 行 + `tests` 21,815 行 = **80,507 行**（C# + AXAML，384 个文件，不含 bin/obj） |
-| 工程规模 | 12 个源码项目 + 1 个测试项目；98 个测试源码文件 + AssemblyInfo；547 个 `[TestMethod]` |
+| 默认测试 | `dotnet test Attoy.slnx --no-build`：**523 通过 + 29 跳过 = 552**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| 夹具测试 | 551 通过 + 1 跳过（Windows DPAPI）；见 [`testing.md`](testing.md) |
+| 代码规模 | `src` 58,934 行 + `tests` 21,979 行 = **80,913 行**（C# + AXAML，385 个文件，不含 bin/obj） |
+| 工程规模 | 12 个源码项目 + 1 个测试项目；99 个测试源码文件 + AssemblyInfo；552 个 `[TestMethod]` |
 | 界面与设置 | 12 个可见真实页面 + 1 个隐藏占位页「笔记」；94 项设置（23 共享 / 71 设备级） |
 | Motty 对照规模 | 86 个 `internal` 包；`workbench` 1,130 个 Go 文件（782 个非测试）；`internal` 非测试 Go 约 53.4 万行、测试约 22.5 万行；`go test` 约 5,511 个测试函数 |
 | Motty 基线提交 | `283281b3`（版本 `0.5.5`，v0.5.5 后 2 个修复提交） |
@@ -63,12 +63,12 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 - [x] ✅ 终端与工作区：自绘 VT 终端核心与交互、查找/链接（自动识别链接可关闭，OSC 8 保留）/粘贴审查/11 套配色、多标签/分屏/广播/竖排侧栏/命令面板/自定义快捷键/会话恢复、五种工作区布局模板与保存/排序/恢复、单实例/多窗口/托盘/全局热键/通知/更新检查。
 - [x] ✅ Shell 生产力：本地/SSH Bash/Zsh 私有 Shell 集成（含 bash<4.4 DEBUG trap）、本地 PowerShell 提示符/目录、命令块侧栏、高亮规则/基础触发器/快捷命令变量模板、输出日志、会话日志、`.cast` 录制回放、命令历史/补全、输入兼容审查、密码提示自动填充。
 - [x] ✅ 文件工作台：SFTP/SCP 面板与双栏多标签、队列/续传/暂停/重试/并发槽/修改时间保留、压缩上传回退、递归文件夹传输、传输历史（搜索/筛选/导出/批量重试）、位置书签同步、权限/属主/属性/强制删除/冲突覆盖/文件名校验/系统显示/本地拖出/受限 sudo。
-- [x] ✅ 内置编辑器（基础能力）：多标签工作区、15 编码/往返校验、查找替换、行操作/跳转/自动换行/缩进/括号配对/智能 Enter、行列与括号匹配、行号/当前行高亮、代码折叠、JSON/XML/花括号格式化、按文件检测 Tab/空格缩进、Myers diff、外部编辑器、Markdown 分栏预览、只读图片预览、保存前哈希冲突、可配置文件预览上限（默认 20MB，0 不限制）、本地保存保留 Unix 权限（语法高亮等高级项见 FILE-01–04）。
+- [x] ✅ 内置编辑器（基础能力）：多标签工作区、15 编码/往返校验、查找替换、行操作/跳转/自动换行/缩进/括号配对/智能 Enter、行列与括号匹配、行号/当前行高亮、代码折叠、JSON/XML/花括号格式化、按文件检测 Tab/空格缩进、Myers diff、外部编辑器、Markdown 分栏预览、只读图片预览、保存前哈希冲突、可配置文件预览上限（默认 20MB，0 不限制）、本地保存保留 Unix 权限与符号链接（语法高亮等高级项见 FILE-01–04）。
 - [x] ✅ 备份与同步：`.attoybak` 加密备份/恢复、14 类记录级同步（含预留笔记）、HLC/墓碑/客户端加密、跨进程锁/失败分类、WebDAV/S3/Gist/Gitee/Gitea/GitLab 六后端、设置页 UI、Motty `config.db` 只读导入（host/snippet/highlight/known_hosts/schemes）。
 - [x] ✅ AI 与 MCP：11 个 AI 预设、OpenAI 兼容/Anthropic 客户端、Ask/Agent/审批门/风险分级/脱敏/取消/会话历史/`@` 多终端/本机自定义指令（≤256）/联网工具/审计、20 个工具、7 个 CLI 适配器（发现/隔离/认证检查/登录终端/MCP 工具桥/兼容探测）、HTTP MCP + `mcp-serve` + `mcp-bridge` + 命名令牌/访问级别/15 客户端预设。
 - [x] ✅ 监控与远程进程：SSH Linux 资源采样、监控台页、终端侧边监控、进程列表/详情/信号/renice 固定命令与确认。
 - [x] ✅ 导入、互操作与平台：9 类导入器（OpenSSH/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel）、SSH Config 双向同步、快捷命令/高亮/触发器导入导出、`attoy://`/`ssh://`/`.xsh`/CLI 参数、协议注册脚本、三平台自包含打包与 CI/Release、GitHub Releases 更新检查。
-- [x] ✅ 工程验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 518 通过 + 29 跳过 = 547；`Localization` 三语资源键一致性测试；Headless UI 冒烟（窗口/导航/设置/命令面板/截图帧）；3 条性能基线（终端吞吐/SQLite 提交/MainWindow 构造）；ADR-001/002/003 与当前状态文档已落地。
+- [x] ✅ 工程验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 523 通过 + 29 跳过 = 552；`Localization` 三语资源键一致性测试；Headless UI 冒烟（窗口/导航/设置/命令面板/截图帧）；3 条性能基线（终端吞吐/SQLite 提交/MainWindow 构造）；ADR-001/002/003 与当前状态文档已落地。
 
 > 说明：S4–S8 中已完成的基线/前置子项已在阶段任务内用 `- [x] ✅` 标出，尚未完成的差距项保持 `- [ ] ⬜`；完成整项后改为 `- [x] ✅` 并在第 6 节记录证据。
 
@@ -84,7 +84,7 @@ dotnet build Attoy.slnx --nologo
 # -> 成功，0 个警告，0 个错误
 
 dotnet test Attoy.slnx --no-build --nologo
-# -> 通过: 518，跳过: 29，总计: 547，约 3s
+# -> 通过: 523，跳过: 29，总计: 552，约 3s
 ```
 
 e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹具覆盖 5 个 loopback SSH/SFTP/转发/SCP-only 实例，文档记录默认 + 夹具连续通过；当前环境本轮未重复启动夹具。
@@ -93,7 +93,7 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 
 | 项目 | 当前行数（C# + AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 37,954 | Avalonia 12 桌面应用：12 页面 + 隐藏笔记占位、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
+| `src/Attoy.App` | 37,969 | Avalonia 12 桌面应用：12 页面 + 隐藏笔记占位、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
 | `src/Attoy.Core` | 4,471 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
 | `src/Attoy.Protocols.Ssh` | 2,807 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、四类转发、ProxyCommand、代理隧道、exec、Shell 集成启动器、流量统计 |
 | `src/Attoy.Terminal` | 2,129 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区、配色方案、高亮、输入兼容性检查/可关闭自动链接识别 |
@@ -101,11 +101,11 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 | `src/Attoy.Import` | 1,697 | OpenSSH/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel 导入器与 SSH Config 同步 |
 | `src/Attoy.Infrastructure` | 1,069 | SQLite `config.db`（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、`OpenShared`）与 `session-log.db` |
 | `src/Attoy.Security` | 1,055 | AES-256-GCM 保险库、Argon2id 主密码、应用锁、macOS SecItem / Windows DPAPI / Linux secret-tool / 文件密钥库 |
-| `src/Attoy.Ai` | 3,334 | 服务商/模型/Catalog/HTTP 客户端、11 个预设、附件、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、兼容性探测 |
+| `src/Attoy.Ai` | 3,561 | 服务商/模型/Catalog/HTTP 客户端、11 个预设、附件（文本/图片/Office Open XML 文本提取）、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、兼容性探测 |
 | `src/Attoy.Remote` | 880 | 远程资源固定脚本采样与有界解码、进程固定命令/解析 |
 | `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
 | `src/Attoy.Protocols.Local` | 356 | Porta.Pty/ConPTY 本地 Shell、Shell 探测、本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 21,815 | MSTest 4 单元/VM/Headless UI/性能/夹具 gated 测试 |
+| `tests/Attoy.Tests` | 21,979 | MSTest 4 单元/VM/Headless UI/性能/夹具 gated 测试 |
 
 ### 1.3 已打通的端到端能力（按域，✅ 已完成）
 
@@ -115,9 +115,9 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 - ✅ **终端与工作区**：自绘 VT（SGR 16/256/真彩、备用屏、有界/无限回滚、宽/组合字符、重新布局、括号粘贴、鼠标 X10/SGR/urxvt、焦点上报、Kitty 键盘基础/CSI-u、OSC 0/2/7/8/52、DECSCUSR、同步输出延迟）；选择/复制/粘贴审查/查找高亮/链接（自动识别 HTTP/HTTPS/文件路径，可在设置中关闭并保留 OSC 8）/字号/11 套配色/字体/背景图/透明度；多标签、分屏、广播、竖排标签、命令面板、可自定义快捷键、会话恢复、Toast/通知/托盘/全局热键/多窗口/单实例；工作区五种真实布局模板、保存当前布局、排序与恢复。
 - ✅ **Shell 生产力**：本地/SSH Bash/Zsh 私有 Shell 集成（含 bash<4.4 DEBUG trap）、本地 PowerShell 提示符/目录集成；命令块侧栏（OSC 133）；高亮规则（10 内置 + 自定义）；输出触发器（基础动作/捕获组/冷却/每会话一次）；快捷命令（变量模板/分组/导入导出）；输出日志手动开关与轮转；会话日志 SQLite（可选输入）；`.cast` 录制/回放；命令历史（5000）与内置命令补全；输入兼容性审查；密码提示自动填充。
 - ✅ **文件工作台**：侧边本地/远程文件面板、双栏多标签、前进/后退、面包屑/路径输入、懒加载目录树、筛选/隐藏/排序/大目录虚拟滚动、递归子目录查找（20 万项/32 层/5000 匹配）、位置书签（记录级同步/备份）；新建/重命名冲突/普通与强制删除/复制剪切粘贴/拖放/跨本地远程/权限属主/属性与文件夹大小/平台文件名校验/本机文件管理器显示/本地拖出；本地与远端 tar.gz/zip 压缩解压（zip-slip 防护）；传输队列并发 1-4、进度/速度/ETA/暂停/续传（`.attoy-part` + SHA-256 前缀校验）/取消/重试、文件夹递归（100k/128 层）、压缩上传回退、修改时间保留、固定/归档下载目录、另存为、传输历史 500 条（搜索/筛选/导出 CSV·JSON/批量重试/失败定位）；受限 sudo 后端。
-- ✅ **内置编辑器**：多标签工作区（复用窗口/脏标签确认/外部编辑监视）、15 编码检测/往返校验/BOM/换行保留、查找替换（大小写/整词/正则/捕获/全部）、行操作/注释切换/跳转行/自动换行/缩进/成对输入/智能 Enter/行列与括号匹配、行号与当前行高亮、花括号代码折叠、JSON/XML（保留注释/命名空间/实体/CDATA/`xml:space`）/花括号语言格式化、按文件检测 Tab/空格缩进、Myers 磁盘 diff、外部编辑器（system/VSCode/Zed/自定义）、Markdown 分栏预览（表格/独立图片/滚动同步）、只读图片预览（16MP/32MiB）、可配置文件预览上限（默认 20MB，0 不限制）/本地保存保留 Unix 权限/保存前哈希冲突。
+- ✅ **内置编辑器**：多标签工作区（复用窗口/脏标签确认/外部编辑监视）、15 编码检测/往返校验/BOM/换行保留、查找替换（大小写/整词/正则/捕获/全部）、行操作/注释切换/跳转行/自动换行/缩进/成对输入/智能 Enter/行列与括号匹配、行号与当前行高亮、花括号代码折叠、JSON/XML（保留注释/命名空间/实体/CDATA/`xml:space`）/花括号语言格式化、按文件检测 Tab/空格缩进、Myers 磁盘 diff、外部编辑器（system/VSCode/Zed/自定义）、Markdown 分栏预览（表格/独立图片/滚动同步）、只读图片预览（16MP/32MiB）、可配置文件预览上限（默认 20MB，0 不限制）/本地保存保留 Unix 权限与符号链接/保存前哈希冲突。
 - ✅ **备份与同步**：`.attoybak` AES-256-GCM + Argon2id 导出/预览/导入/恢复副本；14 类记录级同步范围（含预留笔记）、HLC 合并、墓碑、客户端加密同步包、跨进程锁、失败分类、启动/防抖/手动同步；WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 六后端（HTTPS 不降级、ETag/条件写、重定向安全）；设置页备份/同步/范围/后端 UI；Motty `config.db` 只读导入（host/snippet/highlight + known_hosts/schemes）。
-- ✅ **AI 与 MCP**：11 个 AI 预设、OpenAI 兼容/Anthropic 客户端、模型列表/多模态附件；Ask/Agent、审批门与风险分级、上下文脱敏/预算/取消/30 分钟超时、会话历史（新建/重命名/复制/删除）、多终端 `@` 提及、本机自定义指令（≤256 字符，附加到 Ask/Agent 系统消息前脱敏）、联网搜索/网页读取（每请求首次审批）、AI 审计（30 天/2000 条/脱敏导出）；20 个工具；7 个本机 CLI 适配器（发现/指定路径/隔离运行/认证检查/登录终端/短期 MCP 工具桥/第三方插件与 OpenCode 兼容探测）；HTTP MCP（默认关闭/回环/bearer/命名令牌/observe-ask-all/审计/15 客户端预设）、stdio `attoy mcp-serve`、`attoy mcp-bridge`。
+- ✅ **AI 与 MCP**：11 个 AI 预设、OpenAI 兼容/Anthropic 客户端、模型列表/多模态附件、Office Open XML（docx/xlsx/pptx）文本提取与 zip/XML 安全限额；Ask/Agent、审批门与风险分级、上下文脱敏/预算/取消/30 分钟超时、会话历史（新建/重命名/复制/删除）、多终端 `@` 提及、本机自定义指令（≤256 字符，附加到 Ask/Agent 系统消息前脱敏）、联网搜索/网页读取（每请求首次审批）、AI 审计（30 天/2000 条/脱敏导出）；20 个工具；7 个本机 CLI 适配器（发现/指定路径/隔离运行/认证检查/登录终端/短期 MCP 工具桥/第三方插件与 OpenCode 兼容探测）；HTTP MCP（默认关闭/回环/bearer/命名令牌/observe-ask-all/审计/15 客户端预设）、stdio `attoy mcp-serve`、`attoy mcp-bridge`。
 - ✅ **监控与远程进程**：SSH Linux 资源采样（CPU/内存/Swap/磁盘/网络/负载/uptime/可选 NVIDIA GPU）、监控台页、终端侧边监控；进程列表/搜索/排序/详情/TERM-KILL/renice 固定命令与窗口确认。
 - ✅ **导入、互操作与平台**：9 类导入器；SSH Config 双向同步（托管区块/备份/去重）；Excel 主机目录导出；快捷命令/高亮/触发器导入导出；`attoy://`/`ssh://`/`.xsh`/CLI 参数；单实例/多窗口/`--reuse-window`/窗口状态记忆/托盘/全局热键/系统通知/URL 协议注册；三平台自包含打包与 GitHub Actions CI/Release；GitHub Releases 更新检查；三平台自包含 RID 打包。
 
@@ -128,8 +128,8 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 | 连接协议 | `HostProtocol` 枚举含 Telnet/Serial/Adb/Mosh/Et/Ftp/Rdp/Vnc/Spice，但非 SSH 连接会明确报「后端尚未接入」；无 X11 通道、SSH 浏览器、本地代理隧道、容器/ET/Mosh 等 |
 | 认证与安全 | `@cert-authority` 不实际校验；无 retrust/算法选择器；无自定义 agent socket、默认密钥发现策略、agent 转发实际通道；登录步骤不支持等待/OTP/正则；无 Touch ID/Windows Hello；应用锁不覆盖全部独立窗口；无隐私掩码与完整威胁模型文档 |
 | 终端 | 无 SSH PowerShell / PowerShell C/D 命令边界与真实 Windows 验证；无内联图片（Kitty/iTerm2/SIXEL）；无 ZMODEM/TRZSZ/XMODEM/YMODEM；无连字、光标拖尾、win32-input-mode、字符集转换；无完整无障碍；命令块只有侧栏无行内折叠/底色；触发器动作不完整；无自动输出日志设置/会话日志筛选导出/`.mottyrec`/内联灰字补全/命令库在线更新 |
-| 编辑器/文件 | 编辑器无语法高亮、折叠 gutter 交互/region/注释折叠、通用语言格式化、实时合并 diff、Markdown 行内图片/HTML/脚注/任务列表；保存保留符号链接/原子替换等健壮性未完成（本地权限与可配置预览上限已完成）；传输队列不跨重启；压缩无进度/合并策略；sudo 不支持上传/压缩/权限/属主/续传/时间；容器/FTP/ADB 文件未实现；反向目录同步/WSL 文件映射不完整；无双栏子标签锁定/右侧/跨栏拖放/框选/批量另存为/显示列设置 |
-| AI/MCP | 缺笔记/桌面/本地代理/rzsz 工具；缺会话打开/复制/重连/关闭、终端读取/发送/多主机执行、sudo/持久 Shell、输出分页；缺 transfer_status/cancel/stat/checksum、forward_start/stop、host_resources/activity；MCP stdio 缺 `--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo` 等；无按客户端主机/工具范围；无推理档位/Office 附件提取/上传到 SSH 主机 UI/会话搜索/单条继续/inbox（自定义指令已完成） |
+| 编辑器/文件 | 编辑器无语法高亮、折叠 gutter 交互/region/注释折叠、TOML/YAML/CSS/SQL 等语言格式化、实时合并 diff、Markdown 行内图片/HTML/脚注/任务列表；原子替换/只读断线恢复等健壮性未完成（本地权限、符号链接、可配置预览上限与缩进检测已完成）；传输队列不跨重启；压缩无进度/合并策略；sudo 不支持上传/压缩/权限/属主/续传/时间；容器/FTP/ADB 文件未实现；反向目录同步/WSL 文件映射不完整；无双栏子标签锁定/右侧/跨栏拖放/框选/批量另存为/显示列设置 |
+| AI/MCP | 缺笔记/桌面/本地代理/rzsz 工具；缺会话打开/复制/重连/关闭、终端读取/发送/多主机执行、sudo/持久 Shell、输出分页；缺 transfer_status/cancel/stat/checksum、forward_start/stop、host_resources/activity；MCP stdio 缺 `--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo` 等；无按客户端主机/工具范围；无推理档位/上传到 SSH 主机 UI/会话搜索/单条继续/inbox（自定义指令、Office 附件文本提取已完成） |
 | 同步/导入 | 无 CNB 后端；无 `known_hosts` 同步范围；无远端覆盖恢复 UI/冲突报告；Motty 导入仅 host/snippet/highlight/known_hosts/schemes，不支持 `.mottybak`、triggers/forwards/settings/AI 等；无其余 8 类客户端导入器及 Xshell `.xts`/UniTerm 密码/WindTerm/Tabby 解锁；无 AI 服务商导入/`.xresources` 导入；URL Scheme 仅 `attoy://`/`ssh://`/`.xsh` 等 |
 | 监控/远程工具 | 仅 SSH Linux 资源与进程最小闭环；无本地/Windows/WSL 监控、AMD/ARM GPU、sudo 采样、多主机并行/仪表盘/曲线历史；进程缺端口/容器归属/完整命令行与环境变量/批量/Windows；无容器管理/容器终端/容器文件/远程日志/主机信息/批量安全工具 |
 | 笔记/远程桌面 | 笔记页为隐藏占位；`note`/`note-folder` 仅有同步映射；VNC/RDP/SPICE 与统一桌面框架完全空白 |
@@ -215,7 +215,7 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 | FILE-01 | 编辑器语法高亮：自动/手选语言、状态栏语言选择、增量词法高亮与虚拟化、常用语言（C/C++/C#/JS/TS/Go/Rust/Python/Java/Kotlin/Swift/CSS/HTML/XML/JSON/YAML/TOML/SQL/Markdown/Shell 等）与大文件降级；当前完全无语法高亮 | P1 | S4 |
 | FILE-02 | 代码折叠与格式化增强：折叠 gutter 图标/逐行点击/region/注释/缩进折叠、TOML/YAML/CSS/SQL 等深格式化、格式化快捷键、diff 实时防抖/双向冲突合并（XML 格式化与保留语义已完成）；当前折叠为整块占位、其余语言格式化与实时合并未完成 | P1 | S4 |
 | FILE-03 | Markdown 预览增强：行内图片、HTML、脚注、任务列表、表格内图片、代码高亮、预览选择/复制、预览查找替换、滚动同步完善；当前行内图片仅文本、无 HTML/脚注/任务列表 | P1 | S4 |
-| FILE-04 | 编辑器健壮性：保存保留符号链接/原子替换、只读/断线/失效处理、大文件替换预览、图片缩放/平移、二进制/SQLite 等明确拒绝提示（本地保存权限、可配置预览上限与文件缩进风格检测已完成） | P1 | S4 |
+| FILE-04 | 编辑器健壮性：原子替换语义统一、只读/断线/失效处理、大文件替换预览、图片缩放/平移、二进制/SQLite 等明确拒绝提示（本地保存权限、符号链接保留、可配置预览上限与文件缩进风格检测已完成） | P1 | S4 |
 | FILE-05 | 传输与文件操作收尾：队列跨重启恢复、压缩包进度/覆盖合并策略、sudo 全操作（上传/压缩解压/权限/属主/续传/修改时间）与真实 sudo e2e、SCP 属主/校验和/压缩/旧版兼容、双栏子标签锁定/关闭其他/右侧/拖到对侧/状态恢复、框选多选、批量/文件夹另存为、显示列设置（权限/属主/组）、子目录搜索结果独立操作 | P2 | S5 |
 | FILE-06 | 文件来源整合：容器文件面板（依赖 SRV-04）、FTP/ADB 文件面板（依赖 CONN-05/06）、反向目录同步/Remembered Directory/WSL 文件映射联动（依赖 TERM-01） | P2 | S5/S6 |
 
@@ -246,7 +246,7 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 
 | ID | 缺口与现状 | 优先级 | 阶段 |
 | --- | --- | --- | --- |
-| AI-01 | AI 助手产品化：自定义指令（≤256）、默认推理档位/思考展示、主机数量上限与多连接上下文选择、`@` 笔记提及、Office 文档文本提取附件、上传到 SSH 主机（模型仅见文件名/大小/临时 ID，确认后经 SFTP/SCP，默认不覆盖，取消即停）、会话搜索/复制整条/单条继续、运行中 inbox/interject、运行状态/hooks、Ask→Agent 切换审批、按会话撤销批准 | P1 | S4 |
+| AI-01 | AI 助手产品化：默认推理档位/思考展示、主机数量上限与多连接上下文选择、`@` 笔记提及、上传到 SSH 主机（模型仅见文件名/大小/临时 ID，确认后经 SFTP/SCP，默认不覆盖，取消即停）、会话搜索/复制整条/单条继续、运行中 inbox/interject、运行状态/hooks、Ask→Agent 切换审批、按会话撤销批准（自定义指令与 Office 附件文本提取已完成） | P1 | S4 |
 | AI-02 | CLI 适配器产品化：CLI 模型列表动态刷新/默认与手动模型/推理档位、Pi/Antigravity 私有目录隔离与 Codex 资源拒绝等 fail-closed 探测、CLI 认证状态与登录终端细节完善、外部网关环境继承（已有登录/检查/7 适配器/工具桥基础上补齐） | P1 | S4 |
 | AI-03 | 工具矩阵补齐：`list_sessions`/`terminal_open`/`terminal_duplicate`/`session_reconnect`/`session_close`/`terminal_read`/`terminal_send`/`terminal_exec_many`/`terminal_sudo_exec`/`terminal_shell_open`/`terminal_shell_send`/`tool_output_read`、`sftp_stat`/`sftp_checksum`/`transfer_status`/`transfer_cancel`、`rzsz_*`、`forward_start`/`forward_stop`、`host_resources`/`host_activity`、`local_proxy_*`、`note_*`、`desktop_*`；输出分页/structuredContent/截断/超时/会话归属 | P1 | S5/S6/S7 |
 | AI-04 | MCP 服务器收尾：`mcp-serve --host`（唯一匹配、启动锁定、撤销即时生效）、`--allow-tool`、`--transfer-root`、`--allow-sudo`/`--sudo-nopasswd`、`--http-client` 签发独立令牌/`--revoke-http-client`、按令牌主机+工具范围、有效权限取较低级、Ask 审批、输出缓存与会话隔离（4MiB/10min/16MiB、404 -32001、bridge 重连）、按主机授权界面、最近 30 天活动审计、审计不可用 fail-closed、应用锁/关闭最后窗口结束终端、全部允许风险确认与持续警告 | P1 | S5 |
@@ -380,10 +380,10 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 - [ ] ⬜ **FILE-02 折叠/格式化/diff（剩余）**：折叠 gutter 图标/点击/region/注释/缩进折叠（折叠时只读语义保留）；TOML/YAML/CSS/SQL 等深格式化；格式化快捷键；diff 实时防抖与合并/保留两边冲突处理。
 - [x] ✅ **已完成前置（FILE-03 部分）**：Markdown 分栏预览（标题/段落/列表/引用/代码块/分隔线/行内样式/链接/表头与列对齐/独立图片块异步加载与 alt-title/滚动同步）已落地。
 - [ ] ⬜ **FILE-03 Markdown 预览（剩余）**：行内图片加载/缓存/尺寸限制、HTML 安全渲染、脚注、任务列表、表格内图片、代码高亮、预览选择/复制、预览查找替换、滚动同步边界；XSS/资源加载安全测试。
-- [x] ✅ **已完成前置（FILE-04 部分）**：15 编码检测/BOM/换行/往返校验、保存前哈希冲突检测与强制覆盖、二进制/超大只读提示、外部编辑器哈希校验、只读图片预览（16MP/32MiB）、可配置文件预览上限（`file_preview_limit_mb` 默认 20MB/0 不限制）、本地保存保留 Unix 权限、按文件检测 Tab/空格缩进并用于 Tab/自动缩进已落地。
-- [ ] ⬜ **FILE-04 编辑器健壮性（剩余）**：保存保留符号链接/原子替换、只读/断线恢复/失效处理、大文件批量替换预览、图片缩放/平移、二进制/SQLite 等更明确拒绝提示。
-- [x] ✅ **已完成前置（AI-01 部分）**：Ask/Agent、审批门/风险分级、上下文脱敏/预算、会话历史（重命名/复制/删除）、多终端 `@` 提及、文本/图片附件基础、本机自定义指令（≤256 字符，设置页/搜索/Ask+Agent 系统消息前脱敏）、联网搜索/网页读取与每请求首次审批、AI 审计已落地。
-- [ ] ⬜ **AI-01 AI 助手（剩余）**：推理档位/思考展示、主机数量上限（1–64）与多连接选择、`@` 笔记、Office 文档文本提取（docx/xlsx/pptx 等，限额/取消）、上传到 SSH 主机确认流程（临时文件 ID，不把路径/内容给模型，SFTP/SCP，不覆盖，取消即停）、会话搜索/复制整条/单条继续、inbox/interject、运行状态/hooks、Ask→Agent 切换审批与撤销。
+- [x] ✅ **已完成前置（FILE-04 部分）**：15 编码检测/BOM/换行/往返校验、保存前哈希冲突检测与强制覆盖、二进制/超大只读提示、外部编辑器哈希校验、只读图片预览（16MP/32MiB）、可配置文件预览上限（`file_preview_limit_mb` 默认 20MB/0 不限制）、本地保存保留 Unix 权限、按文件检测 Tab/空格缩进并用于 Tab/自动缩进、本地符号链接保存保留链接并写入目标/保留目标权限已落地。
+- [ ] ⬜ **FILE-04 编辑器健壮性（剩余）**：原子替换语义统一、只读/断线恢复/失效处理、大文件批量替换预览、图片缩放/平移、二进制/SQLite 等更明确拒绝提示。
+- [x] ✅ **已完成前置（AI-01 部分）**：Ask/Agent、审批门/风险分级、上下文脱敏/预算、会话历史（重命名/复制/删除）、多终端 `@` 提及、文本/图片附件基础、Office Open XML（docx/xlsx/pptx）文本提取（≤8 MiB / zip 与 XML 安全限额 / 旧版格式拒绝 / 12000 字截断）、本机自定义指令（≤256 字符，设置页/搜索/Ask+Agent 系统消息前脱敏）、联网搜索/网页读取与每请求首次审批、AI 审计已落地。
+- [ ] ⬜ **AI-01 AI 助手（剩余）**：推理档位/思考展示、主机数量上限（1–64）与多连接选择、`@` 笔记、上传到 SSH 主机确认流程（临时文件 ID，不把路径/内容给模型，SFTP/SCP，不覆盖，取消即停）、会话搜索/复制整条/单条继续、inbox/interject、运行状态/hooks、Ask→Agent 切换审批与撤销。
 - [x] ✅ **已完成前置（AI-02 部分）**：7 个本机 CLI 适配器、自动发现/指定路径、隔离运行目录、认证状态检查、敏感登录终端、短期回环 MCP 工具桥、第三方插件/OpenCode v1/v2 与外部 MCP 探测已落地。
 - [ ] ⬜ **AI-02 CLI 适配器（剩余）**：CLI 模型列表动态刷新/默认与手动模型/推理档位；Pi/Antigravity 私有目录隔离、Codex 资源拒绝、OpenCode/Claude/CodeBuddy/Qoder 第三方插件/技能/规则/MCP 的 fail-closed 探测与版本/参数报告；认证状态提示不拦截；完善登录终端生命周期。
 - [x] ✅ **已完成前置（IMP-01 部分）**：9 类导入器（OpenSSH config/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel）、SSH Config 托管区块双向同步、Excel 主机目录导出已落地。
@@ -629,3 +629,14 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 - `EditorTextOperations.TryFormatXml` 使用原始 token 保留式格式化：2 空格缩进，保留注释/命名空间前缀/属性引号/实体拼写/CDATA/空行/混合内容/`xml:space="preserve"`/非 UTF-8 XML 声明，拒绝非法 XML 且不修改原文；`FileEditorViewModel` 支持 `.xml/.xaml/.svg/.csproj/...` 路由到 XML 格式化与只读保护。
 - 新增 `tests/Attoy.Tests/App/S42EditorIndentAndXmlTests.cs` 6 项测试；调整既有 JSON 自动缩进测试按文件 2 空格缩进预期（从固定 4 空格改为沿用文件风格）。
 - 验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 518 通过/29 跳过/547；e2esshd 夹具 546 通过/1 跳过/547；同步更新各文档快照数字。
+
+### 2026-12-27 开发批次 4（S4-3 AI-01 Office 附件提取 + FILE-04 符号链接保存）
+
+- `AiAttachmentLoader` 支持 `.docx` / `.xlsx` / `.pptx` Office Open XML 文本提取：
+  - 文档段落/制表符/换行、工作簿共享字符串/内联字符串/数值/布尔/多工作表顺序、演示文稿按数字顺序幻灯片；
+  - 压缩包 ≤8 MiB、单条目 ≤16 MiB、解压总量 ≤32 MiB、条目数 ≤2000；XML 禁 DTD/外部解析；
+  - 提取文本截断 12000 字；旧版 `.doc/.xls/.ppt` 明确拒绝；损坏/缺内容返回可读错误；
+  - AI 附件项标注「Office 文档」，界面说明同步更新。
+- `FileEditorViewModel` 本地保存遇到符号链接时解析最终目标、写入目标文件并保留链接本身与目标 Unix 权限；本地后端仍使用临时 partial + 覆盖重命名。
+- 新增 `tests/Attoy.Tests/Ai/S43OfficeAttachmentAndSymlinkTests.cs` 5 项测试。
+- 验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 523 通过/29 跳过/552；e2esshd 夹具 551 通过/1 跳过/552；同步更新各文档快照数字。

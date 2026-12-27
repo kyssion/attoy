@@ -26,7 +26,10 @@ public sealed record AiChatMessageView(string Role, string Content, bool IsUser,
 public sealed record AiAttachmentItem(AiAttachment Attachment)
 {
     public string Name => Attachment.Name;
-    public string Summary => $"{(Attachment.IsImage ? "图片" : "文本")} · {Attachment.Name} · {FormatSize(Attachment.SizeBytes)}";
+    public string KindLabel => Attachment.MediaType.Contains("openxmlformats", StringComparison.OrdinalIgnoreCase)
+        ? "Office 文档"
+        : Attachment.IsImage ? "图片" : "文本";
+    public string Summary => $"{KindLabel} · {Attachment.Name} · {FormatSize(Attachment.SizeBytes)}";
     private static string FormatSize(long size) => size < 1024 ? $"{size} B" : size < 1024 * 1024 ? $"{size / 1024.0:0.#} KiB" : $"{size / (1024.0 * 1024.0):0.##} MiB";
 }
 

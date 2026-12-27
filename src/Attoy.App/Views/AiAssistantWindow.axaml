@@ -78,7 +78,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
-                   Text="附件仅保存在本机会话历史中；文本上限 256 KiB（超长截断为 12000 字），图片上限 5 MiB（png/jpeg/gif/webp）；本机 CLI 暂不支持图片附件。附件不会自动上传到远程主机（上传使用 sftp_upload 工具）。" />
+                   Text="附件仅保存在本机会话历史中；文本上限 256 KiB，Office 文档（docx/xlsx/pptx，≤8 MiB）提取文本，提取/文本超长截断为 12000 字；图片上限 5 MiB（png/jpeg/gif/webp）；本机 CLI 暂不支持图片附件。附件不会自动上传到远程主机（上传使用 sftp_upload 工具）。" />
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
           <TextBox Grid.Column="0" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="160"
                    Text="{Binding InputText, Mode=TwoWay}" PlaceholderText="{Binding InputPlaceholder}" />

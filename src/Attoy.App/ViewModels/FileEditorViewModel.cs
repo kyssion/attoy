@@ -429,15 +429,27 @@ public sealed partial class FileEditorViewModel : ObservableObject
             }
             var bytes = TextFileCodec.EncodeText(Text, _detected, _detected.NewLine);
             await File.WriteAllBytesAsync(temp, bytes);
+            var uploadTarget = _entry.FullPath;
             UnixFileMode? preservedMode = null;
-            if (!_backend.IsRemote && !OperatingSystem.IsWindows() && File.Exists(_entry.FullPath))
+            if (!_backend.IsRemote && !OperatingSystem.IsWindows())
             {
-                try { preservedMode = File.GetUnixFileMode(_entry.FullPath); } catch (Exception) { }
+                // Editing through a local symlink updates the target and keeps the link itself.
+                try
+                {
+                    var resolved = File.ResolveLinkTarget(_entry.FullPath, returnFinalTarget: true);
+                    if (resolved is { Exists: true } && !Directory.Exists(resolved.FullName))
+                        uploadTarget = resolved.FullName;
+                }
+                catch (Exception) { }
+                if (File.Exists(uploadTarget))
+                {
+                    try { preservedMode = File.GetUnixFileMode(uploadTarget); } catch (Exception) { }
+                }
             }
-            await _backend.UploadAsync(temp, _entry.FullPath, null);
+            await _backend.UploadAsync(temp, uploadTarget, null);
             if (preservedMode is { } mode && !_backend.IsRemote && !OperatingSystem.IsWindows())
             {
-                try { File.SetUnixFileMode(_entry.FullPath, mode); } catch (Exception) { }
+                try { File.SetUnixFileMode(uploadTarget, mode); } catch (Exception) { }
             }
             _originalBytes = bytes;
             _originalHash = Convert.ToHexString(SHA256.HashData(bytes));
