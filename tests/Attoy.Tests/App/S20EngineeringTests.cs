@@ -154,7 +154,7 @@ public sealed class PerformanceBaselineTests
         sw.Stop();
         Assert.IsLessThanOrEqualTo(5000, term.ScrollbackCount);
         Assert.IsGreaterThan(32, term.TotalLines);
-        // Conservative sanity budget; actual throughput is reported in docs/performance-baseline.md.
+        // Conservative sanity budget; latest measured throughput is recorded in docs/testing.md.
         Assert.IsLessThan(20_000, sw.ElapsedMilliseconds, $"terminal feed took {sw.ElapsedMilliseconds} ms");
         Console.WriteLine($"terminal_feed: {bytes.Length * 8 / 1024.0 / 1024.0:0.00} MiB in {sw.ElapsedMilliseconds} ms");
     }

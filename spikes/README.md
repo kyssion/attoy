@@ -1,28 +1,18 @@
 # Spikes
 
-阶段 0 技术验证代码，不进入应用运行时依赖（不在 `Attoy.slnx` 中）。
+`SshSpike` 是早期对比 SSH.NET 与 Tmds.Ssh 互操作能力的独立验证程序，不进入 `Attoy.slnx` 或应用运行时依赖；当前应用传输层使用 `Tmds.Ssh`（见 [../docs/architecture.md](../docs/architecture.md)）。
 
-## SshSpike
-
-对比 SSH.NET 与 Tmds.Ssh 的互操作能力。使用 Motty 的 `tools/e2esshd` 夹具：
+使用仓库自带的 `tools/e2esshd` 夹具运行对比：
 
 ```sh
-# 1) 构建夹具（在 motty 仓库）
-cd /path/to/motty/tools/e2esshd && go build -o /tmp/e2esshd .
-
-# 2) 启动三个实例（普通、keyboard-interactive、跳板目标）
-/tmp/e2esshd 22263 &
-E2ESSHD_KBI=1 /tmp/e2esshd 22262 &
-/tmp/e2esshd 22261 127.0.0.1:22263 &
-# 从 22261 实例日志读取 identity 路径与 echo 端口
-```
-
-```sh
-# 3) 运行对比
+./scripts/ssh-fixture.sh start
+set -a; source artifacts/ssh-fixture.env; set +a
 export PATH="$HOME/.dotnet:$PATH"
 dotnet run --project spikes/SshSpike -- \
-  --port 22261 --kbi-port 22262 --jump-port 22263 \
-  --echo-port <echo 端口> --identity <identity 路径>
+  --port "$ATTOY_SSH_IT_PORT" --kbi-port "$ATTOY_SSH_IT_KBI_PORT" \
+  --jump-port "$ATTOY_SSH_IT_JUMP_PORT" --echo-port "$ATTOY_SSH_IT_ECHO_PORT" \
+  --identity "$ATTOY_SSH_IT_IDENTITY"
+./scripts/ssh-fixture.sh stop
 ```
 
-结果与结论记录在 `docs/spikes/ssh-stack.md`。
+该 spike 项目未纳入主解决方案构建与测试；保留它仅用于手动复现协议库对比实验。
