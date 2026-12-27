@@ -14,8 +14,31 @@
         </Grid>
         <TextBox DockPanel.Dock="Top" Margin="0,0,0,8" PlaceholderText="搜索主机名、地址、用户或日志 ID"
                  Text="{Binding SearchQuery, Mode=TwoWay}" />
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
-          <Button Content="清空全部…" Command="{Binding RequestClearCommand}" />
+        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+            <ComboBox Grid.Column="0" HorizontalAlignment="Stretch" ItemsSource="{Binding KindFilterOptions}"
+                      SelectedItem="{Binding SelectedKindFilter, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:SessionLogFilterOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding StateFilterOptions}"
+                      SelectedItem="{Binding SelectedStateFilter, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:SessionLogFilterOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <CheckBox Content="导出包含输入时间线" IsChecked="{Binding IncludeInputsInExport, Mode=TwoWay}" FontSize="11" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Content="导出 JSON…" Click="OnExportJsonClick" FontSize="11" Padding="7,2" />
+            <Button Content="导出 CSV…" Click="OnExportCsvClick" FontSize="11" Padding="7,2" />
+            <Button Content="清空全部…" Command="{Binding RequestClearCommand}" FontSize="11" Padding="7,2" />
+          </StackPanel>
         </StackPanel>
         <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
                    IsVisible="{Binding !HasEntries}" Text="{Binding EmptyText}" />

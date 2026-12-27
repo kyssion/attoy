@@ -12,7 +12,7 @@
 
 ### 0.1 结论
 
-Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台 SSH 工作台**：SSH 认证/跳板/代理/四类转发、自绘终端、SFTP/SCP 文件面板与传输队列、内置编辑器、密钥链/OTP/自动填充/保险库、工作区模板、记录级同步与加密备份、AI Ask/Agent + 审批门、HTTP/stdio MCP、Linux 远程监控/进程、9 类客户端导入、三平台 CI/打包均已打通，且构建 0 警告、默认测试 527 通过。
+Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台 SSH 工作台**：SSH 认证/跳板/代理/四类转发、自绘终端、SFTP/SCP 文件面板与传输队列、内置编辑器、密钥链/OTP/自动填充/保险库、工作区模板、记录级同步与加密备份、AI Ask/Agent + 审批门、HTTP/stdio MCP、Linux 远程监控/进程、9 类客户端导入、三平台 CI/打包均已打通，且构建 0 警告、默认测试 532 通过。
 
 但与 Motty 0.5.5 相比，仍有**完整的 5 大能力域缺口**和若干高频体验收口项：
 
@@ -29,11 +29,11 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 | 指标 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | `dotnet test Attoy.slnx --no-build`：**527 通过 + 29 跳过 = 556**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| 夹具测试 | 555 通过 + 1 跳过（Windows DPAPI）；见 [`testing.md`](testing.md) |
-| 代码规模 | `src` 59,086 行 + `tests` 22,146 行 = **81,232 行**（C# + AXAML，387 个文件，不含 bin/obj） |
-| 工程规模 | 12 个源码项目 + 1 个测试项目；100 个测试源码文件 + AssemblyInfo；556 个 `[TestMethod]` |
-| 界面与设置 | 12 个可见真实页面 + 1 个隐藏占位页「笔记」；99 项设置（23 共享 / 76 设备级） |
+| 默认测试 | `dotnet test Attoy.slnx --no-build`：**532 通过 + 29 跳过 = 561**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| 夹具测试 | 560 通过 + 1 跳过（Windows DPAPI）；见 [`testing.md`](testing.md) |
+| 代码规模 | `src` 59,339 行 + `tests` 22,323 行 = **81,662 行**（C# + AXAML，389 个文件，不含 bin/obj） |
+| 工程规模 | 12 个源码项目 + 1 个测试项目；101 个测试源码文件 + AssemblyInfo；561 个 `[TestMethod]` |
+| 界面与设置 | 12 个可见真实页面 + 1 个隐藏占位页「笔记」；100 项设置（23 共享 / 77 设备级） |
 | Motty 对照规模 | 86 个 `internal` 包；`workbench` 1,130 个 Go 文件（782 个非测试）；`internal` 非测试 Go 约 53.4 万行、测试约 22.5 万行；`go test` 约 5,511 个测试函数 |
 | Motty 基线提交 | `283281b3`（版本 `0.5.5`，v0.5.5 后 2 个修复提交） |
 
@@ -57,7 +57,7 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 
 **已完成基线（截至 `4ee49b1`）**：
 
-- [x] ✅ 配置与存储底座：SQLite `config.db`（records/local/meta、WAL、HLC、墓碑、合并、快照、`.before-restore`、`OpenShared`）、99 项设置（23 共享 / 76 设备级）、多窗口数据共享。
+- [x] ✅ 配置与存储底座：SQLite `config.db`（records/local/meta、WAL、HLC、墓碑、合并、快照、`.before-restore`、`OpenShared`）、100 项设置（23 共享 / 77 设备级）、多窗口数据共享。
 - [x] ✅ 安全与凭据：AES-256-GCM + Argon2id 保险库、三平台系统密钥库与文件回退、应用锁、密钥链/OTP/身份/自动填充、known_hosts/`accept-new`、登录后多步 expect/send、日志/诊断脱敏。
 - [x] ✅ SSH 与网络：密码/私钥/agent/Kerberos 标志/多问 KBI/PPK/用户证书/FIDO2、多级跳板、SOCKS5/HTTP CONNECT 代理、ProxyCommand、四类端口转发（状态/流量/Waiting 续启）、连接日志/超时/保活/重连。
 - [x] ✅ 终端与工作区：自绘 VT 终端核心与交互、查找/链接（自动识别链接可关闭，OSC 8 保留）/粘贴审查/11 套配色、多标签/分屏/广播/竖排侧栏/命令面板/自定义快捷键/会话恢复、五种工作区布局模板与保存/排序/恢复、单实例/多窗口/托盘/全局热键/通知/更新检查。
@@ -68,7 +68,7 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 - [x] ✅ AI 与 MCP：11 个 AI 预设、OpenAI 兼容/Anthropic 客户端、Ask/Agent/审批门/风险分级/脱敏/取消/会话历史/`@` 多终端/本机自定义指令（≤256）/联网工具/审计、20 个工具、7 个 CLI 适配器（发现/隔离/认证检查/登录终端/MCP 工具桥/兼容探测）、HTTP MCP + `mcp-serve` + `mcp-bridge` + 命名令牌/访问级别/15 客户端预设。
 - [x] ✅ 监控与远程进程：SSH Linux 资源采样、监控台页、终端侧边监控、进程列表/详情/信号/renice 固定命令与确认。
 - [x] ✅ 导入、互操作与平台：9 类导入器（OpenSSH/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel）、SSH Config 双向同步、快捷命令/高亮/触发器导入导出、`attoy://`/`ssh://`/`.xsh`/CLI 参数、协议注册脚本、三平台自包含打包与 CI/Release、GitHub Releases 更新检查。
-- [x] ✅ 工程验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 527 通过 + 29 跳过 = 556；`Localization` 三语资源键一致性测试；Headless UI 冒烟（窗口/导航/设置/命令面板/截图帧）；3 条性能基线（终端吞吐/SQLite 提交/MainWindow 构造）；ADR-001/002/003 与当前状态文档已落地。
+- [x] ✅ 工程验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 532 通过 + 29 跳过 = 561；`Localization` 三语资源键一致性测试；Headless UI 冒烟（窗口/导航/设置/命令面板/截图帧）；3 条性能基线（终端吞吐/SQLite 提交/MainWindow 构造）；ADR-001/002/003 与当前状态文档已落地。
 
 > 说明：S4–S8 中已完成的基线/前置子项已在阶段任务内用 `- [x] ✅` 标出，尚未完成的差距项保持 `- [ ] ⬜`；完成整项后改为 `- [x] ✅` 并在第 6 节记录证据。
 
@@ -84,7 +84,7 @@ dotnet build Attoy.slnx --nologo
 # -> 成功，0 个警告，0 个错误
 
 dotnet test Attoy.slnx --no-build --nologo
-# -> 通过: 527，跳过: 29，总计: 556，约 3s
+# -> 通过: 532，跳过: 29，总计: 561，约 3s
 ```
 
 e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹具覆盖 5 个 loopback SSH/SFTP/转发/SCP-only 实例，文档记录默认 + 夹具连续通过；当前环境本轮未重复启动夹具。
@@ -93,27 +93,27 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 
 | 项目 | 当前行数（C# + AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 38,096 | Avalonia 12 桌面应用：12 页面 + 隐藏笔记占位、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
-| `src/Attoy.Core` | 4,496 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
+| `src/Attoy.App` | 38,310 | Avalonia 12 桌面应用：12 页面 + 隐藏笔记占位、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
+| `src/Attoy.Core` | 4,501 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
 | `src/Attoy.Protocols.Ssh` | 2,807 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、四类转发、ProxyCommand、代理隧道、exec、Shell 集成启动器、流量统计 |
 | `src/Attoy.Terminal` | 2,129 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区、配色方案、高亮、输入兼容性检查/可关闭自动链接识别 |
 | `src/Attoy.Sync` | 2,061 | `.attoybak` 加密备份/恢复；记录级同步引擎；WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 六后端；Motty 数据只读导入 |
 | `src/Attoy.Import` | 1,697 | OpenSSH/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel 导入器与 SSH Config 同步 |
-| `src/Attoy.Infrastructure` | 1,069 | SQLite `config.db`（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、`OpenShared`）与 `session-log.db` |
+| `src/Attoy.Infrastructure` | 1,103 | SQLite `config.db`（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、`OpenShared`）与 `session-log.db`（筛选/保留期清理） |
 | `src/Attoy.Security` | 1,055 | AES-256-GCM 保险库、Argon2id 主密码、应用锁、macOS SecItem / Windows DPAPI / Linux secret-tool / 文件密钥库 |
 | `src/Attoy.Ai` | 3,561 | 服务商/模型/Catalog/HTTP 客户端、11 个预设、附件（文本/图片/Office Open XML 文本提取）、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、兼容性探测 |
 | `src/Attoy.Remote` | 880 | 远程资源固定脚本采样与有界解码、进程固定命令/解析 |
 | `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
 | `src/Attoy.Protocols.Local` | 356 | Porta.Pty/ConPTY 本地 Shell、Shell 探测、本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 22,146 | MSTest 4 单元/VM/Headless UI/性能/夹具 gated 测试 |
+| `tests/Attoy.Tests` | 22,323 | MSTest 4 单元/VM/Headless UI/性能/夹具 gated 测试 |
 
 ### 1.3 已打通的端到端能力（按域，✅ 已完成）
 
-- ✅ **配置与存储**：`config.db` 记录库（HLC、90 天墓碑、字段级 patch/合并、乐观并发、快照、`.before-restore`、跨进程 `OpenShared`）、99 项设置（类型/范围/枚举校验、共享/设备语义）、多窗口数据共享。
+- ✅ **配置与存储**：`config.db` 记录库（HLC、90 天墓碑、字段级 patch/合并、乐观并发、快照、`.before-restore`、跨进程 `OpenShared`）、100 项设置（类型/范围/枚举校验、共享/设备语义）、多窗口数据共享。
 - ✅ **安全与凭据**：AES-256-GCM + Argon2id 保险库、三平台系统密钥库与文件回退、应用锁、密钥链（Ed25519/导入导出/OTP/部署 `authorized_keys`）、TOTP/HOTP、身份与自动填充规则、密码提示候选、known_hosts 读写（含通配/否定/哈希/`@revoked`/`@cert-authority` 行保留）、`accept-new`、日志/诊断脱敏。
 - ✅ **SSH 与连接**：密码/加密私钥/agent/Kerberos 标志/多问 keyboard-interactive/PPK v2-v3/用户证书自动发现/FIDO2（系统 agent）；多级跳板链；命名 SOCKS5/HTTP CONNECT 代理与全局默认代理；`ProxyCommand`；四类端口转发（状态机、真实流量、Waiting 续启、会话清理）；登录后多步 expect/send；连接阶段日志/耗时/取消/超时/保活/重连。
 - ✅ **终端与工作区**：自绘 VT（SGR 16/256/真彩、备用屏、有界/无限回滚、宽/组合字符、重新布局、括号粘贴、鼠标 X10/SGR/urxvt、焦点上报、Kitty 键盘基础/CSI-u、OSC 0/2/7/8/52、DECSCUSR、同步输出延迟）；选择/复制/粘贴审查/查找高亮/链接（自动识别 HTTP/HTTPS/文件路径，可在设置中关闭并保留 OSC 8）/字号/11 套配色/字体/背景图/透明度；多标签、分屏、广播、竖排标签、命令面板、可自定义快捷键、会话恢复、Toast/通知/托盘/全局热键/多窗口/单实例；工作区五种真实布局模板、保存当前布局、排序与恢复。
-- ✅ **Shell 生产力**：本地/SSH Bash/Zsh 私有 Shell 集成（含 bash<4.4 DEBUG trap）、本地 PowerShell 提示符/目录集成；命令块侧栏（OSC 133）；高亮规则（10 内置 + 自定义）；输出触发器（基础动作/捕获组/冷却/每会话一次）；快捷命令（变量模板/分组/导入导出）；输出日志手动开关与轮转 + 自动输出日志（目录/行首时间戳/单文件 MB 轮转/保留文件数，敏感登录终端不自动记录）；会话日志 SQLite（可选输入）；`.cast` 录制/回放；命令历史（5000）与内置命令补全；输入兼容性审查；密码提示自动填充。
+- ✅ **Shell 生产力**：本地/SSH Bash/Zsh 私有 Shell 集成（含 bash<4.4 DEBUG trap）、本地 PowerShell 提示符/目录集成；命令块侧栏（OSC 133）；高亮规则（10 内置 + 自定义）；输出触发器（基础动作/捕获组/冷却/每会话一次）；快捷命令（变量模板/分组/导入导出）；输出日志手动开关与轮转 + 自动输出日志（目录/行首时间戳/单文件 MB 轮转/保留文件数，敏感登录终端不自动记录）；会话日志 SQLite（可选输入、类型/状态筛选、JSON/CSV 导出含可选输入、保留天数清理）；`.cast` 录制/回放；命令历史（5000）与内置命令补全；输入兼容性审查；密码提示自动填充。
 - ✅ **文件工作台**：侧边本地/远程文件面板、双栏多标签、前进/后退、面包屑/路径输入、懒加载目录树、筛选/隐藏/排序/大目录虚拟滚动、递归子目录查找（20 万项/32 层/5000 匹配）、位置书签（记录级同步/备份）；新建/重命名冲突/普通与强制删除/复制剪切粘贴/拖放/跨本地远程/权限属主/属性与文件夹大小/平台文件名校验/本机文件管理器显示/本地拖出；本地与远端 tar.gz/zip 压缩解压（zip-slip 防护）；传输队列并发 1-4、进度/速度/ETA/暂停/续传（`.attoy-part` + SHA-256 前缀校验）/取消/重试、文件夹递归（100k/128 层）、压缩上传回退、修改时间保留、固定/归档下载目录、另存为、传输历史 500 条（搜索/筛选/导出 CSV·JSON/批量重试/失败定位）；受限 sudo 后端。
 - ✅ **内置编辑器**：多标签工作区（复用窗口/脏标签确认/外部编辑监视）、15 编码检测/往返校验/BOM/换行保留、查找替换（大小写/整词/正则/捕获/全部）、行操作/注释切换/跳转行/自动换行/缩进/成对输入/智能 Enter/行列与括号匹配、行号与当前行高亮、花括号代码折叠、JSON/XML（保留注释/命名空间/实体/CDATA/`xml:space`）/花括号语言格式化、按文件检测 Tab/空格缩进、Myers 磁盘 diff、外部编辑器（system/VSCode/Zed/自定义）、Markdown 分栏预览（表格/独立图片/滚动同步）、只读图片预览（16MP/32MiB）、可配置文件预览上限（默认 20MB，0 不限制）/本地保存保留 Unix 权限与符号链接/保存前哈希冲突。
 - ✅ **备份与同步**：`.attoybak` AES-256-GCM + Argon2id 导出/预览/导入/恢复副本；14 类记录级同步范围（含预留笔记）、HLC 合并、墓碑、客户端加密同步包、跨进程锁、失败分类、启动/防抖/手动同步；WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 六后端（HTTPS 不降级、ETag/条件写、重定向安全）；设置页备份/同步/范围/后端 UI；Motty `config.db` 只读导入（host/snippet/highlight + known_hosts/schemes）。
@@ -127,7 +127,7 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 | --- | --- |
 | 连接协议 | `HostProtocol` 枚举含 Telnet/Serial/Adb/Mosh/Et/Ftp/Rdp/Vnc/Spice，但非 SSH 连接会明确报「后端尚未接入」；无 X11 通道、SSH 浏览器、本地代理隧道、容器/ET/Mosh 等 |
 | 认证与安全 | `@cert-authority` 不实际校验；无 retrust/算法选择器；无自定义 agent socket、默认密钥发现策略、agent 转发实际通道；登录步骤不支持等待/OTP/正则；无 Touch ID/Windows Hello；应用锁不覆盖全部独立窗口；无隐私掩码与完整威胁模型文档 |
-| 终端 | 无 SSH PowerShell / PowerShell C/D 命令边界与真实 Windows 验证；无内联图片（Kitty/iTerm2/SIXEL）；无 ZMODEM/TRZSZ/XMODEM/YMODEM；无连字、光标拖尾、win32-input-mode、字符集转换；无完整无障碍；命令块只有侧栏无行内折叠/底色；触发器动作不完整；无会话日志筛选导出/`.mottyrec`/内联灰字补全/命令库在线更新 |
+| 终端 | 无 SSH PowerShell / PowerShell C/D 命令边界与真实 Windows 验证；无内联图片（Kitty/iTerm2/SIXEL）；无 ZMODEM/TRZSZ/XMODEM/YMODEM；无连字、光标拖尾、win32-input-mode、字符集转换；无完整无障碍；命令块只有侧栏无行内折叠/底色；触发器动作不完整；无 `.mottyrec`/内联灰字补全/命令库在线更新；会话日志异常退出细分/脱敏未做 |
 | 编辑器/文件 | 编辑器无语法高亮、折叠 gutter 交互/region/注释折叠、TOML/YAML/CSS/SQL 等语言格式化、实时合并 diff、Markdown 行内图片/HTML/脚注/任务列表；原子替换/只读断线恢复等健壮性未完成（本地权限、符号链接、可配置预览上限与缩进检测已完成）；传输队列不跨重启；压缩无进度/合并策略；sudo 不支持上传/压缩/权限/属主/续传/时间；容器/FTP/ADB 文件未实现；反向目录同步/WSL 文件映射不完整；无双栏子标签锁定/右侧/跨栏拖放/框选/批量另存为/显示列设置 |
 | AI/MCP | 缺笔记/桌面/本地代理/rzsz 工具；缺会话打开/复制/重连/关闭、终端读取/发送/多主机执行、sudo/持久 Shell、输出分页；缺 transfer_status/cancel/stat/checksum、forward_start/stop、host_resources/activity；MCP stdio 缺 `--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo` 等；无按客户端主机/工具范围；无推理档位/上传到 SSH 主机 UI/会话搜索/单条继续/inbox（自定义指令、Office 附件文本提取已完成） |
 | 同步/导入 | 无 CNB 后端；无 `known_hosts` 同步范围；无远端覆盖恢复 UI/冲突报告；Motty 导入仅 host/snippet/highlight/known_hosts/schemes，不支持 `.mottybak`、triggers/forwards/settings/AI 等；无其余 8 类客户端导入器及 Xshell `.xts`/UniTerm 密码/WindTerm/Tabby 解锁；无 AI 服务商导入/`.xresources` 导入；URL Scheme 仅 `attoy://`/`ssh://`/`.xsh` 等 |
@@ -189,7 +189,7 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 | TERM-04 | 终端流传输：ZMODEM 自动接管、TRZSZ、XMODEM/YMODEM 手动态、进度/取消、文件名纯化/路径校验/不覆盖已有文件 | P1 | S5 |
 | TERM-05 | 渲染与协议高级项：连字整形（当前设置未接线）、光标拖尾（关/快/平滑/自定义）、强制光标样式、滚动条宽度、win32-input-mode（Windows 本地）、字符集转换/主机编码选择器、Kitty 扩展/fuzz 语料、终端预测式本地回显 | P1 | S4 |
 | TERM-06 | 高亮/触发器/链接/选区/密码/启动状态：高亮拖拽排序、颜色选择器、内置规则开关、旧格式兼容、JSON/txt 导入；触发器全部动作（Run Command/Notify/Alert/Ring/Set Title/Highlight Text/Highlight Line/Hyperlink/Inject Data/Report Directory/Stop Processing）、主机/组范围、Instant/延迟/捕获组/参数入保险库/正则超时；自动识别链接开关、文件链接右键下载、单词分隔符、选区复制/粘贴、Shift+右键、密码提示键盘/后台/失败重选/用户名过滤、启动状态灯 | P1 | S4 |
-| TERM-07 | 日志/历史/录制/补全：会话日志搜索筛选导出/保留/异常恢复/脱敏、`.mottyrec`/拖放打开/大小限制/状态提示、内联灰字建议/命令库在线更新/完整历史分页、快捷命令多目标/单条快捷键/拖拽排序/后台执行（自动输出日志设置/目录/时间戳/轮转大小/保留数已完成） | P1 | S4 |
+| TERM-07 | 日志/历史/录制/补全：会话日志异常退出细分/脱敏、`.mottyrec`/拖放打开/大小限制/状态提示、内联灰字建议/命令库在线更新/完整历史分页、快捷命令多目标/单条快捷键/拖拽排序/后台执行（自动输出日志设置/目录/时间戳/轮转大小/保留数、会话日志筛选/导出/保留期已完成） | P1 | S4 |
 
 #### C. 主机、SSH、协议与网络（CONN）
 
@@ -369,8 +369,8 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 - [ ] ⬜ **TERM-05 渲染/协议（剩余）**：连字整形（实现后新增合适设置）、光标拖尾、强制光标样式、滚动条宽度、win32-input-mode、主机编码/字符集转换、Kitty 键盘扩展、终端预测式回显（SSH/Mosh 可配）、fuzz/语料扩展。
 - [x] ✅ **已完成前置（TERM-06 部分）**：10 条内置 + 自定义高亮规则、基础输出触发器（捕获组/冷却/每会话一次）、HTTP/OSC 8/文件路径/`vscode://` 链接识别、自动识别链接开关（关闭后仅 OSC 8 可点击）、密码提示候选/身份与自动填充规则、基础追踪反馈已落地。
 - [ ] ⬜ **TERM-06 高亮/触发器/交互（剩余）**：高亮规则拖拽排序/颜色选择器/内置开关/旧格式兼容/JSON+txt 导入；触发器全部动作、主机/组范围、Instant/延迟/捕获组/参数入保险库/正则超时；自动识别链接按主机覆盖、文件/绝对路径链接右键下载、单词分隔符、选区复制/粘贴、Shift+右键；密码提示辅助键盘选择/后台提示/失败重选/用户名过滤；启动状态灯（等待首输出/已输出）。
-- [x] ✅ **已完成前置（TERM-07 部分）**：手动输出日志开始/停止与轮转、自动输出日志（新终端自动记录、敏感跳过、目录可相对数据目录、行首时间戳、单文件 MB 轮转、保留轮转文件数、重名唯一文件名）、SQLite 会话日志（可选输入）、`.cast` 录制/回放、5000 条命令历史与内置命令补全、快捷命令变量模板/分组/导入导出已落地。
-- [ ] ⬜ **TERM-07 日志/历史/录制/补全（剩余）**：会话日志搜索/筛选/时间线/导出/保留期/异常恢复/脱敏；`.mottyrec` 录制/拖放回放/大小上限/状态提示；命令补全内联灰字/命令库在线更新（含镜像失败提示）/历史分页；快捷命令多终端目标/单条快捷键/拖拽排序/后台执行通知。
+- [x] ✅ **已完成前置（TERM-07 部分）**：手动输出日志开始/停止与轮转、自动输出日志（新终端自动记录、敏感跳过、目录可相对数据目录、行首时间戳、单文件 MB 轮转、保留轮转文件数、重名唯一文件名）、SQLite 会话日志（可选输入、类型/状态筛选、搜索、JSON/CSV 导出含可选输入、保留天数清理、启动应用保留期）、`.cast` 录制/回放、5000 条命令历史与内置命令补全、快捷命令变量模板/分组/导入导出已落地。
+- [ ] ⬜ **TERM-07 日志/历史/录制/补全（剩余）**：会话日志异常退出细分/敏感信息脱敏；`.mottyrec` 录制/拖放回放/大小上限/状态提示；命令补全内联灰字/命令库在线更新（含镜像失败提示）/历史分页；快捷命令多终端目标/单条快捷键/拖拽排序/后台执行通知。
 
 **S4-2 验收**：真实 bash/zsh/PowerShell（可用的平台）会话集成不污染用户 rc；命令块行内/折叠/复制测试；内联图片协议 fixture 不破坏吞吐；日志/触发/补全边界测试；性能基线不退化。
 
@@ -649,3 +649,12 @@ e2esshd 夹具测试与性能基线以 [`testing.md`](testing.md) 为准：夹�
 - 设置页「终端 → 行为与自动化」新增自动日志开关/目录/时间戳/轮转大小/保留数，搜索与分类恢复默认接入。
 - 新增 `tests/Attoy.Tests/App/S44OutputLogSettingsTests.cs` 4 项测试；设置总数更新为 99 项（23 共享 / 76 设备级）。
 - 验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 527 通过/29 跳过/556；e2esshd 夹具 555 通过/1 跳过/556；同步更新各文档快照数字。
+
+### 2026-12-27 开发批次 6（S4-2 TERM-07 会话日志筛选/导出/保留期）
+
+- `SessionLogStore.Query` 支持类型（SSH/本地）、状态（已结束/进行中）与搜索组合过滤；新增 `PruneOlderThan` 按启动时间删除旧会话及输入。
+- 新增设备设置 `session_log_retention_days`（0–3650，默认 0=不自动清理）；`SessionLogCoordinator` 初始化时按保留期清理旧日志；设置页终端自动化可配置并参与搜索/恢复默认。
+- 新增 `SessionLogExport`：CSV（RFC 风格引号转义）与 JSON（可选包含输入时间线）。
+- 会话日志页新增类型/状态筛选、导出 JSON/CSV 按钮、包含输入时间线勾选与文件选择器；导出/清理状态提示。
+- 新增 `tests/Attoy.Tests/App/S45SessionLogFilterExportRetentionTests.cs` 5 项测试；设置总数更新为 100 项（23 共享 / 77 设备级）。
+- 验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 532 通过/29 跳过/561；e2esshd 夹具 560 通过/1 跳过/561；同步更新各文档快照数字。

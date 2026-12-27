@@ -24,6 +24,25 @@ public sealed class SessionLogCoordinator
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _history = history ?? throw new ArgumentNullException(nameof(history));
         _changed = changed;
+        ApplyRetention();
+    }
+
+    /// <summary>Applies the configured retention period to old local session logs (0 = keep).</summary>
+    public int ApplyRetention()
+    {
+        try
+        {
+            var days = _settings.GetInt("session_log_retention_days");
+            if (days <= 0) return 0;
+            var removed = _logs.PruneOlderThan(DateTimeOffset.UtcNow.AddDays(-Math.Clamp(days, 1, 3650)));
+            if (removed > 0) _changed?.Invoke();
+            return removed;
+        }
+        catch (Exception ex)
+        {
+            AppLog.RecordException("session-log", ex);
+            return 0;
+        }
     }
 
     public int ActiveCount => _sessionLogIds.Count;

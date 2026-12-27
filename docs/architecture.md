@@ -8,21 +8,21 @@
 
 | 项目 | 当前行数（C#+AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 38,096 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批接线、MCP 宿主、平台集成、设置与状态编排 |
-| `src/Attoy.Core` | 4,496 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
+| `src/Attoy.App` | 38,310 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批接线、MCP 宿主、平台集成、设置与状态编排 |
+| `src/Attoy.Core` | 4,501 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
 | `src/Attoy.Protocols.Ssh` | 2,807 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、转发、ProxyCommand、代理隧道、exec 通道、Shell 集成启动器、流量统计 |
 | `src/Attoy.Terminal` | 2,129 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区/配色方案、高亮与输入兼容性检查（含链接检测可关闭自动识别、保留 OSC 8） |
 | `src/Attoy.Sync` | 2,061 | `.attoybak` 加密备份/恢复、记录级同步引擎、6 个同步后端、Motty 数据只读导入 |
 | `src/Attoy.Import` | 1,697 | OpenSSH config/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel 主机导入器与 SSH Config 双向同步 |
-| `src/Attoy.Infrastructure` | 1,069 | SQLite `config.db` 记录存储（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、OpenShared）与本地 `session-log.db` |
+| `src/Attoy.Infrastructure` | 1,103 | SQLite `config.db` 记录存储（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、OpenShared）与本地 `session-log.db`（筛选查询/按保留期清理） |
 | `src/Attoy.Security` | 1,055 | AES-256-GCM 保险库、Argon2id 主密码、应用锁、macOS SecItem / Windows DPAPI / Linux secret-tool / 文件密钥库 |
 | `src/Attoy.Ai` | 3,561 | AI 服务商模型/Catalog/HTTP 客户端、11 个服务商预设、附件（文本/图片/Office Open XML 文本提取）、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、CLI 兼容性探测 |
 | `src/Attoy.Remote` | 880 | 远程资源采样（固定脚本 + 有界解码）与远程进程固定命令/解析 |
 | `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、loopback-first HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
 | `src/Attoy.Protocols.Local` | 356 | 基于 Porta.Pty/ConPTY 的本地 Shell 会话、Shell 探测与本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 22,146 | MSTest 4 单元测试、VM 测试、Headless Avalonia 冒烟、性能回归、e2esshd 夹具集成测试 |
+| `tests/Attoy.Tests` | 22,323 | MSTest 4 单元测试、VM 测试、Headless Avalonia 冒烟、性能回归、e2esshd 夹具集成测试 |
 
-当前合计：`src` 59,086 行 + `tests` 22,146 行 = **81,232 行**（不含 `bin`/`obj`）。
+当前合计：`src` 59,339 行 + `tests` 22,323 行 = **81,662 行**（不含 `bin`/`obj`）。
 
 ## 2. 应用组装与 UI 结构
 
@@ -31,7 +31,7 @@
 - **导航页面**（12 个可见真实页面 + 1 个隐藏占位页）：
   - 主机、终端、工作区、监控台、会话日志、密钥链、跳板路由、代理配置、端口转发、已知主机、快捷命令、设置。
   - 笔记：隐藏占位页，无产品功能。
-- **设置中心**：12 个分类（通用、外观、终端、连接、文件传输、安全与密钥、备份与同步、AI 助手、MCP、快捷键、更新、关于），共 **99 项**已注册设置（23 共享 / 76 设备级）；终端自动化含自动输出日志目录/时间戳/轮转大小/保留文件数。
+- **设置中心**：12 个分类（通用、外观、终端、连接、文件传输、安全与密钥、备份与同步、AI 助手、MCP、快捷键、更新、关于），共 **100 项**已注册设置（23 共享 / 77 设备级）；终端自动化含自动输出日志目录/时间戳/轮转大小/保留文件数与会话日志保留天数。
 - **平台集成**：单实例 IPC（Unix socket/Named pipe）与多窗口、`--reuse-window`/`--new-window`、窗口状态记忆、关闭到托盘、全局热键、系统通知、URL Scheme/`.xsh` 解析与注册脚本、GitHub Releases 更新检查。
 
 ## 3. 数据目录与存储

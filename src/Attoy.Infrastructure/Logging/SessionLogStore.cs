@@ -122,22 +122,33 @@ public sealed class SessionLogStore : IDisposable
         }
     }
 
-    public IReadOnlyList<SessionLogEntry> Query(string? search = null, int limit = 500)
+    public IReadOnlyList<SessionLogEntry> Query(string? search = null, int limit = 500,
+        string? kind = null, bool? ended = null)
     {
         lock (_sync)
         {
             var result = new List<SessionLogEntry>();
             using var cmd = _db.CreateCommand();
             var query = (search ?? string.Empty).Trim();
-            cmd.CommandText = query.Length == 0
-                ? "SELECT id, kind, host_id, label, address, user, protocol, started_at, ended_at, duration_ms, close_reason, input_count FROM sessions ORDER BY started_at DESC LIMIT $limit"
-                : """
-                  SELECT id, kind, host_id, label, address, user, protocol, started_at, ended_at, duration_ms, close_reason, input_count
-                  FROM sessions WHERE label LIKE $q OR IFNULL(address,'') LIKE $q OR IFNULL(user,'') LIKE $q OR IFNULL(host_id,'') LIKE $q
-                  ORDER BY started_at DESC LIMIT $limit
-                  """;
+            var conditions = new List<string>();
+            if (query.Length > 0)
+            {
+                conditions.Add("(label LIKE $q OR IFNULL(address,'') LIKE $q OR IFNULL(user,'') LIKE $q OR IFNULL(host_id,'') LIKE $q)");
+                cmd.Parameters.AddWithValue("$q", "%" + query + "%");
+            }
+            var normalizedKind = (kind ?? string.Empty).Trim().ToLowerInvariant();
+            if (normalizedKind is "ssh" or "local")
+            {
+                conditions.Add("kind = $kind");
+                cmd.Parameters.AddWithValue("$kind", normalizedKind);
+            }
+            if (ended is { } isEnded)
+                conditions.Add(isEnded ? "ended_at IS NOT NULL" : "ended_at IS NULL");
+            var where = conditions.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", conditions);
+            cmd.CommandText =
+                "SELECT id, kind, host_id, label, address, user, protocol, started_at, ended_at, duration_ms, close_reason, input_count " +
+                "FROM sessions" + where + " ORDER BY started_at DESC LIMIT $limit";
             cmd.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 5000));
-            if (query.Length > 0) cmd.Parameters.AddWithValue("$q", "%" + query + "%");
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
                 result.Add(ReadEntry(reader));
@@ -185,6 +196,29 @@ public sealed class SessionLogStore : IDisposable
             using var cmd = _db.CreateCommand();
             cmd.CommandText = "DELETE FROM session_inputs; DELETE FROM sessions;";
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Removes sessions started before the cutoff (and their inputs); returns removed session count.</summary>
+    public int PruneOlderThan(DateTimeOffset cutoff)
+    {
+        lock (_sync)
+        {
+            using var count = _db.CreateCommand();
+            count.CommandText = "SELECT COUNT(*) FROM sessions WHERE julianday(started_at) < julianday($cutoff)";
+            count.Parameters.AddWithValue("$cutoff", cutoff.ToString("O"));
+            var removed = Convert.ToInt32(count.ExecuteScalar());
+            if (removed == 0) return 0;
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                DELETE FROM session_inputs WHERE session_id IN (
+                  SELECT id FROM sessions WHERE julianday(started_at) < julianday($cutoff)
+                );
+                DELETE FROM sessions WHERE julianday(started_at) < julianday($cutoff);
+                """;
+            cmd.Parameters.AddWithValue("$cutoff", cutoff.ToString("O"));
+            cmd.ExecuteNonQuery();
+            return removed;
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Attoy.App.Services;
 using Attoy.Core.Logging;
 using Attoy.Infrastructure.Logging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -35,6 +36,8 @@ public sealed record SessionLogInputItem(SessionLogInput Input)
     public string Text => Input.Text;
 }
 
+public sealed record SessionLogFilterOption(string Value, string Label);
+
 public sealed partial class SessionLogsPageViewModel : PageViewModel
 {
     private readonly SessionLogStore _store;
@@ -42,14 +45,31 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
     public SessionLogsPageViewModel(SessionLogStore store)
     {
         _store = store;
+        _selectedKindFilter = KindFilterOptions[0];
+        _selectedStateFilter = StateFilterOptions[0];
         Refresh();
     }
 
     public override string Title => "会话日志";
     public override string Subtitle => "本机会话审计与输入时间线（独立 SQLite，不参与同步/备份）。";
+    public IReadOnlyList<SessionLogFilterOption> KindFilterOptions { get; } =
+    [
+        new("all", "全部类型"),
+        new("ssh", "SSH"),
+        new("local", "本地"),
+    ];
+    public IReadOnlyList<SessionLogFilterOption> StateFilterOptions { get; } =
+    [
+        new("all", "全部状态"),
+        new("ended", "已结束"),
+        new("open", "进行中 / 未正常结束"),
+    ];
     public ObservableCollection<SessionLogListItem> Entries { get; } = [];
     public ObservableCollection<SessionLogInputItem> Inputs { get; } = [];
     [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private SessionLogFilterOption _selectedKindFilter;
+    [ObservableProperty] private SessionLogFilterOption _selectedStateFilter;
+    [ObservableProperty] private bool _includeInputsInExport;
     [ObservableProperty] private SessionLogListItem? _selectedEntry;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isClearConfirming;
@@ -59,6 +79,8 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
     partial void OnSearchQueryChanged(string value) => Refresh();
+    partial void OnSelectedKindFilterChanged(SessionLogFilterOption value) => Refresh();
+    partial void OnSelectedStateFilterChanged(SessionLogFilterOption value) => Refresh();
     partial void OnSelectedEntryChanged(SessionLogListItem? value) => LoadInputs(value);
 
     public void Refresh()
@@ -67,7 +89,9 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
         {
             var selectedId = SelectedEntry?.Id;
             Entries.Clear();
-            foreach (var entry in _store.Query(SearchQuery))
+            var kind = SelectedKindFilter?.Value is "ssh" or "local" ? SelectedKindFilter.Value : null;
+            bool? ended = SelectedStateFilter?.Value switch { "ended" => true, "open" => false, _ => null };
+            foreach (var entry in _store.Query(SearchQuery, kind: kind, ended: ended))
                 Entries.Add(new SessionLogListItem(entry));
             OnPropertyChanged(nameof(HasEntries));
             OnPropertyChanged(nameof(EmptyText));
@@ -77,6 +101,41 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
         catch (Exception ex)
         {
             StatusMessage = "读取会话日志失败：" + ex.Message;
+        }
+    }
+
+    public bool ExportJson(string path)
+    {
+        try
+        {
+            var entries = Entries.Select(item => item.Entry).ToList();
+            var includeInputs = IncludeInputsInExport;
+            var json = SessionLogExport.ExportJson(entries,
+                includeInputs ? sessionId => _store.GetInputs(sessionId) : null);
+            File.WriteAllText(path, json);
+            StatusMessage = $"已导出 {entries.Count} 条会话日志（JSON）：{path}";
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusMessage = "导出会话日志失败：" + ex.Message;
+            return false;
+        }
+    }
+
+    public bool ExportCsv(string path)
+    {
+        try
+        {
+            var entries = Entries.Select(item => item.Entry).ToList();
+            File.WriteAllText(path, SessionLogExport.ExportCsv(entries));
+            StatusMessage = $"已导出 {entries.Count} 条会话日志（CSV）：{path}";
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusMessage = "导出会话日志失败：" + ex.Message;
+            return false;
         }
     }
 

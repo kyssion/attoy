@@ -215,7 +215,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         [
             new SettingCategory("general", "通用", "⚙", "通用 general 通知 notifications 响铃 bell 托盘 tray 关闭 close 热键 hotkey 会话恢复 session restore 窗口 window"),
             new SettingCategory("appearance", "外观", "🎨", "theme 主题 配色 scheme 语言 language 深色 浅色 标签栏 tab 最大标签 max_tabs 悬停 hover 双击 double click"),
-            new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard 自动识别链接 链接 link 输出日志 output log shell 自定义 shell 内边距 padding 行高 背景 background 透明度 opacity 补全"),
+            new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard 自动识别链接 链接 link 输出日志 output log 会话日志保留 shell 自定义 shell 内边距 padding 行高 背景 background 透明度 opacity 补全"),
             new SettingCategory("connection", "连接", "🔌", "连接 connection 超时 timeout 保活 keepalive 重连 reconnect 代理 proxy 跳板 jump"),
             new SettingCategory("files", "文件传输", "📁", "文件 sftp file 传输 transfer 并发 parallel 冲突 conflict 保留时间 压缩 跟随 follow 面板宽度 自动打开 文件预览上限 预览 preview 上限 limit"),
             new SettingCategory("security", "安全与密钥", "🔐", "安全 security 应用锁 lock 保险库 vault 主密码 密钥 keychain 凭据"),
@@ -298,6 +298,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _autoDetectLinks = settings.GetBool("terminal_auto_links");
         _terminalFollowFilePanel = settings.GetBool("terminal_follow_file_panel");
         _sessionLogInput = settings.GetBool("session_log_input");
+        _sessionLogRetentionDaysText = settings.GetInt("session_log_retention_days").ToString();
         _commandHistoryEnabled = settings.GetBool("command_history_enabled");
         _outputLogAuto = settings.GetBool("output_log_auto");
         _outputLogDirectory = settings.GetString("output_log_directory");
@@ -368,6 +369,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         new("本地 Shell / 环境变量", "terminal", "shell", "shell 本地 wsl 自定义 环境变量"),
         new("Shell 集成 / 输入兼容 / 命令历史", "terminal", "automation", "shell integration 命令块 输入 历史 自动填充 高亮 触发器"),
         new("自动输出日志 / 目录 / 轮转", "terminal", "automation", "output log 输出日志 自动 目录 时间戳 轮转 保留"),
+        new("会话日志保留天数 / 输入时间线", "terminal", "automation", "session log 会话日志 保留 retention 输入"),
         new("连接超时 / 保活 / 重连", "connection", null, "timeout keepalive reconnect 连接"),
         new("出站代理 / accept-new", "connection", null, "proxy 代理 accept-new known_hosts"),
         new("文件传输并发 / 冲突策略", "files", null, "sftp parallel conflict 冲突 并发"),
@@ -522,6 +524,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _autoDetectLinks = true;
     [ObservableProperty] private bool _terminalFollowFilePanel;
     [ObservableProperty] private bool _sessionLogInput;
+    [ObservableProperty] private string _sessionLogRetentionDaysText = "0";
     [ObservableProperty] private bool _commandHistoryEnabled;
     [ObservableProperty] private bool _outputLogAuto;
     [ObservableProperty] private string _outputLogDirectory = string.Empty;
@@ -706,7 +709,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             "terminal_copy_on_select", "terminal_right_click_paste", "terminal_clipboard", "terminal_auto_links", "terminal_padding",
             "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink", "terminal_intense_bold",
             "terminal_background_opacity", "terminal_background_image", "local_shell_path", "local_shell_args", "local_shell_env",
-            "output_log_auto", "output_log_directory", "output_log_timestamp", "output_log_max_mb", "output_log_keep_files"],
+            "output_log_auto", "output_log_directory", "output_log_timestamp", "output_log_max_mb", "output_log_keep_files",
+            "session_log_retention_days"],
         "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile", "known_hosts_accept_new"],
         "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_download_archive", "sftp_download_directory", "sftp_panel_width", "file_preview_limit_mb", "sftp_auto_open", "sftp_conflict_policy"],
         "updates" => ["update_channel", "update_auto_check"],
@@ -1071,6 +1075,16 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveSetting("session_log_input", value, value ? "已开启会话日志输入采集（仅本机）。" : "已关闭会话日志输入采集。");
     }
 
+    partial void OnSessionLogRetentionDaysTextChanged(string value)
+    {
+        if (_loading) return;
+        if (int.TryParse((value ?? string.Empty).Trim(), out var days) && days is >= 0 and <= 3650)
+            SaveSetting("session_log_retention_days", days,
+                days == 0 ? "会话日志保留期已设为不自动清理。" : $"会话日志保留期已设为 {days} 天（下次启动/打开窗口时清理）。");
+        else if (!string.IsNullOrWhiteSpace(value))
+            StatusMessage = "会话日志保留天数必须是 0–3650 的整数（0 表示不自动清理）。";
+    }
+
     partial void OnTerminalFollowFilePanelChanged(bool value)
     {
         if (_loading) return;
@@ -1355,6 +1369,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         AutoDetectLinks = _settings.GetBool("terminal_auto_links");
         TerminalFollowFilePanel = _settings.GetBool("terminal_follow_file_panel");
         SessionLogInput = _settings.GetBool("session_log_input");
+        SessionLogRetentionDaysText = _settings.GetInt("session_log_retention_days").ToString();
         CommandHistoryEnabled = _settings.GetBool("command_history_enabled");
         OutputLogAuto = _settings.GetBool("output_log_auto");
         OutputLogDirectory = _settings.GetString("output_log_directory");

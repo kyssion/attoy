@@ -230,6 +230,11 @@
               <CheckBox Content="启用 Shell 集成（本地/SSH Bash/Zsh + 本地 PowerShell；报告目录/提示符/命令边界，SSH 需服务器允许 exec；新终端生效）" IsChecked="{Binding ShellIntegration, Mode=TwoWay}" />
               <CheckBox Content="输入兼容性检查（全角空格/全角减号/智能引号发送前确认）" IsChecked="{Binding InputCompatibility, Mode=TwoWay}" />
               <CheckBox Content="会话日志记录输入时间线（本机独立 SQLite，不同步/备份；含敏感输入请谨慎开启）" IsChecked="{Binding SessionLogInput, Mode=TwoWay}" />
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="会话日志保留天数" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="90" Text="{Binding SessionLogRetentionDaysText, Mode=TwoWay}" />
+                <TextBlock Text="0=不自动清理；超过保留天数的日志在下次打开窗口时清理（最多保留 5000 条会话）" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+              </StackPanel>
               <CheckBox Content="记录本地命令历史（Ctrl/Cmd+Shift+H 打开历史，Ctrl/Cmd+Shift+J 补全）" IsChecked="{Binding CommandHistoryEnabled, Mode=TwoWay}" />
               <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
                          Text="快捷键：命令面板可执行「开始/停止当前终端输出日志」与「复制最近命令块」；敏感登录终端永不自动记录输出日志。" />

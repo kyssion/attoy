@@ -368,6 +368,11 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "session_log_retention_days", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "0",
+            MinInteger = 0, MaxInteger = 3650, Description = "Days to retain local session logs (0 = keep; max 5000 sessions still applies)",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "terminal_follow_file_panel", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
             Description = "Let the terminal change directory to follow the remote file panel when an idle prompt is detected",
         });
