@@ -158,6 +158,15 @@ public sealed class S34FileRenameConflictTests
             await backend.DownloadAsync(targetName, downloaded, null);
             Assert.AreEqual("new-content", await File.ReadAllTextAsync(downloaded));
 
+            if (backend is SftpFileBackend sftp)
+            {
+                var stamp = new DateTimeOffset(2022, 3, 4, 5, 6, 7, TimeSpan.Zero);
+                await sftp.SetLastWriteTimeAsync(targetName, stamp);
+                var actual = await sftp.GetLastWriteTimeAsync(targetName);
+                Assert.IsNotNull(actual);
+                Assert.IsLessThan(2, Math.Abs((actual.Value - stamp).TotalSeconds), $"SFTP mtime mismatch: {actual:O}");
+            }
+
             await backend.UploadAsync(localSource, fileSource, null);
             await backend.CreateDirectoryAsync(directoryName);
             var directoryTarget = await Assert.ThrowsExactlyAsync<IOException>(() =>

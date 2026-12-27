@@ -187,6 +187,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
     public ObservableCollection<TransferItem> Items { get; } = [];
     [ObservableProperty] private int _parallelism = 2;
     [ObservableProperty] private TransferConflictPolicy _conflictPolicy = TransferConflictPolicy.KeepBoth;
+    [ObservableProperty] private bool _preserveTimes = true;
     public event Action<TransferItem>? ItemFailed;
 
     public bool HasItems => Items.Count > 0;
@@ -419,20 +420,42 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         if (parent != finalTarget && parent is not ("." or "/"))
             await target.CreateDirectoryAsync(parent, token);
         var partialPath = finalTarget + ".attoy-part";
+        var sourceModified = await ReadSourceWriteTimeAsync(source, item.SourcePath, token);
         if (item.Direction == TransferDirection.Upload)
             await UploadWithFallbackAsync(target, item.SourcePath, finalTarget, partialPath, progress.Report, token);
         else
             await DownloadWithFallbackAsync(source, item.SourcePath, finalTarget, partialPath, progress.Report, token);
+        var timePreserved = await ApplyWriteTimeAsync(target, finalTarget, sourceModified, token);
         Post(() =>
         {
             if (item.TotalBytes > 0) item.TransferredBytes = item.TotalBytes;
-            item.StatusDetail = "完成";
+            item.StatusDetail = timePreserved ? "完成" : "完成（修改时间未保留）";
             item.FinishedAt = DateTimeOffset.UtcNow;
             item.BytesPerSecond = 0;
             item.EtaSeconds = 0;
             RecordHistory(item, TransferState.Completed);
             item.State = TransferState.Completed;
         });
+    }
+
+    private async Task<DateTimeOffset?> ReadSourceWriteTimeAsync(IFileBackend source, string sourcePath, CancellationToken token)
+    {
+        if (!PreserveTimes) return null;
+        try { return await source.GetLastWriteTimeAsync(sourcePath, token); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return null; }
+    }
+
+    private async Task<bool> ApplyWriteTimeAsync(IFileBackend target, string targetPath, DateTimeOffset? modified, CancellationToken token)
+    {
+        if (!PreserveTimes || modified is null) return true;
+        try
+        {
+            await target.SetLastWriteTimeAsync(targetPath, modified.Value, token);
+            return true;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return false; }
     }
 
     private async Task RunFolderAsync(TransferItem item, IFileBackend source, IFileBackend target, CancellationToken token)
@@ -460,8 +483,9 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         var stage = item.Direction == TransferDirection.Upload
             ? (usedFallback ? "逐文件回退上传" : "逐文件上传")
             : "逐文件下载";
-        await TransferFolderFilesAsync(item, source, target, files, directories, finalTarget, stage, progress, token);
+        var timeFailures = await TransferFolderFilesAsync(item, source, target, files, directories, finalTarget, stage, progress, token);
         var detail = usedFallback ? "完成（远端无 tar/gzip，已逐文件回退上传）" : "完成";
+        if (timeFailures > 0) detail += $"（{timeFailures} 项修改时间未保留）";
         Post(() =>
         {
             if (item.TotalBytes > 0) item.TransferredBytes = item.TotalBytes;
@@ -567,7 +591,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         }
     }
 
-    private async Task TransferFolderFilesAsync(
+    private async Task<int> TransferFolderFilesAsync(
         TransferItem item,
         IFileBackend source,
         IFileBackend target,
@@ -583,11 +607,13 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             await target.CreateDirectoryAsync(target.Combine(finalTarget, directory), token);
         var baseOffset = 0L;
         var completed = 0;
+        var timeFailures = 0;
         foreach (var file in files)
         {
             token.ThrowIfCancellationRequested();
             var destination = target.Combine(finalTarget, file.RelativePath);
             var partial = destination + ".attoy-part";
+            var sourceModified = await ReadSourceWriteTimeAsync(source, file.FullPath, token);
             var offset = baseOffset;
             void OnProgress(long position)
             {
@@ -598,6 +624,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
                 await UploadWithFallbackAsync(target, file.FullPath, destination, partial, OnProgress, token);
             else
                 await DownloadWithFallbackAsync(source, file.FullPath, destination, partial, OnProgress, token);
+            if (!await ApplyWriteTimeAsync(target, destination, sourceModified, token)) timeFailures++;
             baseOffset += file.Size;
             completed++;
             var done = completed;
@@ -609,6 +636,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
                 item.StatusDetail = $"{stagePrefix}（{done}/{files.Count} 文件）";
             });
         }
+        return timeFailures;
     }
 
     private async Task RemoveRemoteArchiveBestEffortAsync(IRemoteCommandExecutor executor, string archivePath)

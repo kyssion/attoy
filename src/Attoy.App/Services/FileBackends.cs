@@ -47,6 +47,12 @@ public interface IFileBackend
     /// <summary>Changes owner using "uid:gid" (either part may be empty to keep it).</summary>
     Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("owner editing is not supported by this backend");
+    /// <summary>Reads last-write time for preserving timestamps during transfers; null when unsupported or missing.</summary>
+    Task<DateTimeOffset?> GetLastWriteTimeAsync(string path, CancellationToken cancellationToken = default) =>
+        Task.FromResult<DateTimeOffset?>(null);
+    /// <summary>Sets last-write time after a transfer.</summary>
+    Task SetLastWriteTimeAsync(string path, DateTimeOffset modifiedUtc, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("preserving modification time is not supported by this backend");
     /// <summary>Creates a new empty file; fails when the path already exists.</summary>
     Task CreateFileAsync(string path, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("file creation is not supported by this backend");
@@ -220,6 +226,35 @@ public sealed class LocalFileBackend : IFileBackend
 
     public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default) =>
         Task.FromResult(File.Exists(path) || Directory.Exists(path) || IsSymlink(path));
+
+    public Task<DateTimeOffset?> GetLastWriteTimeAsync(string path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var normalized = Normalize(path);
+        try
+        {
+            if (File.Exists(normalized) || IsSymlink(normalized))
+                return Task.FromResult<DateTimeOffset?>(new DateTimeOffset(File.GetLastWriteTimeUtc(normalized), TimeSpan.Zero));
+            if (Directory.Exists(normalized))
+                return Task.FromResult<DateTimeOffset?>(new DateTimeOffset(Directory.GetLastWriteTimeUtc(normalized), TimeSpan.Zero));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return Task.FromResult<DateTimeOffset?>(null);
+    }
+
+    public Task SetLastWriteTimeAsync(string path, DateTimeOffset modifiedUtc, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var normalized = Normalize(path);
+        var utc = modifiedUtc.UtcDateTime;
+        if (File.Exists(normalized) || IsSymlink(normalized))
+            File.SetLastWriteTimeUtc(normalized, utc);
+        else if (Directory.Exists(normalized))
+            Directory.SetLastWriteTimeUtc(normalized, utc);
+        else
+            throw new FileNotFoundException("需要设置修改时间的路径不存在：" + normalized, normalized);
+        return Task.CompletedTask;
+    }
 
     private static bool IsSymlink(string path)
     {
@@ -544,6 +579,21 @@ public sealed class SftpFileBackend : IFileBackend
         var (uid, gid) = UnixPermissionParser.ParseOwner(owner);
         await _client.SetOwnerAsync(Normalize(path), uid ?? -1, gid ?? -1, cancellationToken);
     }
+
+    public async Task<DateTimeOffset?> GetLastWriteTimeAsync(string path, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _client.GetLastWriteTimeAsync(Normalize(path), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    public async Task SetLastWriteTimeAsync(string path, DateTimeOffset modifiedUtc, CancellationToken cancellationToken = default) =>
+        await _client.SetLastWriteTimeAsync(Normalize(path), modifiedUtc, cancellationToken);
 
     public async Task CreateFileAsync(string path, CancellationToken cancellationToken = default)
     {

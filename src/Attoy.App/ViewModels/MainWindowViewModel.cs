@@ -654,6 +654,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _terminalWorkspace.FilePanel.TerminalFollowsFilePanel = _services.Settings.GetBool("terminal_follow_file_panel");
             _terminalWorkspace.FilePanel.DownloadArchiveByServerDate = _services.Settings.GetBool("sftp_download_archive");
             _terminalWorkspace.FilePanel.CompressFolders = _services.Settings.GetBool("sftp_compress_folders");
+            _terminalWorkspace.FilePanel.PreserveTimes = _services.Settings.GetString("sftp_keep_times") != "off";
             _terminalWorkspace.FilePanel.TransferQueue.Parallelism = Math.Clamp(_services.Settings.GetInt("sftp_parallel"), 1, 4);
             _terminalWorkspace.FilePanel.ApplyConflictPolicy(_services.Settings.GetString("sftp_conflict_policy"));
         }

@@ -31,6 +31,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             CounterpartNavigation = bookmark => NavigateCounterpartAsync(bookmark, fromLocal: true),
         };
         TransferQueue = queue ?? new TransferQueueViewModel(historyStore);
+        TransferQueue.PreserveTimes = PreserveTimes;
     }
 
     public SshTerminalViewModel? AttachedSession => _attached;
@@ -49,6 +50,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private bool _terminalFollowsFilePanel;
     [ObservableProperty] private bool _downloadArchiveByServerDate;
     [ObservableProperty] private bool _compressFolders;
+    [ObservableProperty] private bool _preserveTimes = true;
     [ObservableProperty] private string _remoteServerAddress = string.Empty;
     [ObservableProperty] private string _conflictPolicyValue = "keep_both";
     public event Action<double>? PanelWidthChanged;
@@ -131,6 +133,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
 
     partial void OnConnectionTextChanged(string value) => OnPropertyChanged(nameof(RemoteConnectionText));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
+    partial void OnPreserveTimesChanged(bool value) => TransferQueue.PreserveTimes = value;
 
     public async Task InitializeAsync()
     {
@@ -145,6 +148,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             TerminalFollowsFilePanel = TerminalFollowsFilePanel,
             DownloadArchiveByServerDate = DownloadArchiveByServerDate,
             CompressFolders = CompressFolders,
+            PreserveTimes = PreserveTimes,
             ShowLocal = ShowLocal,
         };
         clone.ApplyConflictPolicy(ConflictPolicyValue);

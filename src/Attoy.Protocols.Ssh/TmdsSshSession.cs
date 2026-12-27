@@ -269,6 +269,17 @@ public sealed class SshSftpClient : IDisposable
         await _sftp.SetAttributesAsync(path, null, null, null, (uid, gid), [], cancellationToken);
     }
 
+    public async Task<DateTimeOffset?> GetLastWriteTimeAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var attributes = await _sftp.GetAttributesAsync(path, true, [], cancellationToken);
+        return attributes?.LastWriteTime;
+    }
+
+    public async Task SetLastWriteTimeAsync(string path, DateTimeOffset modifiedUtc, CancellationToken cancellationToken = default)
+    {
+        await _sftp.SetAttributesAsync(path, null, (modifiedUtc, modifiedUtc), null, null, [], cancellationToken);
+    }
+
     public ValueTask CreateDirectoryAsync(string path, bool createParents = false, CancellationToken cancellationToken = default) =>
         _sftp.CreateDirectoryAsync(path, createParents, cancellationToken: cancellationToken);
 
