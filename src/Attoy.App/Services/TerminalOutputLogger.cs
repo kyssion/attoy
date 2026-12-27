@@ -9,16 +9,18 @@ public sealed partial class TerminalOutputLogger : IDisposable
     private readonly string _path;
     private readonly long _maxBytes;
     private readonly bool _timestamp;
+    private readonly int _keepFiles;
     private readonly object _sync = new();
     private StreamWriter? _writer;
     private long _written;
     private bool _atLineStart = true;
 
-    public TerminalOutputLogger(string path, long maxBytes = 4 * 1024 * 1024, bool timestamp = false)
+    public TerminalOutputLogger(string path, long maxBytes = 4 * 1024 * 1024, bool timestamp = false, int keepFiles = 4)
     {
         _path = Path.GetFullPath(path);
         _maxBytes = Math.Max(4096, maxBytes);
         _timestamp = timestamp;
+        _keepFiles = Math.Clamp(keepFiles, 1, 100);
         var dir = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         Open();
@@ -78,7 +80,7 @@ public sealed partial class TerminalOutputLogger : IDisposable
     private void Rotate()
     {
         _writer?.Dispose();
-        for (var i = 4; i >= 1; i--)
+        for (var i = _keepFiles; i >= 1; i--)
         {
             var old = i == 1 ? _path : $"{_path}.{i - 1}";
             var target = $"{_path}.{i}";

@@ -192,11 +192,11 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         CommandBlockCompleted?.Invoke(block);
     }
 
-    public void StartOutputLogging(string path)
+    public void StartOutputLogging(string path, long maxBytes = 4 * 1024 * 1024, bool timestamp = false, int keepFiles = 4)
     {
         if (IsSensitive) return;
         StopOutputLogging();
-        _outputLogger = new TerminalOutputLogger(path);
+        _outputLogger = new TerminalOutputLogger(path, maxBytes, timestamp, keepFiles);
         OutputLogPath = path;
         IsOutputLogging = true;
     }

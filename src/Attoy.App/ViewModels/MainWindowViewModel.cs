@@ -198,6 +198,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         };
         _terminalWorkspace.SessionCreated += AttachSshSessionEvents;
         _terminalWorkspace.SessionCreated += _sessionLogs.Attach;
+        _terminalWorkspace.SessionCreated += TryStartAutoOutputLogging;
         _terminalWorkspace.SessionCreated += session => session.TriggerFired += firing => OnTriggerFired(session, firing);
         _terminalWorkspace.SessionCreated += session => session.PasswordPromptDetected += prompt => _ = OnPasswordPromptDetectedAsync(session, prompt);
         _terminalWorkspace.BroadcastTargetsRequested += () => _ = ChooseBroadcastTargetsAsync();
@@ -1455,16 +1456,40 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         try
         {
-            var dir = Path.Combine(_services.DataDirectory, "logs");
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, $"terminal-{DateTime.Now:yyyyMMdd-HHmmss}.log");
-            session.StartOutputLogging(path);
-            AppLog.Info("output-log", $"started {path}");
+            var path = StartOutputLoggingForSession(session);
             ShowStatus("正在记录终端输出日志：" + path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             ShowToast("输出日志启动失败", ex.Message);
+        }
+    }
+
+    private string StartOutputLoggingForSession(TerminalSessionViewModel session)
+    {
+        var settings = _services.Settings;
+        var directory = OutputLogFilePlanner.ResolveDirectory(
+            _services.DataDirectory, settings.GetString("output_log_directory"));
+        var path = OutputLogFilePlanner.NextPath(directory, DateTimeOffset.Now);
+        var maxBytes = Math.Clamp(settings.GetInt("output_log_max_mb"), 1, 1024) * 1024L * 1024L;
+        var timestamp = settings.GetBool("output_log_timestamp");
+        var keepFiles = Math.Clamp(settings.GetInt("output_log_keep_files"), 1, 32);
+        session.StartOutputLogging(path, maxBytes, timestamp, keepFiles);
+        AppLog.Info("output-log", $"started {path}");
+        return path;
+    }
+
+    private void TryStartAutoOutputLogging(TerminalSessionViewModel session)
+    {
+        if (session.IsSensitive) return;
+        try
+        {
+            if (!_services.Settings.GetBool("output_log_auto")) return;
+            StartOutputLoggingForSession(session);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or Attoy.Core.Settings.SettingException)
+        {
+            AppLog.RecordException("output-log", ex, "auto start failed");
         }
     }
 

@@ -338,6 +338,31 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "output_log_auto", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Automatically record terminal output for new non-sensitive sessions",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "output_log_directory", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Output log directory; empty uses <data-dir>/logs, relative paths are relative to the data directory",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "output_log_timestamp", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Prefix automatic/manual output log lines with local time",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "output_log_max_mb", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "4",
+            MinInteger = 1, MaxInteger = 1024, Description = "Rotate an output log file after this size in MiB",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "output_log_keep_files", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "4",
+            MinInteger = 1, MaxInteger = 32, Description = "Number of rotated output log files to keep",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "session_log_input", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
             Description = "Also record submitted command lines in the local session audit log",
         });

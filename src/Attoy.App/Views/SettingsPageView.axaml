@@ -232,7 +232,20 @@
               <CheckBox Content="会话日志记录输入时间线（本机独立 SQLite，不同步/备份；含敏感输入请谨慎开启）" IsChecked="{Binding SessionLogInput, Mode=TwoWay}" />
               <CheckBox Content="记录本地命令历史（Ctrl/Cmd+Shift+H 打开历史，Ctrl/Cmd+Shift+J 补全）" IsChecked="{Binding CommandHistoryEnabled, Mode=TwoWay}" />
               <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                         Text="快捷键：命令面板可执行「开始/停止当前终端输出日志」与「复制最近命令块」；输出日志写入数据目录 logs/ 下。" />
+                         Text="快捷键：命令面板可执行「开始/停止当前终端输出日志」与「复制最近命令块」；敏感登录终端永不自动记录输出日志。" />
+              <CheckBox Content="新终端自动输出日志（敏感登录终端除外）" IsChecked="{Binding OutputLogAuto, Mode=TwoWay}" />
+              <CheckBox Content="输出日志每行前加本地时间戳" IsChecked="{Binding OutputLogTimestamp, Mode=TwoWay}" />
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="输出日志目录" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="340" Text="{Binding OutputLogDirectory, Mode=TwoWay}"
+                         PlaceholderText="留空使用数据目录 logs/；相对路径相对数据目录" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="单文件轮转大小（MB）/ 保留文件数" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="80" Text="{Binding OutputLogMaxMbText, Mode=TwoWay}" />
+                <TextBox Width="80" Text="{Binding OutputLogKeepFilesText, Mode=TwoWay}" />
+                <TextBlock Text="每个日志按大小轮转，保留 N 个 .1…N 备份" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+              </StackPanel>
               <Separator Margin="0,6" />
               <TextBlock Text="关键字高亮（自定义规则）" FontWeight="SemiBold" />
               <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
