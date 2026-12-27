@@ -27,7 +27,7 @@
 - 联网（仅桌面 AI 助手与 CLI Agent 临时工具桥）：`web_search`、`web_fetch`（每请求首次审批）。
 - 外部 MCP（应用内 HTTP 服务、`attoy mcp-serve`）通过 `McpToolHandlerAdapter` 的 `includeWebTools=false` 过滤掉联网工具，只暴露其余 18 个工具，并直接拒绝联网工具调用。
 
-**尚未实现**：`list_hosts`、`list_sessions`、`terminal_open`、`terminal_duplicate`、`terminal_send`、`sftp_stat`、`sftp_checksum`、`transfer_status`、`transfer_cancel`、`local_proxy_*`、`note_*`、`desktop_*`、`rzsz_status` 等旧规划工具不在当前目录中。
+`AiToolCatalog` 当前全部工具即上述 20 个；笔记/桌面/本地代理/容器等域没有对应工具（`note_*`/`desktop_*`/`local_proxy_*` 未注册）。
 
 ## 安全边界
 
@@ -38,5 +38,5 @@
 
 ## 边界
 
-- 当前没有 Web 端 MCP（无 Web 版应用）；工具矩阵不包含笔记/桌面/本地代理/容器等尚未实现域；OpenCode v2 全局插件隔离受上游限制。
+- 当前没有 Web 端 MCP（无 Web 版应用）；OpenCode v2 全局插件隔离受上游限制。
 - 内置 AI、CLI Agent 临时工具桥与外部 MCP 共用同一 `AiToolCatalog`/`McpToolHandlerAdapter`，外部 MCP 仅按上述规则过滤联网工具，不另设一套工具实现。

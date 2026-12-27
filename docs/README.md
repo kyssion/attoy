@@ -1,18 +1,18 @@
 # Attoy 文档
 
-本目录只保留与当前代码一致的文档。历史路线图、迁移计划、Motty 功能矩阵与阶段验收记录已删除，不再作为项目状态的依据。
+本目录记录当前代码的架构、功能、测试、打包与已实现的关键契约。
 
 | 文档 | 内容 |
 | --- | --- |
-| [../README.md](../README.md) | 项目概览、快速开始、当前能力摘要与已知限制 |
-| [architecture.md](architecture.md) | 当前工程结构、模块职责、数据/安全/同步/MCP 设计 |
-| [features.md](features.md) | 当前已实现功能与明确未实现边界的完整清单 |
-| [testing.md](testing.md) | 构建与测试命令、e2esshd 夹具、测试规模、性能回归 |
+| [../README.md](../README.md) | 项目概览、快速开始与文档入口 |
+| [architecture.md](architecture.md) | 工程结构、模块职责与跨模块设计 |
+| [features.md](features.md) | 当前已实现功能与未实现边界 |
+| [testing.md](testing.md) | 构建与测试命令、e2esshd 夹具、性能回归 |
 | [packaging.md](packaging.md) | 三平台打包、CI/发布、签名/公证、更新检查、URL Scheme |
-| [adr/README.md](adr/README.md) | 已实现的关键契约：`.attoybak`、同步范围、MCP 访问模型 |
+| [adr/README.md](adr/README.md) | 已实现契约：`.attoybak`、同步范围、MCP 访问模型 |
 
-## 文档维护约定
+## 维护约定
 
-- 功能状态以**当前源码与测试**为准；未实现的能力写入 `features.md` 的「未实现 / 边界」章节，不再保留推测性路线图。
-- 代码规模、测试数量、设置项数量等数字只记录当前快照，修改后在 `README.md`、`architecture.md`、`testing.md` 同步。
-- 新增或修改功能时，同时更新对应 ADR（若改变契约）与 `features.md`。
+- 功能状态以当前源码与测试为准；未实现或仅部分实现的能力列入 `features.md` 的「未实现 / 边界」。
+- 修改代码规模、测试数量、设置项数量等快照数字时，同步更新 `README.md`、`architecture.md` 与 `testing.md`。
+- 新增或修改功能时更新 `features.md`；改变跨模块契约时同时更新对应 ADR。

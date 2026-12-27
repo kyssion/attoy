@@ -36,7 +36,7 @@ export NOTARY_PROFILE="attoy-notary"   # 已 notarytool store-credentials 的 ke
 ./scripts/package.sh osx-arm64
 ```
 
-Windows 签名使用 `WINDOWS_CERT_PFX` / `WINDOWS_CERT_PASSWORD`；`signtool` 需存在于 PATH。未提供凭据时跳过签名/公证。仓库内没有真实 Developer ID/公证/Windows 代码签名验证结果，发布前需在对应系统用外部凭据完成验证。
+Windows 签名使用 `WINDOWS_CERT_PFX` / `WINDOWS_CERT_PASSWORD`；`signtool` 需存在于 PATH。未提供凭据时跳过签名/公证；正式发布前需在对应系统用外部凭据验证。
 
 ## 3. CI 与 Release 工作流
 

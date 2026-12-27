@@ -53,7 +53,7 @@ e2esshd 夹具由 `scripts/ssh-fixture.sh` 用 Go 构建并启动 5 个 loopback
 
 `tests/Attoy.Tests` 按域组织：
 
-- `App/`：主机/终端/工作台/文件面板/编辑器/传输中心/转发/跳板/安全/监控/AI/MCP/设置页/Headless UI/性能回归等大量 ViewModel 与集成测试（其中 `M*.cs`、`S2*.cs`、`S3*.cs` 为历史命名，不代表当前路线图）；
+- `App/`：主机/终端/工作台/文件面板/编辑器/传输中心/转发/跳板/安全/监控/AI/MCP/设置页/Headless UI/性能回归等 ViewModel 与集成测试；
 - `Terminal/`：VT 解析、输入编码、配色、选区/搜索、协议 fixture 与模糊语料；
 - `Ssh/`：known_hosts、PPK 转换、ProxyTunnelBridge、e2esshd 会话/SCP 后端集成测试（gated）；
 - `Sync/`：`.attoybak` 备份/恢复、记录级同步、6 后端契约、Motty 只读导入；

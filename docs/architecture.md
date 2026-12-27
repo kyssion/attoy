@@ -27,7 +27,7 @@
 ## 2. 应用组装与 UI 结构
 
 - **组装方式**：`AppServices.OpenDirectory/OpenDefault` 手工创建 `ConfigStore`、`SettingsService`、`HostCatalog`、各 Catalog、`VaultStore`、`SessionLogStore`、`CommandHistoryStore`、`McpTokenStore`、`TransferHistoryStore`、`FileBookmarkStore`、`Lock` 等对象；没有引入第三方 DI 容器。
-- **UI 框架**：Avalonia 12 + CommunityToolkit.Mvvm 源生成属性/命令；`MainWindowViewModel` 以 partial 拆分主题/Toast/语言与命令面板逻辑；`SettingsPageViewModel` 按 AI、自动化、备份同步、MCP 拆分 partial；`TerminalWorkspaceViewModel` 管理多标签/分屏/会话生命周期。
+- **UI 框架**：Avalonia 12 + CommunityToolkit.Mvvm 源生成属性/命令；`MainWindowViewModel` 以 partial 拆分主题与命令面板逻辑；`SettingsPageViewModel` 按 AI、自动化、备份同步、MCP 拆分 partial；`TerminalWorkspaceViewModel` 管理多标签/分屏/会话生命周期。
 - **导航页面**（12 个可见真实页面 + 1 个隐藏占位页）：
   - 主机、终端、工作区、监控台、会话日志、密钥链、跳板路由、代理配置、端口转发、已知主机、快捷命令、设置。
   - 笔记：隐藏占位页，无产品功能。
@@ -45,7 +45,7 @@
 | `config.db` | SQLite 记录库：`records` / `local` / `meta`；WAL；HLC stamp；墓碑与合并；快照/恢复副本；跨进程 `OpenShared` |
 | `session-log.db` | 本地会话日志 SQLite 数据库 |
 | `command-history.json` | 本地命令历史 |
-| `mcp-tokens.json` | MCP 命名令牌（哈希/访问级别/撤销状态） |
+| `mcp-tokens.json` | MCP 命名令牌（SHA-256 哈希、访问级别、创建时间） |
 | `vault.json` | AES-256-GCM 加密的保险库密文；数据密钥由系统密钥库或 Argon2id 主密码包裹 |
 | `known_hosts` | OpenSSH 格式 known_hosts（支持通配/否定/哈希/`@revoked`/`@cert-authority` 保留） |
 | `schemes/` | 可选终端配色方案目录（备份可包含） |
@@ -53,15 +53,15 @@
 | `ai-audit.jsonl` | AI/MCP 工具审计日志（30 天保留、脱敏导出） |
 | `ai-cli/` | 本机 CLI Agent 的隔离运行工作目录 |
 
-**记录存储**：`ConfigStore` 提供 `Put/Delete/Patch/Expected/ExpectedKinds/Local/LocalPatch/MergeLocal/ExpectedLocal`、`Merge`、`Prune`、`Restore`（写 `.before-restore` 副本）、`Snapshot`、`DataVersion`、`RestoreRecords`。`AttoyJson` 使用 camelCase 与 snake_case 枚举；记录 payload 以原始 JSON 字节保存。
+**记录存储**：`ConfigStore` 通过 `Change`（`Put`/`Delete`/`Patch`、乐观并发 `Expected`/`ExpectedKinds`/`ExpectedLocal`、本机 `Local`/`LocalPatch`/`MergeLocal`）提交事务，并提供 `Commit`/`Restore`、`RestoreRecords`、`Merge`、`Prune`、`Snapshot`、`DataVersion`、`OpenShared` 等；`Restore`/`RestoreRecords` 写 `.before-restore` 副本。`AttoyJson` 使用 camelCase 与 snake_case 枚举；记录 payload 以原始 JSON 字节保存。
 
-**记录类型**：host、forward、jump-route、proxy-profile、keychain-entry、snippet、workspace-template、highlight、trigger、identity、autofill、ai-provider、file-bookmark；`note`/`note-folder` 仅用于同步范围/预留，`known-host` 使用独立文件实现。
+**记录类型**：host、forward、jump-route、proxy-profile、keychain-entry、snippet、workspace-template、highlight、trigger、identity、autofill、ai-provider、file-bookmark；`note`/`note-folder` 仅用于同步范围/预留；known_hosts 使用独立文件存储。
 
 ## 4. 安全与凭据
 
 - **保险库**：`vault.json` 使用 AES-256-GCM（随机 256 位数据密钥）；系统密钥库按平台选择 macOS SecItem（直接 Security.framework P/Invoke）、Windows DPAPI（CryptProtectData）、Linux `secret-tool`、文件回退（0600）；主密码使用 Argon2id 包裹数据密钥；支持锁定/解锁/修改/移除主密码。
 - **应用锁**：独立 Argon2id 校验，锁屏遮罩与全局锁定快捷键（`Ctrl/Cmd+Shift+L`）。
-- **密钥链与 OTP**：`keychain-entry` 元数据/公钥/证书；私钥与口令在保险库；密钥链页支持 Ed25519 生成、导入/导出口令私钥、复制、证书、显示私钥、OTP 生成、部署 `authorized_keys`；支持 TOTP/HOTP。
+- **密钥链与 OTP**：`keychain-entry` 存元数据/公钥/证书，私钥与口令在保险库；支持 Ed25519/TOTP/HOTP 及密钥链页操作（完整 UI 能力见 features.md）。
 - **主机密钥**：`KnownHostsStore` 解析/匹配/删除 OpenSSH known_hosts；连接时先确认主机密钥再发送凭据；未知/变更/撤销提示；`accept-new` 仅自动信任新主机。
 - **登录后自动化**：`Host.LoginSteps` 每步 `Expect/Send`（最多 32 步，Expect 1–256，Send ≤1024，禁止控制字符）；`LoginStepRunner` 顺序匹配（大小写不敏感、剥离 ANSI、8192 缓冲、跨 chunk 安全），`{password}` 使用登录后凭据；无 LoginSteps 时保留单次密码提示自动应答。
 - **凭据存储边界**：密码/私钥口令/OTP 种子/API Key/云 token 等存保险库或系统密钥库；主机记录仅保存凭据引用；日志/诊断对常见密钥与赋值做脱敏。
@@ -82,8 +82,8 @@
 - `Attoy.Terminal.TerminalEmulator`：UTF-8 流式解码、VT/ANSI 解析、SGR 颜色/属性、备用屏、可配有界/无界回滚、宽字符/组合字符、插入/删除/滚动区、自动换行、resize 软换行重排、鼠标模式（X10/SGR/urxvt）、括号粘贴、应用光标键、焦点上报、DECSCUSR、同步输出延迟、Kitty 键盘基础/CSI-u、OSC 0/2/7/8/52 策略、DA1/DSR 等。
 - `TerminalControl`：Avalonia 自绘网格渲染；拖选/双击选词/跨回滚复制、选择高亮、右键菜单、滚轮回看/页码回滚、查找高亮（大小写/整词/正则/跨行）、链接识别（OSC 8/HTTP/文件路径/`vscode://`/本地与远程路径）、字号缩放、输入法客户端预编辑与候选位置、基础无障碍节点。
 - 配色：11 套内置方案，深浅外观独立选择并实时应用所有标签。
-- 终端工作区：多标签/窗格/分屏/广播/恢复/标签颜色图标锁定/重命名/关闭其他/右侧/拖拽排序/跨窗口移动/垂直侧栏；命令面板、新标签选择器、可自定义快捷键、Toast、通知。
-- 终端生产力：命令块捕获面板（基于 OSC 133）、自定义高亮、基础输出触发器、快捷命令模板、输出日志、会话日志 SQLite、`.cast` 录制/回放、命令历史与补全、输入兼容确认、密码提示自动填充。
+- 终端工作区：`TerminalWorkspaceViewModel` 管理多标签/分屏/广播/会话恢复/侧栏/Toast/通知；命令面板与快捷键见 features.md。
+- 终端生产力：命令块捕获（OSC 133）、高亮、输出触发器、快捷命令、输出/会话日志、`.cast` 录制回放、命令历史与补全、输入兼容确认、密码提示自动填充。
 
 ## 7. 文件工作台、编辑器与传输
 
@@ -91,23 +91,22 @@
 - **文件操作**：统一 `IFileBackend`；新建文件/目录、重命名（`overwrite` 冲突语义，SFTP/SCP/本地一致）、普通删除/强制删除、权限/属主（Unix；SCP 不支持属主，Windows 本地不支持）、压缩/解压（本地 `System.Formats.Tar`/`ZipArchive`，远端固定命令）、属性/递归大小、文件名跨平台校验（非法字符/控制字符/Windows 保留名/255 上限/末尾空格点）。
 - **传输队列**：`TransferQueueViewModel` 并发槽、暂停/继续/取消/重试、原子 partial + 续传校验、文件夹递归聚合进度/限制（100,000 项、128 层）、tar.gz 压缩上传与远端解压回退、修改时间保留（`PreserveTimes`，本地/SFTP，失败追加状态）、任务级冲突策略覆盖；`TransferHistoryStore` 保存最多 500 条本地历史并支持 CSV/JSON 导出。
 - **sudo 后端**：`SudoFileBackend` 通过 `ISudoCommandExecutor` 运行固定 `sudo -S -p '' -- ...` 命令，密码只经 stdin 传入；支持列目录/读取下载/创建目录/新建空文件/删除/重命名；上传、归档、权限/属主等不支持。`FilePanelViewModel.EnableSudoAsync` 验证密码后替换远程浏览器，`DisableSudoAsync` 恢复原 SFTP/SCP 后端；密码只存在于当前后端对象内存。
-- **编辑器**：`FileEditorViewModel` 保存规范文本 `Text` 与显示文本 `DisplayText`；正常编辑时同步，折叠时 `DisplayText` 使用占位行并只读；支持 15 编码、保存前哈希冲突与强制覆盖、查找替换、行操作/注释、跳转行/自动换行、智能缩进/配对输入、状态栏光标/括号匹配、JSON 与花括号语言缩进格式化、花括号折叠、Myers diff、外部编辑会话（私有临时目录/300ms 静默/哈希校验）、Markdown 解析与富预览（表格/独立图片/滚动同步）、图片探测/预览。编辑器工作区由 `EditorWorkspaceViewModel`/`EditorWorkspaceWindow` 提供多标签、脏标签关闭确认与生命周期释放。
-- **编辑行号/折叠**：`EditorViewportMath` 根据 `TextPresenter` 原点与视口计算可见行范围；`FileEditorView` 虚拟化行号槽与半透明当前行高亮，自动换行时隐藏；折叠占位显示，只读。
+- **编辑器**：`FileEditorViewModel` 保存规范文本 `Text` 与折叠显示文本 `DisplayText`（折叠时只读，使用占位行）；`EditorTextOperations` 负责格式化/折叠等文本操作，`EditorWorkspaceViewModel`/`EditorWorkspaceWindow` 管理多标签与生命周期；`FileEditorView` 与 `EditorViewportMath` 实现虚拟化行号槽、当前行高亮（自动换行时隐藏）与折叠显示。编码、查找替换、Myers diff、外部编辑会话、Markdown/图片预览的完整行为见 [features.md](features.md)。
 
 ## 8. AI 与 MCP
 
 - **AI 服务商**：`ai-provider` 记录保存名称、类型（OpenAI 兼容/Anthropic/本机 CLI）、Endpoint、模型、API Key 保险库引用、CLI 适配器/路径；11 个预设（Claude、OpenAI、Gemini、DeepSeek、Kimi、Qwen、Zhipu、MiniMax、OpenCode、Ollama、Infistar）。
-- **AI 工具**：`AiToolCatalog.CreateDefault()` 注册 20 个工具：`terminal_exec`、`terminal_start`、`terminal_poll`、`terminal_stop`、`host_query`、`host_edit`、`settings_search`、`settings_set`、`forward_list`、`forward_create`、`forward_update`、`forward_remove`、`sftp_list`、`sftp_read`、`sftp_write`、`sftp_delete`、`sftp_upload`、`sftp_download`、`web_search`、`web_fetch`。
+- **AI 工具**：`AiToolCatalog.CreateDefault()` 注册 20 个工具（终端 4、主机/设置 4、转发 4、SFTP 6、联网 2；完整清单见 [features.md](features.md) 与 [ADR-003](adr/ADR-003-mcp-access-model.md)）。
 - **审批与审计**：`AiApprovalGate` 按风险分级审批；`AiAuditLog` 记录工具/风险/批准/参数摘要/结果预览（30 天/有界/脱敏导出）；`AiContextSanitizer` 过滤上下文。
 - **本机 CLI**：7 个适配器（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）；`AiCliDiscovery` 只做路径解析不调 shell；`AiCliAgentRunner` 通过短期回环 MCP 工具桥为 Agent 提供 Attoy 工具；含认证探测、隔离工作目录、第三方插件失败关闭探测、OpenCode v1/v2 兼容探测与外部 MCP 枚举/禁用。
-- **MCP**：`Attoy.Mcp` 实现 JSON-RPC 2.0 会话（HTTP + stdio）；`McpHttpServer` 默认关闭、默认回环、Bearer token（主令牌仅回环、命名令牌哈希存 `mcp-tokens.json` 并支持 `observe/ask/all` 访问级别）、`Mcp-Session-Id`、`/mcp` 端点、审计；`McpStdioServer` 供 `attoy mcp-serve`；`HttpMcpBridge` 供 `attoy mcp-bridge`；`McpClientPresets` 提供 15 个客户端配置片段。外部 MCP（HTTP/stdio）过滤 `web_search`/`web_fetch`，暴露 18 个工具；桌面 AI 助手与 CLI Agent 临时工具桥使用全部 20 个内置工具；笔记/桌面/本地代理等工具尚未实现。
+- **MCP**：`Attoy.Mcp` 实现 JSON-RPC 2.0 会话（HTTP + stdio）；`McpHttpServer` 默认关闭、默认回环、Bearer token（主令牌仅回环、命名令牌哈希存 `mcp-tokens.json` 并支持 `observe/ask/all` 访问级别）、`Mcp-Session-Id`、`/mcp` 端点、审计；`McpStdioServer` 供 `attoy mcp-serve`；`HttpMcpBridge` 供 `attoy mcp-bridge`；`McpClientPresets` 提供 15 个客户端配置片段。外部 MCP（HTTP/stdio）过滤 `web_search`/`web_fetch`，暴露 18 个工具；桌面 AI 助手与 CLI Agent 临时工具桥使用全部 20 个；访问模型详见 [ADR-003](adr/ADR-003-mcp-access-model.md)。
 
 ## 9. 备份与同步
 
-- **备份**：`BackupService`（`Attoy.Sync`）导出/预览/导入 `.attoybak`，AES-256-GCM + Argon2id；载荷含 records（含墓碑/stamp）、可选 `known_hosts`/schemes；API 可选 `IncludeLocal` 导出 `local`（排除 `session_state`），当前 UI 导出未启用，导入也只恢复 records 与文件；不包含 `vault.json` 或密钥库密钥；恢复前写 `.before-restore` 副本。
-- **同步**：`SyncService` 使用加密同步包（仅 records），按 14 类 `SyncScope` 过滤记录，拉取后 HLC `Merge` 合并不覆盖较新本机记录；`SyncScopeMapper` 映射记录 kind；设备设置/本机状态/保险库/凭据等不同步；同一时间配置一个后端；启动后/变更后 5 秒防抖/手动同步；`sync.lock` 跨进程锁与失败分类。
-- **后端**：`WebDavSyncBackend`（If-Match/ETag、拒绝 HTTPS→HTTP 降级；上传拒绝跨主机重定向，下载跨主机不带认证）、`S3SyncBackend`（SigV4/条件写/pathStyle）、`GistSyncBackend`（GitHub Gist/Gitee）、`RepoFileSyncBackend`（Gitea/Forgejo/GitLab）；当前无 CNB 后端。
-- **Motty 导入**：`MottyDataImporter` 只读导入 Motty `config.db` 主机、快捷命令、高亮规则，合并 `known_hosts`，复制配色方案；不导入保险库/加密备份 `.mottybak`。
+- **备份**：见 [ADR-001](adr/ADR-001-attoybak-backup-format.md)；`BackupService`/`EnvelopeCodec` 实现 AES-256-GCM + Argon2id 的 `.attoybak` 导出/预览/导入，恢复前写 `.before-restore`；默认不含 `vault.json`、密钥库密钥与 `local` 值；导入恢复 records 与可选 `known_hosts`/schemes 文件。
+- **同步**：见 [ADR-002](adr/ADR-002-sync-record-scope.md)；`SyncService` 按 14 类 `SyncScope` 过滤 records，加密同步包拉取后按 HLC `Merge`，不覆盖较新本机记录；设备设置/本机状态/保险库/凭据不同步；同一时间一个后端；`sync.lock` 防并发，启动/5 秒防抖/手动触发。
+- **后端**：`WebDavSyncBackend`（ETag/If-Match、拒绝 HTTPS→HTTP 降级；上传拒绝跨主机重定向，下载跨主机不带认证）、`S3SyncBackend`（SigV4/条件写/pathStyle）、`GistSyncBackend`（GitHub Gist/Gitee）、`RepoFileSyncBackend`（Gitea/Forgejo/GitLab）；无 CNB 后端。
+- **Motty 导入**：`MottyDataImporter` 只读导入 Motty `config.db` 主机、快捷命令、高亮规则，合并 `known_hosts`，复制配色方案；不导入保险库或 `.mottybak`。
 
 ## 10. 监控、导入与平台
 
@@ -117,6 +116,5 @@
 
 ## 11. 构建、测试与发布
 
-- 构建：`dotnet build Attoy.slnx`；Release 构建用于打包。
-- 测试：MSTest 4；e2esshd Go 夹具（`scripts/ssh-fixture.sh`）提供主/KBI/跳板/jump2/SCP-only 5 个实例；默认跳过 gated/平台测试，启用夹具后运行真实 SSH/SFTP/SCP/转发/跳板/代理/监控等集成测试。
-- 发布：`scripts/package.sh` 支持自包含发布（macOS app/zip/dmg、Linux tar.gz/deb/可选 AppImage/rpm、Windows zip/可选签名与 Inno Setup）；GitHub Actions `ci.yml`（三平台 build/test/package/冒烟）与 `release.yml`（标签/手动发布）；签名/公证需外部 secrets 注入，未提供时 macOS ad-hoc、其余跳过。详见 [packaging.md](packaging.md)。
+- 构建：`dotnet build Attoy.slnx`；测试命令、e2esshd 夹具与性能回归见 [testing.md](testing.md)。
+- 打包、签名/公证、CI 与 Release 流程见 [packaging.md](packaging.md)。
