@@ -62,12 +62,14 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public string TabTitle => FileName + (IsDirty ? " *" : string.Empty);
     public bool IsMarkdown => Path.GetExtension(FileName).ToLowerInvariant() is ".md" or ".markdown";
+    public bool IsJson => Path.GetExtension(FileName).ToLowerInvariant() is ".json" or ".jsonc";
     partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(TabTitle));
     public Avalonia.Media.TextWrapping TextWrappingMode => WordWrap
         ? Avalonia.Media.TextWrapping.Wrap
         : Avalonia.Media.TextWrapping.NoWrap;
     partial void OnWordWrapChanged(bool value) => OnPropertyChanged(nameof(TextWrappingMode));
     public string LineCountText => $"{Text.Count(ch => ch == '\n') + 1} 行 · {EncodingName} · {NewLineLabel}";
+    public string CaretStatusText { get; private set; } = "第 1 行，第 1 列";
     public string CommentPrefix => Path.GetExtension(FileName).ToLowerInvariant() switch
     {
         ".cs" or ".c" or ".h" or ".cpp" or ".hpp" or ".java" or ".js" or ".ts" or ".tsx" or ".jsx" or ".go" or ".rs" or ".kt" or ".swift" or ".json" => "//",
@@ -84,12 +86,16 @@ public sealed partial class FileEditorViewModel : ObservableObject
     {
         IsDirty = !IsReadOnly && !string.Equals(value, _savedText, StringComparison.Ordinal);
         OnPropertyChanged(nameof(LineCountText));
+        UpdateCaretStatus();
         _findCursor = 0;
     }
     partial void OnEncodingNameChanged(string value) => OnPropertyChanged(nameof(LineCountText));
     partial void OnNewLineLabelChanged(string value) => OnPropertyChanged(nameof(LineCountText));
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
+    partial void OnCaretIndexChanged(int value) => UpdateCaretStatus();
+    partial void OnSelectionStartChanged(int value) => UpdateCaretStatus();
+    partial void OnSelectionEndChanged(int value) => UpdateCaretStatus();
     partial void OnFindTextChanged(string value) => _findCursor = 0;
     partial void OnCaseSensitiveChanged(bool value) => _findCursor = 0;
     partial void OnWholeWordChanged(bool value) => _findCursor = 0;
@@ -127,6 +133,24 @@ public sealed partial class FileEditorViewModel : ObservableObject
         CaretIndex = Math.Clamp(caretIndex, 0, Text.Length);
         SelectionStart = Math.Clamp(selectionStart, 0, Text.Length);
         SelectionEnd = Math.Clamp(selectionEnd, 0, Text.Length);
+        UpdateCaretStatus();
+    }
+
+    private void UpdateCaretStatus()
+    {
+        var line = EditorTextOperations.GetLineBounds(Text, CaretIndex);
+        var column = Math.Clamp(CaretIndex - line.Start, 0, line.End - line.Start) + 1;
+        var builder = new StringBuilder($"第 {line.LineNumber} 行，第 {column} 列");
+        var selectionLength = Math.Abs(SelectionEnd - SelectionStart);
+        if (selectionLength > 0) builder.Append($" · 选中 {selectionLength} 字符");
+        if (EditorTextOperations.TryFindMatchingBracket(Text, CaretIndex, out var open, out var close))
+            builder.Append($" · 匹配 {Text[open]}{Text[close]}");
+        else if (EditorTextOperations.HasBracketAtCaret(Text, CaretIndex))
+            builder.Append(" · 括号未匹配");
+        var next = builder.ToString();
+        if (next == CaretStatusText) return;
+        CaretStatusText = next;
+        OnPropertyChanged(nameof(CaretStatusText));
     }
 
     [RelayCommand]
@@ -390,6 +414,113 @@ public sealed partial class FileEditorViewModel : ObservableObject
     [RelayCommand]
     private void JumpToLine() => JumpToLineNumber(JumpLineText);
 
+    public void IndentSelection(bool outdent = false)
+    {
+        if (IsReadOnly) return;
+        var start = SelectionEnd > SelectionStart ? SelectionStart : CaretIndex;
+        var end = SelectionEnd > SelectionStart ? SelectionEnd : CaretIndex;
+        ApplyLineChange(EditorTextOperations.IndentSelection(Text, start, end, 4, outdent),
+            outdent ? "已减少缩进。" : "已增加缩进。");
+    }
+
+    public void OutdentSelection() => IndentSelection(outdent: true);
+
+    public bool InsertNewLineWithAutoIndent()
+    {
+        if (IsReadOnly) return false;
+        var start = Math.Min(SelectionStart, SelectionEnd);
+        var end = Math.Max(SelectionStart, SelectionEnd);
+        if (start == end)
+        {
+            start = CaretIndex;
+            end = CaretIndex;
+        }
+        ApplyLineChange(EditorTextOperations.InsertNewLineWithIndent(
+            Text, start, end, 4, _detected.NewLine, IsJson), string.Empty);
+        return true;
+    }
+
+    public bool TryInsertPaired(char opening, char closing)
+    {
+        if (IsReadOnly) return false;
+        ErrorMessage = string.Empty;
+        if (SelectionEnd > SelectionStart)
+        {
+            var start = Math.Clamp(SelectionStart, 0, Text.Length);
+            var end = Math.Clamp(SelectionEnd, 0, Text.Length);
+            if (end <= start) return false;
+            var selected = Text[start..end];
+            Text = Text[..start] + opening + selected + closing + Text[end..];
+            var newStart = start + 1;
+            var newEnd = newStart + selected.Length;
+            CaretIndex = newEnd;
+            SelectionStart = newStart;
+            SelectionEnd = newEnd;
+            SelectRequested?.Invoke(newStart, selected.Length);
+            StatusMessage = $"已用 {opening}{closing} 包裹选中内容。";
+            return true;
+        }
+        var index = Math.Clamp(CaretIndex, 0, Text.Length);
+        Text = Text.Insert(index, new string([opening, closing]));
+        var caret = index + 1;
+        CaretIndex = caret;
+        SelectionStart = caret;
+        SelectionEnd = caret;
+        CaretRequested?.Invoke(caret);
+        StatusMessage = $"已插入配对 {opening}{closing}。";
+        return true;
+    }
+
+    public bool TrySkipClosing(char closing)
+    {
+        if (IsReadOnly || SelectionStart != SelectionEnd) return false;
+        var index = Math.Clamp(CaretIndex, 0, Text.Length);
+        if (index >= Text.Length || Text[index] != closing) return false;
+        var caret = index + 1;
+        CaretIndex = caret;
+        SelectionStart = caret;
+        SelectionEnd = caret;
+        CaretRequested?.Invoke(caret);
+        return true;
+    }
+
+    public bool TryBackspacePair()
+    {
+        if (IsReadOnly || SelectionStart != SelectionEnd) return false;
+        var index = Math.Clamp(CaretIndex, 0, Text.Length);
+        if (index <= 0 || index >= Text.Length) return false;
+        var opening = Text[index - 1];
+        var closing = Text[index];
+        if (!EditorTextOperations.IsMatchingPair(opening, closing)) return false;
+        Text = Text.Remove(index - 1, 2);
+        var caret = index - 1;
+        CaretIndex = caret;
+        SelectionStart = caret;
+        SelectionEnd = caret;
+        CaretRequested?.Invoke(caret);
+        StatusMessage = $"已删除配对 {opening}{closing}。";
+        return true;
+    }
+
+    [RelayCommand]
+    private void FormatJson()
+    {
+        if (IsReadOnly)
+        {
+            ErrorMessage = "当前文件为只读，无法格式化。";
+            return;
+        }
+        if (!EditorTextOperations.TryFormatJson(Text, out var formatted, out var error))
+        {
+            ErrorMessage = error;
+            return;
+        }
+        ErrorMessage = string.Empty;
+        Text = formatted;
+        _findCursor = 0;
+        StatusMessage = "已格式化 JSON。";
+    }
+
     [RelayCommand]
     private void DuplicateLine()
     {
@@ -432,9 +563,12 @@ public sealed partial class FileEditorViewModel : ObservableObject
         ErrorMessage = string.Empty;
         Text = change.Text;
         CaretIndex = Math.Clamp(change.CaretIndex, 0, Text.Length);
-        SelectionStart = CaretIndex;
-        SelectionEnd = CaretIndex;
-        CaretRequested?.Invoke(CaretIndex);
+        SelectionStart = Math.Clamp(change.SelectionStart ?? change.CaretIndex, 0, Text.Length);
+        SelectionEnd = Math.Clamp(change.SelectionEnd ?? change.CaretIndex, SelectionStart, Text.Length);
+        if (SelectionStart != SelectionEnd)
+            SelectRequested?.Invoke(SelectionStart, SelectionEnd - SelectionStart);
+        else
+            CaretRequested?.Invoke(CaretIndex);
         StatusMessage = status;
     }
 

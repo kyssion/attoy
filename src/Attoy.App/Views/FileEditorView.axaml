@@ -34,6 +34,8 @@
           <Button Content="跳转" Command="{Binding JumpToLineCommand}" FontSize="11" Padding="7,2" />
           <Button Content="MD 预览" Click="OnMarkdownPreview" IsVisible="{Binding IsMarkdown}" FontSize="11" Padding="7,2"
                   ToolTip.Tip="打开 Markdown 源码 / 渲染预览分栏窗口" />
+          <Button Content="格式化" Command="{Binding FormatJsonCommand}" IsVisible="{Binding IsJson}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="格式化 JSON（保留换行风格与缩进，非法 JSON 会提示原因）" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <TextBlock Text="查找" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
@@ -53,7 +55,10 @@
       <StackPanel Spacing="2">
         <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="#DC2626" FontSize="11" TextWrapping="Wrap" />
         <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding LineCountText}" FontSize="10" Opacity="0.55" />
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="{Binding CaretStatusText}" FontSize="10" Opacity="0.55" />
+          <TextBlock Text="{Binding LineCountText}" FontSize="10" Opacity="0.55" />
+        </StackPanel>
       </StackPanel>
     </Border>
     <TextBox x:Name="EditorBox" Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" AcceptsTab="True"

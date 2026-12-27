@@ -1,8 +1,10 @@
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 
 namespace Attoy.App.Services;
 
-public sealed record EditorTextChange(string Text, int CaretIndex);
+public sealed record EditorTextChange(string Text, int CaretIndex, int? SelectionStart = null, int? SelectionEnd = null);
 
 /// <summary>Line-oriented text transformations used by the built-in editor.</summary>
 public static class EditorTextOperations
@@ -101,6 +103,307 @@ public static class EditorTextOperations
             return new EditorTextChange(result, line.Start + nextContent.Length + separator1.Length + offset);
         }
         return new EditorTextChange(text, Math.Clamp(caretIndex, 0, text.Length));
+    }
+
+    public static EditorTextChange IndentSelection(string text, int selectionStart, int selectionEnd, int indentSize = 4, bool outdent = false)
+    {
+        indentSize = Math.Clamp(indentSize, 1, 16);
+        var startPos = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, text.Length);
+        var endPos = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, text.Length);
+        if (startPos == endPos)
+        {
+            var lines = ParseLines(text);
+            var line = lines[LineIndexAt(lines, startPos)];
+            if (!outdent)
+            {
+                var updated = text.Insert(startPos, new string(' ', indentSize));
+                var caret = startPos + indentSize;
+                return new EditorTextChange(updated, caret, caret, caret);
+            }
+            var lineStart = line.Start;
+            var removeStart = startPos;
+            while (removeStart > lineStart && startPos - removeStart < indentSize &&
+                   (text[removeStart - 1] == ' ' || (text[removeStart - 1] == '\t' && removeStart - 1 == lineStart)))
+                removeStart--;
+            if (removeStart == startPos) return new EditorTextChange(text, startPos, startPos, startPos);
+            var removed = text.Remove(removeStart, startPos - removeStart);
+            return new EditorTextChange(removed, removeStart, removeStart, removeStart);
+        }
+        var allLines = ParseLines(text);
+        var first = LineIndexAt(allLines, startPos);
+        var last = endPos > 0 && (text[endPos - 1] == '\n' || text[endPos - 1] == '\r')
+            ? LineIndexAt(allLines, endPos - 1)
+            : LineIndexAt(allLines, endPos);
+        if (last < first) last = first;
+        var builder = new StringBuilder(text.Length + (last - first + 1) * indentSize);
+        var cursor = 0;
+        var newSelectionStart = -1;
+        var newSelectionEnd = -1;
+        var newCaret = -1;
+        for (var i = 0; i < allLines.Count; i++)
+        {
+            var line = allLines[i];
+            builder.Append(text, cursor, line.Start - cursor);
+            var content = text[line.Start..line.End];
+            if (i >= first && i <= last)
+            {
+                var updated = outdent ? RemoveIndent(content, indentSize) : new string(' ', indentSize) + content;
+                if (i == first)
+                {
+                    newSelectionStart = builder.Length + (outdent ? Math.Min(indentSize, content.Length - updated.Length) : 0);
+                    if (startPos == endPos) newSelectionStart = builder.Length + (outdent ? content.Length - updated.Length : indentSize);
+                }
+                builder.Append(updated);
+                if (i == last)
+                {
+                    newSelectionEnd = builder.Length;
+                    if (startPos == endPos) newSelectionEnd = newSelectionStart;
+                }
+                if (i == first) newCaret = builder.Length - updated.Length + (outdent ? 0 : indentSize);
+            }
+            else
+            {
+                builder.Append(content);
+            }
+            builder.Append(text, line.End, line.FullEnd - line.End);
+            cursor = line.FullEnd;
+        }
+        builder.Append(text, cursor, text.Length - cursor);
+        var result = builder.ToString();
+        newSelectionStart = Math.Clamp(newSelectionStart < 0 ? startPos : newSelectionStart, 0, result.Length);
+        newSelectionEnd = Math.Clamp(newSelectionEnd < 0 ? newSelectionStart : newSelectionEnd, newSelectionStart, result.Length);
+        newCaret = Math.Clamp(newCaret < 0 ? newSelectionEnd : newCaret, 0, result.Length);
+        return new EditorTextChange(result, newCaret, newSelectionStart, newSelectionEnd);
+    }
+
+    private static string RemoveIndent(string content, int indentSize)
+    {
+        var removed = 0;
+        var i = 0;
+        while (i < content.Length && removed < indentSize && content[i] == ' ')
+        {
+            i++;
+            removed++;
+        }
+        if (i == 0 && content.Length > 0 && content[0] == '\t') return content[1..];
+        return content[i..];
+    }
+
+    public static bool IsMatchingPair(char opening, char closing) =>
+        (opening == '(' && closing == ')') ||
+        (opening == '[' && closing == ']') ||
+        (opening == '{' && closing == '}');
+
+    public static EditorTextChange InsertNewLineWithIndent(
+        string text, int selectionStart, int selectionEnd, int indentSize = 4,
+        string? newLine = null, bool indentAfterColon = false)
+    {
+        indentSize = Math.Clamp(indentSize, 1, 16);
+        var startPos = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, text.Length);
+        var endPos = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, text.Length);
+        var separator = string.IsNullOrEmpty(newLine) ? DetectNewLine(text) : newLine;
+        var lineBounds = GetLineBounds(text, startPos);
+        var lineText = text.Substring(lineBounds.Start, lineBounds.End - lineBounds.Start);
+        var indentLength = 0;
+        while (indentLength < lineText.Length && (lineText[indentLength] == ' ' || lineText[indentLength] == '\t'))
+            indentLength++;
+        var baseIndent = lineText[..indentLength];
+        var before = text.Substring(lineBounds.Start, startPos - lineBounds.Start).TrimEnd(' ', '\t');
+        var lastChar = before.Length > 0 ? before[^1] : '\0';
+        var opensBlock = lastChar is '(' or '[' or '{' || (indentAfterColon && lastChar == ':');
+        var innerIndent = opensBlock ? baseIndent + new string(' ', indentSize) : baseIndent;
+
+        var endBounds = GetLineBounds(text, endPos);
+        var sameLine = endBounds.LineNumber == lineBounds.LineNumber;
+        var lineRemainderEnd = sameLine ? endBounds.End : endPos;
+        var remainder = sameLine ? text[endPos..lineRemainderEnd] : string.Empty;
+        var trimmedRemainder = remainder.TrimStart(' ', '\t');
+        var closingChar = trimmedRemainder.Length > 0 ? trimmedRemainder[0] : '\0';
+        var splitsClosingBracket = sameLine && IsMatchingPair(lastChar, closingChar);
+
+        if (splitsClosingBracket)
+        {
+            var leadingWhitespaceLength = remainder.Length - trimmedRemainder.Length;
+            var trailing = text[(endPos + leadingWhitespaceLength)..lineRemainderEnd];
+            var splitResult = text[..startPos] + separator + innerIndent + separator + baseIndent +
+                              trailing + text[lineRemainderEnd..];
+            var splitCaret = startPos + separator.Length + innerIndent.Length;
+            return new EditorTextChange(splitResult, splitCaret, splitCaret, splitCaret);
+        }
+
+        var result = text[..startPos] + separator + innerIndent + text[endPos..];
+        var caret = startPos + separator.Length + innerIndent.Length;
+        return new EditorTextChange(result, caret, caret, caret);
+    }
+
+    public static bool TryFindMatchingBracket(string text, int caretIndex, out int openIndex, out int closeIndex)
+    {
+        openIndex = -1;
+        closeIndex = -1;
+        if (string.IsNullOrEmpty(text)) return false;
+        var candidate = -1;
+        if (caretIndex >= 0 && caretIndex < text.Length && IsBracketChar(text[caretIndex]))
+            candidate = caretIndex;
+        else if (caretIndex > 0 && caretIndex <= text.Length && IsBracketChar(text[caretIndex - 1]))
+            candidate = caretIndex - 1;
+        if (candidate < 0) return false;
+        if (IsOpeningBracket(text[candidate]))
+        {
+            if (!FindMatchingClose(text, candidate, out var close)) return false;
+            openIndex = candidate;
+            closeIndex = close;
+            return true;
+        }
+        if (!FindMatchingOpen(text, candidate, out var open)) return false;
+        openIndex = open;
+        closeIndex = candidate;
+        return true;
+    }
+
+    public static bool HasBracketAtCaret(string text, int caretIndex)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        if (caretIndex >= 0 && caretIndex < text.Length && IsBracketChar(text[caretIndex])) return true;
+        return caretIndex > 0 && caretIndex <= text.Length && IsBracketChar(text[caretIndex - 1]);
+    }
+
+    private static bool FindMatchingClose(string text, int openIndex, out int closeIndex)
+    {
+        closeIndex = -1;
+        var expected = new Stack<char>();
+        expected.Push(ClosingFor(text[openIndex]));
+        var i = openIndex + 1;
+        var inBlockComment = false;
+        while (i < text.Length)
+        {
+            var ch = text[i];
+            if (inBlockComment)
+            {
+                if (ch == '*' && i + 1 < text.Length && text[i + 1] == '/')
+                {
+                    inBlockComment = false;
+                    i += 2;
+                    continue;
+                }
+                i++;
+                continue;
+            }
+            if (ch == '/' && i + 1 < text.Length)
+            {
+                if (text[i + 1] == '/')
+                {
+                    while (i < text.Length && text[i] != '\n' && text[i] != '\r') i++;
+                    continue;
+                }
+                if (text[i + 1] == '*')
+                {
+                    inBlockComment = true;
+                    i += 2;
+                    continue;
+                }
+            }
+            if (ch is '"' or '\'' or '`')
+            {
+                i = SkipQuoted(text, i, ch);
+                continue;
+            }
+            if (IsOpeningBracket(ch))
+            {
+                expected.Push(ClosingFor(ch));
+            }
+            else if (IsClosingBracket(ch))
+            {
+                if (expected.Count == 0 || expected.Peek() != ch) return false;
+                expected.Pop();
+                if (expected.Count == 0)
+                {
+                    closeIndex = i;
+                    return true;
+                }
+            }
+            i++;
+        }
+        return false;
+    }
+
+    private static bool FindMatchingOpen(string text, int closeIndex, out int openIndex)
+    {
+        openIndex = -1;
+        var expected = new Stack<char>();
+        expected.Push(OpeningFor(text[closeIndex]));
+        for (var i = closeIndex - 1; i >= 0; i--)
+        {
+            var ch = text[i];
+            if (IsClosingBracket(ch))
+            {
+                expected.Push(OpeningFor(ch));
+            }
+            else if (IsOpeningBracket(ch))
+            {
+                if (expected.Count == 0 || expected.Peek() != ch) return false;
+                expected.Pop();
+                if (expected.Count == 0)
+                {
+                    openIndex = i;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static int SkipQuoted(string text, int quoteIndex, char quote)
+    {
+        var i = quoteIndex + 1;
+        while (i < text.Length)
+        {
+            var ch = text[i];
+            if (ch == '\\' && i + 1 < text.Length)
+            {
+                i += 2;
+                continue;
+            }
+            if (ch == quote) return i + 1;
+            if (ch == '\n' || ch == '\r') return i;
+            i++;
+        }
+        return i;
+    }
+
+    private static bool IsBracketChar(char ch) => IsOpeningBracket(ch) || IsClosingBracket(ch);
+    private static bool IsOpeningBracket(char ch) => ch is '(' or '[' or '{';
+    private static bool IsClosingBracket(char ch) => ch is ')' or ']' or '}';
+    private static char ClosingFor(char ch) => ch == '(' ? ')' : ch == '[' ? ']' : '}';
+    private static char OpeningFor(char ch) => ch == ')' ? '(' : ch == ']' ? '[' : '{';
+
+    public static bool TryFormatJson(string text, out string formatted, out string error)
+    {
+        formatted = text;
+        error = string.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(text, new JsonDocumentOptions
+            {
+                AllowTrailingCommas = true,
+                CommentHandling = JsonCommentHandling.Skip,
+            });
+            var newLine = DetectNewLine(text);
+            var pretty = JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            }).Replace("\r\n", "\n").Replace('\r', '\n');
+            if (newLine != "\n") pretty = pretty.Replace("\n", newLine);
+            var hadTrailingNewLine = text.EndsWith('\n') || text.EndsWith('\r');
+            if (hadTrailingNewLine) pretty += newLine;
+            formatted = pretty;
+            return true;
+        }
+        catch (JsonException ex)
+        {
+            error = "JSON 解析失败：" + ex.Message;
+            return false;
+        }
     }
 
     public static EditorTextChange ToggleComment(string text, int selectionStart, int selectionEnd, string commentPrefix)
