@@ -17,10 +17,17 @@
       </Grid>
     </Grid>
 
-    <Grid Grid.Row="1" Margin="0,0,0,6" MinHeight="18">
+    <StackPanel Grid.Row="1" Margin="0,0,0,6" Spacing="4">
+      <Border IsVisible="{Binding IsSudoElevated}" Background="#33F59E0B" CornerRadius="4" Padding="6,3">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="sudo 提权已启用：列目录/读取/删除/重命名/新建以 root 执行（上传暂不支持）"
+                     FontSize="10" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="退出提权" Click="OnDisableSudo" FontSize="10" Padding="6,1" Margin="6,0,0,0" />
+        </Grid>
+      </Border>
       <TextBlock Text="{Binding ConnectionText}" FontSize="11" Opacity="0.65" TextWrapping="Wrap"
-                 IsVisible="{Binding IsRemoteVisible}" />
-    </Grid>
+                 MinHeight="18" IsVisible="{Binding IsRemoteVisible}" />
+    </StackPanel>
 
     <Grid Grid.Row="2">
       <ContentControl Content="{Binding LocalBrowser}" IsVisible="{Binding IsLocalVisible}">
@@ -50,6 +57,9 @@
       <Button Content="下载选中 ↓" Command="{Binding DownloadCommand}" FontSize="12" Padding="8,3" />
       <Button Content="另存为…" Click="OnSaveAs" IsVisible="{Binding IsRemoteVisible}" FontSize="12" Padding="8,3"
               ToolTip.Tip="将所选单个远程文件下载到指定本地路径（会覆盖确认后的目标）" />
+      <Button Content="sudo 提权…" Click="OnEnableSudo" IsVisible="{Binding IsRemoteVisible}"
+              IsEnabled="{Binding CanEnableSudo}" FontSize="12" Padding="8,3"
+              ToolTip.Tip="输入远程账户 sudo 密码，在当前会话内存中以受限固定命令执行列目录/读取/删除/重命名/新建" />
       <Button Content="在终端打开" Command="{Binding OpenRemoteInTerminalCommand}" IsVisible="{Binding IsRemoteVisible}" FontSize="12" Padding="8,3"
               ToolTip.Tip="向当前 SSH 终端发送 cd 到远程面板当前目录（需空闲提示符/Shell 集成）" />
       <TextBlock Text="{Binding StatusMessage}" FontSize="11" Opacity="0.7" VerticalAlignment="Center"

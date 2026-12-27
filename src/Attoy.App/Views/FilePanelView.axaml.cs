@@ -12,6 +12,20 @@ public partial class FilePanelView : UserControl
         InitializeComponent();
     }
 
+    private async void OnEnableSudo(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not FilePanelViewModel panel) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var dialog = new PasswordInputDialog("输入远程账户的 sudo 密码（密码仅保存在当前会话内存，不写入配置或日志）");
+        var password = await dialog.ShowDialog<string?>(owner);
+        if (!string.IsNullOrEmpty(password)) await panel.EnableSudoAsync(password);
+    }
+
+    private async void OnDisableSudo(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is FilePanelViewModel panel) await panel.DisableSudoAsync();
+    }
+
     private async void OnSaveAs(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not FilePanelViewModel panel) return;

@@ -6,6 +6,11 @@ namespace Attoy.App.Services;
 
 public sealed record EditorTextChange(string Text, int CaretIndex, int? SelectionStart = null, int? SelectionEnd = null);
 
+public sealed record EditorFoldRange(int StartLine, int EndLine)
+{
+    public int Span => EndLine - StartLine;
+}
+
 /// <summary>Line-oriented text transformations used by the built-in editor.</summary>
 public static class EditorTextOperations
 {
@@ -193,6 +198,91 @@ public static class EditorTextOperations
         (opening == '(' && closing == ')') ||
         (opening == '[' && closing == ']') ||
         (opening == '{' && closing == '}');
+
+    /// <summary>Finds all multiline {...} blocks outside strings and comments, sorted by start line.</summary>
+    public static IReadOnlyList<EditorFoldRange> FindFoldRanges(string text)
+    {
+        var ranges = new List<EditorFoldRange>();
+        if (string.IsNullOrEmpty(text)) return ranges;
+        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var lines = normalized.Split('\n');
+        var lineCount = normalized.EndsWith('\n') ? lines.Length - 1 : lines.Length;
+        var stack = new Stack<int>();
+        var inBlockComment = false;
+        for (var i = 0; i < lineCount; i++)
+        {
+            var braces = ScanFoldBraces(lines[i], ref inBlockComment);
+            var lineNumber = i + 1;
+            foreach (var brace in braces)
+            {
+                if (brace == '{')
+                {
+                    stack.Push(lineNumber);
+                }
+                else if (brace == '}' && stack.Count > 0)
+                {
+                    var start = stack.Pop();
+                    if (lineNumber > start) ranges.Add(new EditorFoldRange(start, lineNumber));
+                }
+            }
+        }
+        ranges.Sort((left, right) =>
+        {
+            var order = left.StartLine.CompareTo(right.StartLine);
+            return order != 0 ? order : left.EndLine.CompareTo(right.EndLine);
+        });
+        return ranges;
+    }
+
+    private static string ScanFoldBraces(string line, ref bool inBlockComment)
+    {
+        var braces = new StringBuilder();
+        var quote = '\0';
+        var index = 0;
+        while (index < line.Length)
+        {
+            var ch = line[index];
+            var next = index + 1 < line.Length ? line[index + 1] : '\0';
+            if (inBlockComment)
+            {
+                if (ch == '*' && next == '/')
+                {
+                    inBlockComment = false;
+                    index += 2;
+                    continue;
+                }
+                index++;
+                continue;
+            }
+            if (quote != '\0')
+            {
+                if (ch == '\\' && index + 1 < line.Length)
+                {
+                    index += 2;
+                    continue;
+                }
+                if (ch == quote) quote = '\0';
+                index++;
+                continue;
+            }
+            if (ch == '/' && next == '/') break;
+            if (ch == '/' && next == '*')
+            {
+                inBlockComment = true;
+                index += 2;
+                continue;
+            }
+            if (ch is '"' or '\'' or '`')
+            {
+                quote = ch;
+                index++;
+                continue;
+            }
+            if (ch is '{' or '}') braces.Append(ch);
+            index++;
+        }
+        return braces.ToString();
+    }
 
     public static EditorTextChange InsertNewLineWithIndent(
         string text, int selectionStart, int selectionEnd, int indentSize = 4,

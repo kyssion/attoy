@@ -51,6 +51,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private bool _downloadArchiveByServerDate;
     [ObservableProperty] private string _downloadDirectory = string.Empty;
     [ObservableProperty] private bool _compressFolders;
+    [ObservableProperty] private bool _isSudoElevated;
     [ObservableProperty] private bool _preserveTimes = true;
     [ObservableProperty] private string _remoteServerAddress = string.Empty;
     [ObservableProperty] private string _conflictPolicyValue = "keep_both";
@@ -106,8 +107,12 @@ public sealed partial class FilePanelViewModel : ObservableObject
 
     public bool IsLocalVisible => ShowLocal;
     public bool IsRemoteVisible => !ShowLocal;
+    public bool CanEnableSudo => HasRemote && !IsSudoElevated;
     public string RemoteConnectionText => ConnectionText;
     public bool HasStatus => !string.IsNullOrEmpty(StatusMessage);
+
+    partial void OnHasRemoteChanged(bool value) => OnPropertyChanged(nameof(CanEnableSudo));
+    partial void OnIsSudoElevatedChanged(bool value) => OnPropertyChanged(nameof(CanEnableSudo));
 
     partial void OnPanelWidthChanged(double value)
     {
@@ -369,6 +374,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     public void Detach()
     {
         UnwireRemoteBrowser();
+        IsSudoElevated = false;
         if (_attached is not null)
         {
             _attached.PropertyChanged -= OnSshPropertyChanged;
@@ -433,9 +439,84 @@ public sealed partial class FilePanelViewModel : ObservableObject
         else
         {
             HasRemote = false;
+            IsSudoElevated = false;
             WireRemoteBrowser(null);
             RemoteBrowser = null;
             ConnectionText = "SSH 已断开";
+        }
+    }
+
+    public async Task<bool> EnableSudoAsync(string password)
+    {
+        if (!HasRemote || RemoteBrowser is not { } current || _attached is not { IsConnected: true } ssh)
+        {
+            StatusMessage = "请先连接 SSH 会话后再提权。";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            StatusMessage = "sudo 密码不能为空。";
+            return false;
+        }
+        try
+        {
+            var backend = new SudoFileBackend(new SshSudoCommandExecutor(ssh.Session), password);
+            var path = current.CurrentPath;
+            await backend.ListAsync(path);
+            var browser = new FileBrowserViewModel(backend, path, BookmarkStore, ssh.HostId)
+            {
+                CounterpartNavigation = bookmark => NavigateCounterpartAsync(bookmark, fromLocal: false),
+            };
+            await browser.NavigateAsync(path);
+            RemoteBrowser = browser;
+            WireRemoteBrowser(browser);
+            ApplyConflictPolicyToBrowsers(ConflictPolicyValue);
+            HasRemote = true;
+            IsSudoElevated = true;
+            ConnectionText = "已连接 · 远程文件（sudo 提权）";
+            OnPropertyChanged(nameof(RemoteConnectionText));
+            StatusMessage = "已启用 sudo 提权（密码仅保存在当前会话内存，上传暂不支持）。";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "sudo 提权失败：" + ex.Message;
+            return false;
+        }
+    }
+
+    public async Task<bool> DisableSudoAsync()
+    {
+        if (!IsSudoElevated) return true;
+        if (_attached is not { IsConnected: true } ssh)
+        {
+            IsSudoElevated = false;
+            StatusMessage = "SSH 已断开，sudo 提权已失效。";
+            return false;
+        }
+        try
+        {
+            var path = RemoteBrowser?.CurrentPath ?? ".";
+            var backend = await ssh.GetFileBackendAsync();
+            var browser = new FileBrowserViewModel(backend, ".", BookmarkStore, ssh.HostId)
+            {
+                CounterpartNavigation = bookmark => NavigateCounterpartAsync(bookmark, fromLocal: false),
+            };
+            await browser.NavigateAsync(path);
+            RemoteBrowser = browser;
+            WireRemoteBrowser(browser);
+            ApplyConflictPolicyToBrowsers(ConflictPolicyValue);
+            HasRemote = true;
+            IsSudoElevated = false;
+            ConnectionText = ssh.IsUsingScp ? "已连接 · 远程文件（SCP 回退）" : "已连接 · 远程文件（SFTP）";
+            OnPropertyChanged(nameof(RemoteConnectionText));
+            StatusMessage = "已退出 sudo 提权。";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "退出 sudo 提权失败：" + ex.Message;
+            return false;
         }
     }
 
@@ -443,6 +524,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         try
         {
+            IsSudoElevated = false;
             ConnectionText = "正在打开远程文件…";
             var backend = await ssh.GetFileBackendAsync();
             if (!ReferenceEquals(_attached, ssh)) return;

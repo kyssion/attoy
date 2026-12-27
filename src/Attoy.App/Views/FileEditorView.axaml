@@ -36,6 +36,12 @@
                   ToolTip.Tip="打开 Markdown 源码 / 渲染预览分栏窗口" />
           <Button Content="格式化" Command="{Binding FormatDocumentCommand}" IsVisible="{Binding IsFormattable}" FontSize="11" Padding="7,2"
                   ToolTip.Tip="格式化：JSON 完整格式化；C/C#/JS/TS/Go/Rust 等按花括号层级规范缩进" />
+          <Button Content="折叠" Command="{Binding ToggleFoldCommand}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="折叠/展开光标所在的花括号代码块（折叠时只读，展开后可继续编辑）" />
+          <Button Content="全部折叠" Command="{Binding FoldAllCommand}" IsEnabled="{Binding !HasFolds}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="折叠所有顶层花括号代码块" />
+          <Button Content="展开全部" Command="{Binding UnfoldAllCommand}" IsEnabled="{Binding HasFolds}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="展开所有已折叠的代码块" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <TextBlock Text="查找" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
@@ -61,10 +67,22 @@
         </StackPanel>
       </StackPanel>
     </Border>
-    <TextBox x:Name="EditorBox" Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" AcceptsTab="True"
-             TextWrapping="{Binding TextWrappingMode}" FontFamily="monospace" FontSize="13"
-             IsReadOnly="{Binding IsReadOnly}"
-             BorderThickness="0" CornerRadius="0"
-             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+    <Grid x:Name="EditorArea" ClipToBounds="True">
+      <Border x:Name="CurrentLineHighlight" IsHitTestVisible="False" Height="18"
+              Background="#16808080" HorizontalAlignment="Stretch" VerticalAlignment="Top" />
+      <Grid ColumnDefinitions="Auto,*">
+        <Border x:Name="LineNumberGutter" Width="46" ClipToBounds="True"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,1,0">
+          <Canvas x:Name="LineNumberCanvas" ClipToBounds="True" />
+        </Border>
+        <TextBox Grid.Column="1" x:Name="EditorBox" Text="{Binding DisplayText, Mode=TwoWay}" AcceptsReturn="True" AcceptsTab="True"
+                 TextWrapping="{Binding TextWrappingMode}" FontFamily="monospace" FontSize="13"
+                 Padding="8,6" LineHeight="18" Background="Transparent"
+                 IsReadOnly="{Binding IsEditorReadOnly}"
+                 BorderThickness="0" CornerRadius="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+      </Grid>
+    </Grid>
   </DockPanel>
 </UserControl>

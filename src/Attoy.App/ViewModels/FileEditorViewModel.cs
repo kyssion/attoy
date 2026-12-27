@@ -23,6 +23,8 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private bool _loading;
     private bool _syncingEncoding;
     private int _findCursor;
+    private readonly List<EditorFoldRange> _foldedRanges = [];
+    private bool _suppressDisplaySync;
     private ExternalEditorSession? _externalSession;
     private CancellationTokenSource? _externalCts;
 
@@ -39,6 +41,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public IReadOnlyList<string> EncodingOptions => TextFileCodec.EncodingNames;
 
     [ObservableProperty] private string _text = string.Empty;
+    [ObservableProperty] private string _displayText = string.Empty;
     [ObservableProperty] private bool _isReadOnly;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private bool _hasConflict;
@@ -60,6 +63,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+    public bool HasFolds => _foldedRanges.Count > 0;
+    public int FoldedRangeCount => _foldedRanges.Count;
+    public bool IsEditorReadOnly => IsReadOnly || HasFolds;
     public string TabTitle => FileName + (IsDirty ? " *" : string.Empty);
     public bool IsMarkdown => Path.GetExtension(FileName).ToLowerInvariant() is ".md" or ".markdown";
     public bool IsJson => Path.GetExtension(FileName).ToLowerInvariant() is ".json" or ".jsonc";
@@ -69,6 +75,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         ".swift" or ".scala" or ".dart" or ".css" or ".scss" or ".less" or ".php" or ".m" or ".mm" or ".groovy";
     public bool IsFormattable => IsJson || IsBraceFormattable;
     partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(TabTitle));
+    partial void OnIsReadOnlyChanged(bool value) => OnPropertyChanged(nameof(IsEditorReadOnly));
     public Avalonia.Media.TextWrapping TextWrappingMode => WordWrap
         ? Avalonia.Media.TextWrapping.Wrap
         : Avalonia.Media.TextWrapping.NoWrap;
@@ -91,8 +98,157 @@ public sealed partial class FileEditorViewModel : ObservableObject
     {
         IsDirty = !IsReadOnly && !string.Equals(value, _savedText, StringComparison.Ordinal);
         OnPropertyChanged(nameof(LineCountText));
+        if (HasFolds)
+        {
+            _foldedRanges.Clear();
+            NotifyFoldState();
+        }
+        SyncDisplayText();
         UpdateCaretStatus();
         _findCursor = 0;
+    }
+
+    partial void OnDisplayTextChanged(string value)
+    {
+        if (_suppressDisplaySync) return;
+        if (HasFolds)
+        {
+            SyncDisplayText();
+            return;
+        }
+        Text = value;
+    }
+
+    private void SyncDisplayText()
+    {
+        var next = HasFolds ? BuildFoldDisplayText() : Text;
+        if (string.Equals(DisplayText, next, StringComparison.Ordinal)) return;
+        _suppressDisplaySync = true;
+        try { DisplayText = next; }
+        finally { _suppressDisplaySync = false; }
+    }
+
+    private void NotifyFoldState()
+    {
+        OnPropertyChanged(nameof(HasFolds));
+        OnPropertyChanged(nameof(FoldedRangeCount));
+        OnPropertyChanged(nameof(IsEditorReadOnly));
+    }
+
+    private string BuildFoldDisplayText()
+    {
+        if (_foldedRanges.Count == 0) return Text;
+        var newLine = _detected.NewLine;
+        var normalized = Text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var hasTrailingNewLine = normalized.EndsWith('\n');
+        var lines = normalized.Split('\n');
+        var lineCount = hasTrailingNewLine ? lines.Length - 1 : lines.Length;
+        var folded = _foldedRanges
+            .Where(range => range.StartLine >= 1 && range.EndLine > range.StartLine && range.EndLine <= lineCount)
+            .OrderBy(range => range.StartLine)
+            .ThenByDescending(range => range.EndLine)
+            .ToList();
+        var output = new List<string>();
+        var index = 0;
+        while (index < lineCount)
+        {
+            var lineNumber = index + 1;
+            var range = folded.FirstOrDefault(item => item.StartLine == lineNumber);
+            if (range is not null)
+            {
+                var line = lines[index];
+                output.Add(line);
+                var indentLength = 0;
+                while (indentLength < line.Length && (line[indentLength] == ' ' || line[indentLength] == '\t')) indentLength++;
+                output.Add(line[..indentLength] + $"… ({range.EndLine - range.StartLine} 行已折叠)");
+                index = range.EndLine;
+                continue;
+            }
+            output.Add(lines[index]);
+            index++;
+        }
+        var result = string.Join(newLine, output);
+        return hasTrailingNewLine ? result + newLine : result;
+    }
+
+    [RelayCommand]
+    private void ToggleFold()
+    {
+        ErrorMessage = string.Empty;
+        if (HasFolds)
+        {
+            UnfoldAllCore();
+            StatusMessage = "已展开全部折叠区域。";
+            return;
+        }
+        var ranges = EditorTextOperations.FindFoldRanges(Text);
+        if (ranges.Count == 0)
+        {
+            StatusMessage = "当前文档没有可折叠的代码块。";
+            return;
+        }
+        var caretLine = EditorTextOperations.GetLineBounds(Text, CaretIndex).LineNumber;
+        var candidate = ranges
+            .Where(range => range.StartLine <= caretLine && range.EndLine >= caretLine)
+            .OrderByDescending(range => range.StartLine)
+            .ThenBy(range => range.Span)
+            .FirstOrDefault();
+        if (candidate is null)
+        {
+            StatusMessage = "当前行不在可折叠代码块内。";
+            return;
+        }
+        _foldedRanges.Add(candidate);
+        ApplyFoldDisplay();
+    }
+
+    [RelayCommand]
+    private void FoldAll()
+    {
+        ErrorMessage = string.Empty;
+        var ranges = EditorTextOperations.FindFoldRanges(Text);
+        if (ranges.Count == 0)
+        {
+            StatusMessage = "当前文档没有可折叠的代码块。";
+            return;
+        }
+        var outer = ranges
+            .Where(range => !ranges.Any(other => other != range &&
+                other.StartLine <= range.StartLine && other.EndLine >= range.EndLine &&
+                (other.StartLine < range.StartLine || other.EndLine > range.EndLine)))
+            .ToList();
+        _foldedRanges.Clear();
+        _foldedRanges.AddRange(outer);
+        ApplyFoldDisplay();
+    }
+
+    [RelayCommand]
+    private void UnfoldAll()
+    {
+        if (!HasFolds)
+        {
+            StatusMessage = "当前没有折叠区域。";
+            return;
+        }
+        UnfoldAllCore();
+        StatusMessage = "已展开全部折叠区域。";
+    }
+
+    private void ApplyFoldDisplay()
+    {
+        SyncDisplayText();
+        NotifyFoldState();
+        UpdateCaretStatus();
+        StatusMessage = $"已折叠 {FoldedRangeCount} 个区域（只读；展开全部后可继续编辑）。";
+    }
+
+    private void UnfoldAllCore()
+    {
+        if (!HasFolds) return;
+        _foldedRanges.Clear();
+        SyncDisplayText();
+        NotifyFoldState();
+        UpdateCaretStatus();
     }
     partial void OnEncodingNameChanged(string value) => OnPropertyChanged(nameof(LineCountText));
     partial void OnNewLineLabelChanged(string value) => OnPropertyChanged(nameof(LineCountText));
@@ -143,14 +299,15 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     private void UpdateCaretStatus()
     {
-        var line = EditorTextOperations.GetLineBounds(Text, CaretIndex);
+        var sourceText = HasFolds ? DisplayText : Text;
+        var line = EditorTextOperations.GetLineBounds(sourceText, CaretIndex);
         var column = Math.Clamp(CaretIndex - line.Start, 0, line.End - line.Start) + 1;
         var builder = new StringBuilder($"第 {line.LineNumber} 行，第 {column} 列");
         var selectionLength = Math.Abs(SelectionEnd - SelectionStart);
         if (selectionLength > 0) builder.Append($" · 选中 {selectionLength} 字符");
-        if (EditorTextOperations.TryFindMatchingBracket(Text, CaretIndex, out var open, out var close))
-            builder.Append($" · 匹配 {Text[open]}{Text[close]}");
-        else if (EditorTextOperations.HasBracketAtCaret(Text, CaretIndex))
+        if (EditorTextOperations.TryFindMatchingBracket(sourceText, CaretIndex, out var open, out var close))
+            builder.Append($" · 匹配 {sourceText[open]}{sourceText[close]}");
+        else if (EditorTextOperations.HasBracketAtCaret(sourceText, CaretIndex))
             builder.Append(" · 括号未匹配");
         var next = builder.ToString();
         if (next == CaretStatusText) return;
@@ -301,6 +458,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public bool FindNextMatch()
     {
         ErrorMessage = string.Empty;
+        if (HasFolds) UnfoldAllCore();
         if (string.IsNullOrEmpty(FindText))
         {
             StatusMessage = "请输入查找内容。";
@@ -395,6 +553,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public bool JumpToLineNumber(string? input = null)
     {
         ErrorMessage = string.Empty;
+        if (HasFolds) UnfoldAllCore();
         var raw = (input ?? JumpLineText ?? string.Empty).Trim();
         var totalLines = EditorTextOperations.CountLines(Text);
         if (!int.TryParse(raw, out var line) || line < 1)
@@ -421,7 +580,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public void IndentSelection(bool outdent = false)
     {
-        if (IsReadOnly) return;
+        if (IsEditorReadOnly) return;
         var start = SelectionEnd > SelectionStart ? SelectionStart : CaretIndex;
         var end = SelectionEnd > SelectionStart ? SelectionEnd : CaretIndex;
         ApplyLineChange(EditorTextOperations.IndentSelection(Text, start, end, 4, outdent),
@@ -432,7 +591,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public bool InsertNewLineWithAutoIndent()
     {
-        if (IsReadOnly) return false;
+        if (IsEditorReadOnly) return false;
         var start = Math.Min(SelectionStart, SelectionEnd);
         var end = Math.Max(SelectionStart, SelectionEnd);
         if (start == end)
@@ -447,7 +606,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public bool TryInsertPaired(char opening, char closing)
     {
-        if (IsReadOnly) return false;
+        if (IsEditorReadOnly) return false;
         ErrorMessage = string.Empty;
         if (SelectionEnd > SelectionStart)
         {
@@ -478,7 +637,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public bool TrySkipClosing(char closing)
     {
-        if (IsReadOnly || SelectionStart != SelectionEnd) return false;
+        if (IsEditorReadOnly || SelectionStart != SelectionEnd) return false;
         var index = Math.Clamp(CaretIndex, 0, Text.Length);
         if (index >= Text.Length || Text[index] != closing) return false;
         var caret = index + 1;
@@ -491,7 +650,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public bool TryBackspacePair()
     {
-        if (IsReadOnly || SelectionStart != SelectionEnd) return false;
+        if (IsEditorReadOnly || SelectionStart != SelectionEnd) return false;
         var index = Math.Clamp(CaretIndex, 0, Text.Length);
         if (index <= 0 || index >= Text.Length) return false;
         var opening = Text[index - 1];
