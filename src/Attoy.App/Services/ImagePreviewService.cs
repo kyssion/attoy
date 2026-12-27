@@ -97,14 +97,22 @@ public static class ImagePreviewService
         return true;
     }
 
-    public static async Task<ImagePreviewData> LoadAsync(IFileBackend backend, FileEntry entry, CancellationToken cancellationToken = default)
+    public static Task<ImagePreviewData> LoadAsync(IFileBackend backend, FileEntry entry, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(entry);
+        return LoadPathAsync(backend, entry.FullPath, cancellationToken);
+    }
+
+    /// <summary>Loads and probes one image path from the supplied local/remote backend.</summary>
+    public static async Task<ImagePreviewData> LoadPathAsync(IFileBackend backend, string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("图片路径不能为空。", nameof(path));
         var temp = Path.Combine(Path.GetTempPath(), "attoy-image-" + Guid.NewGuid().ToString("N"));
         try
         {
-            await backend.DownloadAsync(entry.FullPath, temp, null, cancellationToken);
+            await backend.DownloadAsync(path, temp, null, cancellationToken);
             var length = new FileInfo(temp).Length;
             if (length > MaxBytes)
                 throw new IOException($"图片超过 {MaxBytes / 1024 / 1024} MiB 上限。");

@@ -572,6 +572,11 @@ public sealed partial class FileEditorViewModel : ObservableObject
         StatusMessage = status;
     }
 
+    public string ResolveMarkdownResourcePath(string url) => MarkdownDocumentResources.ResolveImagePath(_backend, FilePath, url);
+
+    public Task<ImagePreviewData> LoadMarkdownImageAsync(string url, CancellationToken cancellationToken = default) =>
+        ImagePreviewService.LoadPathAsync(_backend, ResolveMarkdownResourcePath(url), cancellationToken);
+
     public Task<ExternalEditorSession> StageExternalAsync(CancellationToken cancellationToken = default) =>
         ExternalEditorSession.StageAsync(_backend, _entry, cancellationToken);
 

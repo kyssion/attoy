@@ -20,7 +20,7 @@
     <Grid ColumnDefinitions="*,5,*" Margin="8">
       <Border Grid.Column="0" CornerRadius="6" BorderThickness="1"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-        <TextBox Text="{Binding MarkdownText, Mode=OneWay}" IsReadOnly="True"
+        <TextBox x:Name="SourceBox" Text="{Binding MarkdownText, Mode=OneWay}" IsReadOnly="True"
                  AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                  FontFamily="monospace" FontSize="12" BorderThickness="0"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
@@ -29,7 +29,7 @@
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
       <Border Grid.Column="2" CornerRadius="6" BorderThickness="1" Padding="14"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="PreviewScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="PreviewPanel" Spacing="10" />
         </ScrollViewer>
       </Border>

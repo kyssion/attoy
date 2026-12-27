@@ -103,7 +103,7 @@ public partial class FileEditorView : UserControl
         {
             var preview = new MarkdownPreviewWindow
             {
-                DataContext = new MarkdownPreviewViewModel(vm.FileName, vm.Text),
+                DataContext = new MarkdownPreviewViewModel(vm.FileName, vm.Text, vm.LoadMarkdownImageAsync),
             };
             await preview.ShowDialog(owner);
         }

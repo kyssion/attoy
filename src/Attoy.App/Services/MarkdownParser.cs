@@ -17,12 +17,30 @@ public sealed record MarkdownQuote(string Text) : MarkdownBlock;
 
 public sealed record MarkdownRule : MarkdownBlock;
 
-public sealed record MarkdownInline(string Text, bool Bold, bool Italic, bool Code, string? LinkUrl = null);
+public enum MarkdownTableAlignment
+{
+    Left,
+    Center,
+    Right,
+}
 
-/// <summary>Small bounded Markdown parser for the editor preview window (headings, lists, code, quotes, rules, inline emphasis/code/links).</summary>
+public sealed record MarkdownTable(
+    IReadOnlyList<string> Headers,
+    IReadOnlyList<MarkdownTableAlignment> Alignments,
+    IReadOnlyList<IReadOnlyList<string>> Rows) : MarkdownBlock;
+
+public sealed record MarkdownImage(string Alt, string Url, string? Title = null) : MarkdownBlock;
+
+public sealed record MarkdownInline(
+    string Text, bool Bold, bool Italic, bool Code, string? LinkUrl = null, string? ImageUrl = null);
+
+/// <summary>Small bounded Markdown parser for the editor preview window (headings, lists, code, quotes, rules, tables, images, inline emphasis/code/links).</summary>
 public static class MarkdownParser
 {
     private static readonly Regex ListItemPattern = new(@"^(\s*)([-*+]|\d+[.)])\s+(.*)$", RegexOptions.Compiled);
+    private static readonly Regex ImageBlockPattern = new(
+        @"^!\[([^\]]*)\]\((\S+?)(?:\s+""([^""]*)""|\s+'([^']*)')?\)$", RegexOptions.Compiled);
+    private static readonly Regex TableSeparatorPattern = new(@"^:?-{3,}:?$", RegexOptions.Compiled);
 
     public static IReadOnlyList<MarkdownBlock> Parse(string? markdown)
     {
@@ -91,6 +109,21 @@ public static class MarkdownParser
                 i++;
                 continue;
             }
+            var imageMatch = ImageBlockPattern.Match(trimmed);
+            if (imageMatch.Success)
+            {
+                var title = imageMatch.Groups[3].Success
+                    ? imageMatch.Groups[3].Value
+                    : imageMatch.Groups[4].Success ? imageMatch.Groups[4].Value : null;
+                blocks.Add(new MarkdownImage(imageMatch.Groups[1].Value.Trim(), imageMatch.Groups[2].Value, title));
+                i++;
+                continue;
+            }
+            if (TryParseTable(lines, ref i, out var table))
+            {
+                blocks.Add(table!);
+                continue;
+            }
             var paragraph = new List<string> { trimmed };
             i++;
             while (i < lines.Length)
@@ -98,7 +131,8 @@ public static class MarkdownParser
                 var next = lines[i];
                 var nextTrimmed = next.Trim();
                 if (nextTrimmed.Length == 0 || nextTrimmed.StartsWith("```", StringComparison.Ordinal) ||
-                    nextTrimmed.StartsWith('>') || IsRule(nextTrimmed) || ListItemPattern.IsMatch(next))
+                    nextTrimmed.StartsWith('>') || IsRule(nextTrimmed) || ListItemPattern.IsMatch(next) ||
+                    IsStandaloneImage(nextTrimmed) || IsTableStart(lines, i))
                     break;
                 var nextHeading = 0;
                 while (nextHeading < next.Length && nextHeading < 6 && next[nextHeading] == '#') nextHeading++;
@@ -157,6 +191,22 @@ public static class MarkdownParser
                     continue;
                 }
             }
+            if (text[i] == '!' && i + 1 < text.Length && text[i + 1] == '[')
+            {
+                var close = text.IndexOf(']', i + 2);
+                if (close > i + 1 && close + 1 < text.Length && text[close + 1] == '(')
+                {
+                    var end = text.IndexOf(')', close + 2);
+                    if (end > close + 2)
+                    {
+                        Flush();
+                        runs.Add(new MarkdownInline(text[(i + 2)..close], false, false, false,
+                            ImageUrl: text[(close + 2)..end]));
+                        i = end + 1;
+                        continue;
+                    }
+                }
+            }
             if (text[i] == '[')
             {
                 var close = text.IndexOf(']', i + 1);
@@ -177,6 +227,86 @@ public static class MarkdownParser
         Flush();
         return runs;
     }
+
+    private static bool TryParseTable(string[] lines, ref int index, out MarkdownTable? table)
+    {
+        table = null;
+        if (!IsTableStart(lines, index)) return false;
+        var headers = SplitTableCells(lines[index]);
+        var separators = SplitTableCells(lines[index + 1]);
+        var alignments = new List<MarkdownTableAlignment>(separators.Count);
+        foreach (var separator in separators)
+        {
+            var value = separator.Trim();
+            var left = value.StartsWith(':');
+            var right = value.EndsWith(':');
+            alignments.Add(left && right
+                ? MarkdownTableAlignment.Center
+                : right
+                    ? MarkdownTableAlignment.Right
+                    : MarkdownTableAlignment.Left);
+        }
+        var rows = new List<IReadOnlyList<string>>();
+        var cursor = index + 2;
+        while (cursor < lines.Length)
+        {
+            var rowLine = lines[cursor];
+            if (rowLine.Trim().Length == 0 || !rowLine.Contains('|')) break;
+            var cells = SplitTableCells(rowLine);
+            if (cells.Count == 0) break;
+            while (cells.Count < headers.Count) cells.Add(string.Empty);
+            if (cells.Count > headers.Count) cells.RemoveRange(headers.Count, cells.Count - headers.Count);
+            rows.Add(cells);
+            cursor++;
+        }
+        table = new MarkdownTable(headers, alignments, rows);
+        index = cursor;
+        return true;
+    }
+
+    private static bool IsTableStart(string[] lines, int index)
+    {
+        if (index + 1 >= lines.Length) return false;
+        if (!lines[index].Contains('|') || !lines[index + 1].Contains('|')) return false;
+        var headers = SplitTableCells(lines[index]);
+        var separators = SplitTableCells(lines[index + 1]);
+        if (headers.Count == 0 || separators.Count != headers.Count) return false;
+        foreach (var separator in separators)
+            if (!TableSeparatorPattern.IsMatch(separator.Trim())) return false;
+        return true;
+    }
+
+    private static List<string> SplitTableCells(string line)
+    {
+        var trimmed = line.Trim();
+        if (trimmed.StartsWith('|')) trimmed = trimmed[1..];
+        if (trimmed.EndsWith('|') && !trimmed.EndsWith("\\|", StringComparison.Ordinal))
+            trimmed = trimmed[..^1];
+        var cells = new List<string>();
+        var current = new StringBuilder();
+        for (var i = 0; i < trimmed.Length; i++)
+        {
+            var ch = trimmed[i];
+            if (ch == '\\' && i + 1 < trimmed.Length && trimmed[i + 1] == '|')
+            {
+                current.Append('|');
+                i++;
+                continue;
+            }
+            if (ch == '|')
+            {
+                cells.Add(current.ToString().Trim());
+                current.Clear();
+                continue;
+            }
+            current.Append(ch);
+        }
+        cells.Add(current.ToString().Trim());
+        if (cells.Count == 1 && cells[0].Length == 0 && !trimmed.Contains('|')) return [];
+        return cells;
+    }
+
+    private static bool IsStandaloneImage(string trimmed) => ImageBlockPattern.IsMatch(trimmed);
 
     private static bool IsRule(string trimmed)
     {

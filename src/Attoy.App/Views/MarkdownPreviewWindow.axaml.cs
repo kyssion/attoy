@@ -6,17 +6,67 @@ using Avalonia.Controls.Documents;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 
 namespace Attoy.App.Views;
 
 public partial class MarkdownPreviewWindow : Window
 {
     private MarkdownPreviewViewModel? _viewModel;
+    private ScrollViewer? _sourceScroll;
+    private bool _syncingScroll;
 
     public MarkdownPreviewWindow()
     {
         InitializeComponent();
         DataContextChanged += (_, _) => AttachViewModel();
+        Opened += (_, _) => AttachScrollSync();
+        LayoutUpdated += (_, _) =>
+        {
+            if (_sourceScroll is null) AttachScrollSync();
+        };
+        PreviewScroll.ScrollChanged += OnPreviewScrollChanged;
+        Closed += (_, _) =>
+        {
+            if (_sourceScroll is not null) _sourceScroll.ScrollChanged -= OnSourceScrollChanged;
+            PreviewScroll.ScrollChanged -= OnPreviewScrollChanged;
+        };
+    }
+
+    private void AttachScrollSync()
+    {
+        if (_sourceScroll is not null) return;
+        _sourceScroll = SourceBox.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        if (_sourceScroll is not null) _sourceScroll.ScrollChanged += OnSourceScrollChanged;
+    }
+
+    private void OnSourceScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (_syncingScroll || _sourceScroll is null) return;
+        _syncingScroll = true;
+        try
+        {
+            var y = MarkdownScrollSync.MapOffset(
+                _sourceScroll.Offset.Y, _sourceScroll.Extent.Height, _sourceScroll.Viewport.Height,
+                PreviewScroll.Extent.Height, PreviewScroll.Viewport.Height);
+            PreviewScroll.Offset = new Vector(PreviewScroll.Offset.X, y);
+        }
+        finally { _syncingScroll = false; }
+    }
+
+    private void OnPreviewScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (_syncingScroll || _sourceScroll is null) return;
+        _syncingScroll = true;
+        try
+        {
+            var y = MarkdownScrollSync.MapOffset(
+                PreviewScroll.Offset.Y, PreviewScroll.Extent.Height, PreviewScroll.Viewport.Height,
+                _sourceScroll.Extent.Height, _sourceScroll.Viewport.Height);
+            _sourceScroll.Offset = new Vector(_sourceScroll.Offset.X, y);
+        }
+        finally { _syncingScroll = false; }
     }
 
     private void AttachViewModel()
@@ -57,6 +107,12 @@ public partial class MarkdownPreviewWindow : Window
                     break;
                 case MarkdownParagraph paragraph:
                     PreviewPanel.Children.Add(CreateInlineText(paragraph.Text, 14));
+                    break;
+                case MarkdownImage image:
+                    PreviewPanel.Children.Add(CreateImageBlock(image));
+                    break;
+                case MarkdownTable table:
+                    PreviewPanel.Children.Add(CreateTable(table));
                     break;
                 case MarkdownCodeBlock code:
                     var codeText = new TextBlock
@@ -119,7 +175,7 @@ public partial class MarkdownPreviewWindow : Window
         }
     }
 
-    private static TextBlock CreateInlineText(string text, double fontSize, double opacity = 1)
+    private static TextBlock CreateInlineText(string text, double fontSize, double opacity = 1, bool bold = false)
     {
         var block = new TextBlock
         {
@@ -131,11 +187,18 @@ public partial class MarkdownPreviewWindow : Window
         {
             var run = new Run(inline.Code ? inline.Text + " " : inline.Text)
             {
-                FontWeight = inline.Bold ? FontWeight.Bold : FontWeight.Normal,
+                FontWeight = inline.Bold || bold ? FontWeight.Bold : FontWeight.Normal,
                 FontStyle = inline.Italic ? FontStyle.Italic : FontStyle.Normal,
             };
             if (inline.Code) run.FontFamily = new FontFamily("monospace");
-            if (!string.IsNullOrEmpty(inline.LinkUrl))
+            if (!string.IsNullOrEmpty(inline.ImageUrl))
+            {
+                run.Foreground = new SolidColorBrush(Color.Parse("#2563EB"));
+                run.TextDecorations = TextDecorations.Underline;
+                var label = string.IsNullOrEmpty(inline.Text) ? "图片" : "图片：" + inline.Text;
+                run.Text = label + " (" + inline.ImageUrl + ")";
+            }
+            else if (!string.IsNullOrEmpty(inline.LinkUrl))
             {
                 run.Foreground = new SolidColorBrush(Color.Parse("#2563EB"));
                 run.TextDecorations = TextDecorations.Underline;
@@ -145,6 +208,135 @@ public partial class MarkdownPreviewWindow : Window
             block.Inlines!.Add(run);
         }
         return block;
+    }
+
+    private Control CreateImageBlock(MarkdownImage image)
+    {
+        var panel = new StackPanel { Spacing = 4 };
+        var status = new TextBlock
+        {
+            Text = $"正在加载图片：{image.Url}",
+            Opacity = 0.6,
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        panel.Children.Add(status);
+        _ = LoadImageIntoAsync(panel, status, image);
+        return panel;
+    }
+
+    private async Task LoadImageIntoAsync(StackPanel panel, TextBlock status, MarkdownImage image)
+    {
+        var vm = _viewModel;
+        if (vm is null) return;
+        try
+        {
+            var data = await vm.LoadImageAsync(image.Url);
+            if (!ReferenceEquals(_viewModel, vm)) return;
+            if (data is null)
+            {
+                ShowImageError(status, image, "当前预览未配置图片加载器。");
+                return;
+            }
+            using var stream = new MemoryStream(data.Bytes);
+            var bitmap = new Bitmap(stream);
+            panel.Children.Remove(status);
+            panel.Children.Add(new Image
+            {
+                Source = bitmap,
+                Stretch = Stretch.Uniform,
+                MaxHeight = 420,
+                HorizontalAlignment = HorizontalAlignment.Left,
+            });
+            var caption = string.IsNullOrWhiteSpace(image.Alt) ? image.Url : image.Alt;
+            if (!string.IsNullOrWhiteSpace(image.Title)) caption += " — " + image.Title;
+            panel.Children.Add(new TextBlock
+            {
+                Text = caption,
+                FontSize = 12,
+                Opacity = 0.65,
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+        catch (Exception ex)
+        {
+            if (!ReferenceEquals(_viewModel, vm)) return;
+            ShowImageError(status, image, ex.Message);
+        }
+    }
+
+    private static void ShowImageError(TextBlock status, MarkdownImage image, string message)
+    {
+        var label = string.IsNullOrWhiteSpace(image.Alt) ? image.Url : image.Alt;
+        status.Text = $"无法加载图片：{label}（{image.Url}）：{message}";
+        status.Opacity = 1;
+        status.Foreground = new SolidColorBrush(Color.Parse("#DC2626"));
+    }
+
+    private static Control CreateTable(MarkdownTable table)
+    {
+        var columns = Math.Max(1, table.Headers.Count);
+        var rows = Math.Max(1, table.Rows.Count + 1);
+        var grid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions(string.Join(",", Enumerable.Repeat("*", columns))),
+            RowDefinitions = new RowDefinitions(string.Join(",", Enumerable.Repeat("Auto", rows))),
+        };
+        for (var column = 0; column < columns; column++)
+        {
+            var headerText = table.Headers.ElementAtOrDefault(column) ?? string.Empty;
+            var alignment = table.Alignments.ElementAtOrDefault(column);
+            var cell = CreateTableCell(headerText, alignment, isHeader: true);
+            Grid.SetRow(cell, 0);
+            Grid.SetColumn(cell, column);
+            grid.Children.Add(cell);
+        }
+        for (var row = 0; row < table.Rows.Count; row++)
+        {
+            var values = table.Rows[row];
+            for (var column = 0; column < columns; column++)
+            {
+                var text = values.ElementAtOrDefault(column) ?? string.Empty;
+                var alignment = table.Alignments.ElementAtOrDefault(column);
+                var cell = CreateTableCell(text, alignment, isHeader: false);
+                Grid.SetRow(cell, row + 1);
+                Grid.SetColumn(cell, column);
+                grid.Children.Add(cell);
+            }
+        }
+        return new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.Parse("#55888888")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Child = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                Content = grid,
+            },
+        };
+    }
+
+    private static Border CreateTableCell(string text, MarkdownTableAlignment alignment, bool isHeader)
+    {
+        var content = CreateInlineText(text, 13, bold: isHeader);
+        content.TextAlignment = alignment switch
+        {
+            MarkdownTableAlignment.Center => TextAlignment.Center,
+            MarkdownTableAlignment.Right => TextAlignment.Right,
+            _ => TextAlignment.Left,
+        };
+        content.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.Parse("#33888888")),
+            BorderThickness = new Thickness(0, 0, 1, 1),
+            Padding = new Thickness(8, 5),
+            MinWidth = 80,
+            Background = isHeader ? new SolidColorBrush(Color.Parse("#14808080")) : null,
+            Child = content,
+        };
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();

@@ -58,6 +58,9 @@ public sealed partial class TransferCenterViewModel : ObservableObject, IDisposa
 
     public bool HasHistory => HistoryItems.Count > 0;
     public bool HasVisibleHistory => VisibleHistoryItems.Count > 0;
+    public bool CanExportVisibleHistory => VisibleHistoryItems.Count > 0;
+    public int VisibleFailedHistoryCount => VisibleHistoryItems.Count(entry => entry.State == TransferState.Failed);
+    public bool HasVisibleFailedHistory => VisibleFailedHistoryCount > 0;
     public int HistoryCount => HistoryItems.Count;
     public int VisibleHistoryCount => VisibleHistoryItems.Count;
     public string HistorySummary => $"共 {HistoryCount} 条 · 显示 {VisibleHistoryCount} 条 · 本地保存（最多 {TransferHistoryStore.MaxEntries} 条）";
@@ -133,6 +136,9 @@ public sealed partial class TransferCenterViewModel : ObservableObject, IDisposa
         VisibleHistoryItems.Clear();
         foreach (var entry in HistoryItems.Where(MatchesHistory)) VisibleHistoryItems.Add(entry);
         OnPropertyChanged(nameof(HasVisibleHistory));
+        OnPropertyChanged(nameof(CanExportVisibleHistory));
+        OnPropertyChanged(nameof(VisibleFailedHistoryCount));
+        OnPropertyChanged(nameof(HasVisibleFailedHistory));
         OnPropertyChanged(nameof(VisibleHistoryCount));
         OnPropertyChanged(nameof(HistorySummary));
         OnPropertyChanged(nameof(EmptyHistoryText));
@@ -143,6 +149,43 @@ public sealed partial class TransferCenterViewModel : ObservableObject, IDisposa
         if (entry is null) return;
         RetryHistoryRequested?.Invoke(entry);
     }
+
+    public async Task<bool> ExportVisibleHistoryAsync(string path)
+    {
+        if (VisibleHistoryItems.Count == 0)
+        {
+            StatusMessage = "当前视图中没有可导出的历史记录。";
+            return false;
+        }
+        try
+        {
+            var entries = VisibleHistoryItems.ToList();
+            await TransferHistoryExporter.WriteAsync(path, entries);
+            StatusMessage = $"已导出 {entries.Count} 条历史记录：{path}";
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusMessage = "导出传输历史失败：" + ex.Message;
+            return false;
+        }
+    }
+
+    public int RetryVisibleFailedHistory()
+    {
+        var entries = VisibleHistoryItems.Where(entry => entry.State == TransferState.Failed).ToList();
+        if (entries.Count == 0)
+        {
+            StatusMessage = "当前视图中没有可重试的失败历史记录。";
+            return 0;
+        }
+        foreach (var entry in entries) RetryHistoryRequested?.Invoke(entry);
+        StatusMessage = $"已请求重试 {entries.Count} 条失败历史记录。";
+        return entries.Count;
+    }
+
+    [RelayCommand]
+    private void RetryFailedHistory() => RetryVisibleFailedHistory();
 
     public void RemoveHistory(TransferHistoryEntry entry)
     {

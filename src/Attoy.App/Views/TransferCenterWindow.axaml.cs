@@ -2,6 +2,7 @@ using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 
 namespace Attoy.App.Views;
 
@@ -51,5 +52,23 @@ public partial class TransferCenterWindow : Window
     private void OnRemoveHistory(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { DataContext: TransferHistoryEntry entry }) ViewModel?.RemoveHistory(entry);
+    }
+
+    private async void OnExportHistory(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "导出传输历史",
+            SuggestedFileName = $"attoy-transfer-history-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
+            DefaultExtension = "csv",
+            FileTypeChoices =
+            [
+                new FilePickerFileType("CSV 表格") { Patterns = ["*.csv"] },
+                new FilePickerFileType("JSON 数据") { Patterns = ["*.json"] },
+            ],
+        });
+        var path = file?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path)) await vm.ExportVisibleHistoryAsync(path);
     }
 }
