@@ -63,6 +63,11 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public string TabTitle => FileName + (IsDirty ? " *" : string.Empty);
     public bool IsMarkdown => Path.GetExtension(FileName).ToLowerInvariant() is ".md" or ".markdown";
     public bool IsJson => Path.GetExtension(FileName).ToLowerInvariant() is ".json" or ".jsonc";
+    public bool IsBraceFormattable => Path.GetExtension(FileName).ToLowerInvariant() is
+        ".cs" or ".c" or ".h" or ".cc" or ".cpp" or ".hpp" or ".java" or
+        ".js" or ".jsx" or ".ts" or ".tsx" or ".go" or ".rs" or ".kt" or ".kts" or
+        ".swift" or ".scala" or ".dart" or ".css" or ".scss" or ".less" or ".php" or ".m" or ".mm" or ".groovy";
+    public bool IsFormattable => IsJson || IsBraceFormattable;
     partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(TabTitle));
     public Avalonia.Media.TextWrapping TextWrappingMode => WordWrap
         ? Avalonia.Media.TextWrapping.Wrap
@@ -503,7 +508,39 @@ public sealed partial class FileEditorViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void FormatJson()
+    private void FormatJson() => FormatJsonCore();
+
+    [RelayCommand]
+    private void FormatDocument()
+    {
+        if (IsJson)
+        {
+            FormatJsonCore();
+            return;
+        }
+        if (!IsBraceFormattable)
+        {
+            ErrorMessage = "当前文件类型不支持格式化。";
+            return;
+        }
+        if (IsReadOnly)
+        {
+            ErrorMessage = "当前文件为只读，无法格式化。";
+            return;
+        }
+        ErrorMessage = string.Empty;
+        var formatted = EditorTextOperations.FormatIndentation(Text, 4);
+        if (string.Equals(formatted, Text, StringComparison.Ordinal))
+        {
+            StatusMessage = "文档缩进已符合花括号层级。";
+            return;
+        }
+        Text = formatted;
+        _findCursor = 0;
+        StatusMessage = "已按花括号层级格式化缩进。";
+    }
+
+    private void FormatJsonCore()
     {
         if (IsReadOnly)
         {

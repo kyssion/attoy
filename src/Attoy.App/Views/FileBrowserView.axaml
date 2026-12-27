@@ -114,6 +114,8 @@
         <Button Content="新建目录" Click="OnNewFolder" FontSize="12" Padding="8,3" />
         <Button Content="重命名" Click="OnRename" FontSize="12" Padding="8,3" />
         <Button Content="删除" Click="OnDelete" FontSize="12" Padding="8,3" />
+        <Button Content="强制删除" Click="OnForceDelete" FontSize="12" Padding="8,3"
+                ToolTip.Tip="逐项继续删除，忽略已不存在的条目；仍失败的项目会保留并列出原因" />
       </StackPanel>
       <StackPanel Orientation="Horizontal" Spacing="4">
         <Button Content="复制" Command="{Binding CopySelectionCommand}" FontSize="12" Padding="8,3" />

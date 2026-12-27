@@ -406,6 +406,106 @@ public static class EditorTextOperations
         }
     }
 
+    /// <summary>
+    /// Re-indents brace-based source using brace depth while ignoring strings, chars and comments.
+    /// Only leading whitespace is normalized; line content is preserved. Uses spaces (indentSize).
+    /// </summary>
+    public static string FormatIndentation(string text, int indentSize = 4)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        indentSize = Math.Clamp(indentSize, 1, 16);
+        var newLine = DetectNewLine(text);
+        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var hasTrailingNewLine = normalized.EndsWith('\n');
+        var rawLines = normalized.Split('\n');
+        var lineCount = hasTrailingNewLine ? rawLines.Length - 1 : rawLines.Length;
+        var output = new List<string>(Math.Max(0, lineCount));
+        var depth = 0;
+        var inBlockComment = false;
+        for (var index = 0; index < lineCount; index++)
+        {
+            var content = rawLines[index].Trim();
+            if (content.Length == 0)
+            {
+                output.Add(string.Empty);
+                continue;
+            }
+            ScanBraces(content, ref inBlockComment, out var leadingCloses, out var delta);
+            var indentDepth = Math.Max(0, depth - leadingCloses);
+            output.Add(new string(' ', indentDepth * indentSize) + content);
+            depth = Math.Max(0, depth + delta);
+        }
+        var formatted = string.Join(newLine, output);
+        return hasTrailingNewLine ? formatted + newLine : formatted;
+    }
+
+    private static void ScanBraces(string line, ref bool inBlockComment, out int leadingCloses, out int delta)
+    {
+        leadingCloses = 0;
+        delta = 0;
+        var leading = true;
+        var quote = '\0';
+        var index = 0;
+        while (index < line.Length)
+        {
+            var ch = line[index];
+            var next = index + 1 < line.Length ? line[index + 1] : '\0';
+            if (inBlockComment)
+            {
+                if (ch == '*' && next == '/')
+                {
+                    inBlockComment = false;
+                    leading = false;
+                    index += 2;
+                    continue;
+                }
+                index++;
+                continue;
+            }
+            if (quote != '\0')
+            {
+                if (ch == '\\' && index + 1 < line.Length)
+                {
+                    index += 2;
+                    continue;
+                }
+                if (ch == quote) quote = '\0';
+                index++;
+                continue;
+            }
+            if (ch == '/' && next == '/') break;
+            if (ch == '/' && next == '*')
+            {
+                inBlockComment = true;
+                leading = false;
+                index += 2;
+                continue;
+            }
+            if (ch is '"' or '\'' or '`')
+            {
+                quote = ch;
+                leading = false;
+                index++;
+                continue;
+            }
+            if (ch == '{')
+            {
+                delta++;
+                leading = false;
+            }
+            else if (ch == '}')
+            {
+                delta--;
+                if (leading) leadingCloses++;
+            }
+            else if (!char.IsWhiteSpace(ch))
+            {
+                leading = false;
+            }
+            index++;
+        }
+    }
+
     public static EditorTextChange ToggleComment(string text, int selectionStart, int selectionEnd, string commentPrefix)
     {
         var startPos = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, text.Length);

@@ -4,6 +4,7 @@ using Avalonia.VisualTree;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Attoy.App.Services;
 using Attoy.App.ViewModels;
 
@@ -92,6 +93,21 @@ public partial class FileBrowserView : UserControl
         vm.CopySelected(cut: false);
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(FileDragFormat, "copy"));
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is { } storage)
+        {
+            var localPaths = LocalFileDrag.ResolvePaths(vm.Backend, vm.GetSelectedEntries().Select(item => item.Entry));
+            foreach (var path in localPaths)
+            {
+                try
+                {
+                    IStorageItem? item = Directory.Exists(path)
+                        ? await storage.TryGetFolderFromPathAsync(path)
+                        : await storage.TryGetFileFromPathAsync(path);
+                    if (item is not null) transfer.Add(DataTransferItem.CreateFile(item));
+                }
+                catch (Exception) { }
+            }
+        }
         try { await DragDrop.DoDragDropAsync(_pressArgs, transfer, DragDropEffects.Copy); }
         catch (Exception) { }
         _dragging = false;
@@ -345,5 +361,17 @@ public partial class FileBrowserView : UserControl
         }
         var dialog = new ConfirmDialog("删除确认", message, "删除", "取消");
         if (await dialog.ShowDialog<bool>(owner)) await vm.DeleteSelectedAsync();
+    }
+
+    private async void OnForceDelete(object? sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } vm || vm.GetSelectedEntries() is not { Count: > 0 } items || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var message = items.Count > 1
+            ? $"强制删除选中的 {items.Count} 项？将逐项继续，忽略已不存在的条目；仍失败的项目会保留并列出原因。"
+            : items[0].IsDirectory
+                ? $"强制删除目录「{items[0].Name}」及其全部内容？无法删除的项目会保留并列出原因。"
+                : $"强制删除文件「{items[0].Name}」？无法删除的项目会保留并列出原因。";
+        var dialog = new ConfirmDialog("强制删除确认", message, "强制删除", "取消");
+        if (await dialog.ShowDialog<bool>(owner)) await vm.DeleteSelectedAsync(force: true);
     }
 }

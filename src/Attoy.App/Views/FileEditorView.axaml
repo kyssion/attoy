@@ -34,8 +34,8 @@
           <Button Content="跳转" Command="{Binding JumpToLineCommand}" FontSize="11" Padding="7,2" />
           <Button Content="MD 预览" Click="OnMarkdownPreview" IsVisible="{Binding IsMarkdown}" FontSize="11" Padding="7,2"
                   ToolTip.Tip="打开 Markdown 源码 / 渲染预览分栏窗口" />
-          <Button Content="格式化" Command="{Binding FormatJsonCommand}" IsVisible="{Binding IsJson}" FontSize="11" Padding="7,2"
-                  ToolTip.Tip="格式化 JSON（保留换行风格与缩进，非法 JSON 会提示原因）" />
+          <Button Content="格式化" Command="{Binding FormatDocumentCommand}" IsVisible="{Binding IsFormattable}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="格式化：JSON 完整格式化；C/C#/JS/TS/Go/Rust 等按花括号层级规范缩进" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <TextBlock Text="查找" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />

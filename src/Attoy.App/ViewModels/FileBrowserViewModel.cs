@@ -983,22 +983,79 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
     }
 
-    public async Task DeleteSelectedAsync()
+    public async Task DeleteSelectedAsync(bool force = false)
     {
         var items = EffectiveSelection();
         if (items.Count == 0) return;
+        if (force)
+        {
+            await DeleteSelectedForceAsync(items);
+            return;
+        }
+        FileEntryItem? current = null;
         try
         {
             ClearError();
             foreach (var item in items)
+            {
+                current = item;
                 await Backend.DeleteAsync(item.Entry);
+            }
             StatusMessage = items.Count == 1 ? $"已删除：{items[0].Name}" : $"已删除 {items.Count} 项";
             SetSelectedEntries([]);
             await RefreshCoreAsync();
         }
         catch (Exception ex)
         {
-            SetError("删除失败：" + ex.Message, ex, items.Count == 1 ? items[0].Entry.FullPath : null);
+            SetError("删除失败：" + ex.Message, ex, current?.Entry.FullPath);
+        }
+    }
+
+    private async Task DeleteSelectedForceAsync(IReadOnlyList<FileEntryItem> items)
+    {
+        ClearError();
+        var deleted = 0;
+        var alreadyGone = 0;
+        var failures = new List<(FileEntryItem Item, string Reason)>();
+        foreach (var item in items)
+        {
+            try
+            {
+                await Backend.DeleteAsync(item.Entry);
+                deleted++;
+            }
+            catch (Exception ex)
+            {
+                if (ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    alreadyGone++;
+                    continue;
+                }
+                bool exists;
+                try { exists = await Backend.ExistsAsync(item.Entry.FullPath); }
+                catch (Exception) { exists = true; }
+                if (!exists)
+                {
+                    alreadyGone++;
+                    continue;
+                }
+                failures.Add((item, ex.Message));
+            }
+        }
+        var parts = new List<string> { $"已删除 {deleted} 项" };
+        if (alreadyGone > 0) parts.Add($"忽略 {alreadyGone} 项已不存在");
+        if (failures.Count > 0) parts.Add($"{failures.Count} 项失败");
+        StatusMessage = "强制删除完成：" + string.Join("，", parts) + "。";
+        SetSelectedEntries([]);
+        await RefreshCoreAsync();
+        if (failures.Count > 0)
+        {
+            var failedPaths = failures.Select(failure => failure.Item.Entry.FullPath).ToHashSet(StringComparer.Ordinal);
+            var remaining = FilteredEntries.Where(entry => failedPaths.Contains(entry.Entry.FullPath)).ToList();
+            if (remaining.Count > 0) SetSelectedEntries(remaining);
+            ErrorMessage = $"强制删除：{failures.Count} 项未能删除（其余已继续处理）。";
+            ErrorDetail = string.Join(Environment.NewLine, failures.Select(failure =>
+                $"目标：{failure.Item.Entry.FullPath}{Environment.NewLine}原因：{failure.Reason}"));
         }
     }
 
