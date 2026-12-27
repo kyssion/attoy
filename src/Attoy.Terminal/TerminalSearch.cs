@@ -117,11 +117,11 @@ public static class TerminalSearch
         return paragraphs;
     }
 
-    public static string? FindUrlAt(TerminalEmulator term, int logicalRow, int column) =>
-        FindLinkAt(term, logicalRow, column);
+    public static string? FindUrlAt(TerminalEmulator term, int logicalRow, int column, bool autoDetectLinks = true) =>
+        FindLinkAt(term, logicalRow, column, autoDetectLinks);
 
     /// <summary>Finds an OSC 8 link, URI (http/https/file/vscode) or absolute file path under the cell.</summary>
-    public static string? FindLinkAt(TerminalEmulator term, int logicalRow, int column)
+    public static string? FindLinkAt(TerminalEmulator term, int logicalRow, int column, bool autoDetectLinks = true)
     {
         if (logicalRow < 0 || logicalRow >= term.TotalLines) return null;
         var line = term.GetLogicalLine(logicalRow);
@@ -138,6 +138,7 @@ public static class TerminalSearch
             var link = line[linkCell].Link;
             if (!string.IsNullOrEmpty(link)) return link;
         }
+        if (!autoDetectLinks) return null;
         var paragraphs = BuildParagraphs(term);
         foreach (var paragraph in paragraphs)
         {

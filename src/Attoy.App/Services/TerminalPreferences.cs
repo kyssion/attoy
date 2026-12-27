@@ -21,7 +21,8 @@ public sealed record TerminalPreferences(
     double BackgroundOpacity = 1.0,
     string BackgroundImagePath = "",
     bool ShellIntegrationEnabled = true,
-    bool InputCompatibilityEnabled = true)
+    bool InputCompatibilityEnabled = true,
+    bool AutoDetectLinks = true)
 {
     public const int UnlimitedScrollback = int.MaxValue;
 
@@ -64,7 +65,8 @@ public sealed record TerminalPreferences(
                 Math.Clamp(backgroundOpacity, 0.2, 1.0),
                 backgroundImage,
                 settings.GetBool("shell_integration"),
-                settings.GetBool("input_compatibility"));
+                settings.GetBool("input_compatibility"),
+                settings.GetBool("terminal_auto_links"));
         }
         catch (SettingException)
         {

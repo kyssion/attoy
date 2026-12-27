@@ -11,17 +11,30 @@ public sealed partial class SettingsPageViewModel
     public IReadOnlyList<AiProviderPreset> AiProviderPresets => Attoy.Ai.AiProviderPresets.All;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiProviderPreset? _selectedAiPreset;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiTransferRoot = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiCustomInstructions = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiInstructionsStatusMessage = string.Empty;
     public bool IsAiCliKindSelected => SelectedAiProviderKind.Value == AiProviderKind.LocalCli;
     public bool IsHttpAiProviderSelected => !IsAiCliKindSelected;
     public bool HasAiCliStatus => !string.IsNullOrWhiteSpace(AiCliStatusMessage);
+    public bool HasAiInstructionsStatus => !string.IsNullOrWhiteSpace(AiInstructionsStatusMessage);
 
     partial void OnAiCliStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasAiCliStatus));
+    partial void OnAiInstructionsStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasAiInstructionsStatus));
 
     private void InitializeAiTransfer()
     {
         _loading = true;
-        try { AiTransferRoot = _settings.GetString("ai_transfer_root"); }
-        catch (Exception) { AiTransferRoot = string.Empty; }
+        try
+        {
+            AiTransferRoot = _settings.GetString("ai_transfer_root");
+            AiCustomInstructions = _settings.GetString("ai_custom_instructions");
+            AiInstructionsStatusMessage = string.Empty;
+        }
+        catch (Exception)
+        {
+            AiTransferRoot = string.Empty;
+            AiCustomInstructions = string.Empty;
+        }
         finally { _loading = false; }
     }
 
@@ -29,6 +42,32 @@ public sealed partial class SettingsPageViewModel
     {
         if (_loading) return;
         SaveSetting("ai_transfer_root", (value ?? string.Empty).Trim(), "已保存 AI 本机传输根目录。");
+    }
+
+    partial void OnAiCustomInstructionsChanged(string value)
+    {
+        if (_loading) return;
+        var raw = value ?? string.Empty;
+        if (raw.Length > 256)
+        {
+            AiInstructionsStatusMessage = "自定义指令最多 256 个字符。";
+            return;
+        }
+        if (raw.Any(char.IsControl))
+        {
+            AiInstructionsStatusMessage = "自定义指令不能包含控制字符。";
+            return;
+        }
+        try
+        {
+            var trimmed = raw.Trim();
+            _settings.Set("ai_custom_instructions", trimmed);
+            AiInstructionsStatusMessage = trimmed.Length == 0 ? "已清空 AI 自定义指令。" : "已保存 AI 自定义指令（仅本机保存）。";
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AiInstructionsStatusMessage = "保存 AI 自定义指令失败：" + ex.Message;
+        }
     }
 
     private void InitializeAiCliAdapters()

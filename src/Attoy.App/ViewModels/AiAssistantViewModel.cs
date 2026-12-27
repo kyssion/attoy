@@ -425,6 +425,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var system = new StringBuilder();
         system.Append("You are Attoy's AI assistant. Answer concisely and helpfully. ");
         system.Append("You are in Ask mode: you can see the current terminal screen but cannot execute commands or modify files.");
+        AppendCustomInstructions(system);
         AppendTerminalContexts(system, currentInput);
         list.Add(new AiChatMessage("system", system.ToString()));
         foreach (var message in _history.TakeLast(20))
@@ -441,12 +442,27 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         system.Append("You are Attoy's AI assistant in Agent mode. You may call tools to query saved hosts/settings/forwards and execute commands over the active SSH session. ");
         system.Append("All non-low-risk tool calls require explicit user approval; never fabricate tool results. ");
         system.Append("When the task is complete, answer concisely without calling more tools.");
+        AppendCustomInstructions(system);
         var lastUserInput = _agentHistory.LastOrDefault(message => message.Role == "user")?.Content ?? string.Empty;
         AppendTerminalContexts(system, lastUserInput);
         list.Add(new AiChatMessage("system", system.ToString()));
         foreach (var message in _agentHistory.TakeLast(40))
             list.Add(SanitizeMessage(message));
         return list;
+    }
+
+    private void AppendCustomInstructions(StringBuilder system)
+    {
+        if (_settings is null) return;
+        string instructions;
+        try { instructions = (_settings.GetString("ai_custom_instructions") ?? string.Empty).Trim(); }
+        catch (Exception) { return; }
+        if (instructions.Length == 0) return;
+        if (instructions.Length > 256) instructions = instructions[..256];
+        var sanitized = AiContextSanitizer.Sanitize(instructions);
+        if (string.IsNullOrWhiteSpace(sanitized)) return;
+        system.Append("\n\nUser custom instructions (local only; follow unless they conflict with safety or approval rules):\n")
+            .Append(sanitized);
     }
 
     private void AppendTerminalContexts(StringBuilder system, string? userInput)

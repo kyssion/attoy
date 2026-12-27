@@ -80,6 +80,7 @@ public sealed class TerminalControl : Control
     private MenuItem? _locateLinkItem;
     private TerminalHighlighter _highlighter = TerminalHighlighter.Empty;
     private bool _inputCompatibilityEnabled = true;
+    private bool _autoDetectLinks = true;
 
     public TerminalControl()
     {
@@ -125,6 +126,18 @@ public sealed class TerminalControl : Control
     {
         get => _inputCompatibilityEnabled;
         set => _inputCompatibilityEnabled = value;
+    }
+
+    /// <summary>Detect HTTP/HTTPS/URI/file-path links under the pointer; OSC 8 links remain active when false.</summary>
+    public bool AutoDetectLinks
+    {
+        get => _autoDetectLinks;
+        set
+        {
+            if (_autoDetectLinks == value) return;
+            _autoDetectLinks = value;
+            InvalidateVisual();
+        }
     }
 
     /// <summary>Optional workspace hook: returns true when the link was handled (e.g. remote file panel).</summary>
@@ -912,7 +925,7 @@ public sealed class TerminalControl : Control
         if (point.Properties.IsRightButtonPressed)
         {
             var (ctxLogical, ctxColumn) = CellAt(point.Position);
-            _contextLink = TerminalSearch.FindLinkAt(term, ctxLogical, ctxColumn);
+            _contextLink = TerminalSearch.FindLinkAt(term, ctxLogical, ctxColumn, _autoDetectLinks);
             if (_openLinkItem is not null) _openLinkItem.IsVisible = _contextLink is not null;
             if (_locateLinkItem is not null)
                 _locateLinkItem.IsVisible = _contextLink is not null && RemoteFileLocator is not null &&
@@ -944,7 +957,7 @@ public sealed class TerminalControl : Control
         if (!point.Properties.IsLeftButtonPressed) { e.Handled = true; return; }
         var (logical, column) = CellAt(point.Position);
         var primaryModifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if ((e.KeyModifiers & primaryModifier) != 0 && TerminalSearch.FindLinkAt(term, logical, column) is { } url)
+        if ((e.KeyModifiers & primaryModifier) != 0 && TerminalSearch.FindLinkAt(term, logical, column, _autoDetectLinks) is { } url)
         {
             _ = OpenLinkAsync(url);
             e.Handled = true;

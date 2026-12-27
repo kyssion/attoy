@@ -106,6 +106,11 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "ai_custom_instructions", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Custom AI assistant instructions saved on this device (max 256 characters)",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "theme", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"system\"",
             AllowedStrings = ["system", "dark", "light", "custom"], Description = "Interface theme mode",
         });
@@ -257,6 +262,11 @@ public sealed class SettingsRegistry
         registry.Register(new SettingDefinition
         {
             Key = "terminal_right_click_paste", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_auto_links", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Automatically detect HTTP/HTTPS and file path links in terminal output (OSC 8 links stay active)",
         });
         registry.Register(new SettingDefinition
         {

@@ -75,6 +75,7 @@ public partial class TerminalPageView : UserControl
         Terminal.RightClickPaste = preferences.RightClickPaste;
         Terminal.ClipboardPolicy = preferences.ClipboardPolicy;
         Terminal.InputCompatibilityEnabled = preferences.InputCompatibilityEnabled;
+        Terminal.AutoDetectLinks = preferences.AutoDetectLinks;
         Terminal.Padding = preferences.Padding;
         Terminal.LineHeightFactor = preferences.LineHeightFactor;
         Terminal.CursorShape = preferences.CursorShape;

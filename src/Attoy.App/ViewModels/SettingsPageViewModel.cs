@@ -215,12 +215,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         [
             new SettingCategory("general", "通用", "⚙", "通用 general 通知 notifications 响铃 bell 托盘 tray 关闭 close 热键 hotkey 会话恢复 session restore 窗口 window"),
             new SettingCategory("appearance", "外观", "🎨", "theme 主题 配色 scheme 语言 language 深色 浅色 标签栏 tab 最大标签 max_tabs 悬停 hover 双击 double click"),
-            new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard shell 自定义 shell 内边距 padding 行高 背景 background 透明度 opacity 补全"),
+            new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard 自动识别链接 链接 link shell 自定义 shell 内边距 padding 行高 背景 background 透明度 opacity 补全"),
             new SettingCategory("connection", "连接", "🔌", "连接 connection 超时 timeout 保活 keepalive 重连 reconnect 代理 proxy 跳板 jump"),
             new SettingCategory("files", "文件传输", "📁", "文件 sftp file 传输 transfer 并发 parallel 冲突 conflict 保留时间 压缩 跟随 follow 面板宽度 自动打开 文件预览上限 预览 preview 上限 limit"),
             new SettingCategory("security", "安全与密钥", "🔐", "安全 security 应用锁 lock 保险库 vault 主密码 密钥 keychain 凭据"),
             new SettingCategory("backup-sync", "备份与同步", "☁", "备份 backup 同步 sync 恢复 restore 导入 导出 .attoybak webdav"),
-            new SettingCategory("ai", "AI 助手", "🤖", "AI 助手 assistant 服务商 model 模型 权限"),
+            new SettingCategory("ai", "AI 助手", "🤖", "AI 助手 assistant 服务商 model 模型 权限 自定义指令 instruction"),
             new SettingCategory("mcp", "MCP", "🔗", "MCP 模型上下文协议 tools 令牌 token 自动化"),
             new SettingCategory("shortcuts", "快捷键", "⌨", "快捷键 shortcut 键盘 key 热键 命令面板 分屏 标签"),
             new SettingCategory("updates", "更新", "⬆", "更新 update 升级 版本 channel 自动检查"),
@@ -295,6 +295,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _knownHostsAcceptNew = settings.GetBool("known_hosts_accept_new");
         _shellIntegration = settings.GetBool("shell_integration");
         _inputCompatibility = settings.GetBool("input_compatibility");
+        _autoDetectLinks = settings.GetBool("terminal_auto_links");
         _terminalFollowFilePanel = settings.GetBool("terminal_follow_file_panel");
         _sessionLogInput = settings.GetBool("session_log_input");
         _commandHistoryEnabled = settings.GetBool("command_history_enabled");
@@ -358,6 +359,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         new("标签栏方向 / 最大标签数", "appearance", null, "tab 标签 垂直 水平 数量"),
         new("终端字号 / 字体", "terminal", "display", "font 字号 字体 回滚 光标 内边距 行高 背景"),
         new("选中复制 / 右键粘贴 / OSC 52", "terminal", "input", "clipboard 剪贴板 粘贴 复制"),
+        new("终端自动识别链接", "terminal", "input", "link 链接 URL 路径 识别 auto detect"),
         new("本地 Shell / 环境变量", "terminal", "shell", "shell 本地 wsl 自定义 环境变量"),
         new("Shell 集成 / 输入兼容 / 命令历史", "terminal", "automation", "shell integration 命令块 输入 历史 自动填充 高亮 触发器"),
         new("连接超时 / 保活 / 重连", "connection", null, "timeout keepalive reconnect 连接"),
@@ -369,6 +371,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         new("密码身份 / 自动填充规则", "security", null, "identity autofill 身份 自动填充"),
         new("备份与同步", "backup-sync", null, "backup sync 备份 同步"),
         new("AI 助手", "ai", null, "ai assistant 服务商 模型"),
+        new("AI 自定义指令", "ai", null, "instruction 自定义 指令 prompt system"),
         new("MCP", "mcp", null, "mcp token 令牌"),
         new("快捷键", "shortcuts", null, "shortcut 快捷键"),
         new("更新", "updates", null, "update 更新 自动检查"),
@@ -510,6 +513,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _knownHostsAcceptNew;
     [ObservableProperty] private bool _shellIntegration;
     [ObservableProperty] private bool _inputCompatibility;
+    [ObservableProperty] private bool _autoDetectLinks = true;
     [ObservableProperty] private bool _terminalFollowFilePanel;
     [ObservableProperty] private bool _sessionLogInput;
     [ObservableProperty] private bool _commandHistoryEnabled;
@@ -688,7 +692,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         "general" => ["notifications_enabled", "bell_notifications", "session_restore", "tray_enabled", "close_to_tray", "global_hotkey_show"],
         "appearance" => ["theme", "language", "toast_position", "local_only_mode", "terminal_scheme_dark", "terminal_scheme_light", "tab_orientation", "max_tabs", "tab_hover_switch", "tab_double_click_action"],
         "terminal" => ["terminal_font_size", "terminal_font_family", "terminal_scrollback", "terminal_scrollback_unlimited",
-            "terminal_copy_on_select", "terminal_right_click_paste", "terminal_clipboard", "terminal_padding",
+            "terminal_copy_on_select", "terminal_right_click_paste", "terminal_clipboard", "terminal_auto_links", "terminal_padding",
             "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink", "terminal_intense_bold",
             "terminal_background_opacity", "terminal_background_image", "local_shell_path", "local_shell_args", "local_shell_env"],
         "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile", "known_hosts_accept_new"],
@@ -993,6 +997,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         StatusMessage = value ? "已启用输入兼容性检查。" : "已关闭输入兼容性检查。";
     }
 
+    partial void OnAutoDetectLinksChanged(bool value)
+    {
+        if (_loading) return;
+        SaveTerminalPreference("terminal_auto_links", value);
+        StatusMessage = value ? "已启用终端自动识别链接（HTTP/HTTPS/文件路径）。" : "已关闭终端自动识别链接（仅 OSC 8 链接可点击）。";
+    }
+
     partial void OnCommandHistoryEnabledChanged(bool value)
     {
         if (_loading) return;
@@ -1286,6 +1297,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         KnownHostsAcceptNew = _settings.GetBool("known_hosts_accept_new");
         ShellIntegration = _settings.GetBool("shell_integration");
         InputCompatibility = _settings.GetBool("input_compatibility");
+        AutoDetectLinks = _settings.GetBool("terminal_auto_links");
         TerminalFollowFilePanel = _settings.GetBool("terminal_follow_file_panel");
         SessionLogInput = _settings.GetBool("session_log_input");
         CommandHistoryEnabled = _settings.GetBool("command_history_enabled");
