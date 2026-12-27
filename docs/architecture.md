@@ -8,7 +8,7 @@
 
 | 项目 | 当前行数（C#+AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 38,408 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批接线、MCP 宿主、平台集成、设置与状态编排 |
+| `src/Attoy.App` | 38,505 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批接线、MCP 宿主、平台集成、设置与状态编排 |
 | `src/Attoy.Core` | 4,501 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
 | `src/Attoy.Protocols.Ssh` | 2,807 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、转发、ProxyCommand、代理隧道、exec 通道、Shell 集成启动器、流量统计 |
 | `src/Attoy.Terminal` | 2,129 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区/配色方案、高亮与输入兼容性检查（含链接检测可关闭自动识别、保留 OSC 8） |
@@ -20,9 +20,9 @@
 | `src/Attoy.Remote` | 880 | 远程资源采样（固定脚本 + 有界解码）与远程进程固定命令/解析 |
 | `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、loopback-first HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
 | `src/Attoy.Protocols.Local` | 356 | 基于 Porta.Pty/ConPTY 的本地 Shell 会话、Shell 探测与本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 22,420 | MSTest 4 单元测试、VM 测试、Headless Avalonia 冒烟、性能回归、e2esshd 夹具集成测试 |
+| `tests/Attoy.Tests` | 22,548 | MSTest 4 单元测试、VM 测试、Headless Avalonia 冒烟、性能回归、e2esshd 夹具集成测试 |
 
-当前合计：`src` 59,437 行 + `tests` 22,420 行 = **81,857 行**（不含 `bin`/`obj`）。
+当前合计：`src` 59,534 行 + `tests` 22,548 行 = **82,082 行**（不含 `bin`/`obj`）。
 
 ## 2. 应用组装与 UI 结构
 

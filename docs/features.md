@@ -89,7 +89,7 @@
 
 ### 已实现
 - **服务商**：OpenAI 兼容/Anthropic HTTP 客户端（Anthropic Messages、OpenAI Chat Completions/工具调用、模型列表、多模态图片附件）；11 个内置预设（Claude/OpenAI/Gemini/DeepSeek/Kimi/Qwen/Zhipu/MiniMax/OpenCode/Ollama/Infistar）；API Key 入保险库；模型刷新；默认模型/手动模型；AI 服务商记录 CRUD。
-- **助手**：Ask/Agent 模式；风险分级与审批门（编辑参数/仅本次/本次会话允许/全部允许策略）；上下文脱敏与预算；取消/30 分钟超时；会话历史持久化/重命名/复制/删除；文本/图片附件与限额；Office Open XML 附件（docx/xlsx/pptx，≤8 MiB，受限 zip/XML 读取提取文本，超长截断 12000 字；旧版 doc/xls/ppt 明确拒绝）；多终端 `@` 提及；本机自定义指令（≤256 字符，附加到 Ask/Agent 系统消息前脱敏）；联网搜索/网页读取（每请求首次审批）；AI 审计日志（30 天保留、有界、脱敏导出、本地查看）。
+- **助手**：Ask/Agent 模式；风险分级与审批门（编辑参数/仅本次/本次会话允许/全部允许策略）；上下文脱敏与预算；取消/30 分钟超时；会话历史持久化/重命名/复制/删除、会话搜索（标题/消息内容）、基于用户或助手单条消息创建新会话分支（保留前缀消息与种子历史）；文本/图片附件与限额；Office Open XML 附件（docx/xlsx/pptx，≤8 MiB，受限 zip/XML 读取提取文本，超长截断 12000 字；旧版 doc/xls/ppt 明确拒绝）；多终端 `@` 提及；本机自定义指令（≤256 字符，附加到 Ask/Agent 系统消息前脱敏）；联网搜索/网页读取（每请求首次审批）；AI 审计日志（30 天保留、有界、脱敏导出、本地查看）。
 - **工具（20 个）**：`terminal_exec`、`terminal_start`、`terminal_poll`、`terminal_stop`、`host_query`、`host_edit`、`settings_search`、`settings_set`、`forward_list`、`forward_create`、`forward_update`、`forward_remove`、`sftp_list`、`sftp_read`、`sftp_write`、`sftp_delete`、`sftp_upload`、`sftp_download`、`web_search`、`web_fetch`。SFTP 上传/下载受本机授权根目录限制；终端工具受 `allowShell` 等策略约束。
 - **本机 CLI**：7 种适配器（`claude-code`、`codex`、`opencode`、`pi`、`qoder`、`codebuddy`、`antigravity`）自动发现/自定义路径/隔离运行目录/Ask 运行与 Agent 短期回环 MCP 工具桥；认证探测；Claude/CodeBuddy/Qoder 第三方插件失败关闭探测；OpenCode v1/v2 兼容探测与外部 MCP 枚举/禁用；敏感登录终端默认不进入日志/AI 上下文/录制/会话恢复。
 - **MCP**：

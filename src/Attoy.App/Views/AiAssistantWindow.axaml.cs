@@ -12,6 +12,13 @@ public partial class AiAssistantWindow : Window
         InitializeComponent();
     }
 
+    private void OnContinueFromMessageClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not AiAssistantViewModel vm) return;
+        if (sender is not Control { DataContext: AiChatMessageView message }) return;
+        vm.ContinueFromMessage(message);
+    }
+
     private async void OnAttachClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not AiAssistantViewModel vm) return;

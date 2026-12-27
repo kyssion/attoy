@@ -21,6 +21,7 @@ public sealed record AiChatMessageView(string Role, string Content, bool IsUser,
         _ => Role,
     };
     public bool HasAttachments => !string.IsNullOrWhiteSpace(AttachmentsLabel);
+    public bool CanContinue => Role is "user" or "assistant" && !string.IsNullOrWhiteSpace(Content);
 }
 
 public sealed record AiAttachmentItem(AiAttachment Attachment)
@@ -116,8 +117,12 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     [ObservableProperty] private AiAssistantModeOption? _selectedMode;
     [ObservableProperty] private AiConversationItem? _selectedConversation;
     [ObservableProperty] private string _conversationTitle = "新对话";
+    [ObservableProperty] private string _conversationSearch = string.Empty;
     public bool HasConversations => Conversations.Count > 0;
     public bool HasConversationHistory => _conversationStore is not null;
+    public bool HasConversationSearch => !string.IsNullOrWhiteSpace(ConversationSearch);
+    public bool HasNoConversationSearchResults => HasConversationSearch && Conversations.Count == 0;
+    public string ConversationEmptyHint => HasConversationSearch ? "没有匹配搜索的会话。" : "还没有保存的会话。";
     [ObservableProperty] private bool _isAgentSwitchConfirming;
     [ObservableProperty] private string _inputText = string.Empty;
     [ObservableProperty] private bool _isBusy;
@@ -517,6 +522,24 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         LoadConversation(value.Conversation);
     }
 
+    partial void OnConversationSearchChanged(string value)
+    {
+        if (_loadingConversation) return;
+        OnPropertyChanged(nameof(HasConversationSearch));
+        OnPropertyChanged(nameof(HasNoConversationSearchResults));
+        OnPropertyChanged(nameof(ConversationEmptyHint));
+        if (_conversationStore is not null) ReloadConversationsOnly(_currentConversationId);
+    }
+
+    private IEnumerable<AiConversation> FilterConversations(IEnumerable<AiConversation> source)
+    {
+        var query = (ConversationSearch ?? string.Empty).Trim();
+        if (query.Length == 0) return source;
+        return source.Where(conversation =>
+            conversation.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            conversation.Display.Any(message => message.Content.Contains(query, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private void ReloadConversations()
     {
         Conversations.Clear();
@@ -525,15 +548,69 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             OnPropertyChanged(nameof(HasConversations));
             return;
         }
-        foreach (var conversation in _conversationStore.Load()) Conversations.Add(new AiConversationItem(conversation));
+        foreach (var conversation in FilterConversations(_conversationStore.Load()))
+            Conversations.Add(new AiConversationItem(conversation));
         _loadingConversation = true;
         SelectedConversation = Conversations.FirstOrDefault();
         _loadingConversation = false;
         if (SelectedConversation is { } item)
             LoadConversation(item.Conversation);
-        else
+        else if (!HasConversationSearch)
             StartBlankConversation("新对话");
         OnPropertyChanged(nameof(HasConversations));
+        OnPropertyChanged(nameof(HasNoConversationSearchResults));
+        OnPropertyChanged(nameof(ConversationEmptyHint));
+    }
+
+    /// <summary>Starts a new conversation branch seeded with the visible messages up to the selected message.</summary>
+    public bool ContinueFromMessage(AiChatMessageView? selectedMessage)
+    {
+        if (selectedMessage is null) return false;
+        if (selectedMessage.Role is not ("user" or "assistant"))
+        {
+            StatusMessage = "只能基于用户或助手消息继续对话。";
+            return false;
+        }
+        var index = Messages.IndexOf(selectedMessage);
+        if (index < 0)
+        {
+            var match = Messages.FirstOrDefault(m => string.Equals(m.Content, selectedMessage.Content, StringComparison.Ordinal));
+            if (match is null) return false;
+            selectedMessage = match;
+            index = Messages.IndexOf(match);
+        }
+        if (_conversationStore is not null) SaveCurrentConversation();
+        var branchId = AiConversationStore.NewId();
+        var now = DateTimeOffset.UtcNow;
+        var display = Messages.Take(index + 1)
+            .Select(m => new AiStoredMessage(m.Role, m.Content, m.IsUser, m.AttachmentsLabel))
+            .ToList();
+        var seededHistory = display
+            .Where(m => m.Role is "user" or "assistant")
+            .Select(m => new AiChatMessage(m.Role, m.Content))
+            .ToList();
+        var titleSource = selectedMessage.Content.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (titleSource.Length == 0) titleSource = "消息";
+        var title = "继续：" + (titleSource.Length <= 32 ? titleSource : titleSource[..32] + "…");
+        var branch = new AiConversation(branchId, title, IsAgentMode ? "agent" : "ask", now, now,
+            display, seededHistory, IsAgentMode ? seededHistory : []);
+        if (_conversationStore is not null)
+        {
+            _conversationStore.Save(branch);
+            if (HasConversationSearch)
+            {
+                _loadingConversation = true;
+                ConversationSearch = string.Empty;
+                _loadingConversation = false;
+                OnPropertyChanged(nameof(HasConversationSearch));
+                OnPropertyChanged(nameof(HasNoConversationSearchResults));
+                OnPropertyChanged(nameof(ConversationEmptyHint));
+            }
+            ReloadConversationsOnly(branchId);
+        }
+        LoadConversation(branch);
+        StatusMessage = "已基于该消息创建新会话分支。";
+        return true;
     }
 
     private void StartBlankConversation(string title)
@@ -603,11 +680,14 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         if (_conversationStore is null) return;
         var keep = selectId ?? _currentConversationId;
         Conversations.Clear();
-        foreach (var conversation in _conversationStore.Load()) Conversations.Add(new AiConversationItem(conversation));
+        foreach (var conversation in FilterConversations(_conversationStore.Load()))
+            Conversations.Add(new AiConversationItem(conversation));
         _loadingConversation = true;
         SelectedConversation = Conversations.FirstOrDefault(c => c.Id == keep) ?? Conversations.FirstOrDefault();
         _loadingConversation = false;
         OnPropertyChanged(nameof(HasConversations));
+        OnPropertyChanged(nameof(HasNoConversationSearchResults));
+        OnPropertyChanged(nameof(ConversationEmptyHint));
     }
 
     [RelayCommand]

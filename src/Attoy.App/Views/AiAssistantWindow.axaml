@@ -38,6 +38,14 @@
         <Button Content="删除" Command="{Binding DeleteConversationCommand}" />
       </StackPanel>
     </Grid>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,0,0,8"
+          IsVisible="{Binding HasConversationHistory}">
+      <TextBlock Text="搜索会话" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Text="{Binding ConversationSearch, Mode=TwoWay}"
+               PlaceholderText="按会话标题或消息内容搜索…" />
+      <TextBlock Grid.Column="2" Text="没有匹配的会话" IsVisible="{Binding HasNoConversationSearchResults}"
+                 VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
+    </Grid>
     <Border DockPanel.Dock="Top" IsVisible="{Binding IsAgentSwitchConfirming}" Padding="10" CornerRadius="6" Margin="0,0,0,8"
             Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
       <StackPanel Spacing="6">
@@ -96,6 +104,8 @@
             <TextBlock Text="{Binding AttachmentsLabel}" IsVisible="{Binding HasAttachments}"
                        FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
             <TextBlock Text="{Binding Content}" TextWrapping="Wrap" FontSize="13" />
+            <Button Content="基于此继续" Click="OnContinueFromMessageClick" IsVisible="{Binding CanContinue}"
+                    FontSize="10" Padding="6,1" HorizontalAlignment="Left" />
           </StackPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
