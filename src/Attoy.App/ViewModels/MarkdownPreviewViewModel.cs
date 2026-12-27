@@ -31,6 +31,8 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     public bool HasBlocks => Blocks.Count > 0;
     public int ImageCount => Blocks.OfType<MarkdownImage>().Count();
     public int TableCount => Blocks.OfType<MarkdownTable>().Count();
+    public int TaskCount => Blocks.OfType<MarkdownListItem>().Count(item => item.IsTask);
+    public int FootnoteCount => Blocks.OfType<MarkdownFootnotes>().Sum(group => group.Items.Count);
     public string Summary
     {
         get
@@ -38,6 +40,8 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
             var parts = new List<string> { $"{Blocks.Count} 个块" };
             if (ImageCount > 0) parts.Add($"{ImageCount} 张图片");
             if (TableCount > 0) parts.Add($"{TableCount} 个表格");
+            if (TaskCount > 0) parts.Add($"{TaskCount} 个任务");
+            if (FootnoteCount > 0) parts.Add($"{FootnoteCount} 条脚注");
             parts.Add($"{MarkdownText.Length} 字符");
             return string.Join(" · ", parts);
         }
@@ -61,6 +65,8 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
         OnPropertyChanged(nameof(HasBlocks));
         OnPropertyChanged(nameof(ImageCount));
         OnPropertyChanged(nameof(TableCount));
+        OnPropertyChanged(nameof(TaskCount));
+        OnPropertyChanged(nameof(FootnoteCount));
         OnPropertyChanged(nameof(Summary));
         Rendered?.Invoke();
     }

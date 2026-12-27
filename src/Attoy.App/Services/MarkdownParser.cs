@@ -11,9 +11,14 @@ public sealed record MarkdownParagraph(string Text) : MarkdownBlock;
 
 public sealed record MarkdownCodeBlock(string Language, string Code) : MarkdownBlock;
 
-public sealed record MarkdownListItem(bool Ordered, int Number, int Indent, string Text) : MarkdownBlock;
+public sealed record MarkdownListItem(
+    bool Ordered, int Number, int Indent, string Text, bool IsTask = false, bool IsChecked = false) : MarkdownBlock;
 
 public sealed record MarkdownQuote(string Text) : MarkdownBlock;
+
+public sealed record MarkdownFootnote(string Id, string Text);
+
+public sealed record MarkdownFootnotes(IReadOnlyList<MarkdownFootnote> Items) : MarkdownBlock;
 
 public sealed record MarkdownRule : MarkdownBlock;
 
@@ -32,12 +37,15 @@ public sealed record MarkdownTable(
 public sealed record MarkdownImage(string Alt, string Url, string? Title = null) : MarkdownBlock;
 
 public sealed record MarkdownInline(
-    string Text, bool Bold, bool Italic, bool Code, string? LinkUrl = null, string? ImageUrl = null);
+    string Text, bool Bold, bool Italic, bool Code, string? LinkUrl = null, string? ImageUrl = null,
+    string? FootnoteId = null);
 
 /// <summary>Small bounded Markdown parser for the editor preview window (headings, lists, code, quotes, rules, tables, images, inline emphasis/code/links).</summary>
 public static class MarkdownParser
 {
     private static readonly Regex ListItemPattern = new(@"^(\s*)([-*+]|\d+[.)])\s+(.*)$", RegexOptions.Compiled);
+    private static readonly Regex TaskItemPattern = new(@"^\[([ xX])\]\s+(.*)$", RegexOptions.Compiled);
+    private static readonly Regex FootnoteDefinitionPattern = new(@"^\[\^([^\s\]]+)\]:\s*(.*)$", RegexOptions.Compiled);
     private static readonly Regex ImageBlockPattern = new(
         @"^!\[([^\]]*)\]\((\S+?)(?:\s+""([^""]*)""|\s+'([^']*)')?\)$", RegexOptions.Compiled);
     private static readonly Regex TableSeparatorPattern = new(@"^:?-{3,}:?$", RegexOptions.Compiled);
@@ -47,6 +55,7 @@ public static class MarkdownParser
         var blocks = new List<MarkdownBlock>();
         if (string.IsNullOrEmpty(markdown)) return blocks;
         var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var footnotes = new List<MarkdownFootnote>();
         var i = 0;
         while (i < lines.Length)
         {
@@ -55,6 +64,25 @@ public static class MarkdownParser
             if (trimmed.Length == 0)
             {
                 i++;
+                continue;
+            }
+            var footnoteMatch = FootnoteDefinitionPattern.Match(trimmed);
+            if (footnoteMatch.Success)
+            {
+                var footnoteId = footnoteMatch.Groups[1].Value;
+                var footnoteText = new StringBuilder(footnoteMatch.Groups[2].Value.Trim());
+                i++;
+                while (i < lines.Length && (lines[i].StartsWith("    ", StringComparison.Ordinal) || lines[i].StartsWith('\t')))
+                {
+                    if (footnoteText.Length > 0) footnoteText.Append(' ');
+                    footnoteText.Append(lines[i].Trim());
+                    i++;
+                }
+                var existing = footnotes.FindIndex(item => string.Equals(item.Id, footnoteId, StringComparison.Ordinal));
+                if (existing >= 0)
+                    footnotes[existing] = footnotes[existing] with { Text = footnotes[existing].Text + " " + footnoteText };
+                else
+                    footnotes.Add(new MarkdownFootnote(footnoteId, footnoteText.ToString()));
                 continue;
             }
             if (trimmed.StartsWith("```", StringComparison.Ordinal))
@@ -105,7 +133,17 @@ public static class MarkdownParser
                 var marker = listMatch.Groups[2].Value;
                 var ordered = char.IsDigit(marker[0]);
                 var number = ordered ? int.TryParse(marker[..^1], out var parsed) ? parsed : 1 : 0;
-                blocks.Add(new MarkdownListItem(ordered, number, indent, listMatch.Groups[3].Value.Trim()));
+                var itemText = listMatch.Groups[3].Value.Trim();
+                var isTask = false;
+                var isChecked = false;
+                var taskMatch = TaskItemPattern.Match(itemText);
+                if (taskMatch.Success)
+                {
+                    isTask = true;
+                    isChecked = taskMatch.Groups[1].Value is "x" or "X";
+                    itemText = taskMatch.Groups[2].Value.Trim();
+                }
+                blocks.Add(new MarkdownListItem(ordered, number, indent, itemText, isTask, isChecked));
                 i++;
                 continue;
             }
@@ -132,7 +170,8 @@ public static class MarkdownParser
                 var nextTrimmed = next.Trim();
                 if (nextTrimmed.Length == 0 || nextTrimmed.StartsWith("```", StringComparison.Ordinal) ||
                     nextTrimmed.StartsWith('>') || IsRule(nextTrimmed) || ListItemPattern.IsMatch(next) ||
-                    IsStandaloneImage(nextTrimmed) || IsTableStart(lines, i))
+                    IsStandaloneImage(nextTrimmed) || IsTableStart(lines, i) ||
+                    FootnoteDefinitionPattern.IsMatch(nextTrimmed))
                     break;
                 var nextHeading = 0;
                 while (nextHeading < next.Length && nextHeading < 6 && next[nextHeading] == '#') nextHeading++;
@@ -142,6 +181,7 @@ public static class MarkdownParser
             }
             blocks.Add(new MarkdownParagraph(string.Join(" ", paragraph)));
         }
+        if (footnotes.Count > 0) blocks.Add(new MarkdownFootnotes(footnotes));
         return blocks;
     }
 
@@ -203,6 +243,21 @@ public static class MarkdownParser
                         runs.Add(new MarkdownInline(text[(i + 2)..close], false, false, false,
                             ImageUrl: text[(close + 2)..end]));
                         i = end + 1;
+                        continue;
+                    }
+                }
+            }
+            if (text[i] == '[' && i + 1 < text.Length && text[i + 1] == '^')
+            {
+                var close = text.IndexOf(']', i + 2);
+                if (close > i + 2)
+                {
+                    var footnoteId = text[(i + 2)..close];
+                    if (!footnoteId.Any(char.IsWhiteSpace))
+                    {
+                        Flush();
+                        runs.Add(new MarkdownInline(text[i..(close + 1)], false, false, false, FootnoteId: footnoteId));
+                        i = close + 1;
                         continue;
                     }
                 }

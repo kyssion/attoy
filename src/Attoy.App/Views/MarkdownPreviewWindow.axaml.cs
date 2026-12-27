@@ -144,9 +144,14 @@ public partial class MarkdownPreviewWindow : Window
                     };
                     var marker = new TextBlock
                     {
-                        Text = item.Ordered ? $"{item.Number}. " : "• ",
+                        Text = item.IsTask
+                            ? item.IsChecked ? "☑ " : "☐ "
+                            : item.Ordered ? $"{item.Number}. " : "• ",
                         Margin = new Thickness(0, 0, 6, 0),
                         FontSize = 14,
+                        Foreground = item.IsTask && item.IsChecked
+                            ? new SolidColorBrush(Color.Parse("#16A34A"))
+                            : null,
                     };
                     var content = CreateInlineText(item.Text, 14);
                     Grid.SetColumn(content, 1);
@@ -170,6 +175,32 @@ public partial class MarkdownPreviewWindow : Window
                         Background = new SolidColorBrush(Color.Parse("#55888888")),
                         Margin = new Thickness(0, 4),
                     });
+                    break;
+                case MarkdownFootnotes footnotes:
+                    var footnotePanel = new StackPanel { Spacing = 4 };
+                    footnotePanel.Children.Add(new Border
+                    {
+                        Height = 1,
+                        Background = new SolidColorBrush(Color.Parse("#55888888")),
+                        Margin = new Thickness(0, 2, 0, 2),
+                    });
+                    foreach (var footnote in footnotes.Items)
+                    {
+                        var footnoteRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+                        var idLabel = new TextBlock
+                        {
+                            Text = $"[^{footnote.Id}]",
+                            FontSize = 12,
+                            Opacity = 0.65,
+                            Margin = new Thickness(0, 0, 8, 0),
+                        };
+                        var footnoteBody = CreateInlineText(footnote.Text, 12, 0.8);
+                        Grid.SetColumn(footnoteBody, 1);
+                        footnoteRow.Children.Add(idLabel);
+                        footnoteRow.Children.Add(footnoteBody);
+                        footnotePanel.Children.Add(footnoteRow);
+                    }
+                    PreviewPanel.Children.Add(footnotePanel);
                     break;
             }
         }
@@ -204,6 +235,12 @@ public partial class MarkdownPreviewWindow : Window
                 run.TextDecorations = TextDecorations.Underline;
                 if (!string.Equals(inline.Text, inline.LinkUrl, StringComparison.Ordinal))
                     run.Text = inline.Text + " (" + inline.LinkUrl + ")";
+            }
+            else if (!string.IsNullOrEmpty(inline.FootnoteId))
+            {
+                run.Foreground = new SolidColorBrush(Color.Parse("#2563EB"));
+                run.TextDecorations = TextDecorations.Underline;
+                run.Text = "[^" + inline.FootnoteId + "]";
             }
             block.Inlines!.Add(run);
         }

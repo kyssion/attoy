@@ -7,10 +7,10 @@
 | 项 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | **532 通过 + 29 跳过 = 561**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | **560 通过 + 1 跳过 = 561**（仅 Windows DPAPI 测试跳过；本轮已复验） |
-| 测试文件 | 101 个（不含 AssemblyInfo），561 个 `[TestMethod]` |
-| 代码规模 | `src` 59,339 行 + `tests` 22,323 行 = **81,662 行**（C# + AXAML，不含 bin/obj） |
+| 默认测试 | **535 通过 + 29 跳过 = 564**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | **563 通过 + 1 跳过 = 564**（仅 Windows DPAPI 测试跳过；本轮已复验） |
+| 测试文件 | 102 个（不含 AssemblyInfo），564 个 `[TestMethod]` |
+| 代码规模 | `src` 59,437 行 + `tests` 22,420 行 = **81,857 行**（C# + AXAML，不含 bin/obj） |
 | 源码项目 | 12 个（见 [architecture.md](architecture.md)） |
 
 默认跳过的 29 项 = 28 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
