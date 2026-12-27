@@ -29,6 +29,7 @@ public sealed partial class SidebarPageItem : ObservableObject
     partial void OnIsVisibleChanged(bool value) => Changed?.Invoke(this);
 }
 public sealed record AiProviderKindOption(AiProviderKind Value, string Label);
+public sealed record AiReasoningOption(string Value, string Label);
 public sealed record AiCliAdapterOption(string Id, string Name, string Program, string Description);
 public sealed record AiCliAdapterStatusItem(
     string Id,
@@ -47,7 +48,8 @@ public sealed record AiProviderItem(AiProvider Provider)
     public string Name => Provider.Name;
     public string Summary => Provider.Kind == AiProviderKind.LocalCli
         ? $"本机 CLI · {(AiCliAdapters.Find(Provider.CliAdapterId)?.Name ?? Provider.CliAdapterId)} · {(string.IsNullOrWhiteSpace(Provider.CliPath) ? "自动查找" : Provider.CliPath)} · 模型 {Provider.Model}"
-        : $"{Provider.Kind} · {Provider.Model} · {Provider.Endpoint}";
+        : $"{Provider.Kind} · {Provider.Model} · {Provider.Endpoint}" +
+          (string.IsNullOrWhiteSpace(Provider.ReasoningEffort) ? string.Empty : $" · 推理 {Provider.ReasoningEffort}");
 }
 public sealed record ShortcutBindingItem(string CommandId, string Title, string Category, string Gesture, string DefaultGesture)
 {
@@ -132,7 +134,19 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new(AiProviderKind.Anthropic, "Anthropic"),
             new(AiProviderKind.LocalCli, "本机 CLI"),
         ];
+        AiReasoningOptions =
+        [
+            new(string.Empty, "默认（不发送）"),
+            new("none", "关闭思考"),
+            new("minimal", "最低"),
+            new("low", "低"),
+            new("medium", "中"),
+            new("high", "高"),
+            new("xhigh", "超高"),
+            new("max", "最高"),
+        ];
         _selectedAiProviderKind = AiProviderKindOptions[0];
+        _selectedAiReasoningEffort = AiReasoningOptions[0];
         _selectedTriggerAction = TriggerActionOptions[0];
         _selectedAutofillAction = AutofillActionOptions[0];
         _selectedAutofillIdentity = new AutofillIdentityOption(string.Empty, "无（使用固定文本）");
@@ -536,9 +550,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public ObservableCollection<AiCliAdapterOption> AiCliAdapterOptions { get; } = [];
     public ObservableCollection<AiCliAdapterStatusItem> DetectedCliAdapters { get; } = [];
     public IReadOnlyList<AiProviderKindOption> AiProviderKindOptions { get; }
+    public IReadOnlyList<AiReasoningOption> AiReasoningOptions { get; }
     [ObservableProperty] private AiProviderItem? _selectedAiProvider;
     [ObservableProperty] private string _aiProviderName = string.Empty;
     [ObservableProperty] private AiProviderKindOption _selectedAiProviderKind;
+    [ObservableProperty] private AiReasoningOption _selectedAiReasoningEffort;
     [ObservableProperty] private AiCliAdapterOption? _selectedAiCliAdapter;
     [ObservableProperty] private string _aiCliPath = string.Empty;
     [ObservableProperty] private string _aiCliStatusMessage = string.Empty;

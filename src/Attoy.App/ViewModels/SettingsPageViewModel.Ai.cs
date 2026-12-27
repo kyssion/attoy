@@ -206,6 +206,7 @@ public sealed partial class SettingsPageViewModel
         AiProviderEndpoint = preset.Endpoint;
         AiProviderModel = preset.SuggestedModel;
         AiProviderApiKey = string.Empty;
+        SelectedAiReasoningEffort = AiReasoningOptions[0];
         AiProviderStatusMessage = "已应用预设：" + preset.Name + "（API Key 仍需填写并写入保险库）。";
     }
 
@@ -229,6 +230,9 @@ public sealed partial class SettingsPageViewModel
         AiProviderEndpoint = value.Provider.Endpoint;
         AiProviderModel = value.Provider.Model;
         AiProviderApiKey = string.Empty;
+        SelectedAiReasoningEffort = AiReasoningOptions.FirstOrDefault(
+            o => string.Equals(o.Value, AiReasoningLevels.Normalize(value.Provider.ReasoningEffort) ?? string.Empty, StringComparison.Ordinal))
+            ?? AiReasoningOptions[0];
         SelectedAiCliAdapter = value.Provider.Kind == AiProviderKind.LocalCli
             ? AiCliAdapterOptions.FirstOrDefault(o => o.Id == value.Provider.CliAdapterId) ?? AiCliAdapterOptions.FirstOrDefault()
             : AiCliAdapterOptions.FirstOrDefault();
@@ -276,6 +280,7 @@ public sealed partial class SettingsPageViewModel
                 Model = isCli && string.IsNullOrWhiteSpace(AiProviderModel) ? "default" : AiProviderModel,
                 CliAdapterId = isCli ? SelectedAiCliAdapter!.Id : string.Empty,
                 CliPath = isCli ? AiCliPath : string.Empty,
+                ReasoningEffort = isCli ? null : SelectedAiReasoningEffort.Value,
             }, revision);
             if (isCli)
             {
@@ -375,6 +380,7 @@ public sealed partial class SettingsPageViewModel
                 Model = isCli && string.IsNullOrWhiteSpace(AiProviderModel) ? "default" : AiProviderModel,
                 CliAdapterId = isCli ? SelectedAiCliAdapter!.Id : string.Empty,
                 CliPath = isCli ? AiCliPath : string.Empty,
+                ReasoningEffort = isCli ? null : SelectedAiReasoningEffort.Value,
             });
             if (!isCli && !string.IsNullOrEmpty(AiProviderApiKey))
             {
@@ -428,6 +434,7 @@ public sealed partial class SettingsPageViewModel
         AiProviderModel = string.Empty;
         AiProviderApiKey = string.Empty;
         AiProviderStatusMessage = string.Empty;
+        SelectedAiReasoningEffort = AiReasoningOptions[0];
         AiCliPath = string.Empty;
         UpdateAiCliSelectionStatus();
     }

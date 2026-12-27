@@ -149,6 +149,8 @@ public sealed class HttpAiProviderClient : IAiProviderClient
             ["max_tokens"] = provider.MaxTokens,
             ["messages"] = messages.Select(ToOpenAiMessage).ToList(),
         };
+        if (AiReasoningLevels.Normalize(provider.ReasoningEffort) is { } reasoningEffort)
+            payload["reasoning_effort"] = reasoningEffort;
         if (tools is { Count: > 0 })
         {
             payload["tools"] = tools.Select(tool => new Dictionary<string, object?>
@@ -177,6 +179,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
             var content = string.Empty;
+            var reasoning = string.Empty;
             var toolCalls = new List<AiToolCall>();
             if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
             {
@@ -185,6 +188,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                 {
                     if (message.TryGetProperty("content", out var text))
                         content = ReadTextContent(text);
+                    reasoning = ReadReasoningContent(message);
                     if (message.TryGetProperty("tool_calls", out var calls) && calls.ValueKind == JsonValueKind.Array)
                     {
                         var index = 0;
@@ -222,7 +226,9 @@ public sealed class HttpAiProviderClient : IAiProviderClient
             }
             if (string.IsNullOrEmpty(content) && toolCalls.Count == 0)
                 throw new AiProviderException("AI 响应中没有文本内容或工具调用");
-            return new AiChatResponse(content, promptTokens, completionTokens, toolCalls.Count > 0 ? toolCalls : null);
+            return new AiChatResponse(content, promptTokens, completionTokens,
+                toolCalls.Count > 0 ? toolCalls : null,
+                string.IsNullOrWhiteSpace(reasoning) ? null : reasoning.Trim());
         }
         catch (JsonException ex)
         {
@@ -242,12 +248,26 @@ public sealed class HttpAiProviderClient : IAiProviderClient
             : provider.Endpoint.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? provider.Endpoint + "/messages" : provider.Endpoint + "/v1/messages";
         var system = string.Join("\n\n", messages.Where(m => m.Role == "system").Select(m => m.Content));
         var chat = BuildAnthropicMessages(messages);
+        var maxTokens = provider.MaxTokens;
+        var thinkingBudget = AiReasoningLevels.AnthropicThinkingBudget(provider.ReasoningEffort);
+        if (thinkingBudget > 0)
+        {
+            // Thinking tokens share the output cap; keep the configured answer budget intact.
+            if (maxTokens <= thinkingBudget) maxTokens = thinkingBudget + maxTokens;
+            if (thinkingBudget >= maxTokens) thinkingBudget = maxTokens - 1;
+        }
         var payload = new Dictionary<string, object?>
         {
             ["model"] = provider.Model,
-            ["max_tokens"] = provider.MaxTokens,
+            ["max_tokens"] = maxTokens,
             ["messages"] = chat,
         };
+        if (thinkingBudget >= 1024)
+            payload["thinking"] = new Dictionary<string, object?>
+            {
+                ["type"] = "enabled",
+                ["budget_tokens"] = thinkingBudget,
+            };
         if (!string.IsNullOrWhiteSpace(system)) payload["system"] = system;
         if (tools is { Count: > 0 })
         {
@@ -273,6 +293,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
             var content = string.Empty;
+            var reasoning = new StringBuilder();
             var toolCalls = new List<AiToolCall>();
             if (root.TryGetProperty("content", out var blocks) && blocks.ValueKind == JsonValueKind.Array)
             {
@@ -284,6 +305,11 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                     if (type == "text" && block.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
                     {
                         content += text.GetString();
+                    }
+                    else if (type == "thinking" && block.TryGetProperty("thinking", out var thinking) && thinking.ValueKind == JsonValueKind.String)
+                    {
+                        if (reasoning.Length > 0) reasoning.Append("\n\n");
+                        reasoning.Append(thinking.GetString());
                     }
                     else if (type == "tool_use")
                     {
@@ -308,12 +334,46 @@ public sealed class HttpAiProviderClient : IAiProviderClient
             }
             if (string.IsNullOrEmpty(content) && toolCalls.Count == 0)
                 throw new AiProviderException("AI 响应中没有文本内容或工具调用");
-            return new AiChatResponse(content, promptTokens, completionTokens, toolCalls.Count > 0 ? toolCalls : null);
+            return new AiChatResponse(content, promptTokens, completionTokens,
+                toolCalls.Count > 0 ? toolCalls : null,
+                reasoning.Length == 0 ? null : reasoning.ToString());
         }
         catch (JsonException ex)
         {
             throw new AiProviderException("无法解析 AI 响应 JSON：" + ex.Message, inner: ex);
         }
+    }
+
+    private static string ReadReasoningContent(JsonElement message)
+    {
+        if (message.TryGetProperty("reasoning_content", out var reasoningContent) && reasoningContent.ValueKind == JsonValueKind.String)
+            return reasoningContent.GetString() ?? string.Empty;
+        if (!message.TryGetProperty("reasoning", out var reasoning)) return string.Empty;
+        if (reasoning.ValueKind == JsonValueKind.String) return reasoning.GetString() ?? string.Empty;
+        if (reasoning.ValueKind == JsonValueKind.Object)
+        {
+            if (reasoning.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
+                return content.GetString() ?? string.Empty;
+            if (reasoning.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
+                return text.GetString() ?? string.Empty;
+        }
+        if (reasoning.ValueKind == JsonValueKind.Array)
+        {
+            var builder = new StringBuilder();
+            foreach (var part in reasoning.EnumerateArray())
+            {
+                var text = part.ValueKind == JsonValueKind.String
+                    ? part.GetString()
+                    : part.ValueKind == JsonValueKind.Object && part.TryGetProperty("text", out var partText) && partText.ValueKind == JsonValueKind.String
+                        ? partText.GetString()
+                        : null;
+                if (string.IsNullOrEmpty(text)) continue;
+                if (builder.Length > 0) builder.Append("\n");
+                builder.Append(text);
+            }
+            return builder.ToString();
+        }
+        return string.Empty;
     }
 
     private static Dictionary<string, object?> ToOpenAiMessage(AiChatMessage message)

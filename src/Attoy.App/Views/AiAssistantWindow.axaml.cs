@@ -1,5 +1,6 @@
 using Attoy.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 
@@ -17,6 +18,23 @@ public partial class AiAssistantWindow : Window
         if (DataContext is not AiAssistantViewModel vm) return;
         if (sender is not Control { DataContext: AiChatMessageView message }) return;
         vm.ContinueFromMessage(message);
+    }
+
+    private async void OnCopyMessageClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not AiAssistantViewModel vm) return;
+        if (sender is not Control { DataContext: AiChatMessageView message }) return;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null) return;
+        try
+        {
+            await clipboard.SetTextAsync(message.CopyText);
+            vm.StatusMessage = "已复制整条消息。";
+        }
+        catch (Exception ex)
+        {
+            vm.StatusMessage = "复制失败：" + ex.Message;
+        }
     }
 
     private async void OnAttachClick(object? sender, RoutedEventArgs e)

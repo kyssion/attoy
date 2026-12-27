@@ -8,7 +8,7 @@
 
 | 项目 | 当前行数（C#+AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 38,505 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批接线、MCP 宿主、平台集成、设置与状态编排 |
+| `src/Attoy.App` | 38,570 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批接线、MCP 宿主、平台集成、设置与状态编排 |
 | `src/Attoy.Core` | 4,501 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
 | `src/Attoy.Protocols.Ssh` | 2,807 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、转发、ProxyCommand、代理隧道、exec 通道、Shell 集成启动器、流量统计 |
 | `src/Attoy.Terminal` | 2,129 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区/配色方案、高亮与输入兼容性检查（含链接检测可关闭自动识别、保留 OSC 8） |
@@ -16,13 +16,13 @@
 | `src/Attoy.Import` | 1,697 | OpenSSH config/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel 主机导入器与 SSH Config 双向同步 |
 | `src/Attoy.Infrastructure` | 1,103 | SQLite `config.db` 记录存储（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、OpenShared）与本地 `session-log.db`（筛选查询/按保留期清理） |
 | `src/Attoy.Security` | 1,055 | AES-256-GCM 保险库、Argon2id 主密码、应用锁、macOS SecItem / Windows DPAPI / Linux secret-tool / 文件密钥库 |
-| `src/Attoy.Ai` | 3,561 | AI 服务商模型/Catalog/HTTP 客户端、11 个服务商预设、附件（文本/图片/Office Open XML 文本提取）、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、CLI 兼容性探测 |
+| `src/Attoy.Ai` | 3,656 | AI 服务商模型/Catalog/HTTP 客户端、11 个服务商预设、附件（文本/图片/Office Open XML 文本提取）、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、CLI 兼容性探测 |
 | `src/Attoy.Remote` | 880 | 远程资源采样（固定脚本 + 有界解码）与远程进程固定命令/解析 |
 | `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、loopback-first HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
 | `src/Attoy.Protocols.Local` | 356 | 基于 Porta.Pty/ConPTY 的本地 Shell 会话、Shell 探测与本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 22,548 | MSTest 4 单元测试、VM 测试、Headless Avalonia 冒烟、性能回归、e2esshd 夹具集成测试 |
+| `tests/Attoy.Tests` | 22,820 | MSTest 4 单元测试、VM 测试、Headless Avalonia 冒烟、性能回归、e2esshd 夹具集成测试 |
 
-当前合计：`src` 59,534 行 + `tests` 22,548 行 = **82,082 行**（不含 `bin`/`obj`）。
+当前合计：`src` 59,694 行 + `tests` 22,820 行 = **82,514 行**（不含 `bin`/`obj`）。
 
 ## 2. 应用组装与 UI 结构
 
@@ -95,7 +95,7 @@
 
 ## 8. AI 与 MCP
 
-- **AI 服务商**：`ai-provider` 记录保存名称、类型（OpenAI 兼容/Anthropic/本机 CLI）、Endpoint、模型、API Key 保险库引用、CLI 适配器/路径；11 个预设（Claude、OpenAI、Gemini、DeepSeek、Kimi、Qwen、Zhipu、MiniMax、OpenCode、Ollama、Infistar）。
+- **AI 服务商**：`ai-provider` 记录保存名称、类型（OpenAI 兼容/Anthropic/本机 CLI）、Endpoint、模型、API Key 保险库引用、CLI 适配器/路径与可选推理档位（默认/关闭/最低/低/中/高/超高/最高）；OpenAI 兼容请求发送 `reasoning_effort`，Anthropic 启用 `thinking` 预算并按需扩展 `max_tokens`，响应解析 `reasoning_content`/`reasoning` 与 `thinking` 块；11 个预设（Claude、OpenAI、Gemini、DeepSeek、Kimi、Qwen、Zhipu、MiniMax、OpenCode、Ollama、Infistar）。
 - **AI 工具**：`AiToolCatalog.CreateDefault()` 注册 20 个工具（终端 4、主机/设置 4、转发 4、SFTP 6、联网 2；完整清单见 [features.md](features.md) 与 [ADR-003](adr/ADR-003-mcp-access-model.md)）。
 - **审批与审计**：`AiApprovalGate` 按风险分级审批；`AiAuditLog` 记录工具/风险/批准/参数摘要/结果预览（30 天/有界/脱敏导出）；`AiContextSanitizer` 过滤上下文。
 - **本机 CLI**：7 个适配器（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）；`AiCliDiscovery` 只做路径解析不调 shell；`AiCliAgentRunner` 通过短期回环 MCP 工具桥为 Agent 提供 Attoy 工具；含认证探测、隔离工作目录、第三方插件失败关闭探测、OpenCode v1/v2 兼容探测与外部 MCP 枚举/禁用。

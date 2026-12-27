@@ -26,8 +26,40 @@ public sealed record AiProvider
     public bool Enabled { get; init; } = true;
     public string CliAdapterId { get; init; } = string.Empty;
     public string CliPath { get; init; } = string.Empty;
+    public string? ReasoningEffort { get; init; }
 
     public static string VaultName(string providerId) => "ai:" + providerId;
+}
+
+/// <summary>Supported HTTP reasoning effort tiers and Anthropic thinking-budget mapping.</summary>
+public static class AiReasoningLevels
+{
+    public static readonly IReadOnlyList<string> Allowed =
+        ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+    public static string? Normalize(string? effort)
+    {
+        var value = (effort ?? string.Empty).Trim().ToLowerInvariant();
+        return value.Length == 0 ? null : value;
+    }
+
+    public static bool IsValid(string? effort)
+    {
+        var value = Normalize(effort);
+        return value is null || Allowed.Contains(value, StringComparer.Ordinal);
+    }
+
+    /// <summary>Returns the Anthropic thinking token budget for a level, or 0 when thinking is off.</summary>
+    public static int AnthropicThinkingBudget(string? effort) => Normalize(effort) switch
+    {
+        "minimal" => 1024,
+        "low" => 2048,
+        "medium" => 4096,
+        "high" => 8192,
+        "xhigh" => 16384,
+        "max" => 32768,
+        _ => 0,
+    };
 }
 
 public static class AiProviderValidator
@@ -50,6 +82,7 @@ public static class AiProviderValidator
             if (string.IsNullOrWhiteSpace(provider.Model)) errors.Add("模型不能为空");
         }
         if (provider.MaxTokens is < 1 or > 32768) errors.Add("最大输出 token 必须在 1–32768 之间");
+        if (!AiReasoningLevels.IsValid(provider.ReasoningEffort)) errors.Add("推理档位无效");
         return errors;
     }
 
@@ -64,6 +97,7 @@ public static class AiProviderValidator
             CliAdapterId = (provider.CliAdapterId ?? string.Empty).Trim().ToLowerInvariant(),
             CliPath = (provider.CliPath ?? string.Empty).Trim(),
             MaxTokens = Math.Clamp(provider.MaxTokens, 1, 32768),
+            ReasoningEffort = AiReasoningLevels.Normalize(provider.ReasoningEffort),
         };
     }
 
@@ -172,7 +206,8 @@ public sealed record AiChatResponse(
     string Content,
     int? PromptTokens = null,
     int? CompletionTokens = null,
-    IReadOnlyList<AiToolCall>? ToolCalls = null);
+    IReadOnlyList<AiToolCall>? ToolCalls = null,
+    string? Reasoning = null);
 
 public sealed class AiProviderException : Exception
 {

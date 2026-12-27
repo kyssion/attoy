@@ -648,6 +648,16 @@
             <ComboBox ItemsSource="{Binding AiModels}" SelectedItem="{Binding AiProviderModel, Mode=TwoWay}" />
             <TextBlock Text="{Binding AiProviderModelsStatus}" IsVisible="{Binding HasAiProviderModelsStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsHttpAiProviderSelected}">
+              <TextBlock Text="推理档位" VerticalAlignment="Center" />
+              <ComboBox Width="180" ItemsSource="{Binding AiReasoningOptions}"
+                        SelectedItem="{Binding SelectedAiReasoningEffort, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AiReasoningOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Text="OpenAI 兼容发送 reasoning_effort；Anthropic 启用 thinking 预算并自动预留输出空间。" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+            </StackPanel>
             <TextBox Text="{Binding AiProviderApiKey, Mode=TwoWay}" IsVisible="{Binding IsHttpAiProviderSelected}"
                      PasswordChar="●" PlaceholderText="API Key（写入保险库；编辑已有服务商时留空表示不变）" />
             <TextBlock Text="{Binding AiProviderStatusMessage}" IsVisible="{Binding HasAiProviderStatus}"

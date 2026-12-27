@@ -5,7 +5,7 @@ using Attoy.Core.Json;
 
 namespace Attoy.App.Services;
 
-public sealed record AiStoredMessage(string Role, string Content, bool IsUser, string? AttachmentsLabel = null);
+public sealed record AiStoredMessage(string Role, string Content, bool IsUser, string? AttachmentsLabel = null, string? Reasoning = null);
 
 /// <summary>One saved AI conversation (local only; never synced or included in backups).</summary>
 public sealed record AiConversation(

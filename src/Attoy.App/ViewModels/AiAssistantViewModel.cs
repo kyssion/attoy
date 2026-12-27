@@ -10,7 +10,8 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
 
-public sealed record AiChatMessageView(string Role, string Content, bool IsUser, string? AttachmentsLabel = null)
+public sealed record AiChatMessageView(
+    string Role, string Content, bool IsUser, string? AttachmentsLabel = null, string? Reasoning = null)
 {
     public string Header => Role switch
     {
@@ -21,6 +22,8 @@ public sealed record AiChatMessageView(string Role, string Content, bool IsUser,
         _ => Role,
     };
     public bool HasAttachments => !string.IsNullOrWhiteSpace(AttachmentsLabel);
+    public bool HasReasoning => !string.IsNullOrWhiteSpace(Reasoning);
+    public string CopyText => Content;
     public bool CanContinue => Role is "user" or "assistant" && !string.IsNullOrWhiteSpace(Content);
 }
 
@@ -325,7 +328,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             var apiKey = ResolveApiKey(provider);
             var requestMessages = BuildRequestMessages(input);
             var response = await _client.CompleteAsync(provider, apiKey, requestMessages, null, linked.Token);
-            Messages.Add(new AiChatMessageView("assistant", response.Content, false));
+            Messages.Add(new AiChatMessageView("assistant", response.Content, false, Reasoning: response.Reasoning));
             _history.Add(new AiChatMessage("assistant", response.Content));
             StatusMessage = response.PromptTokens is not null || response.CompletionTokens is not null
                 ? $"完成 · tokens {response.PromptTokens ?? 0} / {response.CompletionTokens ?? 0}"
@@ -390,7 +393,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             }
             foreach (var message in outcome.AddedMessages) _agentHistory.Add(message);
             if (!string.IsNullOrWhiteSpace(outcome.FinalText))
-                Messages.Add(new AiChatMessageView("assistant", outcome.FinalText, false));
+                Messages.Add(new AiChatMessageView("assistant", outcome.FinalText, false, Reasoning: outcome.Reasoning));
             StatusMessage = $"Agent 完成 · 工具调用 {outcome.ToolCalls.Count} 次" + (outcome.Stopped ? " · 已达到步数上限" : string.Empty);
         }
         catch (OperationCanceledException)
@@ -583,7 +586,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var branchId = AiConversationStore.NewId();
         var now = DateTimeOffset.UtcNow;
         var display = Messages.Take(index + 1)
-            .Select(m => new AiStoredMessage(m.Role, m.Content, m.IsUser, m.AttachmentsLabel))
+            .Select(m => new AiStoredMessage(m.Role, m.Content, m.IsUser, m.AttachmentsLabel, m.Reasoning))
             .ToList();
         var seededHistory = display
             .Where(m => m.Role is "user" or "assistant")
@@ -634,7 +637,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         Attachments.Clear();
         NotifyAttachmentsChanged();
         foreach (var message in conversation.Display)
-            Messages.Add(new AiChatMessageView(message.Role, message.Content, message.IsUser, message.AttachmentsLabel));
+            Messages.Add(new AiChatMessageView(message.Role, message.Content, message.IsUser, message.AttachmentsLabel, message.Reasoning));
         _history.Clear();
         _history.AddRange(conversation.AskHistory);
         _agentHistory.Clear();
@@ -667,7 +670,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             IsAgentMode ? "agent" : "ask",
             existing?.CreatedAt ?? now,
             now,
-            Messages.Select(m => new AiStoredMessage(m.Role, m.Content, m.IsUser, m.AttachmentsLabel)).ToList(),
+            Messages.Select(m => new AiStoredMessage(m.Role, m.Content, m.IsUser, m.AttachmentsLabel, m.Reasoning)).ToList(),
             _history.ToList(),
             _agentHistory.ToList());
         _conversationStore.Save(conversation);

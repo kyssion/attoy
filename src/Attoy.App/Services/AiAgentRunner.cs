@@ -25,7 +25,8 @@ public sealed record AiAgentRunOutcome(
     string FinalText,
     IReadOnlyList<AiChatMessage> AddedMessages,
     IReadOnlyList<AiToolCallRecord> ToolCalls,
-    bool Stopped);
+    bool Stopped,
+    string? Reasoning = null);
 
 /// <summary>
 /// Bounded Agent loop: asks the model for tool calls, gates each call through
@@ -74,11 +75,13 @@ public sealed class AiAgentRunner
         var added = new List<AiChatMessage>();
         var records = new List<AiToolCallRecord>();
         var webApproved = false;
+        string? lastReasoning = null;
 
         for (var step = 0; step < _maxSteps; step++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var response = await _client.CompleteAsync(provider, apiKey, messages, _catalog.Definitions, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(response.Reasoning)) lastReasoning = response.Reasoning;
             var toolCalls = response.ToolCalls ?? [];
             if (toolCalls.Count == 0)
             {
@@ -89,7 +92,7 @@ public sealed class AiAgentRunner
                     messages.Add(finalMessage);
                     added.Add(finalMessage);
                 }
-                return new AiAgentRunOutcome(final, added, records, false);
+                return new AiAgentRunOutcome(final, added, records, false, lastReasoning);
             }
 
             var assistantMessage = new AiChatMessage("assistant", response.Content ?? string.Empty, ToolCalls: toolCalls);
@@ -195,7 +198,7 @@ public sealed class AiAgentRunner
         var stoppedMessage = $"已达到最大工具调用步数（{_maxSteps}），已停止。";
         var stop = new AiChatMessage("assistant", stoppedMessage);
         added.Add(stop);
-        return new AiAgentRunOutcome(stoppedMessage, added, records, true);
+        return new AiAgentRunOutcome(stoppedMessage, added, records, true, lastReasoning);
     }
 
     private static void AddToolResult(List<AiChatMessage> messages, List<AiChatMessage> added, AiToolCall call, string content)

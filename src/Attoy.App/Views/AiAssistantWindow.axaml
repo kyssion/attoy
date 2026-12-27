@@ -103,9 +103,17 @@
             <TextBlock Text="{Binding Header}" FontWeight="SemiBold" FontSize="12" />
             <TextBlock Text="{Binding AttachmentsLabel}" IsVisible="{Binding HasAttachments}"
                        FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+            <Expander Header="思考过程" IsVisible="{Binding HasReasoning}" IsExpanded="False"
+                      HorizontalAlignment="Stretch">
+              <TextBlock Text="{Binding Reasoning}" TextWrapping="Wrap" FontSize="12"
+                         Opacity="0.72" FontStyle="Italic" Margin="8,2,8,6" />
+            </Expander>
             <TextBlock Text="{Binding Content}" TextWrapping="Wrap" FontSize="13" />
-            <Button Content="基于此继续" Click="OnContinueFromMessageClick" IsVisible="{Binding CanContinue}"
-                    FontSize="10" Padding="6,1" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Content="复制" Click="OnCopyMessageClick" FontSize="10" Padding="6,1" />
+              <Button Content="基于此继续" Click="OnContinueFromMessageClick" IsVisible="{Binding CanContinue}"
+                      FontSize="10" Padding="6,1" />
+            </StackPanel>
           </StackPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>

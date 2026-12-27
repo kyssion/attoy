@@ -88,8 +88,8 @@
 ## 6. AI 助手与 MCP
 
 ### 已实现
-- **服务商**：OpenAI 兼容/Anthropic HTTP 客户端（Anthropic Messages、OpenAI Chat Completions/工具调用、模型列表、多模态图片附件）；11 个内置预设（Claude/OpenAI/Gemini/DeepSeek/Kimi/Qwen/Zhipu/MiniMax/OpenCode/Ollama/Infistar）；API Key 入保险库；模型刷新；默认模型/手动模型；AI 服务商记录 CRUD。
-- **助手**：Ask/Agent 模式；风险分级与审批门（编辑参数/仅本次/本次会话允许/全部允许策略）；上下文脱敏与预算；取消/30 分钟超时；会话历史持久化/重命名/复制/删除、会话搜索（标题/消息内容）、基于用户或助手单条消息创建新会话分支（保留前缀消息与种子历史）；文本/图片附件与限额；Office Open XML 附件（docx/xlsx/pptx，≤8 MiB，受限 zip/XML 读取提取文本，超长截断 12000 字；旧版 doc/xls/ppt 明确拒绝）；多终端 `@` 提及；本机自定义指令（≤256 字符，附加到 Ask/Agent 系统消息前脱敏）；联网搜索/网页读取（每请求首次审批）；AI 审计日志（30 天保留、有界、脱敏导出、本地查看）。
+- **服务商**：OpenAI 兼容/Anthropic HTTP 客户端（Anthropic Messages、OpenAI Chat Completions/工具调用、模型列表、多模态图片附件）；服务商可选推理档位（默认/关闭/最低/低/中/高/超高/最高）：OpenAI 兼容发送 `reasoning_effort`，Anthropic 启用 `thinking` 预算并自动为输出预留 token；响应解析 `reasoning_content`/`reasoning`/`thinking` 块；11 个内置预设（Claude/OpenAI/Gemini/DeepSeek/Kimi/Qwen/Zhipu/MiniMax/OpenCode/Ollama/Infistar）；API Key 入保险库；模型刷新；默认模型/手动模型；AI 服务商记录 CRUD。
+- **助手**：Ask/Agent 模式；风险分级与审批门（编辑参数/仅本次/本次会话允许/全部允许策略）；上下文脱敏与预算；取消/30 分钟超时；会话历史持久化/重命名/复制/删除、会话搜索（标题/消息内容）、基于用户或助手单条消息创建新会话分支（保留前缀消息与种子历史）；思考过程折叠展示并随会话本地持久化；每条消息支持复制整条消息文本；文本/图片附件与限额；Office Open XML 附件（docx/xlsx/pptx，≤8 MiB，受限 zip/XML 读取提取文本，超长截断 12000 字；旧版 doc/xls/ppt 明确拒绝）；多终端 `@` 提及；本机自定义指令（≤256 字符，附加到 Ask/Agent 系统消息前脱敏）；联网搜索/网页读取（每请求首次审批）；AI 审计日志（30 天保留、有界、脱敏导出、本地查看）。
 - **工具（20 个）**：`terminal_exec`、`terminal_start`、`terminal_poll`、`terminal_stop`、`host_query`、`host_edit`、`settings_search`、`settings_set`、`forward_list`、`forward_create`、`forward_update`、`forward_remove`、`sftp_list`、`sftp_read`、`sftp_write`、`sftp_delete`、`sftp_upload`、`sftp_download`、`web_search`、`web_fetch`。SFTP 上传/下载受本机授权根目录限制；终端工具受 `allowShell` 等策略约束。
 - **本机 CLI**：7 种适配器（`claude-code`、`codex`、`opencode`、`pi`、`qoder`、`codebuddy`、`antigravity`）自动发现/自定义路径/隔离运行目录/Ask 运行与 Agent 短期回环 MCP 工具桥；认证探测；Claude/CodeBuddy/Qoder 第三方插件失败关闭探测；OpenCode v1/v2 兼容探测与外部 MCP 枚举/禁用；敏感登录终端默认不进入日志/AI 上下文/录制/会话恢复。
 - **MCP**：
@@ -99,7 +99,7 @@
 
 ### 未实现 / 边界
 - 笔记/桌面/本地代理/容器等域没有 MCP 工具（`note_*`/`desktop_*`/`local_proxy_*` 未注册）；MCP 只暴露上述 20/18 个工具。
-- Web/relay 版 MCP 不提供（无 Web 版）；OpenCode v2 全局插件隔离受上游限制；第三方 CLI 的认证/权限变化由 CLI 自身决定，AI 服务商预设只提供默认 Endpoint/模型，需有效 API Key 并自行验证服务可用性；Office 附件仅提取常见正文/单元格/幻灯片文本，不解析嵌入对象/宏/公式/样式，旧版二进制格式不支持。
+- Web/relay 版 MCP 不提供（无 Web 版）；OpenCode v2 全局插件隔离受上游限制；第三方 CLI 的认证/权限变化由 CLI 自身决定，AI 服务商预设只提供默认 Endpoint/模型，需有效 API Key 并自行验证服务可用性；推理档位仅对 HTTP 服务商请求/响应生效（本机 CLI 适配器推理档位与思考展示未接入，需使用 CLI 自身能力）；Office 附件仅提取常见正文/单元格/幻灯片文本，不解析嵌入对象/宏/公式/样式，旧版二进制格式不支持。
 
 ## 7. 备份与同步
 
@@ -139,6 +139,6 @@
 ## 10. 页面、设置与运行环境
 
 - **导航页**：主机、终端、工作区、监控台、会话日志、密钥链、跳板路由、代理配置、端口转发、已知主机、快捷命令、设置（12 个真实页面）；笔记为隐藏占位。
-- **设置分类**：通用、外观、终端（含显示/输入/本地 Shell/自动化子页；自动化含输出日志自动开关/目录/时间戳/轮转大小/保留数与会话日志保留天数）、连接、文件传输（含文件预览上限 0–10240 MB）、安全与密钥、备份与同步、AI 助手（含本机自定义指令 ≤256 字符）、MCP、快捷键、更新、关于；100 项已注册设置（23 共享/77 设备）。设置页支持分类搜索/设置项索引/恢复默认当前分类或全部；没有单独的设置导出 UI（设置记录随加密备份/云同步保存）。
+- **设置分类**：通用、外观、终端（含显示/输入/本地 Shell/自动化子页；自动化含输出日志自动开关/目录/时间戳/轮转大小/保留数与会话日志保留天数）、连接、文件传输（含文件预览上限 0–10240 MB）、安全与密钥、备份与同步、AI 助手（含本机自定义指令 ≤256 字符与服务商推理档位）、MCP、快捷键、更新、关于；100 项已注册设置（23 共享/77 设备）。设置页支持分类搜索/设置项索引/恢复默认当前分类或全部；没有单独的设置导出 UI（设置记录随加密备份/云同步保存）。
 - **主题与语言**：跟随系统/浅色/深色；终端深浅配色选择；简体中文/繁體中文/English 资源框架（存量 UI 多为中文硬编码，英文/繁体覆盖不完整）。
 - **数据目录**：`ATTOY_DATA_DIR` 优先；可执行文件旁可写 `attoy-data/` 便携目录；否则平台默认目录。

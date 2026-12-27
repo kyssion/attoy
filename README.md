@@ -9,10 +9,10 @@ Attoy 是一个 .NET 10 / Avalonia 12 的跨平台桌面 SSH 终端工作区（m
 | 指标 | 当前值 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：0 警告 0 错误（`TreatWarningsAsErrors=true`） |
-| 默认测试 | 537 通过 + 29 跳过 = **566**（跳过项为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | 565 通过 + 1 跳过（Windows DPAPI）= **566** |
-| 代码规模 | `src` 59,534 行 + `tests` 22,548 行 = **82,082 行**（C# + AXAML，不含 bin/obj） |
-| 工程规模 | 12 个源码项目 + 1 个测试项目（103 个测试文件、566 个 `[TestMethod]`） |
+| 默认测试 | 543 通过 + 29 跳过 = **572**（跳过项为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | 571 通过 + 1 跳过（Windows DPAPI）= **572** |
+| 代码规模 | `src` 59,694 行 + `tests` 22,820 行 = **82,514 行**（C# + AXAML，不含 bin/obj） |
+| 工程规模 | 12 个源码项目 + 1 个测试项目（98 个测试源码文件、572 个 `[TestMethod]`） |
 | 界面与设置 | 12 个可见页面 + 1 个隐藏占位页「笔记」；100 项设置（23 共享 / 77 设备级）、12 个设置分类 |
 
 ## 快速开始
@@ -49,7 +49,7 @@ cd tools/e2esshd && go test ./...
 - **SSH 与终端**：主机管理、Tmds.Ssh 连接、known_hosts 主机密钥确认、多级跳板/代理/ProxyCommand、四类端口转发、自绘 VT/xterm 终端、多标签/分屏/工作区模板、Shell 集成、命令块、`.cast` 录制回放与会话日志。
 - **文件工作台**：SFTP/SCP 双栏文件面板、传输中心（并发/续传/文件夹/历史导出）、压缩解压、受限 sudo 提权，以及多标签内置编辑器（15 编码/查找替换/格式化/折叠/行号与当前行高亮/Markdown 预览/磁盘 diff/外部编辑）。
 - **安全、备份与同步**：AES-256-GCM + Argon2id 保险库、三平台系统密钥库、应用锁、密钥链/OTP/身份自动填充；`.attoybak` 加密备份；14 类记录级同步（WebDAV、S3、GitHub Gist、Gitee、Gitea/Forgejo、GitLab）。
-- **AI 与 MCP**：11 个 AI 服务商预设、7 个本机 CLI 适配器、内置 AI 助手与 20 个工具（审批门/风险分级/脱敏审计）；应用内 HTTP MCP、`mcp-serve`/`mcp-bridge` 与 15 个客户端配置预设。
+- **AI 与 MCP**：11 个 AI 服务商预设、7 个本机 CLI 适配器、内置 AI 助手与 20 个工具（审批门/风险分级/脱敏审计、服务商推理档位与思考过程展示、整条消息复制）；应用内 HTTP MCP、`mcp-serve`/`mcp-bridge` 与 15 个客户端配置预设。
 - **监控与互操作**：Linux SSH 资源监控与远程进程工具、9 个主机导入器与 SSH Config 同步、`attoy://`/`.xsh`/CLI、托盘/全局热键/单实例多窗口、GitHub Releases 更新检查、三平台自包含打包与 CI/Release 流程。
 
 ## 当前边界

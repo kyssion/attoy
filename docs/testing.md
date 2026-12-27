@@ -7,10 +7,10 @@
 | 项 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | **537 通过 + 29 跳过 = 566**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | **565 通过 + 1 跳过 = 566**（仅 Windows DPAPI 测试跳过；本轮已复验） |
-| 测试文件 | 103 个（不含 AssemblyInfo），566 个 `[TestMethod]` |
-| 代码规模 | `src` 59,534 行 + `tests` 22,548 行 = **82,082 行**（C# + AXAML，不含 bin/obj） |
+| 默认测试 | **543 通过 + 29 跳过 = 572**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | **571 通过 + 1 跳过 = 572**（仅 Windows DPAPI 测试跳过；本轮已复验） |
+| 测试文件 | 98 个（不含 AssemblyInfo），572 个 `[TestMethod]` |
+| 代码规模 | `src` 59,694 行 + `tests` 22,820 行 = **82,514 行**（C# + AXAML，不含 bin/obj） |
 | 源码项目 | 12 个（见 [architecture.md](architecture.md)） |
 
 默认跳过的 29 项 = 28 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
@@ -60,7 +60,7 @@ e2esshd 夹具由 `scripts/ssh-fixture.sh` 用 Go 构建并启动 5 个 loopback
 - `Storage/`、`Records/`：ConfigStore SQLite/并发/合并/墓碑/快照/JSON 补丁/HLC；
 - `Security/`：保险库、Argon2id、密钥库（含 Windows DPAPI 平台测试）；
 - `Mcp/`：MCP 协议、HTTP 服务、stdio、令牌、访问级别与审计；
-- `Ai/`：AI 客户端、工具、审批、附件、CLI 适配器、审计、联网工具；
+- `Ai/`：AI 客户端、推理档位与思考解析、工具、审批、附件、CLI 适配器、审计、联网工具；
 - `Remote/`：远程资源采样/进程命令解析；
 - `Import/`：主机导入器、SSH Config 双向同步；
 - `Hosts/`、`Local/`、`Platform/`、`Settings/`：主机/本地 PTY/数据目录/设置注册表。
