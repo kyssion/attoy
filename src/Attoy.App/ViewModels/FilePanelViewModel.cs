@@ -49,6 +49,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private bool _followTerminalDirectory;
     [ObservableProperty] private bool _terminalFollowsFilePanel;
     [ObservableProperty] private bool _downloadArchiveByServerDate;
+    [ObservableProperty] private string _downloadDirectory = string.Empty;
     [ObservableProperty] private bool _compressFolders;
     [ObservableProperty] private bool _preserveTimes = true;
     [ObservableProperty] private string _remoteServerAddress = string.Empty;
@@ -147,6 +148,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             FollowTerminalDirectory = FollowTerminalDirectory,
             TerminalFollowsFilePanel = TerminalFollowsFilePanel,
             DownloadArchiveByServerDate = DownloadArchiveByServerDate,
+            DownloadDirectory = DownloadDirectory,
             CompressFolders = CompressFolders,
             PreserveTimes = PreserveTimes,
             ShowLocal = ShowLocal,
@@ -551,7 +553,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         }
         try
         {
-            var downloadBase = DownloadArchivePlanner.Plan(LocalBrowser.CurrentPath, RemoteServerAddress, DateTime.Now, DownloadArchiveByServerDate);
+            var downloadBase = ResolveDownloadBasePath();
             if (!string.Equals(downloadBase, LocalBrowser.CurrentPath, StringComparison.Ordinal))
             {
                 try { Directory.CreateDirectory(downloadBase); } catch (Exception) { }
@@ -593,6 +595,57 @@ public sealed partial class FilePanelViewModel : ObservableObject
         catch (Exception ex)
         {
             StatusMessage = "下载失败：" + ex.Message;
+        }
+    }
+
+    private string ResolveDownloadBasePath()
+    {
+        var configured = (DownloadDirectory ?? string.Empty).Trim();
+        var basePath = configured.Length > 0
+            ? LocalBrowser.Backend.Normalize(configured)
+            : LocalBrowser.CurrentPath;
+        return DownloadArchivePlanner.Plan(basePath, RemoteServerAddress, DateTime.Now, DownloadArchiveByServerDate);
+    }
+
+    public async Task<bool> DownloadSelectedAsAsync(string localPath, CancellationToken cancellationToken = default)
+    {
+        if (!HasRemote || RemoteBrowser is not { } remote)
+        {
+            StatusMessage = "请先连接 SSH 会话后再下载。";
+            return false;
+        }
+        var selected = remote.GetSelectedEntries();
+        if (selected.Count != 1 || selected[0].IsDirectory)
+        {
+            StatusMessage = "另存为仅支持选择单个远程文件；文件夹或多个文件请使用“下载选中”。";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(localPath))
+        {
+            StatusMessage = "另存为目标路径不能为空。";
+            return false;
+        }
+        try
+        {
+            var normalized = LocalBrowser.Backend.Normalize(localPath);
+            if (Directory.Exists(normalized))
+            {
+                StatusMessage = "另存为目标不能是目录：" + normalized;
+                return false;
+            }
+            var parent = Path.GetDirectoryName(normalized);
+            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+            var entry = selected[0];
+            TransferQueue.Enqueue(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
+                entry.Entry.FullPath, normalized, entry.Entry.Size, TransferConflictPolicy.Replace);
+            StatusMessage = $"已加入另存为下载任务：{entry.Name} → {normalized}";
+            await Task.CompletedTask;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "另存为失败：" + ex.Message;
+            return false;
         }
     }
 

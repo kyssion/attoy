@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Attoy.App.ViewModels;
 
 namespace Attoy.App.Views;
@@ -9,6 +10,35 @@ public partial class FilePanelView : UserControl
     public FilePanelView()
     {
         InitializeComponent();
+    }
+
+    private async void OnSaveAs(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not FilePanelViewModel panel) return;
+        if (!panel.HasRemote || panel.RemoteBrowser is not { } remote)
+        {
+            panel.StatusMessage = "请先连接 SSH 会话后再另存为。";
+            return;
+        }
+        var selected = remote.GetSelectedEntries();
+        if (selected.Count != 1 || selected[0].IsDirectory)
+        {
+            panel.StatusMessage = "另存为仅支持选择单个远程文件；文件夹或多个文件请使用“下载选中”。";
+            return;
+        }
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var item = selected[0];
+        var extension = Path.GetExtension(item.Name).TrimStart('.');
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "另存为",
+            SuggestedFileName = item.Name,
+            DefaultExtension = string.IsNullOrEmpty(extension) ? null : extension,
+            ShowOverwritePrompt = true,
+        });
+        var path = file?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path)) await panel.DownloadSelectedAsAsync(path);
     }
 
     private void OnCancelTransfer(object? sender, RoutedEventArgs e)

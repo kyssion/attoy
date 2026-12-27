@@ -56,6 +56,7 @@ public sealed partial class TransferItem : ObservableObject
     internal FolderTransferScanResult? FolderScan { get; init; }
     internal IRemoteCommandExecutor? RemoteExecutor { get; init; }
     internal bool CompressFolder { get; init; }
+    public TransferConflictPolicy? ConflictPolicyOverride { get; init; }
 
     public double Progress => TotalBytes > 0
         ? Math.Clamp((double)TransferredBytes / TotalBytes, 0, 1)
@@ -199,7 +200,8 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         IFileBackend targetBackend,
         string sourcePath,
         string targetPath,
-        long totalBytes)
+        long totalBytes,
+        TransferConflictPolicy? conflictPolicy = null)
     {
         var name = sourcePath.Replace('\\', '/');
         var slash = name.LastIndexOf('/');
@@ -213,6 +215,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             TotalBytes = totalBytes,
             SourceBackend = sourceBackend,
             TargetBackend = targetBackend,
+            ConflictPolicyOverride = conflictPolicy,
         };
         return AddAndStart(item);
     }
@@ -224,7 +227,8 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         FolderTransferScanResult scan,
         string targetPath,
         IRemoteCommandExecutor? remoteExecutor = null,
-        bool compressFolder = false)
+        bool compressFolder = false,
+        TransferConflictPolicy? conflictPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(scan);
         var item = new TransferItem
@@ -241,6 +245,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             FolderScan = scan,
             RemoteExecutor = remoteExecutor,
             CompressFolder = compressFolder && direction == TransferDirection.Upload && remoteExecutor is not null,
+            ConflictPolicyOverride = conflictPolicy,
         };
         return AddAndStart(item);
     }
@@ -686,8 +691,9 @@ public sealed partial class TransferQueueViewModel : ObservableObject
     {
         var targetPath = item.TargetPath;
         if (!await target.ExistsAsync(targetPath, token)) return targetPath;
-        if (ConflictPolicy == TransferConflictPolicy.Skip) return null;
-        if (ConflictPolicy == TransferConflictPolicy.Replace) return targetPath;
+        var policy = item.ConflictPolicyOverride ?? ConflictPolicy;
+        if (policy == TransferConflictPolicy.Skip) return null;
+        if (policy == TransferConflictPolicy.Replace) return targetPath;
         var parent = target.Parent(targetPath);
         var name = targetPath.Replace('\\', '/');
         var slash = name.LastIndexOf('/');

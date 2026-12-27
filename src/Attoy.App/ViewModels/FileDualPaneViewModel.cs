@@ -34,6 +34,7 @@ public sealed partial class FileDualPaneViewModel : ObservableObject
             tab.FollowTerminalDirectory = current.FollowTerminalDirectory;
             tab.TerminalFollowsFilePanel = current.TerminalFollowsFilePanel;
             tab.DownloadArchiveByServerDate = current.DownloadArchiveByServerDate;
+            tab.DownloadDirectory = current.DownloadDirectory;
             tab.PreserveTimes = current.PreserveTimes;
         }
         _ = tab.InitializeAsync();

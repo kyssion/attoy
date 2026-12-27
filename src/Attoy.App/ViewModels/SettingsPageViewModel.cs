@@ -290,6 +290,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _sftpCompressFolders = settings.GetBool("sftp_compress_folders");
         _sftpTerminalFollow = settings.GetBool("sftp_terminal_follow");
         _sftpDownloadArchive = settings.GetBool("sftp_download_archive");
+        _sftpDownloadDirectory = settings.GetString("sftp_download_directory");
         _localOnlyMode = settings.GetBool("local_only_mode");
         _knownHostsAcceptNew = settings.GetBool("known_hosts_accept_new");
         _shellIntegration = settings.GetBool("shell_integration");
@@ -496,6 +497,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _sftpCompressFolders;
     [ObservableProperty] private bool _sftpTerminalFollow;
     [ObservableProperty] private bool _sftpDownloadArchive;
+    [ObservableProperty] private string _sftpDownloadDirectory = string.Empty;
     [ObservableProperty] private bool _localOnlyMode;
     public ObservableCollection<string> VaultEntries { get; } = [];
     [ObservableProperty] private string _vaultEntrySearch = string.Empty;
@@ -689,7 +691,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink", "terminal_intense_bold",
             "terminal_background_opacity", "terminal_background_image", "local_shell_path", "local_shell_args", "local_shell_env"],
         "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile", "known_hosts_accept_new"],
-        "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_download_archive", "sftp_panel_width", "sftp_auto_open", "sftp_conflict_policy"],
+        "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_download_archive", "sftp_download_directory", "sftp_panel_width", "sftp_auto_open", "sftp_conflict_policy"],
         "updates" => ["update_channel", "update_auto_check"],
         _ => [],
     };
@@ -1062,6 +1064,19 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SaveSetting("sftp_download_archive", value, value ? "下载将按服务器地址和日期归档。" : "下载将保存到当前本地目录。");
     }
 
+    partial void OnSftpDownloadDirectoryChanged(string value)
+    {
+        if (_loading) return;
+        var trimmed = (value ?? string.Empty).Trim();
+        if (trimmed.Length > 1024)
+        {
+            StatusMessage = "固定下载目录过长（最多 1024 字符）。";
+            return;
+        }
+        SaveSetting("sftp_download_directory", trimmed,
+            trimmed.Length == 0 ? "已清空固定下载目录，下载将保存到本地文件面板当前目录。" : "已保存固定下载目录：" + trimmed);
+    }
+
     partial void OnKnownHostsAcceptNewChanged(bool value)
     {
         if (_loading) return;
@@ -1250,6 +1265,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SftpCompressFolders = _settings.GetBool("sftp_compress_folders");
         SftpTerminalFollow = _settings.GetBool("sftp_terminal_follow");
         SftpDownloadArchive = _settings.GetBool("sftp_download_archive");
+        SftpDownloadDirectory = _settings.GetString("sftp_download_directory");
         LocalOnlyMode = _settings.GetBool("local_only_mode");
         KnownHostsAcceptNew = _settings.GetBool("known_hosts_accept_new");
         ShellIntegration = _settings.GetBool("shell_integration");

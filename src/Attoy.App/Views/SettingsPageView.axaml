@@ -374,6 +374,12 @@
             <CheckBox Content="文件面板跟随终端当前目录" IsChecked="{Binding SftpTerminalFollow, Mode=TwoWay}" />
             <CheckBox Content="终端跟随文件面板目录（仅在空闲提示符下发送 cd）" IsChecked="{Binding TerminalFollowFilePanel, Mode=TwoWay}" />
             <CheckBox Content="下载按服务器地址和本地日期归档（当前本地目录/服务器/yyyy-MM-dd）" IsChecked="{Binding SftpDownloadArchive, Mode=TwoWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="固定下载目录" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="340" Text="{Binding SftpDownloadDirectory, Mode=TwoWay}"
+                       PlaceholderText="留空使用本地文件面板当前目录" />
+              <Button Content="选择…" Click="OnPickDownloadDirectoryClick" Padding="8,3" />
+            </StackPanel>
           </StackPanel>
         </Border>
 

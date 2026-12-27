@@ -366,6 +366,11 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "sftp_download_directory", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Fixed local download directory (empty uses current local file panel folder)",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "known_hosts_accept_new", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
             Description = "Automatically trust unknown host keys (changed/revoked keys still prompt)",
         });

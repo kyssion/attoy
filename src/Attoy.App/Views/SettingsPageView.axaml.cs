@@ -32,6 +32,20 @@ public partial class SettingsPageView : UserControl
         if (DataContext is SettingsPageViewModel vm) vm.RefreshVaultEntries();
     }
 
+    private async void OnPickDownloadDirectoryClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "选择固定下载目录",
+            AllowMultiple = false,
+        });
+        var path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrEmpty(path)) vm.SftpDownloadDirectory = path;
+    }
+
     private async void OnImportTriggersClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
