@@ -24,6 +24,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private bool _syncingEncoding;
     private int _findCursor;
     private readonly List<EditorFoldRange> _foldedRanges = [];
+    private string _indentUnit = "    ";
     private bool _suppressDisplaySync;
     private ExternalEditorSession? _externalSession;
     private CancellationTokenSource? _externalCts;
@@ -73,11 +74,16 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public string TabTitle => FileName + (IsDirty ? " *" : string.Empty);
     public bool IsMarkdown => Path.GetExtension(FileName).ToLowerInvariant() is ".md" or ".markdown";
     public bool IsJson => Path.GetExtension(FileName).ToLowerInvariant() is ".json" or ".jsonc";
+    public bool IsXml => Path.GetExtension(FileName).ToLowerInvariant() is
+        ".xml" or ".xaml" or ".svg" or ".csproj" or ".props" or ".targets" or ".resx" or
+        ".plist" or ".xsl" or ".xslt" or ".xhtml" or ".rss" or ".atom";
     public bool IsBraceFormattable => Path.GetExtension(FileName).ToLowerInvariant() is
         ".cs" or ".c" or ".h" or ".cc" or ".cpp" or ".hpp" or ".java" or
         ".js" or ".jsx" or ".ts" or ".tsx" or ".go" or ".rs" or ".kt" or ".kts" or
         ".swift" or ".scala" or ".dart" or ".css" or ".scss" or ".less" or ".php" or ".m" or ".mm" or ".groovy";
-    public bool IsFormattable => IsJson || IsBraceFormattable;
+    public bool IsFormattable => IsJson || IsXml || IsBraceFormattable;
+    public string IndentUnit => _indentUnit;
+    public string IndentStyleLabel => _indentUnit == "\t" ? "Tab" : $"{_indentUnit.Length} 空格";
     partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(TabTitle));
     partial void OnIsReadOnlyChanged(bool value) => OnPropertyChanged(nameof(IsEditorReadOnly));
     public Avalonia.Media.TextWrapping TextWrappingMode => WordWrap
@@ -278,6 +284,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
             EncodingName = detected.EncodingName;
             NewLineLabel = detected.NewLine == "\r\n" ? "CRLF" : detected.NewLine == "\r" ? "CR" : "LF";
             _savedText = text;
+            _indentUnit = EditorTextOperations.DetectIndentUnit(text);
+            OnPropertyChanged(nameof(IndentUnit));
+            OnPropertyChanged(nameof(IndentStyleLabel));
             Text = text;
             IsDirty = false;
             HasConflict = false;
@@ -364,6 +373,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
                 }
                 var decoded = TextFileCodec.DecodeText(bytes, _detected);
                 _savedText = decoded;
+                _indentUnit = EditorTextOperations.DetectIndentUnit(decoded);
+                OnPropertyChanged(nameof(IndentUnit));
+                OnPropertyChanged(nameof(IndentStyleLabel));
                 Text = decoded;
                 IsReadOnly = false;
                 IsDirty = false;
@@ -596,7 +608,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         if (IsEditorReadOnly) return;
         var start = SelectionEnd > SelectionStart ? SelectionStart : CaretIndex;
         var end = SelectionEnd > SelectionStart ? SelectionEnd : CaretIndex;
-        ApplyLineChange(EditorTextOperations.IndentSelection(Text, start, end, 4, outdent),
+        ApplyLineChange(EditorTextOperations.IndentSelection(Text, start, end, 4, outdent, _indentUnit),
             outdent ? "已减少缩进。" : "已增加缩进。");
     }
 
@@ -613,7 +625,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
             end = CaretIndex;
         }
         ApplyLineChange(EditorTextOperations.InsertNewLineWithIndent(
-            Text, start, end, 4, _detected.NewLine, IsJson), string.Empty);
+            Text, start, end, 4, _detected.NewLine, IsJson, _indentUnit), string.Empty);
         return true;
     }
 
@@ -690,6 +702,11 @@ public sealed partial class FileEditorViewModel : ObservableObject
             FormatJsonCore();
             return;
         }
+        if (IsXml)
+        {
+            FormatXmlCore();
+            return;
+        }
         if (!IsBraceFormattable)
         {
             ErrorMessage = "当前文件类型不支持格式化。";
@@ -728,6 +745,24 @@ public sealed partial class FileEditorViewModel : ObservableObject
         Text = formatted;
         _findCursor = 0;
         StatusMessage = "已格式化 JSON。";
+    }
+
+    private void FormatXmlCore()
+    {
+        if (IsReadOnly)
+        {
+            ErrorMessage = "当前文件为只读，无法格式化。";
+            return;
+        }
+        if (!EditorTextOperations.TryFormatXml(Text, out var formatted, out var error))
+        {
+            ErrorMessage = error;
+            return;
+        }
+        ErrorMessage = string.Empty;
+        Text = formatted;
+        _findCursor = 0;
+        StatusMessage = "已格式化 XML。";
     }
 
     [RelayCommand]

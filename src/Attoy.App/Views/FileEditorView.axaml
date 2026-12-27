@@ -35,7 +35,7 @@
           <Button Content="MD 预览" Click="OnMarkdownPreview" IsVisible="{Binding IsMarkdown}" FontSize="11" Padding="7,2"
                   ToolTip.Tip="打开 Markdown 源码 / 渲染预览分栏窗口" />
           <Button Content="格式化" Command="{Binding FormatDocumentCommand}" IsVisible="{Binding IsFormattable}" FontSize="11" Padding="7,2"
-                  ToolTip.Tip="格式化：JSON 完整格式化；C/C#/JS/TS/Go/Rust 等按花括号层级规范缩进" />
+                  ToolTip.Tip="格式化：JSON 完整格式化；XML 保留注释/命名空间/实体/CDATA/xml:space；C/C#/JS/TS/Go/Rust 等按花括号层级规范缩进" />
           <Button Content="折叠" Command="{Binding ToggleFoldCommand}" FontSize="11" Padding="7,2"
                   ToolTip.Tip="折叠/展开光标所在的花括号代码块（折叠时只读，展开后可继续编辑）" />
           <Button Content="全部折叠" Command="{Binding FoldAllCommand}" IsEnabled="{Binding !HasFolds}" FontSize="11" Padding="7,2"

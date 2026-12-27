@@ -164,8 +164,9 @@ public sealed class S34EditorSmartEditingTests
         vm.Text = "  \"a\":";
         vm.UpdateCaret(6, 6, 6);
         Assert.IsTrue(vm.InsertNewLineWithAutoIndent());
-        Assert.AreEqual("  \"a\":\r\n      ", vm.Text);
-        Assert.AreEqual(14, vm.CaretIndex);
+        // The loaded file uses 2-space indentation, so the new line keeps that unit (base 2 + inner 2).
+        Assert.AreEqual("  \"a\":\r\n    ", vm.Text);
+        Assert.AreEqual(12, vm.CaretIndex);
         Assert.IsTrue(vm.IsDirty);
         Assert.AreEqual(string.Empty, vm.StatusMessage);
     }

@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml;
 
 namespace Attoy.App.Services;
 
@@ -110,9 +112,49 @@ public static class EditorTextOperations
         return new EditorTextChange(text, Math.Clamp(caretIndex, 0, text.Length));
     }
 
-    public static EditorTextChange IndentSelection(string text, int selectionStart, int selectionEnd, int indentSize = 4, bool outdent = false)
+    /// <summary>Infers the file's indentation unit (a tab or 1–8 spaces); defaults to four spaces.</summary>
+    public static string DetectIndentUnit(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "    ";
+        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var tabLines = 0;
+        var spaceCounts = new Dictionary<int, int>();
+        var spaceLines = 0;
+        foreach (var rawLine in normalized.Split('\n'))
+        {
+            if (rawLine.Length == 0) continue;
+            if (rawLine[0] == '\t')
+            {
+                tabLines++;
+                continue;
+            }
+            if (rawLine[0] != ' ') continue;
+            var spaces = 0;
+            while (spaces < rawLine.Length && rawLine[spaces] == ' ') spaces++;
+            if (spaces >= rawLine.Length) continue; // whitespace-only line
+            if (rawLine[spaces] == '\t')
+            {
+                tabLines++;
+                continue;
+            }
+            spaceLines++;
+            spaceCounts[spaces] = spaceCounts.TryGetValue(spaces, out var count) ? count + 1 : 1;
+        }
+        if (tabLines > 0 && tabLines >= spaceLines) return "\t";
+        if (spaceCounts.Count == 0) return "    ";
+        var width = spaceCounts
+            .OrderByDescending(pair => pair.Value)
+            .ThenBy(pair => pair.Key)
+            .First().Key;
+        return new string(' ', Math.Clamp(width, 1, 8));
+    }
+
+    public static EditorTextChange IndentSelection(
+        string text, int selectionStart, int selectionEnd, int indentSize = 4, bool outdent = false,
+        string? indentUnit = null)
     {
         indentSize = Math.Clamp(indentSize, 1, 16);
+        var unit = string.IsNullOrEmpty(indentUnit) ? new string(' ', indentSize) : indentUnit;
         var startPos = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, text.Length);
         var endPos = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, text.Length);
         if (startPos == endPos)
@@ -121,14 +163,19 @@ public static class EditorTextOperations
             var line = lines[LineIndexAt(lines, startPos)];
             if (!outdent)
             {
-                var updated = text.Insert(startPos, new string(' ', indentSize));
-                var caret = startPos + indentSize;
+                var updated = text.Insert(startPos, unit);
+                var caret = startPos + unit.Length;
                 return new EditorTextChange(updated, caret, caret, caret);
             }
             var lineStart = line.Start;
+            if (unit == "\t" && startPos > lineStart && text[startPos - 1] == '\t')
+            {
+                var tabRemoved = text.Remove(startPos - 1, 1);
+                return new EditorTextChange(tabRemoved, startPos - 1, startPos - 1, startPos - 1);
+            }
             var removeStart = startPos;
             while (removeStart > lineStart && startPos - removeStart < indentSize &&
-                   (text[removeStart - 1] == ' ' || (text[removeStart - 1] == '\t' && removeStart - 1 == lineStart)))
+                   (text[removeStart - 1] == ' ' || unit != "\t" && text[removeStart - 1] == '\t'))
                 removeStart--;
             if (removeStart == startPos) return new EditorTextChange(text, startPos, startPos, startPos);
             var removed = text.Remove(removeStart, startPos - removeStart);
@@ -140,7 +187,7 @@ public static class EditorTextOperations
             ? LineIndexAt(allLines, endPos - 1)
             : LineIndexAt(allLines, endPos);
         if (last < first) last = first;
-        var builder = new StringBuilder(text.Length + (last - first + 1) * indentSize);
+        var builder = new StringBuilder(text.Length + (last - first + 1) * Math.Max(unit.Length, indentSize));
         var cursor = 0;
         var newSelectionStart = -1;
         var newSelectionEnd = -1;
@@ -152,11 +199,11 @@ public static class EditorTextOperations
             var content = text[line.Start..line.End];
             if (i >= first && i <= last)
             {
-                var updated = outdent ? RemoveIndent(content, indentSize) : new string(' ', indentSize) + content;
+                var updated = outdent ? RemoveIndent(content, indentSize, unit) : unit + content;
                 if (i == first)
                 {
                     newSelectionStart = builder.Length + (outdent ? Math.Min(indentSize, content.Length - updated.Length) : 0);
-                    if (startPos == endPos) newSelectionStart = builder.Length + (outdent ? content.Length - updated.Length : indentSize);
+                    if (startPos == endPos) newSelectionStart = builder.Length + (outdent ? content.Length - updated.Length : unit.Length);
                 }
                 builder.Append(updated);
                 if (i == last)
@@ -164,7 +211,7 @@ public static class EditorTextOperations
                     newSelectionEnd = builder.Length;
                     if (startPos == endPos) newSelectionEnd = newSelectionStart;
                 }
-                if (i == first) newCaret = builder.Length - updated.Length + (outdent ? 0 : indentSize);
+                if (i == first) newCaret = builder.Length - updated.Length + (outdent ? 0 : unit.Length);
             }
             else
             {
@@ -181,8 +228,10 @@ public static class EditorTextOperations
         return new EditorTextChange(result, newCaret, newSelectionStart, newSelectionEnd);
     }
 
-    private static string RemoveIndent(string content, int indentSize)
+    private static string RemoveIndent(string content, int indentSize, string? unit = null)
     {
+        if (!string.IsNullOrEmpty(unit) && content.StartsWith(unit, StringComparison.Ordinal))
+            return content[unit.Length..];
         var removed = 0;
         var i = 0;
         while (i < content.Length && removed < indentSize && content[i] == ' ')
@@ -286,9 +335,10 @@ public static class EditorTextOperations
 
     public static EditorTextChange InsertNewLineWithIndent(
         string text, int selectionStart, int selectionEnd, int indentSize = 4,
-        string? newLine = null, bool indentAfterColon = false)
+        string? newLine = null, bool indentAfterColon = false, string? indentUnit = null)
     {
         indentSize = Math.Clamp(indentSize, 1, 16);
+        var unit = string.IsNullOrEmpty(indentUnit) ? new string(' ', indentSize) : indentUnit;
         var startPos = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, text.Length);
         var endPos = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, text.Length);
         var separator = string.IsNullOrEmpty(newLine) ? DetectNewLine(text) : newLine;
@@ -301,7 +351,7 @@ public static class EditorTextOperations
         var before = text.Substring(lineBounds.Start, startPos - lineBounds.Start).TrimEnd(' ', '\t');
         var lastChar = before.Length > 0 ? before[^1] : '\0';
         var opensBlock = lastChar is '(' or '[' or '{' || (indentAfterColon && lastChar == ':');
-        var innerIndent = opensBlock ? baseIndent + new string(' ', indentSize) : baseIndent;
+        var innerIndent = opensBlock ? baseIndent + unit : baseIndent;
 
         var endBounds = GetLineBounds(text, endPos);
         var sameLine = endBounds.LineNumber == lineBounds.LineNumber;
@@ -494,6 +544,257 @@ public static class EditorTextOperations
             error = "JSON 解析失败：" + ex.Message;
             return false;
         }
+    }
+
+    private enum XmlTokenKind { Start, SelfClosing, End, Comment, CData, Declaration, ProcessingInstruction, Doctype, Text }
+
+    private readonly record struct XmlToken(XmlTokenKind Kind, int Start, int End);
+
+    private sealed class XmlFrame
+    {
+        public int SourcePosition { get; init; }
+        public int OutputPosition { get; init; }
+        public bool Preserve { get; set; }
+    }
+
+    private static readonly Regex XmlSpacePreserveRegex =
+        new(@"\bxml:space\s*=\s*(?:""preserve""|'preserve')", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Formats XML with stable 2-space indentation while preserving comments, namespaces,
+    /// CDATA, entity spelling, attribute quoting, blank lines and mixed/xml:space="preserve" content.
+    /// </summary>
+    public static bool TryFormatXml(string text, out string formatted, out string error, int indentWidth = 2)
+    {
+        formatted = text;
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            error = "XML 内容为空。";
+            return false;
+        }
+        var newLine = DetectNewLine(text);
+        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        try
+        {
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Parse,
+                XmlResolver = null,
+                IgnoreComments = false,
+                IgnoreWhitespace = false,
+                IgnoreProcessingInstructions = false,
+                CheckCharacters = true,
+            };
+            using var reader = XmlReader.Create(new StringReader(normalized), settings);
+            while (reader.Read()) { }
+        }
+        catch (XmlException ex)
+        {
+            error = $"XML 解析失败（第 {ex.LineNumber} 行第 {ex.LinePosition} 列）：{ex.Message}";
+            return false;
+        }
+        var tokens = TokenizeXml(normalized, out var tokenizeError);
+        if (tokenizeError is not null)
+        {
+            error = "XML 解析失败：" + tokenizeError;
+            return false;
+        }
+        var indent = new string(' ', Math.Clamp(indentWidth, 1, 16));
+        var builder = new StringBuilder(normalized.Length + 64);
+        var stack = new Stack<XmlFrame>();
+        var rootSeen = false;
+        var blankLines = 0;
+        foreach (var token in tokens)
+        {
+            var raw = normalized[token.Start..token.End];
+            if (token.Kind is XmlTokenKind.Text or XmlTokenKind.CData)
+            {
+                if (string.IsNullOrWhiteSpace(raw))
+                {
+                    blankLines = Math.Max(0, raw.Count(ch => ch == '\n') - 1);
+                    continue;
+                }
+                if (stack.Count == 0)
+                {
+                    error = "XML 解析失败：根元素之外存在文本内容。";
+                    return false;
+                }
+                stack.Peek().Preserve = true;
+                continue;
+            }
+            if (token.Kind == XmlTokenKind.End)
+            {
+                if (stack.Count == 0)
+                {
+                    error = "XML 解析失败：多余的结束标签。";
+                    return false;
+                }
+                var frame = stack.Pop();
+                if (frame.Preserve || frame.OutputPosition == builder.Length)
+                {
+                    builder.Length = frame.OutputPosition;
+                    builder.Append(normalized, frame.SourcePosition, token.End - frame.SourcePosition);
+                    blankLines = 0;
+                    continue;
+                }
+            }
+            if (blankLines > 0)
+            {
+                builder.Append('\n', blankLines);
+                blankLines = 0;
+            }
+            if (builder.Length > 0)
+            {
+                builder.Append('\n');
+                for (var d = 0; d < stack.Count; d++) builder.Append(indent);
+            }
+            builder.Append(raw);
+            if (token.Kind == XmlTokenKind.Start)
+            {
+                if (stack.Count == 0)
+                {
+                    if (rootSeen)
+                    {
+                        error = "XML 解析失败：存在多个根元素。";
+                        return false;
+                    }
+                    rootSeen = true;
+                }
+                if (stack.Count >= 256)
+                {
+                    error = "XML 解析失败：嵌套层级过深，无法格式化。";
+                    return false;
+                }
+                stack.Push(new XmlFrame
+                {
+                    SourcePosition = token.End,
+                    OutputPosition = builder.Length,
+                    Preserve = XmlSpacePreserveRegex.IsMatch(raw),
+                });
+            }
+            else if (token.Kind == XmlTokenKind.SelfClosing && stack.Count == 0)
+            {
+                if (rootSeen)
+                {
+                    error = "XML 解析失败：存在多个根元素。";
+                    return false;
+                }
+                rootSeen = true;
+            }
+        }
+        if (stack.Count > 0)
+        {
+            error = "XML 解析失败：存在未闭合的元素。";
+            return false;
+        }
+        if (!rootSeen)
+        {
+            error = "XML 解析失败：缺少根元素。";
+            return false;
+        }
+        builder.Append('\n');
+        var result = builder.ToString();
+        if (newLine != "\n") result = result.Replace("\n", newLine);
+        formatted = result;
+        return true;
+    }
+
+    private static List<XmlToken> TokenizeXml(string text, out string? error)
+    {
+        error = null;
+        var tokens = new List<XmlToken>();
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (text[i] != '<')
+            {
+                var next = text.IndexOf('<', i);
+                if (next < 0) next = text.Length;
+                tokens.Add(new XmlToken(XmlTokenKind.Text, i, next));
+                i = next;
+                continue;
+            }
+            if (text.AsSpan(i).StartsWith("<!--"))
+            {
+                var end = text.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                if (end < 0) { error = "注释未闭合。"; return tokens; }
+                tokens.Add(new XmlToken(XmlTokenKind.Comment, i, end + 3));
+                i = end + 3;
+                continue;
+            }
+            if (text.AsSpan(i).StartsWith("<![CDATA["))
+            {
+                var end = text.IndexOf("]]>", i + 9, StringComparison.Ordinal);
+                if (end < 0) { error = "CDATA 未闭合。"; return tokens; }
+                tokens.Add(new XmlToken(XmlTokenKind.CData, i, end + 3));
+                i = end + 3;
+                continue;
+            }
+            if (text.AsSpan(i).StartsWith("<?"))
+            {
+                var end = text.IndexOf("?>", i + 2, StringComparison.Ordinal);
+                if (end < 0) { error = "处理指令未闭合。"; return tokens; }
+                var afterPrefix = i + 2;
+                var isDeclaration = text.AsSpan(afterPrefix).StartsWith("xml") &&
+                    afterPrefix + 3 < text.Length && char.IsWhiteSpace(text[afterPrefix + 3]);
+                tokens.Add(new XmlToken(isDeclaration ? XmlTokenKind.Declaration : XmlTokenKind.ProcessingInstruction, i, end + 2));
+                i = end + 2;
+                continue;
+            }
+            if (text.AsSpan(i).StartsWith("</"))
+            {
+                var end = text.IndexOf('>', i + 2);
+                if (end < 0) { error = "结束标签未闭合。"; return tokens; }
+                tokens.Add(new XmlToken(XmlTokenKind.End, i, end + 1));
+                i = end + 1;
+                continue;
+            }
+            if (text.AsSpan(i).StartsWith("<!"))
+            {
+                var j = i + 2;
+                var quote = '\0';
+                var bracketDepth = 0;
+                while (j < text.Length)
+                {
+                    var ch = text[j];
+                    if (quote != '\0')
+                    {
+                        if (ch == quote) quote = '\0';
+                    }
+                    else if (ch is '"' or '\'') quote = ch;
+                    else if (ch == '[') bracketDepth++;
+                    else if (ch == ']' && bracketDepth > 0) bracketDepth--;
+                    else if (ch == '>' && bracketDepth == 0) break;
+                    j++;
+                }
+                if (j >= text.Length) { error = "声明未闭合。"; return tokens; }
+                tokens.Add(new XmlToken(XmlTokenKind.Doctype, i, j + 1));
+                i = j + 1;
+                continue;
+            }
+            // Start or self-closing tag; scan until '>' outside quotes.
+            var k = i + 1;
+            var attributeQuote = '\0';
+            while (k < text.Length)
+            {
+                var ch = text[k];
+                if (attributeQuote != '\0')
+                {
+                    if (ch == attributeQuote) attributeQuote = '\0';
+                }
+                else if (ch is '"' or '\'') attributeQuote = ch;
+                else if (ch == '>') break;
+                k++;
+            }
+            if (k >= text.Length) { error = "开始标签未闭合。"; return tokens; }
+            var lastMeaningful = k - 1;
+            while (lastMeaningful > i && char.IsWhiteSpace(text[lastMeaningful])) lastMeaningful--;
+            var selfClosing = lastMeaningful > i && text[lastMeaningful] == '/';
+            tokens.Add(new XmlToken(selfClosing ? XmlTokenKind.SelfClosing : XmlTokenKind.Start, i, k + 1));
+            i = k + 1;
+        }
+        return tokens;
     }
 
     /// <summary>
