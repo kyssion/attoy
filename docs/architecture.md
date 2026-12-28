@@ -8,7 +8,7 @@
 
 | 项目 | 当前行数（C#+AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 38,570 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批接线、MCP 宿主、平台集成、设置与状态编排 |
+| `src/Attoy.App` | 39,848 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批接线、MCP 宿主、平台集成、设置与状态编排 |
 | `src/Attoy.Core` | 4,501 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
 | `src/Attoy.Protocols.Ssh` | 2,807 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、转发、ProxyCommand、代理隧道、exec 通道、Shell 集成启动器、流量统计 |
 | `src/Attoy.Terminal` | 2,129 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区/配色方案、高亮与输入兼容性检查（含链接检测可关闭自动识别、保留 OSC 8） |
@@ -20,9 +20,9 @@
 | `src/Attoy.Remote` | 880 | 远程资源采样（固定脚本 + 有界解码）与远程进程固定命令/解析 |
 | `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、loopback-first HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
 | `src/Attoy.Protocols.Local` | 356 | 基于 Porta.Pty/ConPTY 的本地 Shell 会话、Shell 探测与本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 22,820 | MSTest 4 单元测试、VM 测试、Headless Avalonia 冒烟、性能回归、e2esshd 夹具集成测试 |
+| `tests/Attoy.Tests` | 23,093 | MSTest 4 单元测试、VM 测试、Headless Avalonia 冒烟、性能回归、e2esshd 夹具集成测试 |
 
-当前合计：`src` 59,694 行 + `tests` 22,820 行 = **82,514 行**（不含 `bin`/`obj`）。
+当前合计：`src` 60,972 行 + `tests` 23,093 行 = **84,065 行**（不含 `bin`/`obj`）。
 
 ## 2. 应用组装与 UI 结构
 
@@ -91,7 +91,7 @@
 - **文件操作**：统一 `IFileBackend`；新建文件/目录、重命名（`overwrite` 冲突语义，SFTP/SCP/本地一致）、普通删除/强制删除、权限/属主（Unix；SCP 不支持属主，Windows 本地不支持）、压缩/解压（本地 `System.Formats.Tar`/`ZipArchive`，远端固定命令）、属性/递归大小、文件名跨平台校验（非法字符/控制字符/Windows 保留名/255 上限/末尾空格点）。
 - **传输队列**：`TransferQueueViewModel` 并发槽、暂停/继续/取消/重试、原子 partial + 续传校验、文件夹递归聚合进度/限制（100,000 项、128 层）、tar.gz 压缩上传与远端解压回退、修改时间保留（`PreserveTimes`，本地/SFTP，失败追加状态）、任务级冲突策略覆盖；`TransferHistoryStore` 保存最多 500 条本地历史并支持 CSV/JSON 导出。
 - **sudo 后端**：`SudoFileBackend` 通过 `ISudoCommandExecutor` 运行固定 `sudo -S -p '' -- ...` 命令，密码只经 stdin 传入；支持列目录/读取下载/创建目录/新建空文件/删除/重命名；上传、归档、权限/属主等不支持。`FilePanelViewModel.EnableSudoAsync` 验证密码后替换远程浏览器，`DisableSudoAsync` 恢复原 SFTP/SCP 后端；密码只存在于当前后端对象内存。
-- **编辑器**：`FileEditorViewModel` 保存规范文本 `Text` 与折叠显示文本 `DisplayText`（折叠时只读，使用占位行）；`EditorTextOperations` 负责格式化/折叠/缩进检测等文本操作（支持 JSON、XML 与花括号语言，XML 保留注释/命名空间/实体/CDATA/`xml:space="preserve"`），`EditorWorkspaceViewModel`/`EditorWorkspaceWindow` 管理多标签与生命周期；`FileEditorView` 与 `EditorViewportMath` 实现虚拟化行号槽、当前行高亮（自动换行时隐藏）与折叠显示；加载后按文件检测 Tab/空格缩进用于 Tab 缩进与自动换行缩进；加载上限来自 `file_preview_limit_mb`（默认 20MB，0 不限制），本地保存保留 Unix 文件权限。编码、查找替换、Myers diff、外部编辑会话、Markdown/图片预览的完整行为见 [features.md](features.md)。
+- **编辑器**：`FileEditorViewModel` 保存规范文本 `Text` 与折叠显示文本 `DisplayText`（折叠时只读，使用占位行）；`EditorTextOperations` 负责格式化/折叠/缩进检测等文本操作（支持 JSON、XML 与花括号语言，XML 保留注释/命名空间/实体/CDATA/`xml:space="preserve"`），`EditorWorkspaceViewModel`/`EditorWorkspaceWindow` 管理多标签与生命周期；`FileEditorView` 与 `EditorViewportMath` 实现虚拟化行号槽、当前行高亮（自动换行时隐藏）与折叠显示；加载后按文件检测 Tab/空格缩进用于 Tab 缩进与自动换行缩进；加载上限来自 `file_preview_limit_mb`（默认 20MB，0 不限制），本地保存保留 Unix 文件权限。Markdown 预览由 `MarkdownParser`、`MarkdownHtmlSanitizer`、`MarkdownBlockText` 与 `CodeSyntaxHighlighter` 组成：支持行内/表格图片、受限安全 HTML 转换、围栏代码块词法高亮、可选中文本与复制全文、预览查找/高亮计数/下一个·上一个定位；编码、查找替换、Myers diff、外部编辑会话、图片预览的完整行为见 [features.md](features.md)。
 
 ## 8. AI 与 MCP
 

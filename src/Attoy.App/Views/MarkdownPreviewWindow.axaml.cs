@@ -3,19 +3,37 @@ using Attoy.App.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace Attoy.App.Views;
 
 public partial class MarkdownPreviewWindow : Window
 {
+    private static readonly IBrush LinkBrush = new SolidColorBrush(Color.Parse("#2563EB"));
+    private static readonly IBrush SearchMatchBrush = new SolidColorBrush(Color.Parse("#55FACC15"));
+    private static readonly IBrush CurrentSearchMatchBrush = new SolidColorBrush(Color.Parse("#CCF97316"));
+    private static readonly IBrush CodeCommentBrush = new SolidColorBrush(Color.Parse("#6B7280"));
+    private static readonly IBrush CodeStringBrush = new SolidColorBrush(Color.Parse("#B45309"));
+    private static readonly IBrush CodeKeywordBrush = new SolidColorBrush(Color.Parse("#7C3AED"));
+    private static readonly IBrush CodeNumberBrush = new SolidColorBrush(Color.Parse("#0F766E"));
+    private static readonly IBrush CodeTypeBrush = new SolidColorBrush(Color.Parse("#0369A1"));
+    private static readonly IBrush CodeTagBrush = new SolidColorBrush(Color.Parse("#BE123C"));
+    private static readonly IBrush CodeAttributeBrush = new SolidColorBrush(Color.Parse("#1D4ED8"));
+
     private MarkdownPreviewViewModel? _viewModel;
     private ScrollViewer? _sourceScroll;
     private bool _syncingScroll;
+    private string _searchQuery = string.Empty;
+    private bool _searchCaseSensitive;
+    private int _searchCurrentIndex;
+    private int _searchSerial;
+    private Control? _currentMatchTarget;
 
     public MarkdownPreviewWindow()
     {
@@ -31,6 +49,11 @@ public partial class MarkdownPreviewWindow : Window
         {
             if (_sourceScroll is not null) _sourceScroll.ScrollChanged -= OnSourceScrollChanged;
             PreviewScroll.ScrollChanged -= OnPreviewScrollChanged;
+            if (_viewModel is not null)
+            {
+                _viewModel.Rendered -= Render;
+                _viewModel.SearchChanged -= Render;
+            }
         };
     }
 
@@ -71,10 +94,15 @@ public partial class MarkdownPreviewWindow : Window
 
     private void AttachViewModel()
     {
-        if (_viewModel is not null) _viewModel.Rendered -= Render;
+        if (_viewModel is not null)
+        {
+            _viewModel.Rendered -= Render;
+            _viewModel.SearchChanged -= Render;
+        }
         _viewModel = DataContext as MarkdownPreviewViewModel;
         if (_viewModel is null) return;
         _viewModel.Rendered += Render;
+        _viewModel.SearchChanged += Render;
         Render();
     }
 
@@ -82,6 +110,11 @@ public partial class MarkdownPreviewWindow : Window
     {
         PreviewPanel.Children.Clear();
         if (_viewModel is null) return;
+        _searchQuery = (_viewModel.SearchQuery ?? string.Empty).Trim();
+        _searchCaseSensitive = _viewModel.SearchCaseSensitive;
+        _searchCurrentIndex = _viewModel.CurrentMatchIndex;
+        _searchSerial = 0;
+        _currentMatchTarget = null;
         if (!_viewModel.HasBlocks)
         {
             PreviewPanel.Children.Add(new TextBlock
@@ -97,13 +130,8 @@ public partial class MarkdownPreviewWindow : Window
             switch (block)
             {
                 case MarkdownHeading heading:
-                    PreviewPanel.Children.Add(new TextBlock
-                    {
-                        Text = heading.Text,
-                        FontSize = heading.Level switch { 1 => 24, 2 => 20, 3 => 17, _ => 15 },
-                        FontWeight = FontWeight.SemiBold,
-                        TextWrapping = TextWrapping.Wrap,
-                    });
+                    PreviewPanel.Children.Add(CreateInlineText(
+                        heading.Text, heading.Level switch { 1 => 24, 2 => 20, 3 => 17, _ => 15 }, bold: true));
                     break;
                 case MarkdownParagraph paragraph:
                     PreviewPanel.Children.Add(CreateInlineText(paragraph.Text, 14));
@@ -111,30 +139,14 @@ public partial class MarkdownPreviewWindow : Window
                 case MarkdownImage image:
                     PreviewPanel.Children.Add(CreateImageBlock(image));
                     break;
+                case MarkdownHtmlBlock html:
+                    PreviewPanel.Children.Add(CreateInlineText(html.Text, 14, preParsed: html.Inlines));
+                    break;
                 case MarkdownTable table:
                     PreviewPanel.Children.Add(CreateTable(table));
                     break;
                 case MarkdownCodeBlock code:
-                    var codeText = new TextBlock
-                    {
-                        Text = code.Code,
-                        FontFamily = new FontFamily("monospace"),
-                        FontSize = 12,
-                        TextWrapping = TextWrapping.NoWrap,
-                    };
-                    var codeBorder = new Border
-                    {
-                        Background = new SolidColorBrush(Color.Parse("#14808080")),
-                        CornerRadius = new CornerRadius(5),
-                        Padding = new Thickness(10, 8),
-                        Child = new ScrollViewer
-                        {
-                            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-                            Content = codeText,
-                        },
-                    };
-                    PreviewPanel.Children.Add(codeBorder);
+                    PreviewPanel.Children.Add(CreateCodeBlock(code));
                     break;
                 case MarkdownListItem item:
                     var row = new Grid
@@ -204,48 +216,188 @@ public partial class MarkdownPreviewWindow : Window
                     break;
             }
         }
+        if (_currentMatchTarget is { } target)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_currentMatchTarget, target) && target.IsAttachedToVisualTree())
+                    target.BringIntoView();
+            });
+        }
     }
 
-    private static TextBlock CreateInlineText(string text, double fontSize, double opacity = 1, bool bold = false)
+    private SelectableTextBlock CreateInlineText(
+        string text, double fontSize, double opacity = 1, bool bold = false, bool compactImages = false,
+        IReadOnlyList<MarkdownInline>? preParsed = null)
     {
-        var block = new TextBlock
+        var block = new SelectableTextBlock
         {
             FontSize = fontSize,
             TextWrapping = TextWrapping.Wrap,
             Opacity = opacity,
         };
-        foreach (var inline in MarkdownParser.ParseInlines(text))
+        var inlines = preParsed ?? MarkdownParser.ParseInlines(text);
+        foreach (var inline in inlines)
         {
-            var run = new Run(inline.Code ? inline.Text + " " : inline.Text)
-            {
-                FontWeight = inline.Bold || bold ? FontWeight.Bold : FontWeight.Normal,
-                FontStyle = inline.Italic ? FontStyle.Italic : FontStyle.Normal,
-            };
-            if (inline.Code) run.FontFamily = new FontFamily("monospace");
             if (!string.IsNullOrEmpty(inline.ImageUrl))
             {
-                run.Foreground = new SolidColorBrush(Color.Parse("#2563EB"));
-                run.TextDecorations = TextDecorations.Underline;
-                var label = string.IsNullOrEmpty(inline.Text) ? "图片" : "图片：" + inline.Text;
-                run.Text = label + " (" + inline.ImageUrl + ")";
+                block.Inlines!.Add(CreateInlineImage(inline.ImageUrl, inline.Text, compactImages ? 80 : 140));
+                continue;
             }
-            else if (!string.IsNullOrEmpty(inline.LinkUrl))
+            if (string.IsNullOrEmpty(inline.Text)) continue;
+            IBrush? foreground = null;
+            var underline = false;
+            if (!string.IsNullOrEmpty(inline.LinkUrl) || !string.IsNullOrEmpty(inline.FootnoteId))
             {
-                run.Foreground = new SolidColorBrush(Color.Parse("#2563EB"));
-                run.TextDecorations = TextDecorations.Underline;
-                if (!string.Equals(inline.Text, inline.LinkUrl, StringComparison.Ordinal))
-                    run.Text = inline.Text + " (" + inline.LinkUrl + ")";
+                foreground = LinkBrush;
+                underline = true;
             }
-            else if (!string.IsNullOrEmpty(inline.FootnoteId))
-            {
-                run.Foreground = new SolidColorBrush(Color.Parse("#2563EB"));
-                run.TextDecorations = TextDecorations.Underline;
-                run.Text = "[^" + inline.FootnoteId + "]";
-            }
-            block.Inlines!.Add(run);
+            AppendRun(block, inline.Text, inline.Bold || bold, inline.Italic, inline.Code, foreground, underline);
         }
         return block;
     }
+
+    private Control CreateInlineImage(string url, string alt, double maxHeight)
+    {
+        var container = new Border
+        {
+            Margin = new Thickness(2, 1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(alt) ? "图片…" : "图片：" + alt,
+                FontSize = 11,
+                Opacity = 0.65,
+                Foreground = LinkBrush,
+            },
+        };
+        _ = LoadInlineImageAsync(container, url, alt, maxHeight);
+        return container;
+    }
+
+    private async Task LoadInlineImageAsync(Border container, string url, string alt, double maxHeight)
+    {
+        var vm = _viewModel;
+        if (vm is null) return;
+        try
+        {
+            var data = await vm.LoadImageAsync(url);
+            if (!ReferenceEquals(_viewModel, vm)) return;
+            if (data is null)
+            {
+                container.Child = CreateInlineImageError(url, alt, "未配置图片加载器。");
+                return;
+            }
+            using var stream = new MemoryStream(data.Bytes);
+            var bitmap = new Bitmap(stream);
+            var image = new Image
+            {
+                Source = bitmap,
+                Stretch = Stretch.Uniform,
+                MaxHeight = maxHeight,
+                MaxWidth = 320,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            ToolTip.SetTip(image, string.IsNullOrWhiteSpace(alt) ? url : alt + " — " + url);
+            container.Child = image;
+        }
+        catch (Exception ex)
+        {
+            if (!ReferenceEquals(_viewModel, vm)) return;
+            container.Child = CreateInlineImageError(url, alt, ex.Message);
+        }
+    }
+
+    private static Control CreateInlineImageError(string url, string alt, string message) => new TextBlock
+    {
+        Text = $"无法加载图片：{(string.IsNullOrWhiteSpace(alt) ? url : alt)}（{message}）",
+        FontSize = 11,
+        Foreground = new SolidColorBrush(Color.Parse("#DC2626")),
+        TextWrapping = TextWrapping.Wrap,
+    };
+
+    private void AppendRun(
+        TextBlock block, string text, bool bold, bool italic, bool code,
+        IBrush? foreground = null, bool underline = false)
+    {
+        if (text.Length == 0) return;
+        if (_searchQuery.Length > 0)
+        {
+            var position = 0;
+            foreach (var index in MarkdownSearch.FindMatches(text, _searchQuery, _searchCaseSensitive))
+            {
+                if (index > position)
+                    AddRun(block, text[position..index], bold, italic, code, foreground, underline, background: null);
+                var current = _searchSerial == _searchCurrentIndex;
+                AddRun(block, text.Substring(index, _searchQuery.Length), bold, italic, code, foreground, underline,
+                    current ? CurrentSearchMatchBrush : SearchMatchBrush);
+                if (current) _currentMatchTarget ??= block;
+                _searchSerial++;
+                position = index + _searchQuery.Length;
+            }
+            if (position < text.Length)
+                AddRun(block, text[position..], bold, italic, code, foreground, underline, background: null);
+            return;
+        }
+        AddRun(block, text, bold, italic, code, foreground, underline, background: null);
+    }
+
+    private static void AddRun(
+        TextBlock block, string text, bool bold, bool italic, bool code,
+        IBrush? foreground, bool underline, IBrush? background)
+    {
+        var run = new Run(text)
+        {
+            FontWeight = bold ? FontWeight.Bold : FontWeight.Normal,
+            FontStyle = italic ? FontStyle.Italic : FontStyle.Normal,
+        };
+        if (code) run.FontFamily = new FontFamily("monospace");
+        if (foreground is not null) run.Foreground = foreground;
+        if (underline) run.TextDecorations = TextDecorations.Underline;
+        if (background is not null) run.Background = background;
+        block.Inlines!.Add(run);
+    }
+
+    private Control CreateCodeBlock(MarkdownCodeBlock code)
+    {
+        var block = new SelectableTextBlock
+        {
+            FontFamily = new FontFamily("monospace"),
+            FontSize = 12,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        var lines = CodeSyntaxHighlighter.HighlightLines(code.Code, code.Language);
+        for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
+        {
+            foreach (var token in lines[lineIndex])
+                AppendRun(block, token.Text, bold: false, italic: false, code: true, foreground: CodeBrush(token.Kind));
+            if (lineIndex < lines.Count - 1) block.Inlines!.Add(new LineBreak());
+        }
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#14808080")),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(10, 8),
+            Child = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                Content = block,
+            },
+        };
+    }
+
+    private static IBrush? CodeBrush(CodeTokenKind kind) => kind switch
+    {
+        CodeTokenKind.Comment => CodeCommentBrush,
+        CodeTokenKind.String => CodeStringBrush,
+        CodeTokenKind.Keyword => CodeKeywordBrush,
+        CodeTokenKind.Number => CodeNumberBrush,
+        CodeTokenKind.Type => CodeTypeBrush,
+        CodeTokenKind.Tag => CodeTagBrush,
+        CodeTokenKind.Attribute => CodeAttributeBrush,
+        _ => null,
+    };
 
     private Control CreateImageBlock(MarkdownImage image)
     {
@@ -257,7 +409,15 @@ public partial class MarkdownPreviewWindow : Window
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
         };
+        var caption = new SelectableTextBlock
+        {
+            FontSize = 12,
+            Opacity = 0.65,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        AppendRun(caption, MarkdownBlockText.ImageCaption(image), bold: false, italic: false, code: false);
         panel.Children.Add(status);
+        panel.Children.Add(caption);
         _ = LoadImageIntoAsync(panel, status, image);
         return panel;
     }
@@ -278,21 +438,13 @@ public partial class MarkdownPreviewWindow : Window
             using var stream = new MemoryStream(data.Bytes);
             var bitmap = new Bitmap(stream);
             panel.Children.Remove(status);
-            panel.Children.Add(new Image
+            panel.Children.Insert(0, new Image
             {
                 Source = bitmap,
                 Stretch = Stretch.Uniform,
                 MaxHeight = 420,
+                MaxWidth = 640,
                 HorizontalAlignment = HorizontalAlignment.Left,
-            });
-            var caption = string.IsNullOrWhiteSpace(image.Alt) ? image.Url : image.Alt;
-            if (!string.IsNullOrWhiteSpace(image.Title)) caption += " — " + image.Title;
-            panel.Children.Add(new TextBlock
-            {
-                Text = caption,
-                FontSize = 12,
-                Opacity = 0.65,
-                TextWrapping = TextWrapping.Wrap,
             });
         }
         catch (Exception ex)
@@ -310,7 +462,7 @@ public partial class MarkdownPreviewWindow : Window
         status.Foreground = new SolidColorBrush(Color.Parse("#DC2626"));
     }
 
-    private static Control CreateTable(MarkdownTable table)
+    private Control CreateTable(MarkdownTable table)
     {
         var columns = Math.Max(1, table.Headers.Count);
         var rows = Math.Max(1, table.Rows.Count + 1);
@@ -355,9 +507,9 @@ public partial class MarkdownPreviewWindow : Window
         };
     }
 
-    private static Border CreateTableCell(string text, MarkdownTableAlignment alignment, bool isHeader)
+    private Border CreateTableCell(string text, MarkdownTableAlignment alignment, bool isHeader)
     {
-        var content = CreateInlineText(text, 13, bold: isHeader);
+        var content = CreateInlineText(text, 13, bold: isHeader, compactImages: true);
         content.TextAlignment = alignment switch
         {
             MarkdownTableAlignment.Center => TextAlignment.Center,
@@ -374,6 +526,18 @@ public partial class MarkdownPreviewWindow : Window
             Background = isHeader ? new SolidColorBrush(Color.Parse("#14808080")) : null,
             Child = content,
         };
+    }
+
+    private async void OnCopyAllClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null) return;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null) return;
+        try
+        {
+            await clipboard.SetTextAsync(_viewModel.BuildPlainText());
+        }
+        catch (Exception) { }
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();

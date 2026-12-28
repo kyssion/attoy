@@ -1,13 +1,15 @@
 using Attoy.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
 
-/// <summary>Read-only Markdown source + rendered block preview with optional document-relative image loading.</summary>
+/// <summary>Read-only Markdown source + rendered block preview with optional document-relative image loading and search.</summary>
 public sealed partial class MarkdownPreviewViewModel : ObservableObject
 {
     private readonly Func<string, CancellationToken, Task<ImagePreviewData>>? _imageLoader;
     private readonly Dictionary<string, ImagePreviewData> _imageCache = new(StringComparer.Ordinal);
+    private int _currentMatchIndex = -1;
 
     public MarkdownPreviewViewModel(
         string fileName,
@@ -24,15 +26,22 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     public string Title => "Markdown 预览 · " + FileName;
     public bool HasImageLoader => _imageLoader is not null;
     public event Action? Rendered;
+    public event Action? SearchChanged;
 
     [ObservableProperty] private string _markdownText;
     [ObservableProperty] private IReadOnlyList<MarkdownBlock> _blocks;
+    [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private bool _searchCaseSensitive;
+    [ObservableProperty] private int _searchMatchCount;
+    [ObservableProperty] private string _searchStatus = string.Empty;
 
     public bool HasBlocks => Blocks.Count > 0;
-    public int ImageCount => Blocks.OfType<MarkdownImage>().Count();
+    public int ImageCount => MarkdownBlockText.CountImages(Blocks);
     public int TableCount => Blocks.OfType<MarkdownTable>().Count();
     public int TaskCount => Blocks.OfType<MarkdownListItem>().Count(item => item.IsTask);
     public int FootnoteCount => Blocks.OfType<MarkdownFootnotes>().Sum(group => group.Items.Count);
+    public bool HasSearchQuery => !string.IsNullOrWhiteSpace(SearchQuery);
+    public int CurrentMatchIndex => _currentMatchIndex;
     public string Summary
     {
         get
@@ -57,11 +66,63 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
         return data;
     }
 
+    public string BuildPlainText() => MarkdownBlockText.BuildPlainText(Blocks);
+
+    partial void OnSearchQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSearchQuery));
+        RecomputeSearch(resetIndex: true);
+        SearchChanged?.Invoke();
+    }
+
+    partial void OnSearchCaseSensitiveChanged(bool value)
+    {
+        RecomputeSearch(resetIndex: true);
+        SearchChanged?.Invoke();
+    }
+
+    [RelayCommand]
+    private void NextMatch()
+    {
+        if (SearchMatchCount <= 0) return;
+        _currentMatchIndex = (_currentMatchIndex + 1) % SearchMatchCount;
+        UpdateSearchStatus();
+        SearchChanged?.Invoke();
+    }
+
+    [RelayCommand]
+    private void PreviousMatch()
+    {
+        if (SearchMatchCount <= 0) return;
+        _currentMatchIndex = (_currentMatchIndex - 1 + SearchMatchCount) % SearchMatchCount;
+        UpdateSearchStatus();
+        SearchChanged?.Invoke();
+    }
+
+    private void RecomputeSearch(bool resetIndex)
+    {
+        var query = (SearchQuery ?? string.Empty).Trim();
+        SearchMatchCount = query.Length == 0 ? 0 : MarkdownSearch.CountMatches(Blocks, query, SearchCaseSensitive);
+        if (SearchMatchCount == 0) _currentMatchIndex = -1;
+        else if (resetIndex || _currentMatchIndex < 0 || _currentMatchIndex >= SearchMatchCount) _currentMatchIndex = 0;
+        UpdateSearchStatus();
+    }
+
+    private void UpdateSearchStatus()
+    {
+        SearchStatus = !HasSearchQuery
+            ? string.Empty
+            : SearchMatchCount == 0
+                ? "没有匹配"
+                : $"第 {_currentMatchIndex + 1} / {SearchMatchCount} 个匹配";
+    }
+
     public void UpdateMarkdown(string markdown)
     {
         _imageCache.Clear();
         MarkdownText = markdown ?? string.Empty;
         Blocks = MarkdownParser.Parse(MarkdownText);
+        RecomputeSearch(resetIndex: true);
         OnPropertyChanged(nameof(HasBlocks));
         OnPropertyChanged(nameof(ImageCount));
         OnPropertyChanged(nameof(TableCount));

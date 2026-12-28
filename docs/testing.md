@@ -7,10 +7,10 @@
 | 项 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | **543 通过 + 29 跳过 = 572**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | **571 通过 + 1 跳过 = 572**（仅 Windows DPAPI 测试跳过；本轮已复验） |
-| 测试文件 | 98 个（不含 AssemblyInfo），572 个 `[TestMethod]` |
-| 代码规模 | `src` 59,694 行 + `tests` 22,820 行 = **82,514 行**（C# + AXAML，不含 bin/obj） |
+| 默认测试 | **549 通过 + 29 跳过 = 578**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | **577 通过 + 1 跳过 = 578**（仅 Windows DPAPI 测试跳过；本轮已复验） |
+| 测试文件 | 99 个（不含 AssemblyInfo），578 个 `[TestMethod]` |
+| 代码规模 | `src` 60,972 行 + `tests` 23,093 行 = **84,065 行**（C# + AXAML，不含 bin/obj） |
 | 源码项目 | 12 个（见 [architecture.md](architecture.md)） |
 
 默认跳过的 29 项 = 28 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
@@ -65,7 +65,7 @@ e2esshd 夹具由 `scripts/ssh-fixture.sh` 用 Go 构建并启动 5 个 loopback
 - `Import/`：主机导入器、SSH Config 双向同步；
 - `Hosts/`、`Local/`、`Platform/`、`Settings/`：主机/本地 PTY/数据目录/设置注册表。
 
-关键特性测试示例：编辑器（15 编码/查找替换/行操作/磁盘 diff/外部编辑器/Markdown 预览/多标签/缩进与配对/智能 Enter/行号与当前行高亮/代码折叠/格式格式化）、文件（传输中心/文件夹传输/续传/压缩解压/属性/书签同步/重命名冲突/强制删除/文件名校验/本地拖出/固定下载目录/另存为/保留时间/sudo 后端）、安全（保险库/密钥链/OTP/自动填充/登录步骤）、AI/MCP（工具审批/CLI/联网/MCP HTTP/stdio/令牌）、终端（VT/配色/协议/IME/鼠标/查找/选区）。
+关键特性测试示例：编辑器（15 编码/查找替换/行操作/磁盘 diff/外部编辑器/Markdown 预览含行内图片·安全 HTML·代码高亮·查找/多标签/缩进与配对/智能 Enter/行号与当前行高亮/代码折叠/格式格式化）、文件（传输中心/文件夹传输/续传/压缩解压/属性/书签同步/重命名冲突/强制删除/文件名校验/本地拖出/固定下载目录/另存为/保留时间/sudo 后端）、安全（保险库/密钥链/OTP/自动填充/登录步骤）、AI/MCP（工具审批/CLI/联网/MCP HTTP/stdio/令牌）、终端（VT/配色/协议/IME/鼠标/查找/选区）。
 
 Headless UI 测试使用 `Avalonia.Headless` + Skia 真实渲染 `MainWindow`、导航、设置、命令面板、截图帧与 `FileEditorView` 行号/高亮显示；默认 `UseHeadlessDrawing=false`。
 

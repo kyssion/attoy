@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -40,7 +41,12 @@ public sealed record MarkdownInline(
     string Text, bool Bold, bool Italic, bool Code, string? LinkUrl = null, string? ImageUrl = null,
     string? FootnoteId = null);
 
-/// <summary>Small bounded Markdown parser for the editor preview window (headings, lists, code, quotes, rules, tables, images, inline emphasis/code/links).</summary>
+public sealed record MarkdownHtmlBlock(IReadOnlyList<MarkdownInline> Inlines) : MarkdownBlock
+{
+    public string Text => string.Concat(Inlines.Select(run => run.ImageUrl is null ? run.Text : run.Text));
+}
+
+/// <summary>Small bounded Markdown parser for the editor preview window (headings, lists, code, quotes, rules, tables, images, safe HTML blocks/inlines, inline emphasis/code/links).</summary>
 public static class MarkdownParser
 {
     private static readonly Regex ListItemPattern = new(@"^(\s*)([-*+]|\d+[.)])\s+(.*)$", RegexOptions.Compiled);
@@ -98,6 +104,18 @@ public static class MarkdownParser
                 }
                 if (i < lines.Length) i++;
                 blocks.Add(new MarkdownCodeBlock(language, code.ToString()));
+                continue;
+            }
+            if (IsHtmlBlockStart(trimmed))
+            {
+                var htmlLines = new List<string>();
+                while (i < lines.Length && lines[i].Trim().Length > 0)
+                {
+                    htmlLines.Add(lines[i]);
+                    i++;
+                }
+                var htmlInlines = MarkdownHtmlSanitizer.Parse(string.Join("\n", htmlLines));
+                if (htmlInlines.Count > 0) blocks.Add(new MarkdownHtmlBlock(htmlInlines));
                 continue;
             }
             var headingLevel = 0;
@@ -171,7 +189,7 @@ public static class MarkdownParser
                 if (nextTrimmed.Length == 0 || nextTrimmed.StartsWith("```", StringComparison.Ordinal) ||
                     nextTrimmed.StartsWith('>') || IsRule(nextTrimmed) || ListItemPattern.IsMatch(next) ||
                     IsStandaloneImage(nextTrimmed) || IsTableStart(lines, i) ||
-                    FootnoteDefinitionPattern.IsMatch(nextTrimmed))
+                    IsHtmlBlockStart(nextTrimmed) || FootnoteDefinitionPattern.IsMatch(nextTrimmed))
                     break;
                 var nextHeading = 0;
                 while (nextHeading < next.Length && nextHeading < 6 && next[nextHeading] == '#') nextHeading++;
@@ -188,23 +206,127 @@ public static class MarkdownParser
     public static IReadOnlyList<MarkdownInline> ParseInlines(string text)
     {
         var runs = new List<MarkdownInline>();
+        if (string.IsNullOrEmpty(text)) return runs;
         var plain = new StringBuilder();
+        var htmlStack = new List<(string Tag, bool Bold, bool Italic, bool Code, string? Link)>();
+        var htmlBold = false;
+        var htmlItalic = false;
+        var htmlCode = false;
+        string? htmlLink = null;
+        void Emit(string value, bool bold, bool italic, bool code, string? link = null, string? image = null, string? footnote = null)
+        {
+            if (value.Length == 0 && image is null && footnote is null) return;
+            runs.Add(new MarkdownInline(value, bold || htmlBold, italic || htmlItalic, code || htmlCode,
+                image is null && footnote is null ? link ?? htmlLink : null, image, footnote));
+        }
         void Flush()
         {
             if (plain.Length == 0) return;
-            runs.Add(new MarkdownInline(plain.ToString(), false, false, false));
+            var decoded = WebUtility.HtmlDecode(plain.ToString());
             plain.Clear();
+            Emit(decoded, false, false, false);
+        }
+        void OpenHtml(string tag, string? link)
+        {
+            Flush();
+            htmlStack.Add((tag, htmlBold, htmlItalic, htmlCode, htmlLink));
+            switch (tag)
+            {
+                case "b" or "strong": htmlBold = true; break;
+                case "i" or "em": htmlItalic = true; break;
+                case "code": htmlCode = true; break;
+                case "a": htmlLink = link; break;
+            }
+        }
+        void CloseHtml(string tag)
+        {
+            if (tag is not ("b" or "strong" or "i" or "em" or "code" or "a")) return;
+            Flush();
+            var index = htmlStack.FindLastIndex(entry => string.Equals(entry.Tag, tag, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) return;
+            var previous = htmlStack[index];
+            htmlStack.RemoveRange(index, htmlStack.Count - index);
+            htmlBold = previous.Bold;
+            htmlItalic = previous.Italic;
+            htmlCode = previous.Code;
+            htmlLink = previous.Link;
         }
         var i = 0;
         while (i < text.Length)
         {
+            if (text[i] == '<')
+            {
+                if (text.AsSpan(i).StartsWith("<!--", StringComparison.Ordinal))
+                {
+                    Flush();
+                    var commentEnd = text.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                    i = commentEnd < 0 ? text.Length : commentEnd + 3;
+                    continue;
+                }
+                if (text.AsSpan(i).StartsWith("<!", StringComparison.Ordinal))
+                {
+                    Flush();
+                    var declarationEnd = text.IndexOf('>', i + 2);
+                    i = declarationEnd < 0 ? text.Length : declarationEnd + 1;
+                    continue;
+                }
+                if (MarkdownHtmlSanitizer.TryReadTag(text, i, out var tag, out var tagEnd))
+                {
+                    var name = tag!.Name;
+                    if (MarkdownHtmlSanitizer.IsDangerousTag(name))
+                    {
+                        Flush();
+                        i = !tag.IsClosing && !tag.IsSelfClosing
+                            ? MarkdownHtmlSanitizer.SkipDangerousElement(text, tagEnd, name)
+                            : tagEnd;
+                        continue;
+                    }
+                    if (name == "br")
+                    {
+                        Flush();
+                        Emit("\n", false, false, false);
+                        i = tagEnd;
+                        continue;
+                    }
+                    if (name == "img")
+                    {
+                        Flush();
+                        var src = tag.Attributes.TryGetValue("src", out var rawSrc) ? MarkdownHtmlSanitizer.SanitizeImageUrl(rawSrc) : null;
+                        if (src is not null)
+                        {
+                            var alt = tag.Attributes.TryGetValue("alt", out var altValue) ? altValue : string.Empty;
+                            Emit(alt, false, false, false, image: src);
+                        }
+                        i = tagEnd;
+                        continue;
+                    }
+                    if (tag.IsClosing)
+                    {
+                        CloseHtml(name);
+                        i = tagEnd;
+                        continue;
+                    }
+                    if (name is "b" or "strong" or "i" or "em" or "code" or "a")
+                    {
+                        string? link = null;
+                        if (name == "a" && tag.Attributes.TryGetValue("href", out var href))
+                            link = MarkdownHtmlSanitizer.SanitizeLinkUrl(href);
+                        OpenHtml(name, link);
+                        i = tagEnd;
+                        continue;
+                    }
+                    // Unknown or block tags in inline context are ignored; their text content remains.
+                    i = tagEnd;
+                    continue;
+                }
+            }
             if (text[i] == '`')
             {
                 var end = text.IndexOf('`', i + 1);
                 if (end > i)
                 {
                     Flush();
-                    runs.Add(new MarkdownInline(text[(i + 1)..end], false, false, true));
+                    Emit(text[(i + 1)..end], false, false, true);
                     i = end + 1;
                     continue;
                 }
@@ -215,7 +337,7 @@ public static class MarkdownParser
                 if (end > i + 2)
                 {
                     Flush();
-                    runs.Add(new MarkdownInline(text[(i + 2)..end], true, false, false));
+                    Emit(text[(i + 2)..end], true, false, false);
                     i = end + 2;
                     continue;
                 }
@@ -226,7 +348,7 @@ public static class MarkdownParser
                 if (end > i + 1)
                 {
                     Flush();
-                    runs.Add(new MarkdownInline(text[(i + 1)..end], false, true, false));
+                    Emit(text[(i + 1)..end], false, true, false);
                     i = end + 1;
                     continue;
                 }
@@ -240,8 +362,8 @@ public static class MarkdownParser
                     if (end > close + 2)
                     {
                         Flush();
-                        runs.Add(new MarkdownInline(text[(i + 2)..close], false, false, false,
-                            ImageUrl: text[(close + 2)..end]));
+                        var imageUrl = text[(close + 2)..end].Trim();
+                        Emit(text[(i + 2)..close], false, false, false, image: imageUrl);
                         i = end + 1;
                         continue;
                     }
@@ -256,7 +378,7 @@ public static class MarkdownParser
                     if (!footnoteId.Any(char.IsWhiteSpace))
                     {
                         Flush();
-                        runs.Add(new MarkdownInline(text[i..(close + 1)], false, false, false, FootnoteId: footnoteId));
+                        Emit(text[i..(close + 1)], false, false, false, footnote: footnoteId);
                         i = close + 1;
                         continue;
                     }
@@ -271,7 +393,7 @@ public static class MarkdownParser
                     if (end > close + 2)
                     {
                         Flush();
-                        runs.Add(new MarkdownInline(text[(i + 1)..close], false, false, false, text[(close + 2)..end]));
+                        Emit(text[(i + 1)..close], false, false, false, link: text[(close + 2)..end]);
                         i = end + 1;
                         continue;
                     }
@@ -281,6 +403,14 @@ public static class MarkdownParser
         }
         Flush();
         return runs;
+    }
+
+    private static bool IsHtmlBlockStart(string trimmed)
+    {
+        if (trimmed.StartsWith("<!--", StringComparison.Ordinal) || trimmed.StartsWith("<!", StringComparison.Ordinal)) return true;
+        if (trimmed.Length < 2 || trimmed[0] != '<') return false;
+        if (!MarkdownHtmlSanitizer.TryReadTag(trimmed, 0, out var tag, out _)) return false;
+        return MarkdownHtmlSanitizer.IsBlockTag(tag!.Name) || MarkdownHtmlSanitizer.IsDangerousTag(tag.Name);
     }
 
     private static bool TryParseTable(string[] lines, ref int index, out MarkdownTable? table)

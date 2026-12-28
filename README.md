@@ -9,10 +9,10 @@ Attoy 是一个 .NET 10 / Avalonia 12 的跨平台桌面 SSH 终端工作区（m
 | 指标 | 当前值 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：0 警告 0 错误（`TreatWarningsAsErrors=true`） |
-| 默认测试 | 543 通过 + 29 跳过 = **572**（跳过项为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | 571 通过 + 1 跳过（Windows DPAPI）= **572** |
-| 代码规模 | `src` 59,694 行 + `tests` 22,820 行 = **82,514 行**（C# + AXAML，不含 bin/obj） |
-| 工程规模 | 12 个源码项目 + 1 个测试项目（98 个测试源码文件、572 个 `[TestMethod]`） |
+| 默认测试 | 549 通过 + 29 跳过 = **578**（跳过项为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | 577 通过 + 1 跳过（Windows DPAPI）= **578** |
+| 代码规模 | `src` 60,972 行 + `tests` 23,093 行 = **84,065 行**（C# + AXAML，不含 bin/obj） |
+| 工程规模 | 12 个源码项目 + 1 个测试项目（99 个测试源码文件、578 个 `[TestMethod]`） |
 | 界面与设置 | 12 个可见页面 + 1 个隐藏占位页「笔记」；100 项设置（23 共享 / 77 设备级）、12 个设置分类 |
 
 ## 快速开始
