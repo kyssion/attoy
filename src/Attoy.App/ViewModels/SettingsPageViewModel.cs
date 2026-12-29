@@ -347,6 +347,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         InitializeMcp();
         InitializeAiTransfer();
         InitializeThemeEditor();
+        InitializeCommandCatalog();
     }
 
     public override string Title => "设置";
@@ -583,6 +584,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private string _highlightStatusMessage = string.Empty;
     public bool HasHighlightStatus => !string.IsNullOrWhiteSpace(HighlightStatusMessage);
     public int BuiltInHighlightCount => BuiltInHighlightRules.All.Count;
+    public string BuiltInHighlightDescription => Localization.FormatCurrent(
+        "settings.highlight.builtin_description",
+        "内置规则 {0} 条（日志级别/URL/IPv4/MAC/UUID/日期时间），自定义规则按优先级优先匹配并保留程序自身颜色。",
+        BuiltInHighlightCount);
+    public string LocatedSettingTitleLabel => string.IsNullOrWhiteSpace(LocatedSettingTitle)
+        ? string.Empty
+        : Localization.FormatCurrent("settings.located_format", "已定位：{0}", LocatedSettingTitle);
     public ObservableCollection<TriggerRuleItem> TriggerRules { get; } = [];
     [ObservableProperty] private TriggerRuleItem? _selectedTriggerRule;
     [ObservableProperty] private string _triggerName = string.Empty;
@@ -714,6 +722,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     /// <summary>Updates category titles when the UI language changes.</summary>
     public void ApplyLanguage(string language)
     {
+        LocalizationManager.Instance.SetLanguage(language);
+        OnPropertyChanged(nameof(LocatedSettingTitleLabel));
+        OnPropertyChanged(nameof(BuiltInHighlightDescription));
         var selectedId = SelectedCategory?.Id;
         for (var i = 0; i < Categories.Count; i++)
         {
@@ -1564,6 +1575,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
                          "terminal_padding", "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink",
                          "terminal_intense_bold", "terminal_background_opacity", "terminal_background_image",
                          "local_shell_path", "local_shell_args", "local_shell_env",
+                         "terminal_auto_links", "terminal_ligatures", "terminal_cursor_trail",
+                         "terminal_scrollbar_width", "terminal_predictive_echo", "terminal_word_delimiters",
+                         "terminal_background_blur", "shell_integration", "input_compatibility",
+                         "command_catalog_url",
                      })
             {
                 _settings.Reset(key);

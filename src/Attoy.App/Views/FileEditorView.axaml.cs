@@ -19,6 +19,9 @@ public partial class FileEditorView : UserControl
     private ScrollViewer? _editorScroll;
     private bool _editorScrollWired;
     private readonly List<TextBlock> _lineNumberBlocks = [];
+    private readonly List<TextBlock> _foldMarkers = [];
+    private List<EditorFoldRange> _cachedFoldRanges = [];
+    private string _cachedFoldText = string.Empty;
     private readonly IBrush? _defaultForeground;
     private static readonly IBrush[] TokenBrushes = BuildBrushes();
 
@@ -33,6 +36,7 @@ public partial class FileEditorView : UserControl
         EditorBox.TemplateApplied += (_, _) => AttachEditorChrome();
         EditorBox.Loaded += (_, _) => AttachEditorChrome();
         EditorBox.SizeChanged += (_, _) => UpdateEditorChrome();
+        LineNumberGutter.AddHandler(PointerPressedEvent, OnFoldGutterPressed, RoutingStrategies.Tunnel);
     }
 
     private void AttachEditorChrome()
@@ -93,6 +97,32 @@ public partial class FileEditorView : UserControl
             block.IsVisible = true;
             block.Text = (first + i).ToString();
             Canvas.SetTop(block, EditorViewportMath.LineTop(origin.Value.Y, first + i, EditorLineHeight));
+        }
+        var foldRanges = EditorTextOperations.FindExtendedFoldRanges(text);
+        if (vm.IsYaml || vm.IsToml) foldRanges = foldRanges.Concat(EditorTextOperations.FindIndentFoldRanges(text, 2)).Distinct().ToList();
+        _cachedFoldRanges = foldRanges.ToList();
+        var foldStarts = foldRanges.Select(range => range.StartLine).ToHashSet();
+        while (_foldMarkers.Count < visibleCount)
+        {
+            var marker = new TextBlock
+            {
+                Width = 14,
+                FontSize = 10,
+                Opacity = 0.7,
+                TextAlignment = TextAlignment.Center,
+            };
+            Canvas.SetLeft(marker, 30);
+            _foldMarkers.Add(marker);
+            LineNumberCanvas.Children.Add(marker);
+        }
+        for (var i = 0; i < _foldMarkers.Count; i++)
+        {
+            var marker = _foldMarkers[i];
+            if (i >= visibleCount) { marker.IsVisible = false; continue; }
+            var lineNumber = first + i;
+            if (!foldStarts.Contains(lineNumber)) { marker.IsVisible = false; continue; }
+            marker.IsVisible = true;
+            marker.Text = vm.HasFolds && vm.FoldedRangeCount > 0 && vm.InputReadyForFoldTest(lineNumber) ? "▸" : "▾";
         }
         var caretLine = EditorTextOperations.GetLineBounds(text, EditorBox.CaretIndex).LineNumber;
         var highlightTop = EditorViewportMath.LineTop(origin.Value.Y, caretLine, EditorLineHeight);
@@ -156,9 +186,30 @@ public partial class FileEditorView : UserControl
         }
     }
 
+    private void OnFoldGutterPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_viewModel is not { } vm || _textPresenter is null) return;
+        var point = e.GetPosition(EditorArea);
+        var origin = _textPresenter.TranslatePoint(new Point(0, 0), EditorArea);
+        if (origin is null) return;
+        var line = (int)Math.Floor((point.Y - origin.Value.Y) / EditorLineHeight) + 1;
+        if (_cachedFoldRanges.Any(r => r.StartLine == line))
+        {
+            vm.ToggleFoldAtLine(line);
+            e.Handled = true;
+        }
+    }
+
     private void OnEditorKeyDown(object? sender, KeyEventArgs e)
     {
         if (_viewModel is not { } vm || vm.IsEditorReadOnly) return;
+        var primary = OperatingSystem.IsMacOS() ? e.KeyModifiers.HasFlag(KeyModifiers.Meta) : e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (primary && e.KeyModifiers.HasFlag(KeyModifiers.Shift) && e.Key == Key.F)
+        {
+            vm.FormatDocumentCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Alt) ||
             e.KeyModifiers.HasFlag(KeyModifiers.Meta)) return;
         if (e.Key == Key.Enter)

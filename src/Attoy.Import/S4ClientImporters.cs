@@ -218,30 +218,215 @@ public sealed class XpipeImporter : IHostImporter
     }
 }
 
-public sealed class UniTermImporter : IHostImporter
+public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
 {
     public string Id => "uniterm";
     public string DisplayName => "UniTerm";
-    public HostImportParseResult Parse(string path)
+
+    public bool RequiresPassword(string path)
     {
-        var warnings = new List<string>();
+        var file = ResolveFile(path);
+        if (file is null) return false;
         try
         {
-            var text = File.Exists(path) ? File.ReadAllText(path) : File.ReadAllText(ImportUtil.EnumerateFiles(path, ".json").FirstOrDefault()?.FullName ?? path);
-            if (text.Contains("\"encrypted\"", StringComparison.OrdinalIgnoreCase) && !text.Contains("\"host\"", StringComparison.OrdinalIgnoreCase))
-            {
-                warnings.Add("UniTerm 导出已加密：需要先设置解锁密码（当前跳过加密导出）");
-                return new HostImportParseResult([], warnings, 1);
-            }
-            var parsed = JsonHostCollectionImporter.ParseText(text, Path.GetFileName(path), "UniTerm", "Imported from UniTerm（密码字段已忽略）");
-            warnings.AddRange(parsed.Warnings);
-            return new HostImportParseResult(parsed.Entries, warnings, parsed.Skipped);
+            using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName), Lenient);
+            return doc.RootElement.ValueKind == JsonValueKind.Object &&
+                   doc.RootElement.TryGetProperty("encrypted", out var encrypted) && encrypted.ValueKind == JsonValueKind.True;
+        }
+        catch (Exception) { return false; }
+    }
+
+    public HostImportParseResult Parse(string path) => ParseInternal(path, null);
+
+    public HostImportParseResult ParseWithPassword(string path, string masterPassword)
+    {
+        ArgumentNullException.ThrowIfNull(masterPassword);
+        if (masterPassword.Length == 0) throw new InvalidDataException("需要 UniTerm 导出密码。");
+        return ParseInternal(path, masterPassword);
+    }
+
+    private static readonly JsonDocumentOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+
+    private static FileInfo? ResolveFile(string path)
+    {
+        if (File.Exists(path)) return new FileInfo(path);
+        return ImportUtil.EnumerateFiles(path, ".utm", ".json").FirstOrDefault();
+    }
+
+    private static HostImportParseResult ParseInternal(string path, string? password)
+    {
+        var warnings = new List<string>();
+        var entries = new List<ImportedHostEntry>();
+        var skipped = 0;
+        var file = ResolveFile(path);
+        if (file is null) return new HostImportParseResult([], ["未找到 UniTerm 导出文件（.utm/.json）。"], 1);
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(File.ReadAllText(file.FullName), Lenient);
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
-            warnings.Add("UniTerm 解析失败：" + ex.Message);
-            return new HostImportParseResult([], warnings, 1);
+            return new HostImportParseResult([], ["UniTerm 解析失败：" + ex.Message], 1);
         }
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String ||
+                !string.Equals(format.GetString(), "uniterm", StringComparison.OrdinalIgnoreCase))
+            {
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("encrypted", out var legacyEnc) && legacyEnc.ValueKind == JsonValueKind.True)
+                    return new HostImportParseResult([], ["UniTerm 导出已加密但缺少格式信息，当前跳过加密导出。"], 1);
+                return new HostImportParseResult([], ["不是 UniTerm 导出文件（缺少 format=uniterm）。"], 1);
+            }
+            var encrypted = root.TryGetProperty("encrypted", out var enc) && enc.ValueKind == JsonValueKind.True;
+            byte[]? key = null;
+            if (encrypted)
+            {
+                if (password is null)
+                {
+                    warnings.Add("UniTerm 导出已加密：已导入主机，未解密保存的登录密码（输入导出密码后可解锁密码）。");
+                }
+                else
+                {
+                    key = DeriveKey(root, password);
+                }
+            }
+            var groups = ParseGroups(root);
+            var plaintextSecrets = 0;
+            if (root.TryGetProperty("connections", out var connections) && connections.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in connections.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) { skipped++; continue; }
+                    var kind = JsonString(item, "type").Trim().ToLowerInvariant() switch
+                    {
+                        "ssh" or "sftp" => HostProtocol.Ssh,
+                        "rdp" => HostProtocol.Rdp,
+                        "vnc" => HostProtocol.Vnc,
+                        "telnet" => HostProtocol.Telnet,
+                        _ => (HostProtocol?)null,
+                    };
+                    if (kind is null) { skipped++; continue; }
+                    var host = JsonString(item, "host").Trim();
+                    if (host.Length == 0) { skipped++; continue; }
+                    var protocol = JsonString(item, "protocol", "type");
+                    var authType = JsonString(item, "authType").Trim();
+                    var rawPassword = JsonString(item, "password");
+                    string passwordCandidate = string.Empty;
+                    if (encrypted && password is null)
+                    {
+                        passwordCandidate = string.Empty;
+                    }
+                    else if (encrypted)
+                    {
+                        if (!UniTermCrypto.TryDecryptField(rawPassword, key!, out var decrypted) ||
+                            !UniTermCrypto.TryDecryptField(JsonString(item, "keyContent"), key!, out _) ||
+                            !UniTermCrypto.TryDecryptField(JsonString(item, "totpSecret"), key!, out _))
+                            throw new InvalidDataException("UniTerm 导出密码错误或文件已损坏，无法解锁保存的登录信息。");
+                        passwordCandidate = decrypted;
+                    }
+                    else
+                    {
+                        if (rawPassword.StartsWith(UniTermCrypto.Prefix, StringComparison.Ordinal))
+                            warnings.Add($"{file.Name}: 发现未标记 encrypted 的加密字段，已跳过该密码。");
+                        else
+                            passwordCandidate = rawPassword;
+                    }
+                    if (kind == HostProtocol.Ssh && (authType.Equals("key", StringComparison.OrdinalIgnoreCase) ||
+                                                     authType.Equals("keyText", StringComparison.OrdinalIgnoreCase) ||
+                                                     authType.Equals("publicKey", StringComparison.OrdinalIgnoreCase)))
+                        passwordCandidate = string.Empty;
+                    if (kind == HostProtocol.Telnet) passwordCandidate = string.Empty;
+                    if (!string.IsNullOrEmpty(passwordCandidate) && !encrypted) plaintextSecrets++;
+                    var user = JsonString(item, "user");
+                    if (kind == HostProtocol.Rdp)
+                    {
+                        var domain = JsonString(item, "rdpDomain").Trim();
+                        if (domain.Length > 0 && user.Length > 0 && !user.Contains('\\')) user = domain + "\\" + user;
+                    }
+                    var group = ResolveGroup(groups, JsonString(item, "groupId"));
+                    var entry = S4ImportUtil.EntryFromValues(file.Name, JsonString(item, "name"), host,
+                        JsonString(item, "port"), user, protocol, group, "Imported from UniTerm",
+                        string.IsNullOrEmpty(passwordCandidate) ? null : passwordCandidate);
+                    if (entry is null) { skipped++; continue; }
+                    var keyPath = JsonString(item, "keyPath").Trim();
+                    if (keyPath.Length > 0)
+                        entry = entry with { Host = entry.Host with { IdentityFile = ImportUtil.Clean(keyPath, 4096) } };
+                    var notes = JsonString(item, "remark");
+                    if (notes.Length > 0)
+                        entry = entry with { Host = entry.Host with { Notes = ImportUtil.Clean(notes, HostValidator.MaxNotesLength) } };
+                    entries.Add(entry);
+                }
+            }
+            if (plaintextSecrets > 0)
+                warnings.Add($"{file.Name}: 检测到 {plaintextSecrets} 个明文密码，需确认后导入并存入保险库。");
+            if (key is not null) Array.Clear(key);
+        }
+        return new HostImportParseResult(entries, warnings, skipped);
+    }
+
+    private static byte[] DeriveKey(JsonElement root, string password)
+    {
+        if (!root.TryGetProperty("kdf", out var kdf) || kdf.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("UniTerm 导出缺少加密参数。");
+        var algo = JsonString(kdf, "algo");
+        if (!string.Equals(algo, "pbkdf2-sha256", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("不支持的 UniTerm 导出加密参数。");
+        if (!kdf.TryGetProperty("iterations", out var iter) || !iter.TryGetInt32(out var iterations) ||
+            iterations <= 0 || iterations > UniTermCrypto.MaxIterations)
+            throw new InvalidDataException("无效的 UniTerm 导出加密参数。");
+        byte[] salt;
+        try { salt = Convert.FromBase64String(JsonString(kdf, "salt")); }
+        catch (FormatException) { throw new InvalidDataException("无效的 UniTerm 导出加密参数。"); }
+        if (salt.Length is 0 or > 1024) throw new InvalidDataException("无效的 UniTerm 导出加密参数。");
+        return UniTermCrypto.DeriveKey(password, salt, iterations);
+    }
+
+    private static Dictionary<string, (string Name, string? ParentId)> ParseGroups(JsonElement root)
+    {
+        var result = new Dictionary<string, (string, string?)>(StringComparer.Ordinal);
+        if (!root.TryGetProperty("groups", out var groups) || groups.ValueKind != JsonValueKind.Array) return result;
+        foreach (var group in groups.EnumerateArray())
+        {
+            if (group.ValueKind != JsonValueKind.Object) continue;
+            var id = JsonString(group, "id");
+            if (id.Length == 0 || result.ContainsKey(id)) continue;
+            string? parent = group.TryGetProperty("parentId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+            result[id] = (JsonString(group, "name"), parent);
+        }
+        return result;
+    }
+
+    private static string ResolveGroup(Dictionary<string, (string Name, string? ParentId)> groups, string groupId)
+    {
+        if (string.IsNullOrWhiteSpace(groupId) || !groups.ContainsKey(groupId)) return string.Empty;
+        var names = new List<string>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var current = (string?)groupId;
+        while (current is not null && visited.Add(current) && groups.TryGetValue(current, out var group))
+        {
+            var name = ImportUtil.Clean(group.Name, 256);
+            if (name.Length > 0) names.Add(name);
+            current = group.ParentId;
+        }
+        names.Reverse();
+        if (names.Count > 32) names = names.Skip(names.Count - 32).ToList();
+        return string.Join('/', names);
+    }
+
+    private static string JsonString(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+            if (obj.TryGetProperty(name, out var value))
+                return value.ValueKind switch
+                {
+                    JsonValueKind.String => value.GetString() ?? string.Empty,
+                    JsonValueKind.Number => value.ToString(),
+                    _ => string.Empty,
+                };
+        return string.Empty;
     }
 }
 
@@ -252,17 +437,127 @@ public sealed class NetcattyImporter : IHostImporter
     public HostImportParseResult Parse(string path)
     {
         var warnings = new List<string>();
-        try
+        var entries = new List<ImportedHostEntry>();
+        var skipped = 0;
+        var files = ImportUtil.EnumerateFiles(path, ".csv").ToList();
+        if (File.Exists(path)) files = [new FileInfo(path)];
+        if (File.Exists(path) && Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
         {
-            var text = File.Exists(path) ? File.ReadAllText(path) : File.ReadAllText(ImportUtil.EnumerateFiles(path, ".json").FirstOrDefault()?.FullName ?? path);
-            var parsed = JsonHostCollectionImporter.ParseText(text, Path.GetFileName(path), "Netcatty", "Imported from Netcatty", inspectPasswords: true, warnings);
-            return parsed;
+            return JsonHostCollectionImporter.ParseText(File.ReadAllText(path), Path.GetFileName(path), "Netcatty", "Imported from Netcatty", inspectPasswords: true, warnings);
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        if (files.Count == 0) return new HostImportParseResult([], ["未找到 Netcatty 导出 CSV 文件。"], 1);
+        foreach (var file in files)
         {
-            warnings.Add("Netcatty 解析失败：" + ex.Message);
-            return new HostImportParseResult([], warnings, 1);
+            try
+            {
+                var rows = ParseCsv(File.ReadAllText(file.FullName));
+                if (rows.Count == 0) { warnings.Add($"{file.Name}: 文件为空"); skipped++; continue; }
+                var header = rows[0].Select(cell => cell.Trim().TrimStart('\uFEFF').ToLowerInvariant()).ToList();
+                int Column(params string[] names)
+                {
+                    foreach (var name in names)
+                    {
+                        var index = header.IndexOf(name);
+                        if (index >= 0) return index;
+                    }
+                    return -1;
+                }
+                var cGroup = Column("groups", "group");
+                var cLabel = Column("label", "name");
+                var cHost = Column("hostname/ip", "hostname", "host");
+                var cProtocol = Column("protocol");
+                var cPort = Column("port");
+                var cUser = Column("username", "user");
+                var cPassword = Column("password");
+                var cKey = Column("keypath");
+                if (cHost < 0)
+                {
+                    warnings.Add($"{file.Name}: 不是 Netcatty 导出（缺少 Hostname/IP 列）");
+                    skipped++;
+                    continue;
+                }
+                var plaintextCount = 0;
+                for (var rowIndex = 1; rowIndex < rows.Count; rowIndex++)
+                {
+                    var row = rows[rowIndex];
+                    string Cell(int index) => index >= 0 && index < row.Count ? row[index] : string.Empty;
+                    var host = Cell(cHost).Trim().Trim('[', ']');
+                    if (host.Length == 0) continue;
+                    var protocol = Cell(cProtocol).Trim().ToLowerInvariant();
+                    var kind = protocol switch
+                    {
+                        "" or "ssh" or "ssh2" or "ssh-2" => HostProtocol.Ssh,
+                        "telnet" => HostProtocol.Telnet,
+                        _ => (HostProtocol?)null,
+                    };
+                    if (kind is null) { skipped++; continue; }
+                    var user = NetcattyText(Cell(cUser));
+                    if (kind == HostProtocol.Telnet) user = string.Empty;
+                    var group = string.Join('/', NetcattyText(Cell(cGroup)).Split('/', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(part => ImportUtil.Clean(part, 256)).Where(part => part.Length > 0).TakeLast(32));
+                    var password = string.Empty;
+                    if (kind == HostProtocol.Ssh && string.IsNullOrWhiteSpace(Cell(cKey)))
+                        password = NetcattyText(Cell(cPassword));
+                    if (kind == HostProtocol.Ssh && !string.IsNullOrWhiteSpace(Cell(cPassword))) plaintextCount++;
+                    var entry = S4ImportUtil.EntryFromValues($"{file.Name}: line {rowIndex + 1}", NetcattyText(Cell(cLabel)), host,
+                        Cell(cPort).Trim(), user, kind == HostProtocol.Telnet ? "TELNET" : "SSH", group,
+                        "Imported from Netcatty", string.IsNullOrEmpty(password) ? null : password);
+                    if (entry is null) { skipped++; continue; }
+                    entries.Add(entry);
+                }
+                if (plaintextCount > 0)
+                    warnings.Add($"{file.Name}: 检测到 {plaintextCount} 个明文密码，需确认后导入并存入保险库。");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                warnings.Add($"{file.Name}: 读取失败：{ex.Message}");
+                skipped++;
+            }
         }
+        return new HostImportParseResult(entries, warnings, skipped);
+    }
+
+    private static string NetcattyText(string value) =>
+        value.Length > 1 && value[0] == '\'' && "=+-@\t\r".Contains(value[1]) ? value[1..] : value;
+
+    private static List<List<string>> ParseCsv(string text)
+    {
+        var rows = new List<List<string>>();
+        var row = new List<string>();
+        var cell = new StringBuilder();
+        var inQuotes = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (inQuotes)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < text.Length && text[i + 1] == '"') { cell.Append('"'); i++; }
+                    else inQuotes = false;
+                }
+                else cell.Append(ch);
+                continue;
+            }
+            if (ch == '"') { inQuotes = true; continue; }
+            if (ch == ',') { row.Add(cell.ToString()); cell.Clear(); continue; }
+            if (ch is '\r' or '\n')
+            {
+                if (ch == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
+                row.Add(cell.ToString());
+                cell.Clear();
+                if (row.Count > 1 || row[0].Length > 0) rows.Add(row);
+                row = [];
+                continue;
+            }
+            cell.Append(ch);
+        }
+        if (cell.Length > 0 || row.Count > 0)
+        {
+            row.Add(cell.ToString());
+            if (row.Count > 1 || row[0].Length > 0) rows.Add(row);
+        }
+        return rows;
     }
 }
 

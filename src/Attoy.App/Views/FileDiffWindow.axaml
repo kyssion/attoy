@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
         xmlns:vm="using:Attoy.App.ViewModels"
         xmlns:svc="using:Attoy.App.Services"
         x:Class="Attoy.App.Views.FileDiffWindow"
@@ -19,7 +19,7 @@
           <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
           <TextBlock Text="{Binding Summary}" FontSize="11" Opacity="0.65" />
         </StackPanel>
-        <Button Grid.Column="1" Content="关闭" Click="OnClose" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="{loc:Loc ui.6c14bd7f6f}" Click="OnClose" VerticalAlignment="Center" />
       </Grid>
     </Border>
     <Grid>
@@ -45,7 +45,7 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <TextBlock Text="无差异内容。" IsVisible="{Binding !HasLines}" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <TextBlock Text="{loc:Loc ui.d4317164d1}" IsVisible="{Binding !HasLines}" HorizontalAlignment="Center" VerticalAlignment="Center"
                  Opacity="0.55" FontSize="13" />
     </Grid>
   </DockPanel>

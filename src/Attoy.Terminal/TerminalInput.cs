@@ -100,6 +100,10 @@ public static class TerminalInput
         return $"\x1b[{tildeCode};{mods}~";
     }
 
+    /// <summary>Encodes a win32-input-mode key report: CSI Vk;Sc;Uc;Kd;Cs;Rc _.</summary>
+    public static byte[] EncodeWin32Key(int virtualKey, int scanCode, int unicode, int keyDown, int controlState, int repeat = 1) =>
+        Encoding.ASCII.GetBytes($"\x1b[{Math.Clamp(virtualKey, 0, 255)};{Math.Clamp(scanCode, 0, 255)};{Math.Clamp(unicode, 0, 65535)};{(keyDown != 0 ? 1 : 0)};{Math.Clamp(controlState, 0, 255)};{Math.Clamp(repeat, 1, 255)}_");
+
     /// <summary>Encodes a Kitty keyboard protocol CSI-u key event.</summary>
     public static byte[] EncodeKittyKey(int keyCode, TerminalModifiers modifiers = TerminalModifiers.None, int eventType = 1)
     {

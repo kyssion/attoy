@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              x:Class="Attoy.App.Views.WorkspacesPageView"
              x:DataType="vm:WorkspacesPageViewModel">
@@ -9,14 +9,14 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
-          <TextBlock Text="工作区模板" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Content="保存当前布局" Command="{Binding CaptureCurrentCommand}" Margin="0,0,6,0"
-                  ToolTip.Tip="把当前终端的单标签分屏布局或纯标签工作区保存为模板" />
-          <Button Grid.Column="2" Content="新建模板" Command="{Binding BeginNewCommand}" />
+          <TextBlock Text="{loc:Loc ui.a5cefd8132}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="{loc:Loc ui.55aa5e412e}" Command="{Binding CaptureCurrentCommand}" Margin="0,0,6,0"
+                  ToolTip.Tip="{loc:Loc ui.3d0d350eb7}" />
+          <Button Grid.Column="2" Content="{loc:Loc ui.a38a511b8c}" Command="{Binding BeginNewCommand}" />
         </Grid>
         <TextBlock DockPanel.Dock="Top" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
                    FontSize="11" Opacity="0.75" TextWrapping="Wrap" Margin="2,0,2,4" />
-        <TextBlock DockPanel.Dock="Top" Text="拖动模板卡片或使用上移/下移调整顺序" FontSize="10" Opacity="0.5"
+        <TextBlock DockPanel.Dock="Top" Text="{loc:Loc ui.dec8db743a}" FontSize="10" Opacity="0.5"
                    TextWrapping="Wrap" Margin="2,0,2,6" />
         <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
                    IsVisible="{Binding !HasTemplates}" Text="{Binding EmptyText}" />
@@ -46,10 +46,10 @@
       <Grid>
         <StackPanel IsVisible="{Binding !IsEditorOpen}" VerticalAlignment="Center" HorizontalAlignment="Center"
                     Spacing="10" MaxWidth="480">
-          <TextBlock Text="选择左侧工作区模板查看、打开或编辑" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Text="{loc:Loc ui.fd90d60b9f}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
           <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.65"
-                     Text="工作区模板保存 1–12 个终端（本机或 SSH 主机）、列数与布局（Grid/SingleColumn/MainRight/MainBottom/Tabs），打开后按模板真实分屏排布；也可点击「保存当前布局」捕获当前单标签分屏或纯标签工作区。" />
-          <Button Content="打开所选工作区" Command="{Binding OpenSelectedCommand}" HorizontalAlignment="Center" />
+                     Text="{loc:Loc ui.1ce199f15f}" />
+          <Button Content="{loc:Loc ui.2bfb705a9c}" Command="{Binding OpenSelectedCommand}" HorizontalAlignment="Center" />
         </StackPanel>
 
         <ScrollViewer IsVisible="{Binding IsEditorOpen}">
@@ -58,23 +58,23 @@
             <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" TextWrapping="Wrap"
                        IsVisible="{Binding HasError}" Margin="0,0,0,4" />
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="名称" Width="110" VerticalAlignment="Center" />
-              <TextBox Width="340" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="例如：日常运维" />
+              <TextBlock Text="{loc:Loc ui.1be7ae4fc2}" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="340" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.e0cd98757d}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="布局" Width="110" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.b0961e172b}" Width="110" VerticalAlignment="Center" />
               <ComboBox Width="220" ItemsSource="{Binding LayoutOptions}" SelectedItem="{Binding SelectedLayout, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:WorkspaceLayoutOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="列数（1–4）" VerticalAlignment="Center" Margin="8,0,0,0" />
+              <TextBlock Text="{loc:Loc ui.24d993161a}" VerticalAlignment="Center" Margin="8,0,0,0" />
               <TextBox Width="70" Text="{Binding ColumnsText, Mode=TwoWay}" />
             </StackPanel>
             <Separator />
-            <TextBlock Text="添加终端" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.e7ee00b1ad}" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="类型" Width="110" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.e4e46c7235}" Width="110" VerticalAlignment="Center" />
               <ComboBox Width="180" ItemsSource="{Binding TargetOptions}" SelectedItem="{Binding SelectedTarget, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:HostOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -82,7 +82,7 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsHostTarget}">
-              <TextBlock Text="主机" Width="110" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.2e8a0cf711}" Width="110" VerticalAlignment="Center" />
               <ComboBox Width="360" ItemsSource="{Binding HostOptions}" SelectedItem="{Binding SelectedHost, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:HostOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -90,20 +90,20 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsLocalTarget}">
-              <TextBlock Text="本地 Shell" Width="110" VerticalAlignment="Center" />
-              <TextBox Width="240" Text="{Binding LocalShell, Mode=TwoWay}" PlaceholderText="留空使用默认 Shell" />
+              <TextBlock Text="{loc:Loc ui.03de2afa63}" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="240" Text="{Binding LocalShell, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7be40a8422}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="标题" Width="110" VerticalAlignment="Center" />
-              <TextBox Width="240" Text="{Binding TerminalTitle, Mode=TwoWay}" PlaceholderText="可选" />
-              <TextBlock Text="工作区命令" VerticalAlignment="Center" Margin="8,0,0,0" />
-              <TextBox Width="220" Text="{Binding TerminalCommand, Mode=TwoWay}" PlaceholderText="登录后执行（单行，可选）" />
+              <TextBlock Text="{loc:Loc ui.748d7dc7e3}" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="240" Text="{Binding TerminalTitle, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.53e32830a5}" />
+              <TextBlock Text="{loc:Loc ui.4c7a1c0545}" VerticalAlignment="Center" Margin="8,0,0,0" />
+              <TextBox Width="220" Text="{Binding TerminalCommand, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.eb9989dc63}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="110,2,0,0">
-              <Button Content="添加到模板" Command="{Binding AddTerminalCommand}" />
-              <Button Content="移除所选终端" Command="{Binding RemoveTerminalCommand}" />
+              <Button Content="{loc:Loc ui.f9fc67f6b2}" Command="{Binding AddTerminalCommand}" />
+              <Button Content="{loc:Loc ui.66f98ffdee}" Command="{Binding RemoveTerminalCommand}" />
             </StackPanel>
-            <TextBlock Text="模板终端列表" FontWeight="SemiBold" Margin="0,6,0,0" />
+            <TextBlock Text="{loc:Loc ui.4fd7915961}" FontWeight="SemiBold" Margin="0,6,0,0" />
             <ListBox Height="130" ItemsSource="{Binding EditorTerminals}" SelectedItem="{Binding SelectedEditorTerminal, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:WorkspaceTerminalItem">
@@ -112,22 +112,22 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <WrapPanel Margin="110,6,0,0">
-              <Button Content="临时打开（不保存）" Command="{Binding OpenDraftCommand}" Margin="0,0,10,4"
-                      ToolTip.Tip="按当前编辑内容临时打开工作区，不写入模板列表；之后可用「保存当前布局」再保存" />
-              <Button Content="打开" Command="{Binding OpenSelectedCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
-              <Button Content="保存" Command="{Binding SaveCommand}" Margin="0,0,10,4" />
-              <Button Content="上移" Command="{Binding MoveSelectedUpCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
-              <Button Content="下移" Command="{Binding MoveSelectedDownCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
-              <Button Content="删除…" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
-              <Button Content="取消" Command="{Binding CancelEditCommand}" Margin="0,0,10,4" />
+              <Button Content="{loc:Loc ui.bb7e22b811}" Command="{Binding OpenDraftCommand}" Margin="0,0,10,4"
+                      ToolTip.Tip="{loc:Loc ui.3c9242abc6}" />
+              <Button Content="{loc:Loc ui.65fc81e161}" Command="{Binding OpenSelectedCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
+              <Button Content="{loc:Loc ui.fadf24dbc5}" Command="{Binding SaveCommand}" Margin="0,0,10,4" />
+              <Button Content="{loc:Loc ui.8a0c839791}" Command="{Binding MoveSelectedUpCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
+              <Button Content="{loc:Loc ui.05c46fa3b7}" Command="{Binding MoveSelectedDownCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
+              <Button Content="{loc:Loc ui.fd45f58ada}" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewTemplate}" Margin="0,0,10,4" />
+              <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelEditCommand}" Margin="0,0,10,4" />
             </WrapPanel>
             <Border IsVisible="{Binding IsDeleteConfirming}" Margin="110,8,0,0" Padding="12" CornerRadius="6"
                     Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
               <StackPanel Spacing="8">
                 <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="确认删除" Command="{Binding ConfirmDeleteCommand}" />
-                  <Button Content="取消" Command="{Binding CancelDeleteCommand}" />
+                  <Button Content="{loc:Loc ui.3c06abe116}" Command="{Binding ConfirmDeleteCommand}" />
+                  <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelDeleteCommand}" />
                 </StackPanel>
               </StackPanel>
             </Border>

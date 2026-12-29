@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
         xmlns:vm="using:Attoy.App.ViewModels"
         xmlns:views="using:Attoy.App.Views"
         x:Class="Attoy.App.Views.EditorWorkspaceWindow"
@@ -13,10 +13,10 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <TextBlock Text="编辑器" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Text="{loc:Loc ui.86362a82bf}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
           <TextBlock Text="{Binding TabSummary}" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
         </StackPanel>
-        <Button Grid.Column="1" Content="关闭当前标签" Click="OnCloseSelectedTab" />
+        <Button Grid.Column="1" Content="{loc:Loc ui.d168a56edc}" Click="OnCloseSelectedTab" />
       </Grid>
     </Border>
     <TabControl ItemsSource="{Binding Editors}" SelectedItem="{Binding SelectedEditor, Mode=TwoWay}">
@@ -24,7 +24,7 @@
         <DataTemplate x:DataType="vm:FileEditorViewModel">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <TextBlock Text="{Binding TabTitle}" FontSize="12" VerticalAlignment="Center" />
-            <Button Content="×" Click="OnCloseTab" FontSize="10" Padding="4,0" ToolTip.Tip="关闭此标签" />
+            <Button Content="×" Click="OnCloseTab" FontSize="10" Padding="4,0" ToolTip.Tip="{loc:Loc ui.b3efaf9ae8}" />
           </StackPanel>
         </DataTemplate>
       </TabControl.ItemTemplate>

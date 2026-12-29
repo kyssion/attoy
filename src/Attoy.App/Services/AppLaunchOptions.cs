@@ -18,6 +18,8 @@ public sealed record AppLaunchOptions
     /// <summary>When set, the local PTY runs this executable directly instead of a user shell.</summary>
     public string? LoginProgram { get; init; }
     public string[]? LoginArgs { get; init; }
+    /// <summary>When set, closing the sensitive login terminal triggers an auth status refresh for this CLI adapter.</summary>
+    public string? AiCliAdapterId { get; init; }
 
     public static AppLaunchOptions Parse(IReadOnlyList<string> args)
     {

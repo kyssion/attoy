@@ -13,6 +13,7 @@ public sealed partial class SettingsPageViewModel
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiTransferRoot = string.Empty;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiCustomInstructions = string.Empty;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiInstructionsStatusMessage = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiMaxHostsText = "7";
     public bool IsAiCliKindSelected => SelectedAiProviderKind.Value == AiProviderKind.LocalCli;
     public bool IsHttpAiProviderSelected => !IsAiCliKindSelected;
     public bool HasAiCliStatus => !string.IsNullOrWhiteSpace(AiCliStatusMessage);
@@ -21,6 +22,25 @@ public sealed partial class SettingsPageViewModel
     partial void OnAiCliStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasAiCliStatus));
     partial void OnAiInstructionsStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasAiInstructionsStatus));
 
+    partial void OnAiMaxHostsTextChanged(string value)
+    {
+        if (_loading) return;
+        if (!int.TryParse(value, out var count) || count is < 1 or > 64)
+        {
+            AiInstructionsStatusMessage = "主机数量上限必须在 1–64 之间。";
+            return;
+        }
+        try
+        {
+            _settings.Set("ai_max_hosts", count);
+            AiInstructionsStatusMessage = $"已保存 AI 主机/终端上下文上限：{count}。";
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AiInstructionsStatusMessage = "保存主机上限失败：" + ex.Message;
+        }
+    }
+
     private void InitializeAiTransfer()
     {
         _loading = true;
@@ -28,6 +48,7 @@ public sealed partial class SettingsPageViewModel
         {
             AiTransferRoot = _settings.GetString("ai_transfer_root");
             AiCustomInstructions = _settings.GetString("ai_custom_instructions");
+            AiMaxHostsText = _settings.GetInt("ai_max_hosts").ToString();
             AiInstructionsStatusMessage = string.Empty;
         }
         catch (Exception)
@@ -166,10 +187,25 @@ public sealed partial class SettingsPageViewModel
         var id = adapter.Id;
         var path = AiCliPath;
         AiCliStatusMessage = $"正在检查 {adapter.Name} 的登录状态…";
-        var result = await AiCliAuthChecker.CheckAsync(id, path, TimeSpan.FromSeconds(5));
-        _aiCliAuthResults[id] = result;
+        var result = await CheckCliAuthCoreAsync(id, path);
+        AiCliStatusMessage = $"{adapter.Name}：{result.Message}";
+    }
+
+    public async Task<AiCliAuthResult> RefreshCliAuthAsync(string adapterId, string? executablePath = null, TimeSpan? timeout = null)
+    {
+        var adapter = Attoy.Ai.AiCliAdapters.Find(adapterId);
+        var result = await CheckCliAuthCoreAsync(adapterId, executablePath, timeout);
+        if (adapter is not null) AiCliStatusMessage = $"{adapter.Name}：{result.Message}";
+        return result;
+    }
+
+    private async Task<AiCliAuthResult> CheckCliAuthCoreAsync(string adapterId, string? executablePath, TimeSpan? timeout = null)
+    {
+        var result = await AiCliAuthChecker.CheckAsync(adapterId, executablePath, timeout ?? TimeSpan.FromSeconds(5));
+        _aiCliAuthResults[adapterId] = result;
         RefreshAiCliItems();
         UpdateAiCliSelectionStatus();
+        return result;
     }
 
     [RelayCommand]
@@ -280,7 +316,7 @@ public sealed partial class SettingsPageViewModel
                 Model = isCli && string.IsNullOrWhiteSpace(AiProviderModel) ? "default" : AiProviderModel,
                 CliAdapterId = isCli ? SelectedAiCliAdapter!.Id : string.Empty,
                 CliPath = isCli ? AiCliPath : string.Empty,
-                ReasoningEffort = isCli ? null : SelectedAiReasoningEffort.Value,
+                ReasoningEffort = SelectedAiReasoningEffort.Value,
             }, revision);
             if (isCli)
             {
@@ -312,11 +348,30 @@ public sealed partial class SettingsPageViewModel
         if (SelectedAiProviderKind.Value == AiProviderKind.LocalCli)
         {
             var adapterId = SelectedAiCliAdapter?.Id ?? string.Empty;
-            var models = AiCliModelCatalog.KnownModels(adapterId);
+            IReadOnlyList<string> models;
+            string message;
+            var path = AiCliPath;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                try { path = AiCliDiscovery.Discover(adapterId, path).ExecutablePath; }
+                catch (Exception) { path = string.Empty; }
+            }
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                var result = await AiCliModelService.DiscoverAsync(adapterId, path);
+                models = result.Models;
+                message = result.Message;
+            }
+            else
+            {
+                models = AiCliModelCatalog.KnownModels(adapterId);
+                message = "未发现本机 CLI，使用推荐模型列表。";
+            }
             AiModels.Clear();
             foreach (var model in models) AiModels.Add(model);
-            if (AiModels.Count > 0) AiProviderModel = AiModels[0];
-            AiProviderModelsStatus = $"本机 CLI 使用自身登录账号；已加载 {AiModels.Count} 个推荐模型（仍可手动输入模型名）。";
+            if (AiModels.Count > 0 && (string.IsNullOrWhiteSpace(AiProviderModel) || !AiModels.Contains(AiProviderModel, StringComparer.OrdinalIgnoreCase)))
+                AiProviderModel = AiModels[0];
+            AiProviderModelsStatus = $"本机 CLI：{message}";
             return;
         }
         if (_aiClient is null) { AiProviderModelsStatus = "AI 客户端不可用。"; return; }
@@ -385,7 +440,7 @@ public sealed partial class SettingsPageViewModel
                 Model = isCli && string.IsNullOrWhiteSpace(AiProviderModel) ? "default" : AiProviderModel,
                 CliAdapterId = isCli ? SelectedAiCliAdapter!.Id : string.Empty,
                 CliPath = isCli ? AiCliPath : string.Empty,
-                ReasoningEffort = isCli ? null : SelectedAiReasoningEffort.Value,
+                ReasoningEffort = SelectedAiReasoningEffort.Value,
             });
             if (!isCli && !string.IsNullOrEmpty(AiProviderApiKey))
             {

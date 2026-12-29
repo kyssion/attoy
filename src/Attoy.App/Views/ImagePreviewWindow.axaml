@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
         xmlns:vm="using:Attoy.App.ViewModels"
         x:Class="Attoy.App.Views.ImagePreviewWindow"
         x:DataType="vm:ImagePreviewViewModel"
@@ -16,11 +16,11 @@
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FilePath}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="缩小" />
+          <Button Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="{loc:Loc ui.11f8516f82}" />
           <TextBlock Text="{Binding ZoomLabel}" VerticalAlignment="Center" FontSize="11" MinWidth="42" TextAlignment="Center" />
-          <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="放大" />
-          <Button Content="1:1" Command="{Binding ResetZoomCommand}" ToolTip.Tip="重置缩放" />
-          <Button Content="关闭" Click="OnClose" />
+          <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="{loc:Loc ui.d7f48a059c}" />
+          <Button Content="1:1" Command="{Binding ResetZoomCommand}" ToolTip.Tip="{loc:Loc ui.2e0f80ac91}" />
+          <Button Content="{loc:Loc ui.6c14bd7f6f}" Click="OnClose" />
         </StackPanel>
       </Grid>
     </Border>
@@ -38,7 +38,7 @@
         <Image Source="{Binding Image}" IsVisible="{Binding HasImage}" Stretch="Fill"
                Width="{Binding ScaledWidth}" Height="{Binding ScaledHeight}" Margin="10" />
       </ScrollViewer>
-      <TextBlock Text="正在加载图片…" IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center"
+      <TextBlock Text="{loc:Loc ui.388c87adad}" IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center"
                  Opacity="0.55" FontSize="13" />
     </Grid>
   </DockPanel>

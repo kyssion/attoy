@@ -69,7 +69,6 @@ public sealed class SidePanelController : System.ComponentModel.INotifyPropertyC
         if (side is "left" or "right") panel.Side = side;
         foreach (var other in Panels) other.IsOpen = other.Id == id;
         PersistAndNotify();
-        ActionRequested?.Invoke(id, panel);
         return true;
     }
 

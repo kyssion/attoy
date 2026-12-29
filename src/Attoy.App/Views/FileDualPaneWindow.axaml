@@ -1,10 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
         xmlns:vm="using:Attoy.App.ViewModels"
         xmlns:views="using:Attoy.App.Views"
         x:Class="Attoy.App.Views.FileDualPaneWindow"
         x:DataType="vm:FileDualPaneViewModel"
-        Title="文件双栏"
+        Title="{loc:Loc ui.d907f1b26d}"
         Width="1040" Height="680" MinWidth="760" MinHeight="480">
   <Grid RowDefinitions="Auto,*" Margin="12">
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -18,7 +18,7 @@
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:FilePanelViewModel">
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <TextBlock Text="本地/远程" FontSize="12" />
+                <TextBlock Text="{loc:Loc ui.b90ee7be79}" FontSize="12" />
                 <TextBlock Text="{Binding ConnectionText}" FontSize="11" Opacity="0.6" MaxWidth="180" TextTrimming="CharacterEllipsis" />
               </StackPanel>
             </DataTemplate>
@@ -26,9 +26,9 @@
         </ListBox>
       </ScrollViewer>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-        <Button Content="新建本地标签" Command="{Binding NewLocalTabCommand}" />
-        <Button Content="复制当前标签" Command="{Binding DuplicateTabCommand}" />
-        <Button Content="关闭标签" Command="{Binding CloseTabCommand}" IsEnabled="{Binding CanCloseTab}" />
+        <Button Content="{loc:Loc ui.e7d315fa50}" Command="{Binding NewLocalTabCommand}" />
+        <Button Content="{loc:Loc ui.c5dffcdb7e}" Command="{Binding DuplicateTabCommand}" />
+        <Button Content="{loc:Loc ui.118f00fbce}" Command="{Binding CloseTabCommand}" IsEnabled="{Binding CanCloseTab}" />
       </StackPanel>
     </Grid>
     <ContentControl Grid.Row="1" Content="{Binding SelectedTab}">

@@ -1,8 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              xmlns:views="using:Attoy.App.Views"
              xmlns:services="using:Attoy.App.Services"
+             x:Name="WorkspaceRoot"
              x:Class="Attoy.App.Views.TerminalWorkspaceView"
              x:DataType="vm:TerminalWorkspaceViewModel">
   <Grid RowDefinitions="Auto,*,Auto">
@@ -30,26 +31,26 @@
                       PointerEntered="OnTabPointerEntered" PointerExited="OnTabPointerExited">
                 <Border.ContextMenu>
                   <ContextMenu Opening="OnTabMenuOpened">
-                    <MenuItem Header="重命名…" Click="OnRenameTabMenu" />
-                    <MenuItem Header="复制标签" Click="OnDuplicateTabMenu" />
-                    <MenuItem Header="左移" Click="OnMoveLeftMenu" />
-                    <MenuItem Header="右移" Click="OnMoveRightMenu" />
-                    <MenuItem Header="颜色">
-                      <MenuItem Header="红色" Click="OnColorRedMenu" />
-                      <MenuItem Header="橙色" Click="OnColorOrangeMenu" />
-                      <MenuItem Header="绿色" Click="OnColorGreenMenu" />
-                      <MenuItem Header="蓝色" Click="OnColorBlueMenu" />
-                      <MenuItem Header="紫色" Click="OnColorPurpleMenu" />
-                      <MenuItem Header="灰色" Click="OnColorGrayMenu" />
-                      <MenuItem Header="清除颜色" Click="OnColorClearMenu" />
+                    <MenuItem Header="{loc:Loc ui.893bd3a259}" Click="OnRenameTabMenu" />
+                    <MenuItem Header="{loc:Loc ui.01869100bf}" Click="OnDuplicateTabMenu" />
+                    <MenuItem Header="{loc:Loc ui.c0d4e917d6}" Click="OnMoveLeftMenu" />
+                    <MenuItem Header="{loc:Loc ui.c16f4a09bf}" Click="OnMoveRightMenu" />
+                    <MenuItem Header="{loc:Loc ui.8ef4886033}">
+                      <MenuItem Header="{loc:Loc ui.4e68d49452}" Click="OnColorRedMenu" />
+                      <MenuItem Header="{loc:Loc ui.2902c2feff}" Click="OnColorOrangeMenu" />
+                      <MenuItem Header="{loc:Loc ui.81dd83dcbe}" Click="OnColorGreenMenu" />
+                      <MenuItem Header="{loc:Loc ui.43f2550e7e}" Click="OnColorBlueMenu" />
+                      <MenuItem Header="{loc:Loc ui.df52498f50}" Click="OnColorPurpleMenu" />
+                      <MenuItem Header="{loc:Loc ui.5996c71fae}" Click="OnColorGrayMenu" />
+                      <MenuItem Header="{loc:Loc ui.7a4defe30a}" Click="OnColorClearMenu" />
                     </MenuItem>
-                    <MenuItem Header="锁定 / 解锁标签" Click="OnToggleLockMenu" />
+                    <MenuItem Header="{loc:Loc ui.b7f7a629fb}" Click="OnToggleLockMenu" />
                     <Separator />
-                    <MenuItem Header="移动到新窗口" Click="OnMoveNewWindowMenu" />
-                    <MenuItem Header="关闭其他标签" Click="OnCloseOthersMenu" />
-                    <MenuItem Header="关闭右侧标签" Click="OnCloseRightMenu" />
+                    <MenuItem Header="{loc:Loc ui.08235f0644}" Click="OnMoveNewWindowMenu" />
+                    <MenuItem Header="{loc:Loc ui.d941c33ae2}" Click="OnCloseOthersMenu" />
+                    <MenuItem Header="{loc:Loc ui.dddbe36922}" Click="OnCloseRightMenu" />
                     <Separator />
-                    <MenuItem Header="关闭标签" Click="OnCloseTabMenu" />
+                    <MenuItem Header="{loc:Loc ui.118f00fbce}" Click="OnCloseTabMenu" />
                   </ContextMenu>
                 </Border.ContextMenu>
                 <StackPanel Orientation="Horizontal" Spacing="4" Margin="2,0">
@@ -65,18 +66,20 @@
                              TextTrimming="CharacterEllipsis" />
                   <Button Content="×" Click="OnCloseTab" Padding="6,0" MinWidth="24"
                           Background="Transparent" BorderThickness="0"
-                          ToolTip.Tip="关闭终端标签" />
+                          ToolTip.Tip="{loc:Loc ui.1da616318a}" />
                 </StackPanel>
               </Border>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0"
+                    Tag="top-right" DragDrop.AllowDrop="True" DragDrop.DragOver="OnToolbarZoneDragOver" DragDrop.Drop="OnToolbarZoneDrop">
           <ItemsControl ItemsSource="{Binding Toolbar.TopLeftItems}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="services:ToolbarItemState">
-                <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,4"
+                <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,4" FontSize="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ToolbarButtonFontSize}"
+                        PointerPressed="OnToolbarItemPointerPressed" PointerMoved="OnToolbarItemPointerMoved"
                         Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
                         CommandParameter="{Binding Id}" />
               </DataTemplate>
@@ -86,7 +89,8 @@
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="services:ToolbarItemState">
-                <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,4"
+                <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,4" FontSize="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ToolbarButtonFontSize}"
+                        PointerPressed="OnToolbarItemPointerPressed" PointerMoved="OnToolbarItemPointerMoved"
                         Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
                         CommandParameter="{Binding Id}" />
               </DataTemplate>
@@ -94,19 +98,20 @@
           </ItemsControl>
         </StackPanel>
         <Button Grid.Column="2" Content="⚙" Margin="6,0,0,0" Padding="8,4"
-                Command="{Binding ToggleToolbarEditorCommand}" ToolTip.Tip="工具栏停靠布局" />
+                Command="{Binding ToggleToolbarEditorCommand}" ToolTip.Tip="{loc:Loc ui.eaa7bdf656}" />
       </Grid>
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto">
-      <Border Grid.Column="0" Width="200" IsVisible="{Binding IsVerticalTabStrip}" Padding="6"
+      <Border Grid.Column="0" Width="{Binding EffectiveVerticalTabStripWidth}" IsVisible="{Binding IsVerticalTabStrip}" Padding="6"
+              PointerEntered="OnVerticalTabStripPointerEntered" PointerExited="OnVerticalTabStripPointerExited"
               Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,1,0">
         <DockPanel>
           <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="4,2,4,6">
-            <TextBlock Text="会话" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Loc ui.836ffe0e10}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" IsVisible="{Binding !IsVerticalTabStripCollapsed}" />
             <Button Grid.Column="1" Content="⇥" FontSize="10" Padding="5,1"
-                    Command="{Binding ToggleVerticalTabCollapseCommand}" ToolTip.Tip="折叠/展开垂直标签（保持终端宽度）" />
+                    Command="{Binding ToggleVerticalTabCollapseCommand}" ToolTip.Tip="{loc:Loc ui.af2349cdcc}" />
           </Grid>
           <ListBox ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
                    IsVisible="{Binding !IsVerticalTabStripCollapsed}"
@@ -120,26 +125,26 @@
                           PointerEntered="OnTabPointerEntered" PointerExited="OnTabPointerExited">
                   <Border.ContextMenu>
                     <ContextMenu Opening="OnTabMenuOpened">
-                        <MenuItem Header="重命名…" Click="OnRenameTabMenu" />
-                        <MenuItem Header="复制标签" Click="OnDuplicateTabMenu" />
-                        <MenuItem Header="左移" Click="OnMoveLeftMenu" />
-                        <MenuItem Header="右移" Click="OnMoveRightMenu" />
-                        <MenuItem Header="颜色">
-                          <MenuItem Header="红色" Click="OnColorRedMenu" />
-                          <MenuItem Header="橙色" Click="OnColorOrangeMenu" />
-                          <MenuItem Header="绿色" Click="OnColorGreenMenu" />
-                          <MenuItem Header="蓝色" Click="OnColorBlueMenu" />
-                          <MenuItem Header="紫色" Click="OnColorPurpleMenu" />
-                          <MenuItem Header="灰色" Click="OnColorGrayMenu" />
-                          <MenuItem Header="清除颜色" Click="OnColorClearMenu" />
+                        <MenuItem Header="{loc:Loc ui.893bd3a259}" Click="OnRenameTabMenu" />
+                        <MenuItem Header="{loc:Loc ui.01869100bf}" Click="OnDuplicateTabMenu" />
+                        <MenuItem Header="{loc:Loc ui.c0d4e917d6}" Click="OnMoveLeftMenu" />
+                        <MenuItem Header="{loc:Loc ui.c16f4a09bf}" Click="OnMoveRightMenu" />
+                        <MenuItem Header="{loc:Loc ui.8ef4886033}">
+                          <MenuItem Header="{loc:Loc ui.4e68d49452}" Click="OnColorRedMenu" />
+                          <MenuItem Header="{loc:Loc ui.2902c2feff}" Click="OnColorOrangeMenu" />
+                          <MenuItem Header="{loc:Loc ui.81dd83dcbe}" Click="OnColorGreenMenu" />
+                          <MenuItem Header="{loc:Loc ui.43f2550e7e}" Click="OnColorBlueMenu" />
+                          <MenuItem Header="{loc:Loc ui.df52498f50}" Click="OnColorPurpleMenu" />
+                          <MenuItem Header="{loc:Loc ui.5996c71fae}" Click="OnColorGrayMenu" />
+                          <MenuItem Header="{loc:Loc ui.7a4defe30a}" Click="OnColorClearMenu" />
                         </MenuItem>
-                        <MenuItem Header="锁定 / 解锁标签" Click="OnToggleLockMenu" />
+                        <MenuItem Header="{loc:Loc ui.b7f7a629fb}" Click="OnToggleLockMenu" />
                         <Separator />
-                        <MenuItem Header="移动到新窗口" Click="OnMoveNewWindowMenu" />
-                        <MenuItem Header="关闭其他标签" Click="OnCloseOthersMenu" />
-                        <MenuItem Header="关闭右侧标签" Click="OnCloseRightMenu" />
+                        <MenuItem Header="{loc:Loc ui.08235f0644}" Click="OnMoveNewWindowMenu" />
+                        <MenuItem Header="{loc:Loc ui.d941c33ae2}" Click="OnCloseOthersMenu" />
+                        <MenuItem Header="{loc:Loc ui.dddbe36922}" Click="OnCloseRightMenu" />
                         <Separator />
-                        <MenuItem Header="关闭标签" Click="OnCloseTabMenu" />
+                        <MenuItem Header="{loc:Loc ui.118f00fbce}" Click="OnCloseTabMenu" />
                     </ContextMenu>
                   </Border.ContextMenu>
                   <StackPanel Spacing="1">
@@ -158,7 +163,7 @@
                                    TextTrimming="CharacterEllipsis" />
                       <Button Content="×" Click="OnCloseTab" Padding="6,0" MinWidth="24"
                                 Background="Transparent" BorderThickness="0"
-                                ToolTip.Tip="关闭终端标签" />
+                                ToolTip.Tip="{loc:Loc ui.1da616318a}" />
                     </StackPanel>
                   </StackPanel>
                 </Border>
@@ -168,10 +173,58 @@
         </DockPanel>
       </Border>
       <Grid Grid.Column="1">
+      <ItemsControl ItemsSource="{Binding Toolbar.LeftTopItems}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Tag="left-top" DragDrop.AllowDrop="True" DragDrop.DragOver="OnToolbarZoneDragOver" DragDrop.Drop="OnToolbarZoneDrop">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Vertical" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="services:ToolbarItemState">
+            <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="4,2" FontSize="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ToolbarButtonFontSize}"
+                    PointerPressed="OnToolbarItemPointerPressed" PointerMoved="OnToolbarItemPointerMoved"
+                    Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
+                    CommandParameter="{Binding Id}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Toolbar.LeftBottomItems}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,24"
+                    Tag="left-bottom" DragDrop.AllowDrop="True" DragDrop.DragOver="OnToolbarZoneDragOver" DragDrop.Drop="OnToolbarZoneDrop">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Vertical" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="services:ToolbarItemState">
+            <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="4,2" FontSize="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ToolbarButtonFontSize}"
+                    PointerPressed="OnToolbarItemPointerPressed" PointerMoved="OnToolbarItemPointerMoved"
+                    Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
+                    CommandParameter="{Binding Id}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Toolbar.RightTopItems}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Tag="right-top" DragDrop.AllowDrop="True" DragDrop.DragOver="OnToolbarZoneDragOver" DragDrop.Drop="OnToolbarZoneDrop">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Vertical" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="services:ToolbarItemState">
+            <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="4,2" FontSize="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ToolbarButtonFontSize}"
+                    PointerPressed="OnToolbarItemPointerPressed" PointerMoved="OnToolbarItemPointerMoved"
+                    Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
+                    CommandParameter="{Binding Id}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Toolbar.RightBottomItems}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,24"
+                    Tag="right-bottom" DragDrop.AllowDrop="True" DragDrop.DragOver="OnToolbarZoneDragOver" DragDrop.Drop="OnToolbarZoneDrop">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Vertical" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="services:ToolbarItemState">
+            <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="4,2" FontSize="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ToolbarButtonFontSize}"
+                    PointerPressed="OnToolbarItemPointerPressed" PointerMoved="OnToolbarItemPointerMoved"
+                    Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
+                    CommandParameter="{Binding Id}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <StackPanel IsVisible="{Binding HasNoTabs}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
-        <TextBlock Text="没有打开的终端会话" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
-        <TextBlock Text="点击下方按钮打开本地 Shell，或在「主机」页面选择一个已保存主机并点击「连接…」。" Opacity="0.65" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
-        <Button Content="新建本地终端" Command="{Binding NewLocalTabCommand}" HorizontalAlignment="Center" />
+        <TextBlock Text="{loc:Loc ui.e031e54e92}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock Text="{loc:Loc ui.42120a9b8d}" Opacity="0.65" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
+        <Button Content="{loc:Loc ui.53ad3dfacb}" Command="{Binding NewLocalTabCommand}" HorizontalAlignment="Center" />
       </StackPanel>
       <ContentControl Content="{Binding SelectedTab}" IsVisible="{Binding !HasNoTabs}">
         <ContentControl.DataTemplates>
@@ -201,9 +254,9 @@
               Padding="10">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" Margin="0,0,0,4">
-            <Button Content="窄" Command="{Binding NarrowerMonitorPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="缩窄监控面板" />
-            <Button Content="宽" Command="{Binding WiderMonitorPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="加宽监控面板" />
-            <Button Content="×" Command="{Binding CloseMonitorPanelCommand}" FontSize="12" Padding="8,3" ToolTip.Tip="关闭监控面板" />
+            <Button Content="{loc:Loc ui.7eb1341a08}" Command="{Binding NarrowerMonitorPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="{loc:Loc ui.0580968338}" />
+            <Button Content="{loc:Loc ui.6395f44b73}" Command="{Binding WiderMonitorPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="{loc:Loc ui.7451621b01}" />
+            <Button Content="×" Command="{Binding CloseMonitorPanelCommand}" FontSize="12" Padding="8,3" ToolTip.Tip="{loc:Loc ui.376ca4e31c}" />
           </StackPanel>
           <ContentControl Content="{Binding MonitorPanel}">
             <ContentControl.DataTemplates>
@@ -221,17 +274,18 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="12">
-            <TextBlock Text="关闭标签确认" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.a0c239769c}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock Text="{Binding CloseConfirmText}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-              <Button Content="取消" Command="{Binding CancelCloseTabCommand}" />
-              <Button Content="确认关闭" Command="{Binding ConfirmCloseTabCommand}" />
+              <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelCloseTabCommand}" />
+              <Button Content="{loc:Loc ui.059b41b609}" Command="{Binding ConfirmCloseTabCommand}" />
             </StackPanel>
           </StackPanel>
         </Border>
       </Border>
     </Grid>
-    <Border Grid.Row="2" Padding="4,2"
+    <Border Grid.Row="2" Padding="4,2" Tag="bottom-left"
+            DragDrop.AllowDrop="True" DragDrop.DragOver="OnToolbarZoneDragOver" DragDrop.Drop="OnToolbarZoneDrop"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,0">
       <StackPanel Orientation="Horizontal" Spacing="4">
@@ -239,7 +293,8 @@
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="services:ToolbarItemState">
-              <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,2"
+              <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,2" FontSize="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ToolbarButtonFontSize}"
+                      PointerPressed="OnToolbarItemPointerPressed" PointerMoved="OnToolbarItemPointerMoved"
                       Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
                       CommandParameter="{Binding Id}" />
             </DataTemplate>
@@ -249,7 +304,8 @@
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="services:ToolbarItemState">
-              <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,2"
+              <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,2" FontSize="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ToolbarButtonFontSize}"
+                      PointerPressed="OnToolbarItemPointerPressed" PointerMoved="OnToolbarItemPointerMoved"
                       Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
                       CommandParameter="{Binding Id}" />
             </DataTemplate>
@@ -262,7 +318,7 @@
               Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
         <StackPanel Spacing="8">
-          <TextBlock Text="工具栏停靠布局" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{loc:Loc ui.eaa7bdf656}" FontSize="16" FontWeight="SemiBold" />
           <ListBox Height="180" ItemsSource="{Binding Toolbar.Items}" SelectedItem="{Binding SelectedToolbarItem, Mode=TwoWay}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="services:ToolbarItemState">
@@ -274,17 +330,23 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Text="目标区域" VerticalAlignment="Center" />
-            <ComboBox Width="180" ItemsSource="{Binding ToolbarZones}" SelectedItem="{Binding SelectedToolbarZone, Mode=TwoWay}" />
-            <Button Content="移动/显示" Command="{Binding MoveSelectedToolbarItemCommand}" />
-            <Button Content="隐藏" Command="{Binding HideSelectedToolbarItemCommand}" />
-            <Button Content="显示" Command="{Binding ShowSelectedToolbarItemCommand}" />
-            <Button Content="恢复默认" Command="{Binding ResetToolbarLayoutCommand}" />
+            <TextBlock Text="{loc:Loc ui.5503c6922d}" VerticalAlignment="Center" />
+            <ComboBox Width="130" ItemsSource="{Binding ToolbarZones}" SelectedItem="{Binding SelectedToolbarZone, Mode=TwoWay}" />
+            <Button Content="{loc:Loc ui.ee2167b697}" Command="{Binding MoveSelectedToolbarItemCommand}" />
+            <Button Content="{loc:Loc ui.bb0e7e01aa}" Command="{Binding HideSelectedToolbarItemCommand}" />
+            <Button Content="{loc:Loc ui.71b6771bc7}" Command="{Binding ShowSelectedToolbarItemCommand}" />
+            <Button Content="{loc:Loc ui.a191935bc6}" Command="{Binding ResetToolbarLayoutCommand}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{loc:Loc ui.4fe0b68d72}" VerticalAlignment="Center" />
+            <ComboBox Width="100" ItemsSource="{Binding ToolbarIconSizes}" SelectedItem="{Binding SelectedToolbarIconSize, Mode=TwoWay}" />
+            <TextBlock Text="{loc:Loc ui.bafc5a0a8b}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <ComboBox Width="100" ItemsSource="{Binding TerminalToolbarPositions}" SelectedItem="{Binding SelectedTerminalToolbarPosition, Mode=TwoWay}" />
           </StackPanel>
           <TextBlock Text="{Binding Toolbar.LastError}" FontSize="11" Foreground="#DC2626" TextWrapping="Wrap" />
           <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
-                     Text="工具栏项目可移动到顶部左/右、侧边上下或底部左/右区域并隐藏/恢复；布局保存在共享设置 toolbar_layout。" />
-          <Button Content="关闭" Command="{Binding ToggleToolbarEditorCommand}" HorizontalAlignment="Right" />
+                     Text="{loc:Loc ui.787580cf33}" />
+          <Button Content="{loc:Loc ui.6c14bd7f6f}" Command="{Binding ToggleToolbarEditorCommand}" HorizontalAlignment="Right" />
         </StackPanel>
       </Border>
     </Border>

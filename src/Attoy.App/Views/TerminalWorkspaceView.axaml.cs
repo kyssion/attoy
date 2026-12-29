@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
@@ -19,6 +20,11 @@ public partial class TerminalWorkspaceView : UserControl
     private bool _dragStarted;
     private DispatcherTimer? _hoverTimer;
     private TerminalTabViewModel? _hoverTab;
+    private static readonly DataFormat<string> ToolbarDragFormat = DataFormat.CreateInProcessFormat<string>("attoy-toolbar-item");
+    private ToolbarItemState? _toolbarDragItem;
+    private Point _toolbarPressPoint;
+    private PointerPressedEventArgs? _toolbarPressArgs;
+    private bool _toolbarDragStarted;
 
     public TerminalWorkspaceView()
     {
@@ -26,6 +32,95 @@ public partial class TerminalWorkspaceView : UserControl
     }
 
     private TerminalWorkspaceViewModel? Workspace => DataContext as TerminalWorkspaceViewModel;
+
+    private void OnToolbarItemPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control { DataContext: ToolbarItemState item } control) return;
+        if (e.GetCurrentPoint(control).Properties.IsRightButtonPressed && Workspace is { } workspace)
+        {
+            ShowToolbarContextMenu(control, item, workspace);
+            e.Handled = true;
+            return;
+        }
+        _toolbarDragItem = item;
+        _toolbarPressPoint = e.GetPosition(this);
+        _toolbarPressArgs = e;
+        _toolbarDragStarted = false;
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> ZoneLabels = new Dictionary<string, string>
+    {
+        ["top-left"] = "顶部左", ["top-right"] = "顶部右", ["left-top"] = "左侧上", ["left-bottom"] = "左侧下",
+        ["right-top"] = "右侧上", ["right-bottom"] = "右侧下", ["bottom-left"] = "底部左", ["bottom-right"] = "底部右",
+    };
+
+    private void ShowToolbarContextMenu(Control control, ToolbarItemState item, TerminalWorkspaceViewModel workspace)
+    {
+        var menu = new ContextMenu();
+        var moveRoot = new MenuItem { Header = "移动到区域" };
+        foreach (var zone in ToolbarDockController.Zones)
+        {
+            var zoneCopy = zone;
+            var entry = new MenuItem { Header = ZoneLabels.GetValueOrDefault(zoneCopy, zoneCopy), IsChecked = item.Zone == zoneCopy };
+            entry.Click += (_, _) => workspace.Toolbar.Move(item.Id, zoneCopy);
+            moveRoot.Items.Add(entry);
+        }
+        menu.Items.Add(moveRoot);
+        var hide = new MenuItem { Header = "隐藏此按钮" };
+        hide.Click += (_, _) => workspace.Toolbar.Hide(item.Id);
+        menu.Items.Add(hide);
+        var hiddenRoot = new MenuItem { Header = "恢复隐藏按钮" };
+        foreach (var candidate in workspace.Toolbar.Items.Where(candidate => !candidate.IsVisible))
+        {
+            var restore = new MenuItem { Header = candidate.Title };
+            restore.Click += (_, _) => workspace.Toolbar.Show(candidate.Id);
+            hiddenRoot.Items.Add(restore);
+        }
+        hiddenRoot.IsEnabled = hiddenRoot.Items.Count > 0;
+        menu.Items.Add(hiddenRoot);
+        menu.Items.Add(new Separator());
+        var reset = new MenuItem { Header = "恢复默认工具栏布局" };
+        reset.Click += (_, _) => workspace.Toolbar.Reset();
+        menu.Items.Add(reset);
+        control.ContextMenu = menu;
+        menu.Open(control);
+    }
+
+    private async void OnToolbarItemPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_toolbarDragItem is null || _toolbarDragStarted || _toolbarPressArgs is null) return;
+        var point = e.GetPosition(this);
+        if (Math.Abs(point.X - _toolbarPressPoint.X) < 8 && Math.Abs(point.Y - _toolbarPressPoint.Y) < 8) return;
+        _toolbarDragStarted = true;
+        try
+        {
+            var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(ToolbarDragFormat, _toolbarDragItem.Id));
+            await DragDrop.DoDragDropAsync(_toolbarPressArgs, data, DragDropEffects.Move);
+        }
+        catch (Exception) { }
+        _toolbarDragItem = null;
+        _toolbarDragStarted = false;
+        _toolbarPressArgs = null;
+    }
+
+    private void OnToolbarZoneDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Contains(ToolbarDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnToolbarZoneDrop(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.TryGetValue(ToolbarDragFormat) is not { Length: > 0 } id || Workspace is not { } workspace) return;
+        var zone = (sender as Control)?.Tag as string ?? (e.Source as Control)?.Tag as string;
+        if (zone is not null && Attoy.App.Services.ToolbarDockController.Zones.Contains(zone))
+            workspace.Toolbar.Move(id, zone);
+        e.Handled = true;
+    }
+
+    private void OnVerticalTabStripPointerEntered(object? sender, PointerEventArgs e) => Workspace?.SetVerticalTabHover(true);
+    private void OnVerticalTabStripPointerExited(object? sender, PointerEventArgs e) => Workspace?.SetVerticalTabHover(false);
 
     private void OnCloseTab(object? sender, RoutedEventArgs e)
     {

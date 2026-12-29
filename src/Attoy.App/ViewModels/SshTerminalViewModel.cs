@@ -55,6 +55,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public int HostPort => _host.Port;
     public HostProtocol HostProtocol => _host.Protocol;
     public ISshSession Session => _session;
+    protected override bool SupportsPredictiveEcho => true;
+
     public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? $"SSH · {_host.Label}" : CustomTitle!;
     public override string Subtitle => $"{_host.User}@{_host.Address}:{_host.Port}" +
         (_encoding.IsUtf8 ? string.Empty : $" · {_encoding.Name}");
@@ -452,7 +454,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 else
                 {
                     ReportStage("SSH 会话已结束。");
-                    if (!_closed) NotifySessionEnded(0);
+                    if (!_closed) NotifySessionEnded(0, "Shell 正常退出");
                 }
             }
         }
@@ -471,7 +473,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 else
                 {
                     ReportFailure("SSH 会话已断开：" + ex.Message);
-                    if (!_closed) NotifySessionEnded(null);
+                    if (!_closed) NotifySessionEnded(null, "SSH 连接异常断开");
                 }
             }
         }

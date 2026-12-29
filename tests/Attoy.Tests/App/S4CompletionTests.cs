@@ -233,7 +233,7 @@ public sealed class S4CompletionTests
         Assert.IsTrue(EditorTextOperations.TryFormatCss("a{color:red;}", out var css, out _));
         StringAssert.Contains(css, "color: red;");
         Assert.IsTrue(EditorTextOperations.TryFormatSql("select 1;\n\n\n\n", out var sql, out _));
-        Assert.AreEqual("select 1;", sql.Trim());
+        Assert.AreEqual("SELECT 1;", sql.Trim());
         Assert.IsFalse(EditorTextOperations.TryFormatCss("a{", out _, out var cssError));
         StringAssert.Contains(cssError, "花括号");
 

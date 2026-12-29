@@ -73,18 +73,19 @@ public sealed class SessionLogCoordinator
             _sessionLogIds[session] = logId;
             session.CommandSubmitted += command =>
             {
+                var safeCommand = SessionLogRedactor.Redact(command);
                 if (ReadBool("command_history_enabled", true))
                 {
                     try
                     {
                         var source = session is SshTerminalViewModel ssh ? ssh.HostLabel : "本地终端";
-                        _history.Add(command, source);
+                        _history.Add(safeCommand, source);
                     }
                     catch (Exception ex) { AppLog.RecordException("command-history", ex); }
                 }
                 if (ReadBool("session_log_input", false))
                 {
-                    try { _logs.AppendInput(logId, command); }
+                    try { _logs.AppendInput(logId, safeCommand); }
                     catch (Exception ex) { AppLog.RecordException("session-log", ex); }
                 }
                 _changed?.Invoke();
@@ -97,12 +98,13 @@ public sealed class SessionLogCoordinator
         }
     }
 
-    public void End(TerminalSessionViewModel session)
+    public void End(TerminalSessionViewModel session, string? reason = null)
     {
         if (!_sessionLogIds.Remove(session, out var logId)) return;
         try
         {
-            _logs.EndSession(logId, "关闭会话");
+            var safeReason = SessionLogRedactor.Redact(string.IsNullOrWhiteSpace(reason) ? "关闭会话" : reason);
+            _logs.EndSession(logId, safeReason);
             _changed?.Invoke();
         }
         catch (Exception ex)

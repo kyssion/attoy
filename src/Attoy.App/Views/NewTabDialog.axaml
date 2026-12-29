@@ -1,13 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
         xmlns:vm="using:Attoy.App.ViewModels"
         x:Class="Attoy.App.Views.NewTabDialog"
         x:DataType="vm:NewTabPickerViewModel"
-        Title="新建标签"
+        Title="{loc:Loc ui.616054bacd}"
         Width="560" Height="480" CanResize="False" WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="Auto,*,Auto" Margin="16">
     <TextBox Grid.Row="0" x:Name="SearchBox" Text="{Binding SearchQuery, Mode=TwoWay}"
-             PlaceholderText="搜索主机、分组、本地 Shell，或输入 ssh://user@host:port" KeyDown="OnSearchKeyDown" />
+             PlaceholderText="{loc:Loc ui.fb1c504596}" KeyDown="OnSearchKeyDown" />
     <ListBox Grid.Row="1" Margin="0,10,0,10" ItemsSource="{Binding FilteredEntries}"
              SelectedItem="{Binding SelectedEntry, Mode=TwoWay}" DoubleTapped="OnEntryDoubleTapped"
              Background="Transparent" BorderThickness="1"
@@ -27,8 +27,8 @@
       </ListBox.ItemTemplate>
     </ListBox>
     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="取消" Click="OnCancel" MinWidth="76" />
-      <Button Content="打开" Click="OnOpen" MinWidth="84" />
+      <Button Content="{loc:Loc ui.4d0b4688c7}" Click="OnCancel" MinWidth="76" />
+      <Button Content="{loc:Loc ui.65fc81e161}" Click="OnOpen" MinWidth="84" />
     </StackPanel>
   </Grid>
 </Window>

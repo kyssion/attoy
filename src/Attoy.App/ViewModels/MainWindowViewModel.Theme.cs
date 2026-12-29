@@ -74,12 +74,14 @@ public sealed partial class MainWindowViewModel
     public void ApplyLanguage()
     {
         var language = ReadLanguage();
+        LocalizationManager.Instance.SetLanguage(language);
         foreach (var item in NavItems)
             item.Title = Localization.NavTitle(language, item.Id);
         _settingsPage.ApplyLanguage(language);
         var selectedId = NavItems.FirstOrDefault(item => item.IsSelected)?.Id;
         if (selectedId is not null)
             CurrentPageTitle = Localization.PageTitle(language, selectedId, CurrentPage.Title);
+        ActiveSidePanelSideLabel = Localization.FormatCurrent("main.side_panel.dock_format", "停靠：{0}", ActiveSidePanelSide);
         UpdateWindowTitle();
     }
 

@@ -677,6 +677,65 @@ public sealed partial class HostsPageViewModel : PageViewModel
         }
     }
 
+    public void ImportWithOptions(string importerId, string path, string? masterPassword = null, bool confirmPlaintext = false)
+    {
+        if (_imports is null) { ImportStatusMessage = "导入服务不可用。"; return; }
+        try
+        {
+            Func<Host, string, bool>? saveCredential = null;
+            if (confirmPlaintext && _vault is { IsUnlocked: true })
+            {
+                saveCredential = (host, password) =>
+                {
+                    _vault.SetSecret(HostCredentialSecret.VaultName(host.Id),
+                        HostCredentialSecret.Serialize(new HostCredentialSecret(Password: password)));
+                    return true;
+                };
+            }
+            var result = _imports.ImportWithPassword(importerId, path, masterPassword, confirmPlaintext, saveCredential);
+            Reload();
+            ImportStatusMessage = result.Summary + (result.Messages.Count > 0 ? " · " + string.Join("；", result.Messages.Take(4)) : string.Empty);
+            ErrorMessage = string.Empty;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException)
+        {
+            ImportStatusMessage = "导入失败：" + ex.Message;
+            ErrorMessage = ImportStatusMessage;
+        }
+    }
+
+    public bool CanPersistImportedCredentials => _vault is { IsUnlocked: true };
+
+    public (int Count, string? Error) PreviewPlaintextPasswords(string importerId, string path, string? masterPassword = null)
+    {
+        if (_imports is null) return (0, "导入服务不可用。");
+        try
+        {
+            var importer = _imports.FindImporter(importerId);
+            if (importer is null) return (0, "未知的导入器。");
+            var parsed = importer is IUnlockableHostImporter unlockable && unlockable.RequiresPassword(path)
+                ? unlockable.ParseWithPassword(path, masterPassword ?? string.Empty)
+                : importer.Parse(path);
+            return (parsed.Entries.Count(entry => !string.IsNullOrEmpty(entry.PasswordCandidate)), null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException)
+        {
+            return (0, ex.Message);
+        }
+    }
+
+    public void ReportImportFailure(string message)
+    {
+        ImportStatusMessage = "导入失败：" + message;
+        ErrorMessage = ImportStatusMessage;
+    }
+
+    public bool ImporterRequiresPassword(string importerId, string path) =>
+        _imports?.FindImporter(importerId) is IUnlockableHostImporter unlockable && unlockable.RequiresPassword(path);
+
+    public int CountPlaintextPasswords(string importerId, string path, string? masterPassword = null) =>
+        PreviewPlaintextPasswords(importerId, path, masterPassword).Count;
+
     public static string DetectImporter(string path)
     {
         var name = Path.GetFileName(path);
@@ -684,17 +743,28 @@ public sealed partial class HostsPageViewModel : PageViewModel
         if (ext is ".xlsx" or ".xlsm") return "excel";
         if (Directory.Exists(path) || ext == ".xsh" || ext == ".xts") return "xshell";
         if (name.Equals("user.sessions", StringComparison.OrdinalIgnoreCase)) return "windterm";
+        if (ext == ".utm") return "uniterm";
+        if (ext == ".csv") return "netcatty";
         if (name.Equals("WinSCP.ini", StringComparison.OrdinalIgnoreCase)) return "winscp";
         if (ext == ".reg" || name.StartsWith("putty", StringComparison.OrdinalIgnoreCase)) return "putty";
         if (ext == ".mxtsessions" || name.Contains("moba", StringComparison.OrdinalIgnoreCase)) return "mobaxterm";
         if (name.Equals("config", StringComparison.OrdinalIgnoreCase) || name.StartsWith(".ssh", StringComparison.OrdinalIgnoreCase)) return "openssh";
         if (ext is ".yaml" or ".yml") return "tabby";
-        if (ext == ".json") return "electerm";
         try
         {
             if (File.Exists(path))
             {
                 var head = File.ReadAllText(path);
+                if (head.Contains("\"format\"", StringComparison.Ordinal) && head.Contains("\"uniterm\"", StringComparison.OrdinalIgnoreCase)) return "uniterm";
+                if (head.Contains("Hostname/IP", StringComparison.OrdinalIgnoreCase)) return "netcatty";
+                if (ext == ".json")
+                {
+                    if (head.Contains("SimonTatham", StringComparison.OrdinalIgnoreCase)) return "putty";
+                    if (head.Contains("\"securecrt\"", StringComparison.OrdinalIgnoreCase)) return "securecrt";
+                    if (head.Contains("\"finalshell\"", StringComparison.OrdinalIgnoreCase) || head.Contains("\"conn\"", StringComparison.OrdinalIgnoreCase)) return "finalshell";
+                    if (head.Contains("\"hosts\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"encrypted\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"groups\"", StringComparison.OrdinalIgnoreCase)) return "xterminal";
+                    return "electerm";
+                }
                 if (head.Contains("[Bookmarks", StringComparison.OrdinalIgnoreCase)) return "mobaxterm";
                 if (head.Contains("SimonTatham", StringComparison.OrdinalIgnoreCase) || head.StartsWith("Windows Registry Editor", StringComparison.OrdinalIgnoreCase)) return "putty";
                 if (head.Contains("[Sessions\\", StringComparison.OrdinalIgnoreCase)) return "winscp";

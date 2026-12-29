@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             xmlns:views="using:Attoy.App.Views"
+             x:Class="Attoy.App.Views.SidePanelHost"
+             x:CompileBindings="False">
+  <ContentControl Content="{Binding}">
+    <ContentControl.DataTemplates>
+      <DataTemplate DataType="vm:HostsPageViewModel"><views:HostsPageView /></DataTemplate>
+      <DataTemplate DataType="vm:SessionLogsPageViewModel"><views:SessionLogsPageView /></DataTemplate>
+      <DataTemplate DataType="vm:MonitorPageViewModel"><views:MonitorPageView /></DataTemplate>
+      <DataTemplate DataType="vm:FilePanelViewModel"><views:FilePanelView /></DataTemplate>
+      <DataTemplate DataType="vm:PlaceholderPageViewModel"><views:PlaceholderPageView /></DataTemplate>
+      <DataTemplate DataType="vm:AiAssistantViewModel"><views:AiAssistantView /></DataTemplate>
+      <DataTemplate DataType="vm:TransferCenterViewModel"><views:TransferCenterView /></DataTemplate>
+    </ContentControl.DataTemplates>
+  </ContentControl>
+</UserControl>

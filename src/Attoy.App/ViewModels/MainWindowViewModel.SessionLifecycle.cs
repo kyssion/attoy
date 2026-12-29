@@ -1,4 +1,6 @@
 using Attoy.App.Services;
+using Attoy.App.Views;
+using Attoy.Ai;
 using Attoy.Core.Records;
 using Attoy.Core.Workspaces;
 using Attoy.Protocols.Ssh;
@@ -42,22 +44,25 @@ public sealed partial class MainWindowViewModel
 
     private void OnSidePanelAction(string id, SidePanelState state)
     {
-        switch (id)
+        if (!state.IsDetached || !state.IsOpen) return;
+        if (_window is null) return;
+        var content = CreateSidePanelContent(id);
+        if (content is null) return;
+        if (_detachedPanelWindows.Remove(id, out var existing))
         {
-            case "hosts": Select("hosts"); break;
-            case "files":
-                if (!state.IsDetached) _ = _terminalWorkspace.OpenFilePanelAsync();
-                break;
-            case "ai": OpenAiAssistant(); break;
-            case "monitor":
-                if (!_terminalWorkspace.IsMonitorPanelOpen) _terminalWorkspace.ToggleMonitorPanelCommand.Execute(null);
-                break;
-            case "transfer": OpenTransferCenter(); break;
-            case "session-logs": Select("session-logs"); break;
-            case "notes":
-                ShowToast("笔记", "笔记面板将在后续阶段提供完整内容。");
-                break;
+            try { existing.Close(); } catch (Exception) { }
         }
+        var title = _terminalWorkspace.SidePanels.Definition(id)?.Title ?? "侧边面板";
+        var window = new DetachedPanelWindow(title, content, () => _terminalWorkspace.SidePanels.Redock(id));
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(window, _detachedPanelWindows.GetValueOrDefault(id))) _detachedPanelWindows.Remove(id);
+            var panel = _terminalWorkspace.SidePanels.Find(id);
+            if (panel is { IsDetached: true, IsOpen: true })
+                _terminalWorkspace.SidePanels.Redock(id);
+        };
+        _detachedPanelWindows[id] = window;
+        window.Show(_window);
     }
 
     private void SyncSidePanelState()
@@ -66,12 +71,61 @@ public sealed partial class MainWindowViewModel
         var panel = _terminalWorkspace.SidePanels.Find(activeId);
         var definition = panel is null ? null : _terminalWorkspace.SidePanels.Definition(activeId);
         HasSidePanel = panel is not null && !panel.IsDetached;
+        HasSidePanelLeft = HasSidePanel && panel?.Side == "left";
+        HasSidePanelRight = HasSidePanel && panel?.Side != "left";
         ActiveSidePanelId = activeId;
         ActiveSidePanelTitle = definition?.Title ?? string.Empty;
         ActiveSidePanelGlyph = definition?.Glyph ?? string.Empty;
         ActiveSidePanelSide = panel?.Side ?? "right";
+        ActiveSidePanelSideLabel = Localization.FormatCurrent("main.side_panel.dock_format", "停靠：{0}", ActiveSidePanelSide);
         ActiveSidePanelWidth = panel?.Width ?? 360;
+        SidePanelContent = panel is null || panel.IsDetached ? null : CreateSidePanelContent(activeId);
+        foreach (var (id, window) in _detachedPanelWindows.ToList())
+        {
+            var candidate = _terminalWorkspace.SidePanels.Find(id);
+            if (candidate is { IsOpen: true, IsDetached: true }) continue;
+            _detachedPanelWindows.Remove(id);
+            try { window.Close(); } catch (Exception) { }
+        }
+        OnPropertyChanged(nameof(SidePanels));
     }
+
+    private object? CreateSidePanelContent(string id) => id switch
+    {
+        "hosts" => _sideHostsPage,
+        "session-logs" => _sideSessionLogsPage ??= new SessionLogsPageViewModel(_services.SessionLogs),
+        "monitor" => _sideMonitorPage ??= new MonitorPageViewModel(() => _terminalWorkspace.AllSessions),
+        "notes" => _sideNotesPage ??= new PlaceholderPageViewModel("笔记", "笔记完整功能将在 S5 提供；侧边面板已可承载并共享状态。"),
+        "files" => EnsureSideFilePanel(),
+        "ai" => EnsureSideAiViewModel(),
+        "transfer" => EnsureSideTransferViewModel(),
+        _ => null,
+    };
+
+    private FilePanelViewModel EnsureSideFilePanel()
+    {
+        if (_sideFilePanel is null)
+        {
+            _sideFilePanel = new FilePanelViewModel(bookmarkStore: _services.FileBookmarks, historyStore: _services.TransferHistory);
+            _ = _sideFilePanel.InitializeAsync();
+        }
+        return _sideFilePanel;
+    }
+
+    private AiAssistantViewModel EnsureSideAiViewModel()
+    {
+        if (_sideAiViewModel is null)
+        {
+            var owner = _window;
+            var (viewModel, toolHost) = CreateAiAssistantViewModel(() => owner);
+            _sideAiViewModel = viewModel;
+            _sideAiToolHost = toolHost;
+        }
+        return _sideAiViewModel;
+    }
+
+    private TransferCenterViewModel EnsureSideTransferViewModel() =>
+        _sideTransferViewModel ??= new TransferCenterViewModel(_terminalWorkspace.FilePanel.TransferQueue);
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void ToggleSidePanel(string id) => _terminalWorkspace.SidePanels.Toggle(id);
@@ -83,6 +137,20 @@ public sealed partial class MainWindowViewModel
     private void SwapSidePanelSide()
     {
         if (!string.IsNullOrEmpty(ActiveSidePanelId)) _terminalWorkspace.SidePanels.SwapSide(ActiveSidePanelId);
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void NarrowSidePanel()
+    {
+        if (!string.IsNullOrEmpty(ActiveSidePanelId))
+            _terminalWorkspace.SidePanels.SetWidth(ActiveSidePanelId, (ActiveSidePanelWidth - 60));
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void WidenSidePanel()
+    {
+        if (!string.IsNullOrEmpty(ActiveSidePanelId))
+            _terminalWorkspace.SidePanels.SetWidth(ActiveSidePanelId, (ActiveSidePanelWidth + 60));
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]

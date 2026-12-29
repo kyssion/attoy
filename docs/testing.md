@@ -1,16 +1,16 @@
 # 构建、测试与性能基线
 
-> 快照日期：2026-12-27。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
+> 快照日期：2026-12-29。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
 
 ## 1. 当前验证结果
 
 | 项 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | **575 通过 + 29 跳过 = 604**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | **603 通过 + 1 跳过 = 604**（仅 Windows DPAPI 测试跳过；本轮已复验） |
-| 测试文件 | 104 个（不含 AssemblyInfo），604 个 `[TestMethod]` |
-| 代码规模 | `src` 65,980 行 + `tests` 24,217 行 = **90,197 行**（C# + AXAML，不含 bin/obj） |
+| 默认测试 | **583 通过 + 29 跳过 = 612**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | **611 通过 + 1 跳过 = 612**（仅 Windows DPAPI 测试跳过；本轮已复验） |
+| 测试文件 | 105 个（不含 AssemblyInfo），612 个 `[TestMethod]` |
+| 代码规模 | `src` 68,957 行 + `tests` 24,647 行 = **93,604 行**（C# + AXAML，不含 bin/obj） |
 | 源码项目 | 12 个（见 [architecture.md](architecture.md)） |
 
 默认跳过的 29 项 = 28 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
@@ -65,9 +65,11 @@ e2esshd 夹具由 `scripts/ssh-fixture.sh` 用 Go 构建并启动 5 个 loopback
 - `Import/`：主机导入器、SSH Config 双向同步；
 - `Hosts/`、`Local/`、`Platform/`、`Settings/`：主机/本地 PTY/数据目录/设置注册表。
 
-关键特性测试示例：S4 新主题/工具栏/侧边面板/终端图片与触发器/Mottyrec/导入器/AI 上下文与上传/安全隐私/RDP spike/Headless 三页面基线/性能基线；编辑器（15 编码/查找替换/行操作/磁盘 diff/外部编辑器/Markdown 预览含行内图片·安全 HTML·代码高亮·查找/多标签/缩进与配对/智能 Enter/行号与当前行高亮/代码折叠/格式格式化）、文件（传输中心/文件夹传输/续传/压缩解压/属性/书签同步/重命名冲突/强制删除/文件名校验/本地拖出/固定下载目录/另存为/保留时间/sudo 后端）、安全（保险库/密钥链/OTP/自动填充/登录步骤）、AI/MCP（工具审批/CLI/联网/MCP HTTP/stdio/令牌）、终端（VT/配色/协议/IME/鼠标/查找/选区）。
+关键特性测试示例：S4 新主题/工具栏/侧边面板/终端图片与触发器/Mottyrec/导入器/AI 上下文与上传/安全隐私/RDP spike/Headless 三页面基线/性能基线；S4 审计闭环 `S4AuditClosureTests`（XAML i18n 785 key 与运行时切换、命令块 fallback/预测回显、会话日志脱敏与命令库缓存、垂直标签自动收起/工具栏偏好/侧边面板真实内容、CLI 动态模型探测与推理档位、SSH 附件不覆盖上传、SQL/CSS 格式化与冲突合并/重试保存、WindTerm/UniTerm/Netcatty 解锁与密码仅入保险库）；编辑器（15 编码/查找替换/行操作/磁盘 diff/外部编辑器/Markdown 预览含行内图片·安全 HTML·代码高亮·查找/多标签/缩进与配对/智能 Enter/行号与当前行高亮/代码折叠/格式格式化）、文件（传输中心/文件夹传输/续传/压缩解压/属性/书签同步/重命名冲突/强制删除/文件名校验/本地拖出/固定下载目录/另存为/保留时间/sudo 后端）、安全（保险库/密钥链/OTP/自动填充/登录步骤）、AI/MCP（工具审批/CLI/联网/MCP HTTP/stdio/令牌）、终端（VT/配色/协议/IME/鼠标/查找/选区）。
 
 Headless UI 测试使用 `Avalonia.Headless` + Skia 真实渲染 `MainWindow`、导航、设置、命令面板、截图帧与 `FileEditorView` 行号/高亮显示；默认 `UseHeadlessDrawing=false`。
+
+RDP spike 真实 PoC（非 .NET 自动化套件）：`./spikes/rdp-poc/run-poc.sh` 使用 FreeRDP 3.35 原生客户端与本地 TLS+NLA 脚本化服务器，验证 NLA 凭据、GDI 位图像素、键盘/鼠标输入；本机 macOS arm64 已通过并输出 `POC_OK`（边界见 ADR-007/README）。
 
 ## 4. 性能回归基线
 

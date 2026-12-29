@@ -22,6 +22,7 @@ public sealed record AiCliLaunchRequest
     public IReadOnlyList<string>? ForeignServers { get; init; }
     /// <summary>Optional adapter profile chosen by a compatibility probe (currently OpenCode v1/v2).</summary>
     public string? Flavor { get; init; }
+    public string? ReasoningEffort { get; init; }
 }
 
 public sealed record AiCliLaunchPlan(
@@ -126,15 +127,18 @@ public static class AiCliLaunchPlanner
             {
                 case "claude-code":
                     BuildClaudeStyle(workspace, serverName, mcp, foreign, model, files, arguments, environment, claude: true);
+                    AddCliReasoningEffort(adapter.Id, request.ReasoningEffort, arguments);
                     break;
                 case "codebuddy":
                     BuildClaudeStyle(workspace, serverName, mcp, foreign, model, files, arguments, environment, claude: false);
+                    AddCliReasoningEffort(adapter.Id, request.ReasoningEffort, arguments);
                     break;
                 case "qoder":
                     BuildQoder(workspace, serverName, mcp, foreign, model, files, arguments, environment);
                     break;
                 case "codex":
                     BuildCodex(workspace, serverName, mcp, foreign, model, home, request.HomeDirectory is null, files, arguments, environment);
+                    AddCliReasoningEffort(adapter.Id, request.ReasoningEffort, arguments);
                     break;
                 case "opencode":
                     BuildOpenCode(workspace, serverName, mcp, foreign, model, request.Flavor, files, arguments, environment);
@@ -156,6 +160,16 @@ public static class AiCliLaunchPlanner
             TryDeleteDirectory(workspace);
             throw;
         }
+    }
+
+    private static void AddCliReasoningEffort(string adapterId, string? effort, List<string> args)
+    {
+        var level = AiReasoningLevels.Normalize(effort);
+        if (level is null or "none" or "minimal") return;
+        if (adapterId is "claude-code" or "codebuddy" && level is "low" or "medium" or "high" or "max")
+            args.AddRange(["--effort", level]);
+        else if (adapterId == "codex" && level is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max")
+            args.AddRange(["-c", "model_reasoning_effort=\"" + level + "\""]);
     }
 
     private static void BuildClaudeStyle(

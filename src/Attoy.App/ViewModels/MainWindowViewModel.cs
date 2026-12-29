@@ -43,6 +43,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, PageViewModel> _pages;
     private readonly SettingsPageViewModel _settingsPage;
     private readonly HostsPageViewModel _hostsPage;
+    private readonly HostsPageViewModel _sideHostsPage;
+    private SessionLogsPageViewModel? _sideSessionLogsPage;
+    private MonitorPageViewModel? _sideMonitorPage;
+    private FilePanelViewModel? _sideFilePanel;
+    private PlaceholderPageViewModel? _sideNotesPage;
     private readonly KnownHostsPageViewModel _knownHostsPage;
     private readonly ForwardManager _forwardManager;
     private readonly ForwardsPageViewModel _forwardsPage;
@@ -54,6 +59,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly SessionLogsPageViewModel _sessionLogsPage;
     private readonly MonitorPageViewModel _monitorPage;
     private readonly SessionLogCoordinator _sessionLogs;
+    private string[] _commandCatalogCommands = [];
     private readonly AiWebService _webService = new();
     private readonly McpServerHost _mcpServerHost;
     private readonly SshConnectionPlanner _connectionPlanner;
@@ -69,6 +75,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private TerminalSessionViewModel? _lastNotifiedSession;
     private readonly Dictionary<string, RemoteProcessesWindow> _processWindows = new(StringComparer.Ordinal);
     private TransferCenterWindow? _transferCenterWindow;
+    private AiAssistantViewModel? _sideAiViewModel;
+    private AiToolHost? _sideAiToolHost;
+    private TransferCenterViewModel? _sideTransferViewModel;
+    private readonly Dictionary<string, DetachedPanelWindow> _detachedPanelWindows = new(StringComparer.Ordinal);
     private DispatcherTimer? _toastTimer;
     private DispatcherTimer? _syncDebounceTimer;
     private bool _sessionPersistenceEnabled;
@@ -111,13 +121,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             () => ReadSettingStringList("nav_order"));
 
         _hostsPage = new HostsPageViewModel(services.Hosts, services.JumpRoutes, services.ProxyProfiles, services.Vault, services.Imports, services.SshConfigSync);
-        try { _hostsPage.SetPrivacyMask(services.Settings.GetBool("privacy_mask")); } catch (Exception) { }
+        _sideHostsPage = new HostsPageViewModel(services.Hosts, services.JumpRoutes, services.ProxyProfiles, services.Vault, services.Imports, services.SshConfigSync);
+        try { _hostsPage.SetPrivacyMask(services.Settings.GetBool("privacy_mask")); _sideHostsPage.SetPrivacyMask(services.Settings.GetBool("privacy_mask")); } catch (Exception) { }
         _hostsPage.ConnectRequested += host => _ = ConnectToHostAsync(host);
         _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault, services.Lock, services.Highlights, services.Triggers, services.Identities, services.AutofillRules, services.AiProviders, services.AiClient, services.Store, services.McpTokens) { DataDirectory = services.DataDirectory };
+        _commandCatalogCommands = CommandCatalogStore.Load(CommandCatalogStore.PathFor(services.DataDirectory)).ToArray();
+        _settingsPage.CommandCatalogUpdated += ReloadCommandCatalog;
         _settingsPage.BackupImported += OnBackupImported;
         _settingsPage.SyncCompleted += OnSyncCompleted;
         _services.Store.Changed += OnStoreChanged;
         _services.Store.Changed += () => _services.Events.Publish(new AppDataChangedEvent("config-store"));
+        _services.Store.Changed += () => _terminalWorkspace?.SidePanels.Reload();
         _settingsPage.VaultUnlockRequested += () => _ = UnlockVaultAsync();
         _settingsPage.VaultSetPasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: false);
         _settingsPage.VaultChangePasswordRequested += () => _ = SetVaultMasterPasswordAsync(change: true);
@@ -204,11 +218,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (session is SshTerminalViewModel ssh) _forwardManager.StopForSession(ssh.Session);
             CloseRemoteProcessesForSession(session.SessionKey);
-            _sessionLogs.End(session);
+            _sessionLogs.End(session, session.LastEndReason);
             _services.Events.Publish(new AppSessionEvent(session.SessionKey, "closed", session.Title));
+        };
+        _terminalWorkspace.SessionCreated += session =>
+        {
+            if (session is LocalTerminalViewModel { LaunchOptions: { AiCliAdapterId: { Length: > 0 } adapterId, LoginProgram: { Length: > 0 } program } })
+            {
+                session.SessionEnded += ended => { _ = RefreshCliAuthAfterLoginAsync(adapterId, program); };
+            }
         };
         _terminalWorkspace.SessionCreated += AttachSshSessionEvents;
         _terminalWorkspace.SessionCreated += session => session.SessionEnded += OnSessionEnded;
+        _terminalWorkspace.SessionCreated += session =>
+        {
+            if (session is SshTerminalViewModel)
+                session.InlineCompleter = line => InlineCompletion.Suffix(line,
+                    _services.CommandHistory.Search(null, 500).Select(entry => entry.Command).Concat(_commandCatalogCommands));
+        };
         _terminalWorkspace.SessionCreated += session => _services.Events.Publish(
             new AppSessionEvent(session.SessionKey, "opened", session.Title));
         _terminalWorkspace.SessionCreated += _sessionLogs.Attach;
@@ -302,11 +329,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _windowTitle = "Attoy";
     [ObservableProperty] private bool _isLocalOnlyMode;
     [ObservableProperty] private bool _hasSidePanel;
+    [ObservableProperty] private bool _hasSidePanelLeft;
+    [ObservableProperty] private bool _hasSidePanelRight;
     [ObservableProperty] private string _activeSidePanelId = string.Empty;
     [ObservableProperty] private string _activeSidePanelTitle = string.Empty;
     [ObservableProperty] private string _activeSidePanelGlyph = string.Empty;
     [ObservableProperty] private string _activeSidePanelSide = "right";
+    [ObservableProperty] private string _activeSidePanelSideLabel = string.Empty;
     [ObservableProperty] private double _activeSidePanelWidth = 360;
+    [ObservableProperty] private object? _sidePanelContent;
     [ObservableProperty] private string _toastTitle = string.Empty;
     [ObservableProperty] private string _toastText = string.Empty;
     [ObservableProperty] private bool _isToastVisible;
@@ -894,27 +925,69 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         window.Show(_window);
     }
 
-    public void OpenAiAssistant()
+    private async Task<string?> UploadAiAttachmentAsync(AiAttachmentItem item)
     {
-        if (_window is null) return;
+        if (_window is null) return null;
+        if (_terminalWorkspace.SelectedSession is not SshTerminalViewModel { IsConnected: true } ssh)
+            throw new InvalidOperationException("请先连接并激活一个 SSH 终端。");
+        var attachment = item.Attachment;
+        var remoteDir = await _dialogs.PromptTextAsync("上传到 SSH 主机 · 远程目录", "./attoy-uploads");
+        if (remoteDir is null) return null;
+        remoteDir = remoteDir.Trim();
+        if (remoteDir.Length == 0) throw new InvalidOperationException("远程目录不能为空。");
+        var confirmed = await _dialogs.ConfirmAsync("上传附件到 SSH 主机",
+            $"将附件「{attachment.Name}」（{attachment.SizeBytes} 字节）上传到 {remoteDir}？同名文件不会被覆盖。", "上传", "取消");
+        if (!confirmed) return null;
+        var temp = Path.Combine(Path.GetTempPath(), "attoy-ai-upload-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            if (attachment.IsImage && !string.IsNullOrEmpty(attachment.Base64Data))
+                await File.WriteAllBytesAsync(temp, Convert.FromBase64String(attachment.Base64Data));
+            else
+                await File.WriteAllTextAsync(temp, attachment.Text ?? string.Empty, Encoding.UTF8);
+            var size = new FileInfo(temp).Length;
+            var service = new AiHostUploadService();
+            var plan = service.Plan([(attachment.Name, size)]);
+            var backend = await ssh.GetFileBackendAsync();
+            var uploaded = await service.UploadAsync(plan,
+                new Dictionary<string, string> { [plan[0].TempId] = temp }, backend, remoteDir, allowOverwrite: false);
+            var remotePath = backend.Combine(backend.Normalize(remoteDir), uploaded[0]);
+            return $"已上传附件「{attachment.Name}」到 {remotePath}（模型仅获知临时 ID 与文件名/大小）。";
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
+        }
+    }
+
+    private (AiAssistantViewModel ViewModel, AiToolHost ToolHost) CreateAiAssistantViewModel(Func<Window?> ownerProvider)
+    {
         var toolHost = CreateAiToolHost();
         var tools = AiToolCatalog.CreateDefault();
         var audit = new AiAuditLog(Path.Combine(_services.DataDirectory, "ai-audit.jsonl"));
-        AiAssistantWindow? window = null;
-        var prompt = new UiThreadApprovalPrompt(() => window);
+        var prompt = new UiThreadApprovalPrompt(ownerProvider);
         var gate = new AiApprovalGate(prompt);
         var runner = new AiAgentRunner(_services.AiClient, tools, gate, toolHost, audit);
         var cliRunner = new AiCliAgentRunner(tools, toolHost, gate, Path.Combine(_services.DataDirectory, "ai-cli"), audit,
             eventDispatcher: action => Dispatcher.UIThread.Post(action));
         var conversations = new AiConversationStore(Path.Combine(_services.DataDirectory, "ai-conversations.json"));
-        window = new AiAssistantWindow
+        var assistant = new AiAssistantViewModel(_services.AiProviders, _services.Vault, _services.AiClient,
+            GetCurrentAiTerminalContext, runner, _services.Settings,
+            conversations: conversations, cliAgentRunner: cliRunner,
+            mentionTargets: GetAiMentionTargets, mentionContext: GetAiMentionContext,
+            recordStore: _services.Store)
         {
-            DataContext = new AiAssistantViewModel(_services.AiProviders, _services.Vault, _services.AiClient,
-                GetCurrentAiTerminalContext, runner, _services.Settings,
-                conversations: conversations, cliAgentRunner: cliRunner,
-                mentionTargets: GetAiMentionTargets, mentionContext: GetAiMentionContext,
-                recordStore: _services.Store),
+            UploadToHostHandler = UploadAiAttachmentAsync,
         };
+        return (assistant, toolHost);
+    }
+
+    public void OpenAiAssistant()
+    {
+        if (_window is null) return;
+        AiAssistantWindow? window = null;
+        var (assistant, toolHost) = CreateAiAssistantViewModel(() => window);
+        window = new AiAssistantWindow { DataContext = assistant };
         window.Closed += (_, _) => toolHost.Dispose();
         window.Show(_window);
     }
@@ -1165,6 +1238,51 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public async Task OpenWorkspaceTemplateAsync(WorkspaceTemplate template,
         Func<WorkspaceTerminal, Task<TerminalSessionViewModel?>>? factory = null)
     {
+        if (factory is null)
+        {
+            var missingHosts = template.Terminals.Where(t => !t.IsLocal && t.HostId is not null)
+                .Where(t => _services.Hosts.Get(t.HostId!) is null).Select(t => t.HostId!).Distinct(StringComparer.Ordinal).ToList();
+            if (missingHosts.Count > 0 && _window is not null)
+            {
+                var proceed = await _dialogs.ConfirmAsync("工作区包含缺失主机",
+                    $"模板引用的主机已不存在（{string.Join("、", missingHosts)}）。是否跳过缺失主机继续打开其余终端？",
+                    "继续打开", "取消");
+                if (!proceed) return;
+                var remove = await _dialogs.ConfirmAsync("移除缺失主机条目",
+                    $"是否从{(string.IsNullOrEmpty(template.Id) ? "当前临时工作区" : "工作区模板")}中移除 {missingHosts.Count} 个缺失主机条目？选择「保留并跳过」只影响本次打开。",
+                    "移除缺失条目", "保留并跳过");
+                if (remove)
+                {
+                    var filtered = template with
+                    {
+                        Terminals = template.Terminals.Where(t => t.IsLocal || t.HostId is null || _services.Hosts.Get(t.HostId) is not null).ToList(),
+                    };
+                    if (filtered.Terminals.Count == 0)
+                    {
+                        ShowToast("工作区为空", "移除缺失主机后没有可打开的终端。");
+                        return;
+                    }
+                    template = filtered;
+                    if (!string.IsNullOrEmpty(template.Id))
+                    {
+                        try
+                        {
+                            var revision = _services.Workspaces.GetRevision(template.Id);
+                            if (revision is not null)
+                            {
+                                var known = _services.Hosts.List().ToDictionary(host => host.Id, host => host.Label, StringComparer.Ordinal);
+                                _services.Workspaces.Update(template, revision, known);
+                                ShowStatus("已从工作区模板移除缺失主机条目。");
+                            }
+                        }
+                        catch (Exception ex) when (ex is Attoy.Core.Workspaces.WorkspaceValidationException or Attoy.Core.Records.ConfigConflictException or Attoy.Core.Records.ConfigStoreException)
+                        {
+                            ShowToast("更新模板失败", "仍按当前打开流程继续：" + ex.Message);
+                        }
+                    }
+                }
+            }
+        }
         var requiredTabs = template.Layout == WorkspaceLayout.Tabs ? template.Terminals.Count : 1;
         if (_terminalWorkspace.TabCount + requiredTabs > _terminalWorkspace.MaxTabs)
         {
@@ -1401,6 +1519,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             .FirstOrDefault(session => string.Equals(session.SessionKey, sessionId, StringComparison.Ordinal) && !session.IsSensitive)?
             .Engine.GetScreenText();
 
+    private async Task RefreshCliAuthAfterLoginAsync(string adapterId, string executablePath)
+    {
+        var result = await _settingsPage.RefreshCliAuthAsync(adapterId, executablePath);
+        var name = AiCliAdapters.Find(adapterId)?.Name ?? adapterId;
+        ShowToast($"{name} 登录状态", result.Message);
+    }
+
     public async Task OpenCliLoginTerminalAsync(string adapterId, string executablePath)
     {
         var adapter = AiCliAdapters.Find(adapterId);
@@ -1426,6 +1551,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Sensitive = true,
             LoginProgram = executablePath,
             LoginArgs = adapter.LoginArgs.ToArray(),
+            AiCliAdapterId = adapter.Id,
         };
         _terminalWorkspace.AddLocalTabWithOptions(launch, takePendingLaunch: false);
         FocusTerminalWorkspace();
@@ -1690,6 +1816,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void ReloadCommandCatalog()
+    {
+        _commandCatalogCommands = CommandCatalogStore.Load(CommandCatalogStore.PathFor(_services.DataDirectory)).ToArray();
+        ShowStatus($"已加载在线命令库 {_commandCatalogCommands.Length} 条。");
+    }
+
+    public async Task ReplayRecordingFileAsync(string path)
+    {
+        if (_window is null || string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            var recording = AsciicastPlayer.Load(path);
+            var window = new TerminalReplayWindow(recording);
+            window.Show(_window);
+            ShowStatus("正在回放录制：" + recording.Summary);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            AppLog.RecordException("recording", ex);
+            ShowToast("无法打开录制", ex.Message);
+        }
+        await Task.CompletedTask;
+    }
+
     public async Task ReplayRecordingAsync()
     {
         if (_window is null) return;
@@ -1697,17 +1847,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             var files = await _window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "打开终端录制文件（.cast）",
+                Title = "打开终端录制文件（.cast / .mottyrec）",
                 AllowMultiple = false,
             });
             var path = files.FirstOrDefault()?.TryGetLocalPath();
-            if (string.IsNullOrEmpty(path)) return;
-            var recording = AsciicastPlayer.Load(path);
-            var window = new TerminalReplayWindow(recording);
-            window.Show(_window);
-            ShowStatus("正在回放录制：" + recording.Summary);
+            if (!string.IsNullOrEmpty(path)) await ReplayRecordingFileAsync(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLog.RecordException("recording", ex);
             ShowToast("无法打开录制", ex.Message);
@@ -2001,6 +2147,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _processWindows.Clear();
         try { _transferCenterWindow?.Close(); } catch (Exception) { }
         _transferCenterWindow = null;
+        foreach (var window in _detachedPanelWindows.Values.ToList())
+        {
+            try { window.Close(); } catch (Exception) { }
+        }
+        _detachedPanelWindows.Clear();
+        try { _sideTransferViewModel?.Dispose(); } catch (Exception) { }
+        _sideTransferViewModel = null;
+        try { _sideAiToolHost?.Dispose(); } catch (Exception) { }
+        _sideAiToolHost = null;
         _terminalWorkspace.CloseAll();
         _sessionLogs.EndAll();
         _terminalWorkspace.MonitorPanel.Dispose();

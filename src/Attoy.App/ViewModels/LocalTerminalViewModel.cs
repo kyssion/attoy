@@ -153,7 +153,7 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
             Post(() =>
             {
                 StatusText = exitCode >= 0 ? $"Shell 已退出（代码 {exitCode}）。" : "Shell 已结束。";
-                NotifySessionEnded(exitCode >= 0 ? exitCode : null);
+                NotifySessionEnded(exitCode >= 0 ? exitCode : null, exitCode >= 0 ? "本地 Shell 退出" : "本地 Shell 异常退出");
             });
         }
         catch (OperationCanceledException) { }

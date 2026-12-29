@@ -74,6 +74,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasFolds => _foldedRanges.Count > 0;
+    public bool HasConflictMarkers => ConflictMergeService.HasConflicts(Text);
     public int FoldedRangeCount => _foldedRanges.Count;
     public bool IsEditorReadOnly => IsReadOnly || HasFolds;
     public string TabTitle => FileName + (IsDirty ? " *" : string.Empty);
@@ -136,6 +137,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         }
         SyncDisplayText();
         UpdateCaretStatus();
+        OnPropertyChanged(nameof(HasConflictMarkers));
         _findCursor = 0;
     }
 
@@ -224,6 +226,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public bool ToggleFoldAtLine(int lineNumber)
     {
         var ranges = EditorTextOperations.FindExtendedFoldRanges(Text);
+        if (IsYaml || IsToml) ranges = ranges.Concat(EditorTextOperations.FindIndentFoldRanges(Text, 2)).Distinct().OrderBy(r => r.StartLine).ThenBy(r => r.EndLine).ToList();
         var range = ranges.FirstOrDefault(r => r.StartLine == lineNumber);
         if (range is null) return false;
         var existing = _foldedRanges.FindIndex(r => r.StartLine == range.StartLine && r.EndLine == range.EndLine);
@@ -301,6 +304,8 @@ public sealed partial class FileEditorViewModel : ObservableObject
         UnfoldAllCore();
         StatusMessage = "已展开全部折叠区域。";
     }
+
+    public bool InputReadyForFoldTest(int lineNumber) => _foldedRanges.Any(range => range.StartLine == lineNumber);
 
     private void ApplyFoldDisplay()
     {
@@ -682,6 +687,28 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     [RelayCommand]
     private void ReplaceAll() => ReplaceAllMatches();
+
+    [RelayCommand]
+    private void ResolveConflictsLeft() => ResolveConflicts(ConflictMergeChoice.KeepLeft);
+
+    [RelayCommand]
+    private void ResolveConflictsRight() => ResolveConflicts(ConflictMergeChoice.KeepRight);
+
+    [RelayCommand]
+    private void ResolveConflictsBoth() => ResolveConflicts(ConflictMergeChoice.KeepBoth);
+
+    private void ResolveConflicts(ConflictMergeChoice choice)
+    {
+        if (IsReadOnly) { ErrorMessage = "当前文件为只读。"; return; }
+        if (!ConflictMergeService.HasConflicts(Text)) { StatusMessage = "当前文档没有冲突标记。"; return; }
+        Text = ConflictMergeService.Resolve(Text, choice);
+        StatusMessage = choice switch
+        {
+            ConflictMergeChoice.KeepLeft => "已保留冲突左侧内容。",
+            ConflictMergeChoice.KeepRight => "已保留冲突右侧内容。",
+            _ => "已保留冲突双方内容。",
+        };
+    }
 
     public bool JumpToLineNumber(string? input = null)
     {

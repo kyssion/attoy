@@ -1,14 +1,14 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              x:Class="Attoy.App.Views.FileBrowserView"
              x:DataType="vm:FileBrowserViewModel">
   <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
     <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" Margin="0,0,0,6">
-      <Button Content="←" Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" Padding="7,2" ToolTip.Tip="后退" />
-      <Button Grid.Column="1" Content="→" Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}" Padding="7,2" Margin="4,0,0,0" ToolTip.Tip="前进" />
+      <Button Content="←" Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" Padding="7,2" ToolTip.Tip="{loc:Loc ui.4cf4c11a1b}" />
+      <Button Grid.Column="1" Content="→" Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}" Padding="7,2" Margin="4,0,0,0" ToolTip.Tip="{loc:Loc ui.320ffeefca}" />
       <Grid Grid.Column="2" Margin="4,0,0,0">
-        <TextBox Text="{Binding PathInput, Mode=TwoWay}" KeyDown="OnPathKeyDown" PlaceholderText="路径，回车跳转"
+        <TextBox Text="{Binding PathInput, Mode=TwoWay}" KeyDown="OnPathKeyDown" PlaceholderText="{loc:Loc ui.749d758124}"
                  IsVisible="{Binding !ShowBreadcrumb}" />
         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                       IsVisible="{Binding ShowBreadcrumb}">
@@ -27,34 +27,34 @@
           </ItemsControl>
         </ScrollViewer>
       </Grid>
-      <Button Grid.Column="3" Content="↑" Command="{Binding UpCommand}" Margin="4,0,0,0" ToolTip.Tip="上级目录" />
-      <Button Grid.Column="4" Content="刷新" Command="{Binding RefreshCommand}" Margin="4,0,0,0" />
+      <Button Grid.Column="3" Content="↑" Command="{Binding UpCommand}" Margin="4,0,0,0" ToolTip.Tip="{loc:Loc ui.3b1c79ff98}" />
+      <Button Grid.Column="4" Content="{loc:Loc ui.38108eaa1d}" Command="{Binding RefreshCommand}" Margin="4,0,0,0" />
       <Button Grid.Column="5" Content="{Binding BreadcrumbToggleLabel}" Command="{Binding ToggleBreadcrumbCommand}"
-              Margin="4,0,0,0" FontSize="11" Padding="6,2" ToolTip.Tip="在路径输入与面包屑导航之间切换" />
+              Margin="4,0,0,0" FontSize="11" Padding="6,2" ToolTip.Tip="{loc:Loc ui.551caec14c}" />
     </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,6">
       <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding SelectedPlace, Mode=TwoWay}"
-                PlaceholderText="位置 / 书签" HorizontalAlignment="Stretch">
+                PlaceholderText="{loc:Loc ui.f5a2761743}" HorizontalAlignment="Stretch">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="vm:FilePlaceItem">
             <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
-      <Button Grid.Column="1" Content="前往" Command="{Binding GoToSelectedPlaceCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
-              ToolTip.Tip="前往所选位置或书签" />
-      <Button Grid.Column="2" Content="☆ 收藏" Click="OnAddBookmark" FontSize="11" Padding="6,2" Margin="4,0,0,0"
-              ToolTip.Tip="把当前目录保存为位置书签（本地保存）" />
-      <Button Grid.Column="3" Content="移除" Command="{Binding RemoveSelectedBookmarkCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
-              ToolTip.Tip="移除所选收藏位置书签" />
+      <Button Grid.Column="1" Content="{loc:Loc ui.23926d6146}" Command="{Binding GoToSelectedPlaceCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="{loc:Loc ui.408d0cc4d5}" />
+      <Button Grid.Column="2" Content="{loc:Loc ui.c028b230fa}" Click="OnAddBookmark" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="{loc:Loc ui.75528b860b}" />
+      <Button Grid.Column="3" Content="{loc:Loc ui.2f752c005e}" Command="{Binding RemoveSelectedBookmarkCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="{loc:Loc ui.12f8f8e32f}" />
       <Button Grid.Column="4" Content="{Binding TreeToggleLabel}" Command="{Binding ToggleTreeCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
-              ToolTip.Tip="显示或隐藏懒加载目录树（双击目录节点跳转）" />
+              ToolTip.Tip="{loc:Loc ui.2802a59984}" />
     </Grid>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,6">
-      <TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="筛选名称或权限" />
-      <CheckBox Grid.Column="1" Content="隐藏文件" IsChecked="{Binding ShowHidden, Mode=TwoWay}" Margin="6,0,0,0" />
-      <Button Grid.Column="2" Content="子文件夹" Command="{Binding SearchSubfoldersCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
-              ToolTip.Tip="按当前关键词递归搜索子文件夹（最多 20 万项/32 层/5000 匹配）" />
+      <TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.b165c45c27}" />
+      <CheckBox Grid.Column="1" Content="{loc:Loc ui.c22b21f26d}" IsChecked="{Binding ShowHidden, Mode=TwoWay}" Margin="6,0,0,0" />
+      <Button Grid.Column="2" Content="{loc:Loc ui.46304ddc05}" Command="{Binding SearchSubfoldersCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0"
+              ToolTip.Tip="{loc:Loc ui.bbc57ecb8b}" />
       <Button Grid.Column="3" Content="{Binding SortLabel}" Command="{Binding CycleSortCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0" />
       <Button Grid.Column="4" Content="{Binding SortDirectionLabel}" Command="{Binding ToggleSortDirectionCommand}" FontSize="11" Padding="6,2" Margin="4,0,0,0" />
     </Grid>
@@ -66,8 +66,8 @@
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
         <DockPanel>
           <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-            <TextBlock Text="目录树" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="刷新" Command="{Binding RefreshTreeCommand}" FontSize="10" Padding="5,1" />
+            <TextBlock Text="{loc:Loc ui.0d791f13ed}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="{loc:Loc ui.38108eaa1d}" Command="{Binding RefreshTreeCommand}" FontSize="10" Padding="5,1" />
           </Grid>
           <TreeView x:Name="DirectoryTree" ItemsSource="{Binding TreeRoots}"
                     Background="Transparent" BorderThickness="0"
@@ -109,32 +109,32 @@
     </Grid>
     <StackPanel Grid.Row="4" Spacing="4" Margin="0,6,0,0">
       <StackPanel Orientation="Horizontal" Spacing="4">
-        <Button Content="编辑" Click="OnEdit" FontSize="12" Padding="8,3" />
-        <Button Content="新建文件" Click="OnNewFile" FontSize="12" Padding="8,3" />
-        <Button Content="新建目录" Click="OnNewFolder" FontSize="12" Padding="8,3" />
-        <Button Content="重命名" Click="OnRename" FontSize="12" Padding="8,3" />
-        <Button Content="删除" Click="OnDelete" FontSize="12" Padding="8,3" />
-        <Button Content="强制删除" Click="OnForceDelete" FontSize="12" Padding="8,3"
-                ToolTip.Tip="逐项继续删除，忽略已不存在的条目；仍失败的项目会保留并列出原因" />
+        <Button Content="{loc:Loc ui.a7f814c0a4}" Click="OnEdit" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.d4526eb925}" Click="OnNewFile" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.80e05af6a0}" Click="OnNewFolder" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.1cd80fd7a8}" Click="OnRename" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.3755f56f2f}" Click="OnDelete" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.53ddf21fc7}" Click="OnForceDelete" FontSize="12" Padding="8,3"
+                ToolTip.Tip="{loc:Loc ui.a6e66e817b}" />
       </StackPanel>
       <StackPanel Orientation="Horizontal" Spacing="4">
-        <Button Content="复制" Command="{Binding CopySelectionCommand}" FontSize="12" Padding="8,3" />
-        <Button Content="剪切" Command="{Binding CutSelectionCommand}" FontSize="12" Padding="8,3" />
-        <Button Content="粘贴" Command="{Binding PasteCommand}" FontSize="12" Padding="8,3" />
-        <Button Content="全选" Command="{Binding SelectAllCommand}" FontSize="12" Padding="8,3" />
-        <Button Content="属性" Click="OnProperties" FontSize="12" Padding="8,3" />
-        <Button Content="权限…" Click="OnPermissions" FontSize="12" Padding="8,3" />
-        <Button Content="属主…" Click="OnOwner" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.4edd1d0087}" Command="{Binding CopySelectionCommand}" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.29b653b40e}" Command="{Binding CutSelectionCommand}" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.de7fb7d3cf}" Command="{Binding PasteCommand}" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.3e44b2a933}" Command="{Binding SelectAllCommand}" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.7d3c35c29b}" Click="OnProperties" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.c7d82717ed}" Click="OnPermissions" FontSize="12" Padding="8,3" />
+        <Button Content="{loc:Loc ui.1b1432d433}" Click="OnOwner" FontSize="12" Padding="8,3" />
         <TextBlock Text="{Binding SelectionText}" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
       </StackPanel>
       <StackPanel Orientation="Horizontal" Spacing="4">
-        <Button Content="压缩…" Click="OnCompress" FontSize="12" Padding="8,3"
-                ToolTip.Tip="把所选条目压缩为 tar.gz 或 zip（本地/服务器端完成，缺少远端工具时直接报错）" />
-        <Button Content="解压…" Click="OnExtract" FontSize="12" Padding="8,3"
-                ToolTip.Tip="把所选压缩包解压到同目录下的新文件夹（tar.gz/zip）" />
-        <Button Content="系统显示" Command="{Binding RevealInFileManagerCommand}" IsEnabled="{Binding CanRevealInFileManager}"
+        <Button Content="{loc:Loc ui.6ba3c1f3a6}" Click="OnCompress" FontSize="12" Padding="8,3"
+                ToolTip.Tip="{loc:Loc ui.3e0006e887}" />
+        <Button Content="{loc:Loc ui.88d17b1219}" Click="OnExtract" FontSize="12" Padding="8,3"
+                ToolTip.Tip="{loc:Loc ui.9e69c26df3}" />
+        <Button Content="{loc:Loc ui.8aadc72761}" Command="{Binding RevealInFileManagerCommand}" IsEnabled="{Binding CanRevealInFileManager}"
                 FontSize="12" Padding="8,3"
-                ToolTip.Tip="在当前系统的文件管理器中打开当前目录或显示所选文件（仅本地）" />
+                ToolTip.Tip="{loc:Loc ui.b8ccd1f579}" />
       </StackPanel>
     </StackPanel>
     <StackPanel Grid.Row="5" Spacing="2" Margin="0,4,0,0">
@@ -143,7 +143,7 @@
       <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasErrorDetail}">
         <TextBlock Text="{Binding ErrorDetail}" Foreground="#B91C1C" FontSize="10" Opacity="0.85"
                    FontFamily="monospace" TextWrapping="Wrap" MaxHeight="96" />
-        <Button Grid.Column="1" Content="复制" Click="OnCopyError" FontSize="10" Padding="5,1"
+        <Button Grid.Column="1" Content="{loc:Loc ui.4edd1d0087}" Click="OnCopyError" FontSize="10" Padding="5,1"
                 VerticalAlignment="Top" Margin="6,0,0,0" />
       </Grid>
       <TextBlock Text="{Binding StatusMessage}" Foreground="#16A34A" FontSize="11" TextWrapping="Wrap" />

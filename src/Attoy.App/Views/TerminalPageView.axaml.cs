@@ -29,6 +29,9 @@ public partial class TerminalPageView : UserControl
         Terminal.CompatibilityResolver = ResolveInputCompatibilityAsync;
         TerminalScrollBar.ValueChanged += OnScrollBarValueChanged;
         AddHandler(KeyDownEvent, OnTunnelKeyDown, RoutingStrategies.Tunnel);
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnRecordingDragOver);
+        AddHandler(DragDrop.DropEvent, OnRecordingDrop);
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) =>
         {
@@ -74,8 +77,12 @@ public partial class TerminalPageView : UserControl
         if (DataContext is not TerminalSessionViewModel vm) return;
         _viewModel = vm;
         Terminal.Terminal = vm.Engine;
+        Terminal.BlockCommandProvider = index => vm.GetOscCommandBlockText(index)?.Command;
+        Terminal.BlockOutputProvider = index => vm.GetOscCommandBlockText(index)?.Output;
         Terminal.ColorScheme = vm.ColorScheme;
         Terminal.Highlighter = vm.Highlighter ?? TerminalHighlighter.Empty;
+        Terminal.InlineSuggestion = vm.InlineSuggestion;
+        Terminal.PredictedText = vm.PredictedText;
         ApplyPreferences(vm);
         vm.RedrawRequested += OnRedraw;
         vm.PropertyChanged += OnViewModelPropertyChanged;
@@ -99,8 +106,35 @@ public partial class TerminalPageView : UserControl
         Terminal.BackgroundOpacity = preferences.BackgroundOpacity;
         Terminal.BackgroundImagePath = preferences.BackgroundImagePath;
         Terminal.WordDelimiterCharacters = preferences.WordDelimiters;
+        Terminal.Ligatures = preferences.Ligatures;
+        Terminal.CursorTrail = preferences.CursorTrail;
         TerminalScrollBar.Width = preferences.ScrollBarWidth;
         UpdateScrollBar(Terminal.ScrollOffset, Terminal.ScrollbackCount);
+    }
+
+    private static void OnRecordingDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnRecordingDrop(object? sender, DragEventArgs e)
+    {
+        var files = e.DataTransfer.TryGetFiles();
+        if (files is null) return;
+        foreach (var file in files)
+        {
+            var path = file.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext is not (".cast" or ".mottyrec")) continue;
+            if (TopLevel.GetTopLevel(this) is Window { DataContext: MainWindowViewModel main })
+            {
+                _ = main.ReplayRecordingFileAsync(path);
+                e.Handled = true;
+                return;
+            }
+        }
     }
 
     private bool _syncingScrollBar;
@@ -215,6 +249,24 @@ public partial class TerminalPageView : UserControl
     private void OnSearchClose(object? sender, RoutedEventArgs e) => CloseSearch();
 
     private void OnRedraw()
+    {
+        if (_viewModel is { } vm && Dispatcher.UIThread.CheckAccess())
+        {
+            Terminal.InlineSuggestion = vm.InlineSuggestion;
+            Terminal.PredictedText = vm.PredictedText;
+        }
+        else if (_viewModel is { } vm2)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                Terminal.InlineSuggestion = vm2.InlineSuggestion;
+                Terminal.PredictedText = vm2.PredictedText;
+            });
+        }
+        Terminal.InvalidateVisual();
+    }
+
+    private void OnRedrawUnused()
     {
         if (Dispatcher.UIThread.CheckAccess()) Terminal.NotifyOutput();
         else Dispatcher.UIThread.Post(() => Terminal.NotifyOutput());

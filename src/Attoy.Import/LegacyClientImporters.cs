@@ -381,57 +381,364 @@ public sealed class WinScpImporter : IHostImporter
         : Uri.UnescapeDataString(value.Replace('+', ' '));
 }
 
-public sealed class WindTermImporter : IHostImporter
+public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
 {
     public string Id => "windterm";
     public string DisplayName => "WindTerm";
 
-    public HostImportParseResult Parse(string path)
+    public bool RequiresPassword(string path)
+    {
+        var file = ResolveSessionFile(path);
+        if (file is null) return false;
+        var profile = LoadProfile(file);
+        if (!profile.MasterEnabled || string.IsNullOrWhiteSpace(profile.Fingerprint)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName), LenientJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return false;
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                foreach (var name in new[] { "session.autoLogin", "session.oneKey" })
+                {
+                    if (!item.TryGetProperty(name, out var raw)) continue;
+                    if (name == "session.oneKey" && raw.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrWhiteSpace(raw.GetString()))
+                    {
+                        var oneKey = LoadOneKeys(file).GetValueOrDefault(raw.GetString()!.Trim());
+                        if (oneKey is { } auth && IsEncrypted(auth)) return true;
+                    }
+                    else if (name == "session.autoLogin" && IsEncryptedField(raw))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        catch (Exception) { return false; }
+    }
+
+    public HostImportParseResult Parse(string path) => ParseInternal(path, null);
+
+    public HostImportParseResult ParseWithPassword(string path, string masterPassword)
+    {
+        ArgumentNullException.ThrowIfNull(masterPassword);
+        return ParseInternal(path, masterPassword);
+    }
+
+    private static readonly JsonDocumentOptions LenientJson = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+
+    private static FileInfo? ResolveSessionFile(string path)
+    {
+        if (File.Exists(path)) return new FileInfo(path);
+        return ImportUtil.EnumerateFiles(path, "user.sessions").FirstOrDefault();
+    }
+
+    private static (string Fingerprint, bool MasterEnabled) LoadProfile(FileInfo sessionsFile)
+    {
+        var profileDir = sessionsFile.Directory?.Parent;
+        if (profileDir is null) return (string.Empty, false);
+        var configPath = Path.Combine(profileDir.FullName, "user.config");
+        if (!File.Exists(configPath)) return (string.Empty, false);
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(configPath), LenientJson);
+            var root = doc.RootElement;
+            string fingerprint = Get(root, "application.fingerprint");
+            var master = GetFlag(root, "application.masterPassword");
+            if (root.TryGetProperty("application", out var app) && app.ValueKind == JsonValueKind.Object)
+            {
+                if (fingerprint.Length == 0) fingerprint = Get(app, "fingerprint");
+                if (!root.TryGetProperty("application.masterPassword", out _)) master = GetFlag(app, "masterPassword");
+            }
+            return (fingerprint, master);
+        }
+        catch (Exception) { return (string.Empty, false); }
+    }
+
+    private static string Get(JsonElement root, string key) =>
+        root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+
+    private static bool GetFlag(JsonElement root, string key)
+    {
+        if (!root.TryGetProperty(key, out var value)) return false;
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.Number => value.TryGetDouble(out var d) && d == 1,
+            JsonValueKind.String => value.GetString()?.Trim().ToLowerInvariant() is "true" or "1",
+            _ => false,
+        };
+    }
+
+    private sealed record WindTermField(string Value, bool Invalid, bool Present);
+
+    private static WindTermField ReadField(JsonElement obj, string name)
+    {
+        if (!obj.TryGetProperty(name, out var raw)) return new WindTermField(string.Empty, false, false);
+        return raw.ValueKind switch
+        {
+            JsonValueKind.String => new WindTermField((raw.GetString() ?? string.Empty).Trim(), false, true),
+            JsonValueKind.Object => new WindTermField(raw.GetRawText(), false, true),
+            JsonValueKind.Null => new WindTermField(string.Empty, false, true),
+            _ => new WindTermField(string.Empty, true, true),
+        };
+    }
+
+    private static bool IsEncryptedField(JsonElement field) => field.ValueKind switch
+    {
+        JsonValueKind.String => IsEncrypted(new WindTermField((field.GetString() ?? string.Empty).Trim(), false, true)),
+        JsonValueKind.Object => IsEncrypted(new WindTermField(field.GetRawText(), false, true)),
+        _ => false,
+    };
+
+    private static bool IsEncrypted(WindTermField field) =>
+        !field.Invalid && field.Present && field.Value.Length > 0 && !field.Value.StartsWith('{') && !field.Value.StartsWith('"');
+
+    private static Dictionary<string, WindTermField> LoadOneKeys(FileInfo sessionsFile)
+    {
+        var result = new Dictionary<string, WindTermField>(StringComparer.Ordinal);
+        var dir = sessionsFile.Directory;
+        if (dir is null) return result;
+        var path = Path.Combine(dir.FullName, "onekeys.config");
+        if (!File.Exists(path))
+        {
+            var match = dir.EnumerateFiles().FirstOrDefault(f => f.Name.Equals("onekeys.config", StringComparison.OrdinalIgnoreCase));
+            if (match is null) return result;
+            path = match.FullName;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path), LenientJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return result;
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                var uuid = GetString(item, "uuid").Trim();
+                var kind = GetString(item, "type").Trim();
+                if (uuid.Length == 0) continue;
+                if (kind.Length > 0 && !kind.Equals("SshOneKey", StringComparison.OrdinalIgnoreCase) &&
+                    !kind.Equals("AccountOneKey", StringComparison.OrdinalIgnoreCase)) continue;
+                result.TryAdd(uuid, ReadField(item, "auth"));
+            }
+        }
+        catch (Exception) { }
+        return result;
+    }
+
+    private sealed record ParsedLogin(bool Ok, bool Encrypted, bool Plaintext, string User, string? Password, string KeyPath, string? KeyPassphrase);
+
+    private static ParsedLogin ParseLogin(WindTermField field, byte[]? material)
+    {
+        if (field.Invalid) return new ParsedLogin(false, false, false, string.Empty, null, string.Empty, null);
+        if (!field.Present || field.Value.Length == 0)
+            return new ParsedLogin(true, false, false, string.Empty, null, string.Empty, null);
+        if (field.Value.StartsWith('{') || field.Value.StartsWith('"'))
+        {
+            try
+            {
+                var json = field.Value;
+                if (json.StartsWith('"')) json = JsonSerializer.Deserialize<string>(json) ?? string.Empty;
+                var login = ParseLoginJson(json);
+                return login is null
+                    ? new ParsedLogin(false, false, false, string.Empty, null, string.Empty, null)
+                    : login with { Plaintext = true };
+            }
+            catch (JsonException) { return new ParsedLogin(false, false, false, string.Empty, null, string.Empty, null); }
+        }
+        if (material is null) return new ParsedLogin(false, true, false, string.Empty, null, string.Empty, null);
+        if (!WindTermCrypto.TryDecryptWithMaterial(field.Value, material, out var plain)) return new ParsedLogin(false, true, false, string.Empty, null, string.Empty, null);
+        try
+        {
+            var login = ParseLoginJson(System.Text.Encoding.UTF8.GetString(plain));
+            if (login is null) return new ParsedLogin(false, true, false, string.Empty, null, string.Empty, null);
+            return login with { Encrypted = true };
+        }
+        catch (JsonException) { return new ParsedLogin(false, true, false, string.Empty, null, string.Empty, null); }
+        finally { Array.Clear(plain); }
+    }
+
+    private static ParsedLogin? ParseLoginJson(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json, LenientJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            var user = FirstString(root, "username", "user", "session.user", "login", "account");
+            var enabled = true;
+            if (root.TryGetProperty("PasswordEnabled", out var enabledField))
+            {
+                enabled = enabledField.ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    JsonValueKind.Null => true,
+                    _ => true,
+                };
+            }
+            var password = enabled ? FirstString(root, "Password", "password", "pass", "secret") : string.Empty;
+            var keyPath = string.Empty;
+            string? keyPass = null;
+            if (root.TryGetProperty("Public Key", out var keyElement))
+            {
+                if (keyElement.ValueKind == JsonValueKind.String)
+                {
+                    try { using var keyDoc = JsonDocument.Parse(keyElement.GetString() ?? string.Empty, LenientJson); ReadPublicKey(keyDoc.RootElement, out keyPath, out keyPass); }
+                    catch (JsonException) { }
+                }
+                else if (keyElement.ValueKind == JsonValueKind.Object)
+                {
+                    ReadPublicKey(keyElement, out keyPath, out keyPass);
+                }
+            }
+            return new ParsedLogin(true, false, false, user, password.Length > 0 ? password : null, keyPath, keyPass);
+        }
+        catch (JsonException) { return null; }
+
+        static void ReadPublicKey(JsonElement element, out string path, out string? pass)
+        {
+            path = string.Empty;
+            pass = null;
+            if (element.ValueKind != JsonValueKind.Object) return;
+            foreach (var name in new[] { "windows.path", "macos.path", "linux.path" })
+            {
+                var candidate = FirstString(element, name).Trim();
+                if (candidate.Length > 0) { path = candidate; break; }
+            }
+            foreach (var name in new[] { "windows.pass", "macos.pass", "linux.pass" })
+            {
+                var candidate = FirstString(element, name);
+                if (candidate.Length > 0) { pass = candidate; break; }
+            }
+        }
+    }
+
+    private static HostImportParseResult ParseInternal(string path, string? masterPassword)
     {
         var files = ImportUtil.EnumerateFiles(path, "user.sessions").ToList();
         if (File.Exists(path)) files = [new FileInfo(path)];
         var entries = new List<ImportedHostEntry>();
         var warnings = new List<string>();
+        var skipped = 0;
+        var decryptedCount = 0;
+        var needsUnlock = false;
         foreach (var file in files)
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            var profile = LoadProfile(file);
+            var oneKeys = LoadOneKeys(file);
+            byte[]? material = null;
+            if (profile.Fingerprint.Length > 0)
             {
-                warnings.Add($"{file.Name}: user.sessions 不是数组，已跳过");
-                continue;
+                if (profile.MasterEnabled && masterPassword is not null)
+                    material = WindTermCrypto.DeriveKeyAndIv(masterPassword, profile.Fingerprint);
+                else if (!profile.MasterEnabled)
+                    material = WindTermCrypto.DeriveKeyAndIv(string.Empty, profile.Fingerprint);
             }
-            foreach (var item in doc.RootElement.EnumerateArray())
+            if (profile.MasterEnabled && profile.Fingerprint.Length > 0 && masterPassword is not null)
+                needsUnlock = true;
+            try
             {
-                if (item.ValueKind != JsonValueKind.Object) continue;
-                var protocol = GetString(item, "session.protocol");
-                if (!string.IsNullOrWhiteSpace(protocol) && !protocol.Equals("SSH", StringComparison.OrdinalIgnoreCase) &&
-                    !protocol.Equals("SSH2", StringComparison.OrdinalIgnoreCase))
+                using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName), LenientJson);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array)
                 {
-                    warnings.Add($"{file.Name}: 跳过非 SSH WindTerm 会话 {protocol}");
+                    warnings.Add($"{file.Name}: user.sessions 不是数组，已跳过");
                     continue;
                 }
-                var target = GetString(item, "session.target");
-                if (string.IsNullOrWhiteSpace(target)) continue;
-                var user = GetString(item, "session.user");
-                var at = target.LastIndexOf('@');
-                if (at >= 0)
+                var unreadable = 0;
+                foreach (var item in doc.RootElement.EnumerateArray())
                 {
-                    user = target[..at];
-                    target = target[(at + 1)..];
+                    if (item.ValueKind != JsonValueKind.Object) { skipped++; continue; }
+                    var protocol = GetString(item, "session.protocol");
+                    var kind = string.IsNullOrWhiteSpace(protocol) || protocol.Equals("SSH", StringComparison.OrdinalIgnoreCase) ||
+                               protocol.Equals("SSH2", StringComparison.OrdinalIgnoreCase)
+                        ? HostProtocol.Ssh
+                        : (HostProtocol?)null;
+                    if (kind is null)
+                    {
+                        warnings.Add($"{file.Name}: 跳过不支持的 WindTerm 协议 {protocol}");
+                        skipped++;
+                        continue;
+                    }
+                    var target = GetString(item, "session.target");
+                    if (string.IsNullOrWhiteSpace(target)) { skipped++; continue; }
+                    var user = GetString(item, "session.user");
+                    var at = target.LastIndexOf('@');
+                    var targetUser = string.Empty;
+                    if (at >= 0) { targetUser = target[..at]; target = target[(at + 1)..]; }
+                    var keyPath = FirstNonEmpty(
+                        GetString(item, "session.identityFile"), GetString(item, "ssh.identityFilePath.windows"),
+                        GetString(item, "ssh.identityFilePath.macos"), GetString(item, "ssh.identityFilePath.linux"),
+                        GetString(item, "ssh.identityFilePath"));
+                    string? passwordCandidate = null;
+                    if (kind == HostProtocol.Ssh)
+                    {
+                        var oneKeyId = GetString(item, "session.oneKey").Trim();
+                        var loginField = ReadField(item, "session.autoLogin");
+                        var linked = false;
+                        if (oneKeyId.Length > 0 && oneKeys.TryGetValue(oneKeyId, out var auth))
+                        {
+                            loginField = auth;
+                            linked = true;
+                        }
+                        if (loginField.Present)
+                        {
+                            if (IsEncrypted(loginField) && profile.MasterEnabled && profile.Fingerprint.Length > 0)
+                                needsUnlock = true;
+                            var login = ParseLogin(loginField, material);
+                            if (login.Ok)
+                            {
+                                if (login.Encrypted) decryptedCount++;
+                                if (linked)
+                                {
+                                    if (login.User.Length > 0) user = login.User;
+                                    passwordCandidate = login.Password;
+                                }
+                                else
+                                {
+                                    if (user.Length == 0 && login.User.Length > 0) user = login.User;
+                                    passwordCandidate = login.Password;
+                                }
+                                if (keyPath.Length == 0 && login.KeyPath.Length > 0) keyPath = login.KeyPath;
+                            }
+                            else
+                            {
+                                unreadable++;
+                                if (login.Encrypted || IsEncrypted(loginField))
+                                    warnings.Add($"{file.Name}: WindTerm 保存的登录信息无法解锁（仅导入主机，不包含密码）");
+                            }
+                        }
+                    }
+                    if (user.Length == 0) user = targetUser;
+                    var entry = S4ImportUtil.EntryFromValues(file.Name, GetString(item, "session.label"), target,
+                        GetString(item, "session.port"), user, "SSH",
+                        GetString(item, "session.group").Replace('>', '/'), "Imported from WindTerm", passwordCandidate);
+                    if (entry is null) { skipped++; continue; }
+                    if (string.IsNullOrWhiteSpace(entry.Host.IdentityFile) && keyPath.Length > 0)
+                        entry = entry with { Host = entry.Host with { IdentityFile = ImportUtil.Clean(keyPath, 4096) } };
+                    entries.Add(entry);
                 }
-                entries.Add(new ImportedHostEntry(new Host
-                {
-                    Label = ImportUtil.Clean(GetString(item, "session.label") is { Length: > 0 } label ? label : target, HostValidator.MaxLabelLength),
-                    Address = ImportUtil.Clean(target, HostValidator.MaxAddressLength),
-                    Port = ImportUtil.ParsePort(GetString(item, "session.port"), 22),
-                    User = ImportUtil.Clean(user, 128),
-                    Group = ImportUtil.Clean(GetString(item, "session.group").Replace('\\', '/'), HostValidator.MaxGroupLength),
-                    IdentityFile = ImportUtil.NullIfEmpty(GetString(item, "session.identityFile")),
-                    Notes = "Imported from WindTerm（不含加密密码）",
-                }, file.Name));
+                if (unreadable > 0 && !needsUnlock)
+                    warnings.Add($"{file.Name}: {unreadable} 个 WindTerm 保存的登录信息无法读取");
             }
+            catch (Exception ex) when (ex is JsonException or IOException) { warnings.Add($"{file.Name}: {ex.Message}"); }
+            finally { if (material is not null) Array.Clear(material); }
         }
-        return new HostImportParseResult(entries, warnings);
+        if (masterPassword is not null && decryptedCount == 0 && files.Any(file => new WindTermImporter().RequiresPassword(file.FullName)))
+            throw new InvalidDataException("WindTerm 主密码错误，无法解锁保存的登录信息。");
+        return new HostImportParseResult(entries, warnings, skipped);
+    }
+
+    private static string FirstNonEmpty(params string[] values) =>
+        values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? string.Empty;
+
+    private static string FirstString(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+            if (obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
+                return value.GetString() ?? string.Empty;
+        return string.Empty;
     }
 
     private static string GetString(JsonElement obj, string property)

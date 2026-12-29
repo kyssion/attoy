@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              x:Class="Attoy.App.Views.JumpRoutesPageView"
              x:DataType="vm:JumpRoutesPageViewModel">
@@ -9,8 +9,8 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-          <TextBlock Text="跳板路由" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Content="新建路由" Command="{Binding BeginNewCommand}" />
+          <TextBlock Text="{loc:Loc ui.039402bfd2}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="{loc:Loc ui.37620207b4}" Command="{Binding BeginNewCommand}" />
         </Grid>
         <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
                    IsVisible="{Binding !HasRoutes}" Text="{Binding EmptyListText}" />
@@ -34,9 +34,9 @@
       <Grid>
         <StackPanel IsVisible="{Binding !IsEditorOpen}" VerticalAlignment="Center" HorizontalAlignment="Center"
                     Spacing="10" MaxWidth="460">
-          <TextBlock Text="选择左侧跳板路由查看或编辑" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Text="{loc:Loc ui.66d6a71980}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
           <TextBlock TextWrapping="Wrap" TextAlignment="Center" Opacity="0.65"
-                     Text="命名跳板路由把多台主机按顺序组成 ProxyJump 链。主机编辑页的「跳板主机/路由 ID」填写路由 ID（jump_...）或单个主机 ID 即可使用；每跳使用各自保存的凭据并独立校验主机密钥。" />
+                     Text="{loc:Loc ui.a26ba7ae73}" />
         </StackPanel>
 
         <ScrollViewer IsVisible="{Binding IsEditorOpen}">
@@ -45,10 +45,10 @@
             <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" TextWrapping="Wrap"
                        IsVisible="{Binding HasError}" Margin="0,0,0,4" />
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="名称" Width="110" VerticalAlignment="Center" />
-              <TextBox Width="360" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="例如：生产跳板链" />
+              <TextBlock Text="{loc:Loc ui.1be7ae4fc2}" Width="110" VerticalAlignment="Center" />
+              <TextBox Width="360" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.aaad6ba05b}" />
             </StackPanel>
-            <TextBlock Text="跳板主机顺序（勾选即按列表顺序连接）" Opacity="0.7" Margin="0,6,0,0" />
+            <TextBlock Text="{loc:Loc ui.18ac41c5b2}" Opacity="0.7" Margin="0,6,0,0" />
             <ScrollViewer MaxHeight="260">
               <ItemsControl ItemsSource="{Binding HostChoices}">
                 <ItemsControl.ItemTemplate>
@@ -58,7 +58,7 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <TextBlock Text="批量应用：勾选使用此路由的主机（保存时写入主机的跳板路由 ID）" Opacity="0.7" Margin="0,6,0,0" />
+            <TextBlock Text="{loc:Loc ui.c4488e25be}" Opacity="0.7" Margin="0,6,0,0" />
             <ScrollViewer MaxHeight="140">
               <ItemsControl ItemsSource="{Binding ApplyHostChoices}">
                 <ItemsControl.ItemTemplate>
@@ -69,17 +69,17 @@
               </ItemsControl>
             </ScrollViewer>
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="110,6,0,0">
-              <Button Content="保存" Command="{Binding SaveCommand}" />
-              <Button Content="取消" Command="{Binding CancelEditCommand}" />
-              <Button Content="删除…" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewRoute}" />
+              <Button Content="{loc:Loc ui.fadf24dbc5}" Command="{Binding SaveCommand}" />
+              <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelEditCommand}" />
+              <Button Content="{loc:Loc ui.fd45f58ada}" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding !IsNewRoute}" />
             </StackPanel>
             <Border IsVisible="{Binding IsDeleteConfirming}" Margin="110,8,0,0" Padding="12" CornerRadius="6"
                     Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
               <StackPanel Spacing="8">
                 <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="确认删除" Command="{Binding ConfirmDeleteCommand}" />
-                  <Button Content="取消" Command="{Binding CancelDeleteCommand}" />
+                  <Button Content="{loc:Loc ui.3c06abe116}" Command="{Binding ConfirmDeleteCommand}" />
+                  <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelDeleteCommand}" />
                 </StackPanel>
               </StackPanel>
             </Border>

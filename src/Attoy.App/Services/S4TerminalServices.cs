@@ -128,3 +128,65 @@ public sealed class CommandCatalogUpdater
         return new CommandCatalogFetchResult(false, [], attempts, errors.Count == 0 ? "未配置命令库地址" : string.Join("；", errors.Distinct()));
     }
 }
+
+/// <summary>Local cache of fetched online command catalog entries (bounded UTF-8 plain text).</summary>
+public static class CommandCatalogStore
+{
+    public const int MaxBytes = 512 * 1024;
+    public const int MaxCommands = 5000;
+    public static string PathFor(string dataDirectory) => Path.Combine(dataDirectory, "command-catalog.txt");
+
+    public static IReadOnlyList<string> Load(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return [];
+            var info = new FileInfo(path);
+            if (info.Length > MaxBytes) return [];
+            return File.ReadAllLines(path)
+                .Select(line => line.Trim())
+                .Where(line => line.Length is > 0 and <= 256 && !line.Any(char.IsControl))
+                .Distinct(StringComparer.Ordinal)
+                .Take(MaxCommands)
+                .ToList();
+        }
+        catch (Exception) { return []; }
+    }
+
+    public static void Save(string path, IReadOnlyList<string> commands)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        var temp = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        File.WriteAllLines(temp, commands.Take(MaxCommands), new System.Text.UTF8Encoding(false));
+        File.Move(temp, path, overwrite: true);
+    }
+}
+
+/// <summary>Redacts common secret shapes before storing optional session-log input or command history.</summary>
+public static class SessionLogRedactor
+{
+    private static readonly Regex[] Redactions =
+    [
+        new(@"(?i)((?:password|passwd|pwd|pass|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)\s*[=:]\s*)(?:" + "\"[^\"]*\"" + @"|'[^']*'|[^\s;&|]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant),
+        new(@"(?i)(authorization:\s*(?:bearer|basic)\s+)[^\s]+", RegexOptions.Compiled | RegexOptions.CultureInvariant),
+        new(@"([a-z][a-z0-9+.-]*://[^\s/:@]+:)([^@\s]+)(@)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+        new(@"(?i)(--(?:password|passwd|token|secret|api-key)[ =])([^\s]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant),
+        new(@"(?i)(mysql_pwd=|pgpassword=)([^\s]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant),
+    ];
+
+    public static string Redact(string? input)
+    {
+        if (string.IsNullOrEmpty(input)) return string.Empty;
+        var text = input;
+        for (var i = 0; i < Redactions.Length; i++)
+        {
+            var replacement = i == 2 ? "$1***$3" : i == 0 ? "$1***" : "$1***";
+            if (i == 1) replacement = "$1***";
+            if (i == 3) replacement = "$1***";
+            if (i == 4) replacement = "$1***";
+            text = Redactions[i].Replace(text, replacement);
+        }
+        return text;
+    }
+}

@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
+             xmlns:vm="using:Attoy.App.ViewModels"
+             x:Class="Attoy.App.Views.AiAssistantView"
+             x:DataType="vm:AiAssistantViewModel">
+  <DockPanel Margin="12">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,140,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+      <TextBlock Text="{loc:Loc ui.c08681d187}" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider, Mode=TwoWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AiProviderItem"><TextBlock Text="{Binding Name}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Grid.Column="2" Text="{loc:Loc ui.ed0eea8f20}" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="3" ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding SelectedMode, Mode=TwoWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AiAssistantModeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Button Grid.Column="4" Content="{loc:Loc ui.35c974a39e}" Command="{Binding ClearCommand}" />
+    </Grid>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,160,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,8"
+          IsVisible="{Binding HasConversationHistory}">
+      <TextBlock Text="{loc:Loc ui.836ffe0e10}" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding Conversations}" SelectedItem="{Binding SelectedConversation, Mode=TwoWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AiConversationItem"><TextBlock Text="{Binding Summary}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Grid.Column="2" Text="{loc:Loc ui.748d7dc7e3}" VerticalAlignment="Center" />
+      <TextBox Grid.Column="3" Text="{Binding ConversationTitle, Mode=TwoWay}" />
+      <Button Grid.Column="4" Content="{loc:Loc ui.0cda8d1c71}" Command="{Binding NewConversationCommand}" />
+      <Button Grid.Column="5" Content="{loc:Loc ui.fe0e9e6e4f}" Command="{Binding RenameConversationCommand}" />
+      <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4">
+        <Button Content="{loc:Loc ui.4edd1d0087}" Command="{Binding CopyConversationCommand}" />
+        <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding DeleteConversationCommand}" />
+      </StackPanel>
+    </Grid>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,0,0,8"
+          IsVisible="{Binding HasConversationHistory}">
+      <TextBlock Text="{loc:Loc ui.11b93c0d82}" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Text="{Binding ConversationSearch, Mode=TwoWay}"
+               PlaceholderText="{loc:Loc ui.b9f6e1039f}" />
+      <TextBlock Grid.Column="2" Text="{loc:Loc ui.e44ab4cb04}" IsVisible="{Binding HasNoConversationSearchResults}"
+                 VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
+    </Grid>
+    <Border DockPanel.Dock="Top" IsVisible="{Binding IsAgentSwitchConfirming}" Padding="10" CornerRadius="6" Margin="0,0,0,8"
+            Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
+      <StackPanel Spacing="6">
+        <TextBlock TextWrapping="Wrap" FontSize="12"
+                   Text="{loc:Loc ui.bbc9d0e322}" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="{loc:Loc ui.47dccbbd10}" Command="{Binding ConfirmAgentModeCommand}" />
+          <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelAgentModeCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding ModeHint}" FontSize="11" Opacity="0.65" Margin="0,0,0,4" TextWrapping="Wrap" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding ContextStatus}" FontSize="11" Opacity="0.55" Margin="0,0,0,2" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding MentionHint}" IsVisible="{Binding HasMentionHint}"
+               FontSize="11" Opacity="0.55" Margin="0,0,0,6" TextWrapping="Wrap" />
+    <Border DockPanel.Dock="Bottom" Padding="0,8,0,0">
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="{loc:Loc ui.dba9e8228b}" Click="OnAttachClick" />
+          <Button Content="{loc:Loc ui.fc5b87e325}" Command="{Binding ClearAttachmentsCommand}" IsVisible="{Binding HasAttachments}" />
+          <TextBlock Text="{Binding AttachmentsHint}" IsVisible="{Binding HasAttachments}"
+                     VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Attachments}" IsVisible="{Binding HasAttachments}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AiAttachmentItem">
+              <Border Margin="0,0,8,4" Padding="8,3" CornerRadius="4"
+                      Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding Summary}" FontSize="11" VerticalAlignment="Center" />
+                  <Button Content="{loc:Loc ui.cc2e50ed99}" Click="OnUploadAttachmentClick" FontSize="10" Padding="5,1" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                   Text="{loc:Loc ui.2fbb74a212}" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <TextBox Grid.Column="0" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="160"
+                   Text="{Binding InputText, Mode=TwoWay}" PlaceholderText="{Binding InputPlaceholder}" />
+          <Button Grid.Column="1" Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelCommand}" IsEnabled="{Binding CanCancel}" VerticalAlignment="Bottom" />
+          <Button Grid.Column="2" Content="{loc:Loc ui.1214d633a4}" Command="{Binding SendCommand}" IsEnabled="{Binding CanSend}" VerticalAlignment="Bottom" MinWidth="80" />
+        </Grid>
+      </StackPanel>
+    </Border>
+    <ListBox ItemsSource="{Binding Messages}" Background="Transparent" BorderThickness="1"
+             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:AiChatMessageView">
+          <StackPanel Spacing="3" Margin="4,6">
+            <TextBlock Text="{Binding Header}" FontWeight="SemiBold" FontSize="12" />
+            <TextBlock Text="{Binding AttachmentsLabel}" IsVisible="{Binding HasAttachments}"
+                       FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+            <Expander Header="{loc:Loc ui.bcc347f5ce}" IsVisible="{Binding HasReasoning}" IsExpanded="False"
+                      HorizontalAlignment="Stretch">
+              <TextBlock Text="{Binding Reasoning}" TextWrapping="Wrap" FontSize="12"
+                         Opacity="0.72" FontStyle="Italic" Margin="8,2,8,6" />
+            </Expander>
+            <TextBlock Text="{Binding Content}" TextWrapping="Wrap" FontSize="13" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Content="{loc:Loc ui.4edd1d0087}" Click="OnCopyMessageClick" FontSize="10" Padding="6,1" />
+              <Button Content="{loc:Loc ui.253d2e4aec}" Click="OnContinueFromMessageClick" IsVisible="{Binding CanContinue}"
+                      FontSize="10" Padding="6,1" />
+            </StackPanel>
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

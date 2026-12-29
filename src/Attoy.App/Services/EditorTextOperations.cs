@@ -1192,27 +1192,251 @@ public static class EditorTextOperations
         return true;
     }
 
+    private enum SqlTokenKind { Word, Number, String, Symbol, LineComment, BlockComment }
+
+    private sealed record SqlToken(SqlTokenKind Kind, string Text);
+
     public static bool TryFormatSql(string text, out string formatted, out string error)
     {
+        formatted = text;
         error = string.Empty;
-        var newLine = DetectNewLine(text);
-        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        var output = new List<string>();
-        var blank = false;
-        foreach (var raw in lines)
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!TryTokenizeSql(text, out var tokens, out error))
         {
-            var line = raw.Trim();
-            if (line.Length == 0)
+            formatted = text;
+            return false;
+        }
+        var keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "select", "from", "where", "and", "or", "order", "by", "group", "having", "limit", "offset", "insert", "into",
+            "values", "update", "set", "delete", "create", "table", "alter", "drop", "join", "left", "right", "inner", "outer",
+            "full", "cross", "on", "as", "distinct", "union", "all", "case", "when", "then", "else", "end", "not", "null", "is",
+            "in", "exists", "primary", "key", "foreign", "references", "default", "index", "view", "begin", "commit", "rollback",
+            "returning", "asc", "desc", "true", "false", "with", "over", "partition", "window", "using", "replace", "if", "like",
+            "between", "cast", "count", "sum", "avg", "min", "max", "coalesce", "nullif", "current_timestamp", "now",
+        };
+        var majorSingle = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "select", "from", "where", "having", "limit", "offset", "values", "set", "returning", "update", "delete", "create", "alter", "drop", "with",
+        };
+        var newLine = DetectNewLine(text);
+        var lines = new List<string>();
+        var line = new StringBuilder();
+        void Flush()
+        {
+            var value = line.ToString().TrimEnd();
+            if (value.Length > 0) lines.Add(value);
+            line.Clear();
+        }
+        void AppendText(string value, bool spaceBefore)
+        {
+            if (line.Length > 0 && spaceBefore && line[^1] != ' ' && line[^1] != '(' && line[^1] != '.') line.Append(' ');
+            line.Append(value);
+        }
+        void AppendClause(string clause)
+        {
+            if (line.Length > 0) Flush();
+            line.Append(clause);
+        }
+        static bool WordIs(SqlToken token, string value) => token.Kind == SqlTokenKind.Word && token.Text.Equals(value, StringComparison.OrdinalIgnoreCase);
+        var i = 0;
+        while (i < tokens.Count)
+        {
+            var token = tokens[i];
+            if (token.Kind == SqlTokenKind.Word)
             {
-                if (!blank && output.Count > 0) output.Add(string.Empty);
-                blank = true;
+                var u = token.Text.ToUpperInvariant();
+                if (u is "GROUP" or "ORDER" && i + 1 < tokens.Count && WordIs(tokens[i + 1], "by"))
+                {
+                    AppendClause(u + " BY");
+                    i += 2;
+                    continue;
+                }
+                if (u is "LEFT" or "RIGHT" or "FULL" or "INNER" or "CROSS")
+                {
+                    var j = i + 1;
+                    var phrase = u;
+                    if (j < tokens.Count && WordIs(tokens[j], "outer")) { phrase += " OUTER"; j++; }
+                    if (j < tokens.Count && WordIs(tokens[j], "join")) { AppendClause(phrase + " JOIN"); i = j + 1; continue; }
+                }
+                if (u == "OUTER" && i + 1 < tokens.Count && WordIs(tokens[i + 1], "join"))
+                {
+                    AppendClause("OUTER JOIN");
+                    i += 2;
+                    continue;
+                }
+                if (u == "JOIN")
+                {
+                    AppendClause("JOIN");
+                    i++;
+                    continue;
+                }
+                if (u == "UNION")
+                {
+                    var phrase = "UNION";
+                    if (i + 1 < tokens.Count && WordIs(tokens[i + 1], "all")) { phrase += " ALL"; i++; }
+                    AppendClause(phrase);
+                    i++;
+                    continue;
+                }
+                if (u is "INSERT" or "DELETE" && i + 1 < tokens.Count && WordIs(tokens[i + 1], u == "INSERT" ? "into" : "from"))
+                {
+                    AppendClause(u + " " + (u == "INSERT" ? "INTO" : "FROM"));
+                    i += 2;
+                    continue;
+                }
+                if (u is "AND" or "OR")
+                {
+                    Flush();
+                    line.Append("  ").Append(u);
+                    i++;
+                    continue;
+                }
+                if (majorSingle.Contains(token.Text))
+                {
+                    AppendClause(u);
+                    i++;
+                    continue;
+                }
+                AppendText(keywords.Contains(token.Text) ? u : token.Text, true);
+                i++;
                 continue;
             }
-            blank = false;
-            output.Add(line);
+            if (token.Kind == SqlTokenKind.Symbol)
+            {
+                switch (token.Text)
+                {
+                    case ",":
+                        while (line.Length > 0 && line[^1] == ' ') line.Length--;
+                        line.Append(", ");
+                        break;
+                    case ";":
+                        while (line.Length > 0 && line[^1] == ' ') line.Length--;
+                        line.Append(';');
+                        Flush();
+                        break;
+                    case ".":
+                        while (line.Length > 0 && line[^1] == ' ') line.Length--;
+                        line.Append('.');
+                        break;
+                    case "(":
+                        if (line.Length > 0 && line[^1] != ' ' && !"(".Contains(line[^1])) line.Append(' ');
+                        line.Append('(');
+                        break;
+                    case ")":
+                        while (line.Length > 0 && line[^1] == ' ') line.Length--;
+                        line.Append(')');
+                        break;
+                    default:
+                        // Binary operators and punctuation get surrounding spaces.
+                        if (line.Length > 0 && line[^1] != ' ' && line[^1] != '(') line.Append(' ');
+                        line.Append(token.Text);
+                        line.Append(' ');
+                        break;
+                }
+                i++;
+                continue;
+            }
+            if (token.Kind == SqlTokenKind.LineComment)
+            {
+                if (line.Length > 0 && line[^1] != ' ') line.Append(' ');
+                line.Append(token.Text.TrimEnd());
+                Flush();
+                i++;
+                continue;
+            }
+            if (token.Kind == SqlTokenKind.BlockComment)
+            {
+                if (line.Length > 0 && line[^1] != ' ') line.Append(' ');
+                line.Append(token.Text);
+                if (token.Text.Contains('\n')) Flush();
+                i++;
+                continue;
+            }
+            AppendText(token.Text, true);
+            i++;
         }
-        while (output.Count > 0 && output[^1].Length == 0) output.RemoveAt(output.Count - 1);
-        formatted = string.Join(newLine, output) + (text.EndsWith('\n') ? newLine : string.Empty);
+        while (line.Length > 0 && line[^1] == ' ') line.Length--;
+        Flush();
+        var result = string.Join(newLine, lines).TrimEnd();
+        formatted = result + (text.EndsWith('\n') ? newLine : string.Empty);
+        return true;
+    }
+
+    private static bool TryTokenizeSql(string text, out List<SqlToken> tokens, out string error)
+    {
+        tokens = [];
+        error = string.Empty;
+        var i = 0;
+        var parens = 0;
+        while (i < text.Length)
+        {
+            var ch = text[i];
+            if (char.IsWhiteSpace(ch)) { i++; continue; }
+            if (ch == '-' && i + 1 < text.Length && text[i + 1] == '-')
+            {
+                var end = text.IndexOf('\n', i);
+                if (end < 0) end = text.Length;
+                tokens.Add(new SqlToken(SqlTokenKind.LineComment, text[i..end]));
+                i = end;
+                continue;
+            }
+            if (ch == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                if (end < 0) { error = "SQL 块注释未闭合。"; return false; }
+                tokens.Add(new SqlToken(SqlTokenKind.BlockComment, text[i..(end + 2)]));
+                i = end + 2;
+                continue;
+            }
+            if (ch is '\'' or '"' or '`')
+            {
+                var quote = ch;
+                var start = i++;
+                var closed = false;
+                while (i < text.Length)
+                {
+                    if (text[i] == quote)
+                    {
+                        if (i + 1 < text.Length && text[i + 1] == quote) { i += 2; continue; }
+                        i++;
+                        closed = true;
+                        break;
+                    }
+                    if (text[i] == '\\' && i + 1 < text.Length) { i += 2; continue; }
+                    i++;
+                }
+                if (!closed) { error = "SQL 字符串/标识符引号未闭合。"; return false; }
+                tokens.Add(new SqlToken(SqlTokenKind.String, text[start..i]));
+                continue;
+            }
+            if (char.IsLetter(ch) || ch is '_' or '@' or '#' or ':' )
+            {
+                var start = i++;
+                while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] is '_' or '@' or '#' or '$')) i++;
+                tokens.Add(new SqlToken(SqlTokenKind.Word, text[start..i]));
+                continue;
+            }
+            if (char.IsDigit(ch))
+            {
+                var start = i++;
+                while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '.')) i++;
+                tokens.Add(new SqlToken(SqlTokenKind.Number, text[start..i]));
+                continue;
+            }
+            var two = i + 1 < text.Length ? text.Substring(i, 2) : string.Empty;
+            if (two is ">=" or "<=" or "<>" or "!=" or "||" or "::" or "->" or "=>")
+            {
+                tokens.Add(new SqlToken(SqlTokenKind.Symbol, two));
+                i += 2;
+                continue;
+            }
+            if (ch == '(') parens++;
+            else if (ch == ')') { parens--; if (parens < 0) { error = "SQL 括号不匹配。"; return false; } }
+            tokens.Add(new SqlToken(SqlTokenKind.Symbol, ch.ToString()));
+            i++;
+        }
+        if (parens != 0) { error = "SQL 括号不匹配。"; return false; }
         return true;
     }
 

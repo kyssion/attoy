@@ -1,17 +1,17 @@
 <Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
         xmlns:views="using:Attoy.App.Views"
         x:Class="Attoy.App.Views.ConnectDialog"
         Width="500" SizeToContent="Height"
         CanResize="False" WindowStartupLocation="CenterOwner"
-        Title="连接到主机">
+        Title="{loc:Loc ui.c952d43a5c}">
   <StackPanel Margin="22" Spacing="8">
     <TextBlock x:Name="HeaderText" FontSize="17" FontWeight="SemiBold" />
     <TextBlock x:Name="SubText" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
     <TextBlock x:Name="VaultHintText" Margin="0,8,0,0" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
 
     <StackPanel x:Name="KeychainPanel" IsVisible="False">
-      <TextBlock Text="密钥链密钥（可选，保险库已保存的密钥）" Margin="0,4,0,0" />
+      <TextBlock Text="{loc:Loc ui.f1ef144d98}" Margin="0,4,0,0" />
       <ComboBox x:Name="KeychainCombo" HorizontalAlignment="Stretch">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="views:KeychainChoice">
@@ -21,25 +21,25 @@
       </ComboBox>
     </StackPanel>
 
-    <TextBlock Text="密码（可选）" Margin="0,6,0,0" />
+    <TextBlock Text="{loc:Loc ui.29e03e6c82}" Margin="0,6,0,0" />
     <TextBox x:Name="PasswordBox" PasswordChar="●" />
 
-    <TextBlock Text="私钥文件（可选）" Margin="0,4,0,0" />
-    <TextBox x:Name="IdentityBox" PlaceholderText="例如：/Users/me/.ssh/id_ed25519，或 FIDO2 密钥通过 SSH agent 使用" />
+    <TextBlock Text="{loc:Loc ui.5a38d2efcf}" Margin="0,4,0,0" />
+    <TextBox x:Name="IdentityBox" PlaceholderText="{loc:Loc ui.8db130f53e}" />
 
-    <TextBlock Text="私钥口令（可选）" Margin="0,4,0,0" />
+    <TextBlock Text="{loc:Loc ui.684bb4c968}" Margin="0,4,0,0" />
     <TextBox x:Name="PassphraseBox" PasswordChar="●" />
 
-    <TextBlock Text="OTP 密钥（可选，Base32 或 otpauth:// URI，认证提示中的验证码将自动填写）" Margin="0,4,0,0" />
-    <TextBox x:Name="OtpBox" PlaceholderText="例如：JBSWY3DPEHPK3PXP" />
+    <TextBlock Text="{loc:Loc ui.767177fcd0}" Margin="0,4,0,0" />
+    <TextBox x:Name="OtpBox" PlaceholderText="{loc:Loc ui.fb4e9b8572}" />
 
-    <CheckBox x:Name="AgentCheck" Content="使用 SSH agent（也用于 FIDO2 安全密钥）" Margin="0,6,0,0" />
-    <CheckBox x:Name="SaveCheck" Content="保存到保险库（下次连接自动填充）" Margin="0,2,0,0" />
+    <CheckBox x:Name="AgentCheck" Content="{loc:Loc ui.3e5af5647e}" Margin="0,6,0,0" />
+    <CheckBox x:Name="SaveCheck" Content="{loc:Loc ui.121fc8447d}" Margin="0,2,0,0" />
 
     <TextBlock x:Name="ErrorText" Foreground="#DC2626" TextWrapping="Wrap" IsVisible="False" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
-      <Button Content="取消" Click="OnCancel" MinWidth="76" />
-      <Button Content="连接" Click="OnConnect" MinWidth="76" />
+      <Button Content="{loc:Loc ui.4d0b4688c7}" Click="OnCancel" MinWidth="76" />
+      <Button Content="{loc:Loc ui.7328deebb5}" Click="OnConnect" MinWidth="76" />
     </StackPanel>
   </StackPanel>
 </Window>

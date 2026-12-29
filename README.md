@@ -4,15 +4,15 @@ Attoy 是一个 .NET 10 / Avalonia 12 的跨平台桌面 SSH 终端工作区（m
 
 当前实现状态与完整边界以 [`docs/features.md`](docs/features.md) 为准。
 
-## 当前快照（2026-12-27）
+## 当前快照（2026-12-29）
 
 | 指标 | 当前值 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：0 警告 0 错误（`TreatWarningsAsErrors=true`） |
-| 默认测试 | 575 通过 + 29 跳过 = **604**（跳过项为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | 603 通过 + 1 跳过（Windows DPAPI）= **604** |
-| 代码规模 | `src` 65,980 行 + `tests` 24,217 行 = **90,197 行**（C# + AXAML，不含 bin/obj） |
-| 工程规模 | 12 个源码项目 + 1 个测试项目（104 个测试源码文件、604 个 `[TestMethod]`） |
+| 默认测试 | 583 通过 + 29 跳过 = **612**（跳过项为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | 611 通过 + 1 跳过（Windows DPAPI）= **612** |
+| 代码规模 | `src` 68,957 行 + `tests` 24,647 行 = **93,604 行**（C# + AXAML，不含 bin/obj） |
+| 工程规模 | 12 个源码项目 + 1 个测试项目（105 个测试源码文件 + AssemblyInfo、612 个 `[TestMethod]`） |
 | 界面与设置 | 12 个可见页面 + 1 个隐藏占位页「笔记」；130 项设置（31 共享 / 99 设备级）、12 个设置分类 |
 
 ## 快速开始
@@ -46,16 +46,17 @@ cd tools/e2esshd && go test ./...
 
 ## 核心能力
 
-- **SSH 与终端**：主机管理、Tmds.Ssh 连接、known_hosts 主机密钥确认、多级跳板/代理/ProxyCommand、四类端口转发、自绘 VT/xterm 终端、多标签/分屏/垂直聚合/工作区模板、Shell 集成（含 PowerShell/WSL 路径映射）、内部命令块折叠/行内图片（Kitty/iTerm2/SIXEL）/连字/预测回显、`.cast`/`.mottyrec` 录制回放与会话日志。
+- **SSH 与终端**：主机管理、Tmds.Ssh 连接、known_hosts 主机密钥确认、多级跳板/代理/ProxyCommand、四类端口转发、自绘 VT/xterm 终端、多标签/分屏/垂直聚合/工作区模板、Shell 集成（含 PowerShell/WSL 路径映射）、命令块行内折叠/交替底色/右键复制、内联图片（Kitty/iTerm2/SIXEL）、连字/光标拖尾/预测回显/win32-input-mode、`.cast` 录制与 `.mottyrec` 拖放回放、脱敏会话日志与在线命令库。
 - **文件工作台**：SFTP/SCP 双栏文件面板、传输中心（并发/续传/文件夹/历史导出）、压缩解压、受限 sudo 提权，以及多标签内置编辑器（15 编码/查找替换/格式化/折叠/行号与当前行高亮/Markdown 预览/磁盘 diff/外部编辑）。
 - **安全、备份与同步**：AES-256-GCM + Argon2id 保险库、三平台系统密钥库、应用锁、密钥链/OTP/身份自动填充；`.attoybak` 加密备份；14 类记录级同步（WebDAV、S3、GitHub Gist、Gitee、Gitea/Forgejo、GitLab）。
-- **AI 与 MCP**：11 个 AI 服务商预设、7 个本机 CLI 适配器（模型推荐/隔离运行）、内置 AI 助手与 20 个工具（审批门/风险分级/脱敏审计、推理档位/思考过程、整条消息复制、输入队列、`@` 笔记上下文、SSH 主机上传确认）；应用内 HTTP MCP、`mcp-serve`/`mcp-bridge` 与 15 个客户端配置预设。
-- **监控与互操作**：Linux SSH 资源监控与远程进程工具、9 个主机导入器与 SSH Config 同步、`attoy://`/`.xsh`/CLI、托盘/全局热键/单实例多窗口、GitHub Releases 更新检查、三平台自包含打包与 CI/Release 流程。
+- **AI 与 MCP**：11 个 AI 服务商预设、7 个本机 CLI 适配器（真实模型目录动态探测/隔离运行/推理档位/登录生命周期）、内置 AI 助手与 20 个工具（审批门/风险分级/脱敏审计、推理档位/思考过程、整条消息复制、输入队列、`@` 笔记上下文、SSH 主机上传确认）；应用内 HTTP MCP、`mcp-serve`/`mcp-bridge` 与 15 个客户端配置预设。
+- **监控与互操作**：Linux SSH 资源监控与远程进程工具、17 个主机导入器（含 WindTerm 主密码/UniTerm 加密导出/Netcatty 明文密码确认）与 SSH Config 同步、`attoy://`/`.xsh`/CLI、托盘/全局热键/单实例多窗口、GitHub Releases 更新检查、三平台自包含打包与 CI/Release 流程。
 
 ## 当前边界
 
 - 远程连接后端目前只有 SSH（以及本地 PTY）；Telnet、串口、ADB、FTP、Mosh、ET、RDP、VNC、SPICE、X11 转发通道等未实现。
-- 远程桌面、容器管理、笔记产品 UI（导航为隐藏占位页）、CNB 同步后端、Web/relay 浏览器版与真实三平台签名/公证未实现或未验证。
+- 远程桌面运行时、容器管理、笔记产品 UI（导航为隐藏占位页）、CNB 同步后端、Web/relay 浏览器版与真实三平台签名/公证未实现或未验证；RDP 仅有 `spikes/rdp-poc/` 的真实 FreeRDP TLS+NLA+位图/输入本机 PoC 与 ADR-007，未接入应用。
+- i18n：全部 XAML 视图/对话框文案已资源化（785 个三语 key，实时切换），ViewModel/Service 动态状态/错误消息仍有中文 fallback（详见 `docs/i18n-inventory.md`）。
 - 其余长尾限制见 [`docs/features.md`](docs/features.md) 的「未实现 / 边界」章节。
 
 ## 文档

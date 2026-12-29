@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              x:Class="Attoy.App.Views.KeychainPageView"
              x:DataType="vm:KeychainPageViewModel">
@@ -9,8 +9,8 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-          <TextBlock Text="密钥链" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Content="刷新" Command="{Binding RefreshCommand}" />
+          <TextBlock Text="{loc:Loc ui.899f27246d}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="{loc:Loc ui.38108eaa1d}" Command="{Binding RefreshCommand}" />
         </Grid>
         <TextBlock DockPanel.Dock="Bottom" Margin="4,8,4,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
                    IsVisible="{Binding !HasEntries}" Text="{Binding EmptyListText}" />
@@ -35,35 +35,35 @@
         <StackPanel Spacing="10" MaxWidth="600" HorizontalAlignment="Left">
           <TextBlock Text="{Binding ErrorMessage}" Foreground="#DC2626" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
           <TextBlock Text="{Binding StatusMessage}" Foreground="#16A34A" TextWrapping="Wrap" IsVisible="{Binding HasStatus}" />
-          <TextBlock Text="添加密钥" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{loc:Loc ui.0f17b63bac}" FontSize="16" FontWeight="SemiBold" />
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Text="名称" Width="90" VerticalAlignment="Center" />
-            <TextBox Width="280" Text="{Binding NewName, Mode=TwoWay}" PlaceholderText="例如：prod-deploy（可选）" />
+            <TextBlock Text="{loc:Loc ui.1be7ae4fc2}" Width="90" VerticalAlignment="Center" />
+            <TextBox Width="280" Text="{Binding NewName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.657a563de0}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="生成 Ed25519" Command="{Binding GenerateCommand}" />
-            <Button Content="从文件导入…" Click="OnImportFile" />
+            <Button Content="{loc:Loc ui.9320cd47e4}" Command="{Binding GenerateCommand}" />
+            <Button Content="{loc:Loc ui.209ad22ece}" Click="OnImportFile" />
           </StackPanel>
-          <TextBlock Text="粘贴私钥（OpenSSH 格式；带口令的密钥请填写口令）" Opacity="0.7" Margin="0,6,0,0" />
+          <TextBlock Text="{loc:Loc ui.338326d41c}" Opacity="0.7" Margin="0,6,0,0" />
           <TextBox Height="130" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="monospace" FontSize="11"
                    Text="{Binding PrivateKeyInput, Mode=TwoWay}" PlaceholderText="-----BEGIN OPENSSH PRIVATE KEY-----" />
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Text="私钥口令（可选）" Width="100" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Loc ui.684bb4c968}" Width="100" VerticalAlignment="Center" />
             <TextBox Width="240" PasswordChar="●" Text="{Binding PrivateKeyPassphrase, Mode=TwoWay}" />
           </StackPanel>
-          <Button Content="从粘贴近添加" Command="{Binding AddPastedCommand}" HorizontalAlignment="Left" />
+          <Button Content="{loc:Loc ui.9734070332}" Command="{Binding AddPastedCommand}" HorizontalAlignment="Left" />
 
           <Border Height="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" Margin="0,8" />
-          <TextBlock Text="OTP 验证码（TOTP）" FontSize="16" FontWeight="SemiBold" />
-          <TextBox Text="{Binding OtpInput, Mode=TwoWay}" PlaceholderText="Base32 密钥或 otpauth:// URI" />
+          <TextBlock Text="{loc:Loc ui.d85a0ebd3a}" FontSize="16" FontWeight="SemiBold" />
+          <TextBox Text="{Binding OtpInput, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.12679c34ca}" />
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button Content="生成验证码" Command="{Binding GenerateOtpCommand}" />
+            <Button Content="{loc:Loc ui.d5d7865385}" Command="{Binding GenerateOtpCommand}" />
             <TextBlock Text="{Binding OtpCode}" FontSize="20" FontFamily="monospace" FontWeight="SemiBold" VerticalAlignment="Center" />
             <TextBlock Text="{Binding OtpStatus}" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
           </StackPanel>
 
           <Border Height="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" Margin="0,8" />
-          <TextBlock Text="选中的密钥" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{loc:Loc ui.27f218e88c}" FontSize="16" FontWeight="SemiBold" />
           <StackPanel IsVisible="{Binding HasSelection}" Spacing="8">
             <TextBlock Text="{Binding SelectedEntry.Name}" FontWeight="SemiBold" />
             <TextBlock Text="{Binding SelectedEntry.KeyType}" FontSize="12" Opacity="0.7" />
@@ -71,26 +71,26 @@
             <TextBox Text="{Binding SelectedEntry.PublicKey}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="monospace" FontSize="11" Height="72" />
             <TextBox Text="{Binding SelectedPrivateKeyText}" IsVisible="{Binding IsPrivateKeyVisible}" IsReadOnly="True"
                      TextWrapping="Wrap" FontFamily="monospace" FontSize="11" Height="100"
-                     ToolTip.Tip="私钥来自保险库；请勿在屏幕共享时展示" />
+                     ToolTip.Tip="{loc:Loc ui.9ecfdf0633}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="复制公钥" Click="OnCopyPublicKey" />
+              <Button Content="{loc:Loc ui.310bbac6cf}" Click="OnCopyPublicKey" />
               <ToggleButton Content="{Binding RevealButtonText}" IsChecked="{Binding IsPrivateKeyVisible, Mode=TwoWay}" />
-              <Button Content="重命名…" Click="OnRename" />
-              <Button Content="导出私钥…" Click="OnExportPrivateKey" />
-              <Button Content="导入证书…" Click="OnImportCertificate" />
-              <Button Content="清除证书" Click="OnClearCertificate" />
-              <Button Content="部署到当前会话" Click="OnDeploy" />
-              <Button Content="删除…" Command="{Binding RequestDeleteCommand}" />
+              <Button Content="{loc:Loc ui.893bd3a259}" Click="OnRename" />
+              <Button Content="{loc:Loc ui.c9e409c521}" Click="OnExportPrivateKey" />
+              <Button Content="{loc:Loc ui.7c4e15515d}" Click="OnImportCertificate" />
+              <Button Content="{loc:Loc ui.70ed9d2a63}" Click="OnClearCertificate" />
+              <Button Content="{loc:Loc ui.d81f42a171}" Click="OnDeploy" />
+              <Button Content="{loc:Loc ui.fd45f58ada}" Command="{Binding RequestDeleteCommand}" />
             </StackPanel>
           </StackPanel>
-          <TextBlock Text="选择左侧密钥查看公钥、复制或导出。" Opacity="0.6" IsVisible="{Binding !HasSelection}" />
+          <TextBlock Text="{loc:Loc ui.ce59cfe732}" Opacity="0.6" IsVisible="{Binding !HasSelection}" />
           <Border IsVisible="{Binding IsDeleteConfirming}" Padding="12" CornerRadius="6"
                   Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
             <StackPanel Spacing="8">
               <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" />
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Content="确认删除" Command="{Binding ConfirmDeleteCommand}" />
-                <Button Content="取消" Command="{Binding CancelDeleteCommand}" />
+                <Button Content="{loc:Loc ui.3c06abe116}" Command="{Binding ConfirmDeleteCommand}" />
+                <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelDeleteCommand}" />
               </StackPanel>
             </StackPanel>
           </Border>

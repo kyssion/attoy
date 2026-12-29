@@ -92,6 +92,23 @@ public static class Localization
         _ => SimplifiedChineseStrings.TryGetValue(key, out var value) ? value : fallback,
     };
 
+    /// <summary>Thread/UI current language used by dynamic XAML bindings and view-model helpers.</summary>
+    public static string CurrentLanguage { get; private set; } = "zh-CN";
+
+    internal static void SetCurrentLanguage(string? language) => CurrentLanguage = Normalize(language);
+
+    public static string TCurrent(string key, string fallback) => T(CurrentLanguage, key, fallback);
+
+    public static string Format(string? language, string key, string fallback, params object[] args)
+    {
+        var template = T(language, key, fallback);
+        try { return string.Format(System.Globalization.CultureInfo.CurrentCulture, template, args); }
+        catch (FormatException) { return template; }
+    }
+
+    public static string FormatCurrent(string key, string fallback, params object[] args) =>
+        Format(CurrentLanguage, key, fallback, args);
+
     /// <summary>All keys available for a language (used by parity tests and tooling).</summary>
     public static IReadOnlyCollection<string> Keys(string? language) => Normalize(language) switch
     {

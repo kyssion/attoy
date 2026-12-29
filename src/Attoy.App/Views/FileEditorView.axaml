@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              xmlns:services="using:Attoy.App.Services"
              x:Class="Attoy.App.Views.FileEditorView"
@@ -10,55 +10,61 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="6">
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*">
-          <Button Grid.Column="0" Content="保存" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsReadOnly}" />
-          <Button Grid.Column="1" Content="重新载入" Command="{Binding LoadCommand}" Margin="6,0,0,0" />
-          <Button Grid.Column="2" Content="强制覆盖" Command="{Binding ForceSaveCommand}" IsVisible="{Binding HasConflict}" Margin="6,0,0,0" />
-          <Button Grid.Column="3" Content="与磁盘比较" Command="{Binding CompareWithDiskCommand}" Margin="6,0,0,0" />
-          <Button Grid.Column="4" Content="外部编辑…" Click="OnExternalEdit" Margin="6,0,0,0"
-                  ToolTip.Tip="在 system / vscode / zed / 自定义外部编辑器中打开私有临时副本，静默 300ms 后校验写回" />
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+            <Button Content="{loc:Loc ui.fadf24dbc5}" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsReadOnly}" />
+            <Button Content="{loc:Loc ui.c47e263698}" Command="{Binding RetrySaveCommand}" IsVisible="{Binding CanRetrySave}" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="{loc:Loc ui.0a12f2ebe0}" Command="{Binding LoadCommand}" Margin="6,0,0,0" />
+          <Button Grid.Column="2" Content="{loc:Loc ui.484bd9f17c}" Command="{Binding ForceSaveCommand}" IsVisible="{Binding HasConflict}" Margin="6,0,0,0" />
+          <Button Grid.Column="3" Content="{loc:Loc ui.48e666f700}" Command="{Binding CompareWithDiskCommand}" Margin="6,0,0,0" />
+          <Button Grid.Column="4" Content="{loc:Loc ui.8d6408d84e}" Click="OnExternalEdit" Margin="6,0,0,0"
+                  ToolTip.Tip="{loc:Loc ui.94fabd0cad}" />
           <TextBlock Grid.Column="5" Text="{Binding FilePath}" FontSize="11" Opacity="0.6" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FilePath}" Margin="8,0" />
         </Grid>
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBlock Text="编码" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
+          <TextBlock Text="{loc:Loc ui.c94faa718a}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
           <ComboBox Width="138" FontSize="11" ItemsSource="{Binding EncodingOptions}"
                     SelectedItem="{Binding SelectedEncoding, Mode=TwoWay}" />
-          <TextBlock Text="语言" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
+          <TextBlock Text="{loc:Loc ui.cd99b225a0}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
           <ComboBox Width="120" FontSize="11" ItemsSource="{Binding LanguageOptions}"
                     SelectedItem="{Binding SelectedLanguageOption, Mode=TwoWay}">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="services:EditorLanguageOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
-          <CheckBox Content="语法高亮" FontSize="11" IsChecked="{Binding SyntaxHighlightEnabled, Mode=TwoWay}" />
-          <Button Content="复制行" Command="{Binding DuplicateLineCommand}" FontSize="11" Padding="7,2" />
-          <Button Content="删除行" Command="{Binding DeleteLineCommand}" FontSize="11" Padding="7,2" />
-          <Button Content="上移行" Command="{Binding MoveLineUpCommand}" FontSize="11" Padding="7,2" />
-          <Button Content="下移行" Command="{Binding MoveLineDownCommand}" FontSize="11" Padding="7,2" />
-          <Button Content="切换注释" Command="{Binding ToggleCommentCommand}" FontSize="11" Padding="7,2"
-                  ToolTip.Tip="按文件类型切换 //、#、-- 行注释" />
-          <CheckBox Content="自动换行" FontSize="11" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
-          <TextBlock Text="跳转行" FontSize="11" VerticalAlignment="Center" Opacity="0.7" Margin="6,0,0,0" />
+          <CheckBox Content="{loc:Loc ui.22e59ee7dc}" FontSize="11" IsChecked="{Binding SyntaxHighlightEnabled, Mode=TwoWay}" />
+          <Button Content="{loc:Loc ui.12f6f3c21c}" Command="{Binding DuplicateLineCommand}" FontSize="11" Padding="7,2" />
+          <Button Content="{loc:Loc ui.3a7d5b0104}" Command="{Binding DeleteLineCommand}" FontSize="11" Padding="7,2" />
+          <Button Content="{loc:Loc ui.1289fb15b2}" Command="{Binding MoveLineUpCommand}" FontSize="11" Padding="7,2" />
+          <Button Content="{loc:Loc ui.0921601b4e}" Command="{Binding MoveLineDownCommand}" FontSize="11" Padding="7,2" />
+          <Button Content="{loc:Loc ui.2a9864d887}" Command="{Binding ToggleCommentCommand}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="{loc:Loc ui.bb0bcb3f5c}" />
+          <CheckBox Content="{loc:Loc ui.8ad6b817d8}" FontSize="11" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
+          <TextBlock Text="{loc:Loc ui.cd47e1bc29}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" Margin="6,0,0,0" />
           <TextBox Width="54" FontSize="11" Text="{Binding JumpLineText, Mode=TwoWay}" />
-          <Button Content="跳转" Command="{Binding JumpToLineCommand}" FontSize="11" Padding="7,2" />
-          <Button Content="MD 预览" Click="OnMarkdownPreview" IsVisible="{Binding IsMarkdown}" FontSize="11" Padding="7,2"
-                  ToolTip.Tip="打开 Markdown 源码 / 渲染预览分栏窗口" />
-          <Button Content="格式化" Command="{Binding FormatDocumentCommand}" IsVisible="{Binding IsFormattable}" FontSize="11" Padding="7,2"
-                  ToolTip.Tip="格式化：JSON 完整格式化；XML 保留注释/命名空间/实体/CDATA/xml:space；C/C#/JS/TS/Go/Rust 等按花括号层级规范缩进" />
-          <Button Content="折叠" Command="{Binding ToggleFoldCommand}" FontSize="11" Padding="7,2"
-                  ToolTip.Tip="折叠/展开光标所在的花括号代码块（折叠时只读，展开后可继续编辑）" />
-          <Button Content="全部折叠" Command="{Binding FoldAllCommand}" IsEnabled="{Binding !HasFolds}" FontSize="11" Padding="7,2"
-                  ToolTip.Tip="折叠所有顶层花括号代码块" />
-          <Button Content="展开全部" Command="{Binding UnfoldAllCommand}" IsEnabled="{Binding HasFolds}" FontSize="11" Padding="7,2"
-                  ToolTip.Tip="展开所有已折叠的代码块" />
+          <Button Content="{loc:Loc ui.28cd2efd8f}" Command="{Binding JumpToLineCommand}" FontSize="11" Padding="7,2" />
+          <Button Content="{loc:Loc ui.6af87bfe5d}" Click="OnMarkdownPreview" IsVisible="{Binding IsMarkdown}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="{loc:Loc ui.31e1c11f25}" />
+          <Button Content="{loc:Loc ui.7cc2d4ca96}" Command="{Binding FormatDocumentCommand}" IsVisible="{Binding IsFormattable}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="{loc:Loc ui.cd8cbd20d6}" />
+          <Button Content="{loc:Loc ui.df3ee66760}" Command="{Binding ResolveConflictsLeftCommand}" IsVisible="{Binding HasConflictMarkers}" FontSize="11" Padding="6,2" ToolTip.Tip="{loc:Loc ui.c4e5beb02c}" />
+          <Button Content="{loc:Loc ui.851cdd6091}" Command="{Binding ResolveConflictsRightCommand}" IsVisible="{Binding HasConflictMarkers}" FontSize="11" Padding="6,2" ToolTip.Tip="{loc:Loc ui.81acfb99da}" />
+          <Button Content="{loc:Loc ui.4e01f8387a}" Command="{Binding ResolveConflictsBothCommand}" IsVisible="{Binding HasConflictMarkers}" FontSize="11" Padding="6,2" ToolTip.Tip="{loc:Loc ui.90d8d83e1d}" />
+          <Button Content="{loc:Loc ui.e9132e6048}" Command="{Binding ToggleFoldCommand}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="{loc:Loc ui.e6f07a33a9}" />
+          <Button Content="{loc:Loc ui.5f6a1bf190}" Command="{Binding FoldAllCommand}" IsEnabled="{Binding !HasFolds}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="{loc:Loc ui.ad9d37d0d8}" />
+          <Button Content="{loc:Loc ui.64edd632fb}" Command="{Binding UnfoldAllCommand}" IsEnabled="{Binding HasFolds}" FontSize="11" Padding="7,2"
+                  ToolTip.Tip="{loc:Loc ui.fb3e6cef71}" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBlock Text="查找" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
-          <TextBox Width="170" FontSize="11" Text="{Binding FindText, Mode=TwoWay}" PlaceholderText="查找内容" />
-          <TextBox Width="150" FontSize="11" Text="{Binding ReplaceText, Mode=TwoWay}" PlaceholderText="替换为" />
-          <CheckBox Content="区分大小写" FontSize="11" IsChecked="{Binding CaseSensitive, Mode=TwoWay}" />
-          <CheckBox Content="整词" FontSize="11" IsChecked="{Binding WholeWord, Mode=TwoWay}" />
-          <CheckBox Content="正则" FontSize="11" IsChecked="{Binding UseRegex, Mode=TwoWay}" />
-          <Button Content="查找下一个" Command="{Binding FindNextCommand}" FontSize="11" Padding="7,2" />
-          <Button Content="全部替换" Command="{Binding ReplaceAllCommand}" FontSize="11" Padding="7,2" />
+          <TextBlock Text="{loc:Loc ui.6cb005a629}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
+          <TextBox Width="170" FontSize="11" Text="{Binding FindText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.f956e3036e}" />
+          <TextBox Width="150" FontSize="11" Text="{Binding ReplaceText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.301a47459c}" />
+          <CheckBox Content="{loc:Loc ui.e6f5345b68}" FontSize="11" IsChecked="{Binding CaseSensitive, Mode=TwoWay}" />
+          <CheckBox Content="{loc:Loc ui.43b30c224a}" FontSize="11" IsChecked="{Binding WholeWord, Mode=TwoWay}" />
+          <CheckBox Content="{loc:Loc ui.fd769f85e3}" FontSize="11" IsChecked="{Binding UseRegex, Mode=TwoWay}" />
+          <Button Content="{loc:Loc ui.d9a676e82d}" Command="{Binding FindNextCommand}" FontSize="11" Padding="7,2" />
+          <Button Content="{loc:Loc ui.601f0a9a3f}" Command="{Binding ReplaceAllCommand}" FontSize="11" Padding="7,2" />
         </StackPanel>
       </StackPanel>
     </Border>
@@ -67,6 +73,7 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,0">
       <StackPanel Spacing="2">
         <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="#DC2626" FontSize="11" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding SaveRecoveryHint}" IsVisible="{Binding CanRetrySave}" Foreground="#D97706" FontSize="11" TextWrapping="Wrap" />
         <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" Spacing="12">
           <TextBlock Text="{Binding CaretStatusText}" FontSize="10" Opacity="0.55" />

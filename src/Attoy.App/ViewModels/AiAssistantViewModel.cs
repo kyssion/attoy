@@ -179,6 +179,25 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     public ObservableCollection<AiChatMessageView> Messages { get; } = [];
     public ObservableCollection<AiConversationItem> Conversations { get; } = [];
     public ObservableCollection<AiAttachmentItem> Attachments { get; } = [];
+    public Func<AiAttachmentItem, Task<string?>>? UploadToHostHandler { get; set; }
+
+    public async Task UploadAttachmentToHostAsync(AiAttachmentItem item)
+    {
+        if (UploadToHostHandler is null)
+        {
+            StatusMessage = "上传到 SSH 主机需要在主窗口活跃的 SSH 会话中执行。";
+            return;
+        }
+        try
+        {
+            var result = await UploadToHostHandler(item);
+            StatusMessage = string.IsNullOrWhiteSpace(result) ? "已取消上传。" : result;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "上传到 SSH 主机失败：" + ex.Message;
+        }
+    }
     public bool HasAttachments => Attachments.Count > 0;
     public string AttachmentsHint => Attachments.Count == 0 ? string.Empty : $"待发送附件 {Attachments.Count} 个（每条消息最多 {AiAttachmentLimits.MaxPerMessage} 个）";
     [ObservableProperty] private string _mentionHint = string.Empty;

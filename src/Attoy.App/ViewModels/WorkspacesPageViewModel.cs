@@ -272,7 +272,11 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
             ErrorMessage = error;
             return;
         }
-        template = template with { Id = string.Empty, SortOrder = 0 };
+        template = template with
+        {
+            Id = string.Empty, SortOrder = 0,
+            Name = string.IsNullOrWhiteSpace(template.Name) ? "临时工作区" : template.Name,
+        };
         OpenDraftRequested?.Invoke(template);
         StatusMessage = $"已临时打开工作区「{template.Name}」（未保存为模板）。";
     }

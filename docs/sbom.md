@@ -18,7 +18,9 @@
 
 ## 开发/构建依赖
 
-- Go（仅用于 `tools/e2esshd` 测试夹具；不进入应用产物）。
+- Go（仅用于 `tools/e2esshd` 测试夹具与 `spikes/rdp-poc` RDP PoC；不进入应用产物）。
+- FreeRDP 3.35.0（仅用于 `spikes/rdp-poc` 本机 PoC 验证，Apache-2.0；当前未链接进 Attoy 应用/打包产物）。
+- `spikes/rdp-poc/internal/rdpcore` 为 MIT 许可的 Motty 参考仓库 `gopher-rdp` 派生测试副本，已在 `spikes/rdp-poc/README.md`/`SPIKE-CHANGES.md` 保留许可与改动说明，不进入 Attoy 应用产物。
 - .NET 10 SDK（`global.json`：10.0.405，允许 latestFeature）。
 - macOS/Windows/Linux 打包脚本依赖系统安装工具（见 `docs/packaging.md`）。
 

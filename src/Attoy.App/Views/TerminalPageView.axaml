@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              xmlns:controls="using:Attoy.App.Controls"
              x:Class="Attoy.App.Views.TerminalPageView"
@@ -10,17 +10,17 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
         <TextBox x:Name="SearchBox" TextChanged="OnSearchTextChanged" KeyDown="OnSearchKeyDown"
-                 PlaceholderText="查找终端输出（Enter 下一个 / Shift+Enter 上一个 / Esc 关闭）" />
+                 PlaceholderText="{loc:Loc ui.00694601f9}" />
         <CheckBox x:Name="CaseCheck" Grid.Column="1" Content="Aa" Margin="6,0,0,0" Click="OnSearchOptionChanged"
-                  ToolTip.Tip="区分大小写" />
+                  ToolTip.Tip="{loc:Loc ui.e6f5345b68}" />
         <CheckBox x:Name="RegexCheck" Grid.Column="2" Content=".*" Margin="2,0,0,0" Click="OnSearchOptionChanged"
-                  ToolTip.Tip="正则表达式" />
+                  ToolTip.Tip="{loc:Loc ui.46e5b8bcfa}" />
         <CheckBox x:Name="WordCheck" Grid.Column="3" Content="W" Margin="2,0,0,0" Click="OnSearchOptionChanged"
-                  ToolTip.Tip="全词匹配" />
+                  ToolTip.Tip="{loc:Loc ui.433aedf66b}" />
         <TextBlock x:Name="SearchStatusText" Grid.Column="4" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" />
-        <Button Grid.Column="5" Content="↑" Click="OnSearchPrev" Padding="8,2" ToolTip.Tip="上一个" />
-        <Button Grid.Column="6" Content="↓" Click="OnSearchNext" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="下一个" />
-        <Button Grid.Column="7" Content="×" Click="OnSearchClose" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="关闭查找" />
+        <Button Grid.Column="5" Content="↑" Click="OnSearchPrev" Padding="8,2" ToolTip.Tip="{loc:Loc ui.57b27163ce}" />
+        <Button Grid.Column="6" Content="↓" Click="OnSearchNext" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="{loc:Loc ui.159a87b9e0}" />
+        <Button Grid.Column="7" Content="×" Click="OnSearchClose" Padding="8,2" Margin="4,0,0,0" ToolTip.Tip="{loc:Loc ui.91afbf8953}" />
       </Grid>
     </Border>
     <Border Grid.Row="1" Background="Transparent">
@@ -30,9 +30,9 @@
                 HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="8" Padding="16" ZIndex="5"
                 BorderBrush="#F59E0B" BorderThickness="1">
           <StackPanel Spacing="8" HorizontalAlignment="Center">
-            <TextBlock Text="连接已断开（保留最后画面）" FontWeight="SemiBold" />
-            <TextBlock Text="按 Enter 或点击按钮重新连接；未保存的会话状态仍保留在终端中。" FontSize="11" Opacity="0.75" TextWrapping="Wrap" MaxWidth="320" />
-            <Button Content="重新连接（Enter）" Click="OnReconnectOverlayClick" HorizontalAlignment="Center" />
+            <TextBlock Text="{loc:Loc ui.7a188bc8ff}" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.889175b59d}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" MaxWidth="320" />
+            <Button Content="{loc:Loc ui.bcdd83e3ee}" Click="OnReconnectOverlayClick" HorizontalAlignment="Center" />
           </StackPanel>
         </Border>
         <ScrollBar x:Name="TerminalScrollBar" Grid.Column="1" Orientation="Vertical" Width="12"
@@ -43,17 +43,17 @@
           <DockPanel>
             <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,6">
               <Grid ColumnDefinitions="*,Auto,Auto">
-                <TextBlock Text="命令块（Shell 集成）" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="复制" FontSize="11" Padding="6,2" Click="OnCopyCommandBlockClick"
-                        ToolTip.Tip="复制所选命令及输出" />
-                <Button Grid.Column="2" Content="清空" FontSize="11" Padding="6,2" Margin="4,0,0,0" Click="OnClearCommandBlocksClick" />
+                <TextBlock Text="{loc:Loc ui.21a11eff31}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="{loc:Loc ui.4edd1d0087}" FontSize="11" Padding="6,2" Click="OnCopyCommandBlockClick"
+                        ToolTip.Tip="{loc:Loc ui.786a52826e}" />
+                <Button Grid.Column="2" Content="{loc:Loc ui.84fcd70d42}" FontSize="11" Padding="6,2" Margin="4,0,0,0" Click="OnClearCommandBlocksClick" />
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <Button Content="全部折叠" FontSize="10" Padding="6,1" Click="OnCollapseAllCommandBlocksClick" />
-                <Button Content="全部展开" FontSize="10" Padding="6,1" Click="OnExpandAllCommandBlocksClick" />
+                <Button Content="{loc:Loc ui.5f6a1bf190}" FontSize="10" Padding="6,1" Click="OnCollapseAllCommandBlocksClick" />
+                <Button Content="{loc:Loc ui.66c98ab6d8}" FontSize="10" Padding="6,1" Click="OnExpandAllCommandBlocksClick" />
               </StackPanel>
             </StackPanel>
-            <TextBlock DockPanel.Dock="Bottom" Text="右键单个命令块可复制命令/输出；点击折叠或展开；仅在 Shell 集成 OSC 133 标记可用时记录。"
+            <TextBlock DockPanel.Dock="Bottom" Text="{loc:Loc ui.4dbf6dc9f4}"
                        FontSize="10" Opacity="0.55" TextWrapping="Wrap" Margin="0,6,0,0" />
             <ListBox ItemsSource="{Binding CommandBlocks}" SelectedItem="{Binding SelectedCommandBlock, Mode=TwoWay}"
                      Background="Transparent" BorderThickness="0">
@@ -62,9 +62,9 @@
                   <Border Padding="3,4" CornerRadius="4">
                     <Border.ContextMenu>
                       <ContextMenu>
-                        <MenuItem Header="复制命令" Tag="{Binding}" Click="OnCopyCommandOnlyClick" />
-                        <MenuItem Header="复制输出" Tag="{Binding}" Click="OnCopyOutputClick" />
-                        <MenuItem Header="复制命令与输出" Tag="{Binding}" Click="OnCopyCommandBlockClick" />
+                        <MenuItem Header="{loc:Loc ui.3ac2a7773b}" Tag="{Binding}" Click="OnCopyCommandOnlyClick" />
+                        <MenuItem Header="{loc:Loc ui.ce47028426}" Tag="{Binding}" Click="OnCopyOutputClick" />
+                        <MenuItem Header="{loc:Loc ui.2b51a413bb}" Tag="{Binding}" Click="OnCopyCommandBlockClick" />
                       </ContextMenu>
                     </Border.ContextMenu>
                     <StackPanel Spacing="2">
@@ -74,7 +74,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding Header}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <Button Grid.Column="2" Content="{Binding ToggleLabel}" Command="{Binding ToggleExpandedCommand}"
                                 FontSize="10" Padding="5,1" Background="Transparent" BorderThickness="0" VerticalAlignment="Top"
-                                ToolTip.Tip="折叠或展开该命令块输出" />
+                                ToolTip.Tip="{loc:Loc ui.0729db46df}" />
                       </Grid>
                       <TextBlock Text="{Binding OutputSummary}" FontSize="10" Opacity="0.5" />
                       <TextBlock Text="{Binding Output}" IsVisible="{Binding IsExpanded}" FontSize="11" Opacity="0.7"
@@ -97,10 +97,10 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
           <TextBlock Text="●" Foreground="{Binding StatusLightBrush}" ToolTip.Tip="{Binding StatusLightTooltip}" VerticalAlignment="Center" />
           <TextBlock Text="{Binding LatencyText}" IsVisible="{Binding ShowLatency}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
-          <ToggleButton Content="命令块" IsChecked="{Binding IsCommandBlockPanelOpen, Mode=TwoWay}" FontSize="12" Padding="8,2" />
-          <Button Content="导出诊断…" Click="OnExportDiagnosticsClick" IsVisible="{Binding CanExportDiagnostics}" FontSize="12" Padding="8,2" />
-          <Button Content="取消连接" Click="OnCancelClick" IsVisible="{Binding CanCancel}" FontSize="12" Padding="8,2" />
-          <Button Content="重新连接" Click="OnReconnectClick" IsVisible="{Binding CanReconnect}" FontSize="12" Padding="8,2" />
+          <ToggleButton Content="{loc:Loc ui.3a47169fdb}" IsChecked="{Binding IsCommandBlockPanelOpen, Mode=TwoWay}" FontSize="12" Padding="8,2" />
+          <Button Content="{loc:Loc ui.eaa63f623a}" Click="OnExportDiagnosticsClick" IsVisible="{Binding CanExportDiagnostics}" FontSize="12" Padding="8,2" />
+          <Button Content="{loc:Loc ui.4523e5ec02}" Click="OnCancelClick" IsVisible="{Binding CanCancel}" FontSize="12" Padding="8,2" />
+          <Button Content="{loc:Loc ui.bac95e1e52}" Click="OnReconnectClick" IsVisible="{Binding CanReconnect}" FontSize="12" Padding="8,2" />
         </StackPanel>
       </Grid>
     </Border>

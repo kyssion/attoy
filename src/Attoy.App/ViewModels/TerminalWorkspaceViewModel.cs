@@ -47,6 +47,22 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     public FilePanelViewModel FilePanel { get; }
     public ToolbarDockController Toolbar { get; }
     public IReadOnlyList<string> ToolbarZones => ToolbarDockController.Zones;
+    public IReadOnlyList<string> ToolbarIconSizes => ["small", "medium", "large"];
+    public double ToolbarButtonFontSize => Toolbar.IconSize switch { "small" => 10, "large" => 15, _ => 12 };
+    public IReadOnlyList<string> TerminalToolbarPositions => ["left", "right"];
+    [ObservableProperty] private string _selectedToolbarIconSize = "medium";
+    [ObservableProperty] private string _selectedTerminalToolbarPosition = "right";
+    private bool _loadingToolbarPreferences;
+    partial void OnSelectedToolbarIconSizeChanged(string value)
+    {
+        if (_loadingToolbarPreferences || string.IsNullOrEmpty(value)) return;
+        Toolbar.SetIconSize(value);
+    }
+    partial void OnSelectedTerminalToolbarPositionChanged(string value)
+    {
+        if (_loadingToolbarPreferences || string.IsNullOrEmpty(value)) return;
+        Toolbar.SetTerminalToolbarPosition(value);
+    }
     public SidePanelController SidePanels { get; }
     public RemoteStatsViewModel MonitorPanel { get; } = new();
     [ObservableProperty] private bool _isMonitorPanelOpen;
@@ -159,6 +175,10 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         _pendingLaunch = launch;
         FilePanel = new FilePanelViewModel(bookmarkStore: bookmarkStore, historyStore: transferHistory);
         Toolbar = new ToolbarDockController(settings);
+        _loadingToolbarPreferences = true;
+        SelectedToolbarIconSize = Toolbar.IconSize;
+        SelectedTerminalToolbarPosition = Toolbar.TerminalToolbarPosition;
+        _loadingToolbarPreferences = false;
         Toolbar.Changed += OnToolbarChanged;
         SidePanels = new SidePanelController(settings);
         Tabs.CollectionChanged += OnTabsChanged;
@@ -193,6 +213,11 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     private void OnToolbarChanged()
     {
         OnPropertyChanged(nameof(ToolbarZones));
+        OnPropertyChanged(nameof(ToolbarButtonFontSize));
+        _loadingToolbarPreferences = true;
+        if (SelectedToolbarIconSize != Toolbar.IconSize) SelectedToolbarIconSize = Toolbar.IconSize;
+        if (SelectedTerminalToolbarPosition != Toolbar.TerminalToolbarPosition) SelectedTerminalToolbarPosition = Toolbar.TerminalToolbarPosition;
+        _loadingToolbarPreferences = false;
         if (SelectedToolbarItem is null && Toolbar.Items.Count > 0) SelectedToolbarItem = Toolbar.Items[0];
     }
 
@@ -365,6 +390,38 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     {
         foreach (var tab in Tabs)
             foreach (var pane in tab.Panes) pane.Session.Preferences = value;
+    }
+
+    partial void OnAutoCollapseVerticalTabsChanged(bool value)
+    {
+        IsVerticalTabStripCollapsed = value;
+        OnPropertyChanged(nameof(EffectiveVerticalTabStripWidth));
+    }
+
+    partial void OnIsVerticalTabStripCollapsedChanged(bool value) =>
+        OnPropertyChanged(nameof(EffectiveVerticalTabStripWidth));
+
+    public double EffectiveVerticalTabStripWidth => IsVerticalTabStrip ? (IsVerticalTabStripCollapsed ? 36 : 200) : 0;
+
+    public bool ValidatePaneStates()
+    {
+        var valid = true;
+        foreach (var tab in Tabs.ToList())
+        {
+            if (!ValidateNoEmptyPanes(tab))
+            {
+                valid = false;
+                Tabs.Remove(tab);
+            }
+        }
+        if (SelectedTab is not null && !Tabs.Contains(SelectedTab)) SelectedTab = Tabs.FirstOrDefault();
+        return valid;
+    }
+
+    public void SetVerticalTabHover(bool inside)
+    {
+        if (!AutoCollapseVerticalTabs) return;
+        IsVerticalTabStripCollapsed = !inside;
     }
 
     partial void OnShowLatencyChanged(bool value)

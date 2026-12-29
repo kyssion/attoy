@@ -53,6 +53,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     private readonly StringBuilder _inputLine = new();
     private readonly StringBuilder _currentBlockOutput = new();
     private readonly List<TerminalCommandBlock> _commandBlocks = [];
+    private readonly List<TerminalCommandBlock> _oscCommandBlocks = [];
     private readonly object _blockSync = new();
     private string _lastSubmittedCommand = string.Empty;
     private string _activeCommand = string.Empty;
@@ -63,6 +64,16 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     private DateTimeOffset? _inputSentAt;
     private int? _latencyMs;
     private bool _hasReceivedOutput;
+    private string _fallbackBlockCommand = string.Empty;
+    private StringBuilder? _fallbackBlockOutput;
+    private bool _hasOscCommandBlocks;
+    private string _predictedText = string.Empty;
+    private string _lastEndReason = "关闭会话";
+    public Func<string, string>? InlineCompleter { get; set; }
+    public string InlineSuggestion => IsSensitive ? string.Empty : InlineCompleter?.Invoke(CurrentInputLine) ?? string.Empty;
+    public string PredictedText => _predictedText;
+    public string LastEndReason => _lastEndReason;
+    protected virtual bool SupportsPredictiveEcho => false;
     [ObservableProperty] private bool _showLatency;
     private TerminalOutputLogger? _outputLogger;
     private AsciicastRecorder? _recorder;
@@ -112,7 +123,11 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     [ObservableProperty] private TerminalCommandBlock? _selectedCommandBlock;
     public void ClearCommandBlocks()
     {
-        lock (_blockSync) _commandBlocks.Clear();
+        lock (_blockSync)
+        {
+            _commandBlocks.Clear();
+            _oscCommandBlocks.Clear();
+        }
         SelectedCommandBlock = null;
         OnPropertyChanged(nameof(CommandBlocks));
         OnPropertyChanged(nameof(HasCommandBlocks));
@@ -154,21 +169,47 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
                     _lastSubmittedCommand = _inputLine.ToString();
                     CommandSubmitted?.Invoke(_lastSubmittedCommand);
                     _inputLine.Clear();
+                    if (!IsSensitive && !_hasOscCommandBlocks && Engine.CommandBlockRanges.Count == 0 && !Engine.IsAlternateScreen)
+                    {
+                        FinishFallbackBlock();
+                        _fallbackBlockCommand = _lastSubmittedCommand;
+                        _fallbackBlockOutput = new StringBuilder();
+                    }
+                    UpdatePrediction();
                 }
+                OnPropertyChanged(nameof(InlineSuggestion));
                 continue;
             }
-            if (ch == '\u0003' || ch == '\u0015') { _inputLine.Clear(); continue; }
+            if (ch == '\u0003' || ch == '\u0015') { _inputLine.Clear(); UpdatePrediction(); OnPropertyChanged(nameof(InlineSuggestion)); continue; }
             if (ch == '\b' || ch == '\u007f')
             {
                 if (_inputLine.Length > 0) _inputLine.Length--;
+                UpdatePrediction();
+                OnPropertyChanged(nameof(InlineSuggestion));
                 continue;
             }
             if (!char.IsControl(ch)) _inputLine.Append(ch);
+            UpdatePrediction();
+            OnPropertyChanged(nameof(InlineSuggestion));
         }
+        if (text.Length == 0) UpdatePrediction();
+    }
+
+    private void UpdatePrediction()
+    {
+        var next = SupportsPredictiveEcho && !IsSensitive && Preferences.PredictiveEcho && !Engine.IsAlternateScreen
+            ? _inputLine.ToString()
+            : string.Empty;
+        if (string.Equals(_predictedText, next, StringComparison.Ordinal)) return;
+        _predictedText = next;
+        OnPropertyChanged(nameof(PredictedText));
     }
 
     private void OnCommandBlockStarted()
     {
+        _hasOscCommandBlocks = true;
+        _fallbackBlockCommand = string.Empty;
+        _fallbackBlockOutput = null;
         _activeCommand = string.IsNullOrEmpty(_lastSubmittedCommand) ? _inputLine.ToString().Trim() : _lastSubmittedCommand.Trim();
         _lastSubmittedCommand = string.Empty;
         _currentBlockOutput.Clear();
@@ -192,8 +233,11 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         {
             _commandBlocks.Add(block);
             if (_commandBlocks.Count > 100) _commandBlocks.RemoveAt(0);
+            _oscCommandBlocks.Add(block);
+            if (_oscCommandBlocks.Count > 100) _oscCommandBlocks.RemoveAt(0);
         }
         _activeCommand = string.Empty;
+        OnPropertyChanged(nameof(PredictedText));
         OnPropertyChanged(nameof(CommandBlocks));
         OnPropertyChanged(nameof(HasCommandBlocks));
         SelectedCommandBlock ??= block;
@@ -272,9 +316,10 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         _inputSentAt = DateTimeOffset.UtcNow;
     }
 
-    protected void NotifySessionEnded(int? exitCode = null)
+    protected void NotifySessionEnded(int? exitCode = null, string? reason = null)
     {
         LastExitCode = exitCode;
+        _lastEndReason = string.IsNullOrWhiteSpace(reason) ? "关闭会话" : reason;
         SessionEnded?.Invoke(this);
     }
     public virtual bool CanReconnect => false;
@@ -340,6 +385,16 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
             }
         }
         Engine.Feed(chunk);
+        if (chunkText.Length > 0 && _predictedText.Length > 0)
+        {
+            _predictedText = string.Empty;
+            OnPropertyChanged(nameof(PredictedText));
+        }
+        if (_fallbackBlockOutput is not null && chunkText.Length > 0)
+        {
+            _fallbackBlockOutput.Append(TerminalOutputLogger.StripAnsi(chunkText));
+            if (_fallbackBlockOutput.Length > 20000) _fallbackBlockOutput.Remove(0, _fallbackBlockOutput.Length - 20000);
+        }
         _pendingStartOutput = null;
         if (_outputLogger is not null && chunk.Length > 0)
         {
@@ -395,6 +450,42 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         var responses = Engine.TakeResponses();
         if (responses.Length > 0) _ = SendInputAsync(responses);
         NotifyRedraw();
+    }
+
+    public (string Command, string Output)? GetCommandBlockText(int index)
+    {
+        lock (_blockSync)
+        {
+            if (index < 0 || index >= _commandBlocks.Count) return null;
+            var block = _commandBlocks[index];
+            return (block.Command, block.Output);
+        }
+    }
+
+    public (string Command, string Output)? GetOscCommandBlockText(int index)
+    {
+        lock (_blockSync)
+        {
+            if (index < 0 || index >= _oscCommandBlocks.Count) return null;
+            var block = _oscCommandBlocks[index];
+            return (block.Command, block.Output);
+        }
+    }
+
+    private void FinishFallbackBlock()
+    {
+        if (_fallbackBlockOutput is null || _fallbackBlockCommand.Length == 0) return;
+        var block = new TerminalCommandBlock(_fallbackBlockCommand, _fallbackBlockOutput.ToString(), null, DateTimeOffset.Now);
+        lock (_blockSync)
+        {
+            _commandBlocks.Add(block);
+            if (_commandBlocks.Count > 100) _commandBlocks.RemoveAt(0);
+        }
+        _fallbackBlockCommand = string.Empty;
+        _fallbackBlockOutput = null;
+        SelectedCommandBlock ??= block;
+        OnPropertyChanged(nameof(CommandBlocks));
+        OnPropertyChanged(nameof(HasCommandBlocks));
     }
 
     protected void NotifyRedraw() => RedrawRequested?.Invoke();

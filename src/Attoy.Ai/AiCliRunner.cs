@@ -132,6 +132,7 @@ public static class AiCliRunner
             WorkspaceRoot = workspaceRoot,
             Prompt = prompt,
             Model = string.IsNullOrWhiteSpace(provider.Model) ? "default" : provider.Model,
+            ReasoningEffort = provider.ReasoningEffort,
             Mcp = binding,
             ForeignServers = foreignPlugins,
             Flavor = flavor,

@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              xmlns:ai="using:Attoy.Ai"
              xmlns:mcp="using:Attoy.Mcp"
@@ -11,7 +11,7 @@
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
       <DockPanel Margin="10">
         <StackPanel DockPanel.Dock="Top" Spacing="8">
-          <TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="搜索设置分类或关键词…" />
+          <TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.39c83dc32d}" />
           <TextBlock Text="{Binding SearchStatus}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
         </StackPanel>
         <ScrollViewer Margin="0,8,0,0">
@@ -30,9 +30,9 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="{Binding LocatedSettingTitle, StringFormat='已定位：{0}'}" FontSize="11" Opacity="0.7" Margin="4,6,0,2"
+            <TextBlock Text="{Binding LocatedSettingTitleLabel}" FontSize="11" Opacity="0.7" Margin="4,6,0,2"
                        IsVisible="{Binding LocatedSettingTitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="匹配的设置项" FontSize="11" Opacity="0.6" Margin="4,6,0,2"
+            <TextBlock Text="{loc:Loc ui.336bf6f6e4}" FontSize="11" Opacity="0.6" Margin="4,6,0,2"
                        IsVisible="{Binding HasFilteredSettingItems}" />
             <ItemsControl ItemsSource="{Binding FilteredSettingItems}">
               <ItemsControl.ItemTemplate>
@@ -58,9 +58,9 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="外观" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.09b58aa342}" FontSize="16" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="界面主题" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.31472ea4de}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding SelectedTheme, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -68,7 +68,7 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="界面语言" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.d5d8edd12c}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -76,7 +76,7 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="应用内提示位置" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.455d7ea778}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding ToastPositionOptions}" SelectedItem="{Binding SelectedToastPosition, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -84,7 +84,7 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="终端配色（深色外观）" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.9ec597b422}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding TerminalSchemeOptions}" SelectedItem="{Binding SelectedDarkScheme, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:TerminalSchemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -92,7 +92,7 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="终端配色（浅色外观）" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.afc8575ed5}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding TerminalSchemeOptions}" SelectedItem="{Binding SelectedLightScheme, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:TerminalSchemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -100,7 +100,7 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="标签栏方向" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.2f561d5195}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding TabOrientationOptions}" SelectedItem="{Binding SelectedTabOrientation, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -108,20 +108,20 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="最大标签数（2–32）" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.b320f995a1}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="120" Text="{Binding MaxTabsText, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="双击标签行为" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.67639ff540}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding TabDoubleClickOptions}" SelectedItem="{Binding SelectedTabDoubleClick, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <CheckBox Content="悬停切换标签" IsChecked="{Binding TabHoverSwitch, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.0e02b2448e}" IsChecked="{Binding TabHoverSwitch, Mode=TwoWay}" />
             </StackPanel>
-            <CheckBox Content="纯本地终端模式（仅保留终端与设置；已打开 SSH 标签保持连接，数据不删除）" IsChecked="{Binding LocalOnlyMode, Mode=TwoWay}" />
-            <TextBlock Text="侧边栏页面显示与顺序（主机/设置不可隐藏）" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <CheckBox Content="{loc:Loc ui.5ac5943194}" IsChecked="{Binding LocalOnlyMode, Mode=TwoWay}" />
+            <TextBlock Text="{loc:Loc ui.21becebc38}" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
             <ListBox Height="140" ItemsSource="{Binding SidebarPages}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:SidebarPageItem">
@@ -139,24 +139,24 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="界面字体 / 字号" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="220" Text="{Binding UiFontFamily, Mode=TwoWay}" PlaceholderText="界面字体族（留空默认）" />
+              <TextBlock Text="{loc:Loc ui.68a28791f1}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="220" Text="{Binding UiFontFamily, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.89ecc1454c}" />
               <TextBox Width="70" Text="{Binding UiFontSizeText, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="圆角 / 动画 / 背景模糊" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.4693fc8ccb}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="60" Text="{Binding ThemeCornerRadiusText, Mode=TwoWay}" />
-              <CheckBox Content="启用动画" IsChecked="{Binding ThemeAnimations, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.6f9eb5cdd1}" IsChecked="{Binding ThemeAnimations, Mode=TwoWay}" />
               <TextBox Width="60" Text="{Binding ThemeBackgroundBlurText, Mode=TwoWay}" />
-              <CheckBox Content="外观跟随终端配色" IsChecked="{Binding FollowTerminalScheme, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.2702b49703}" IsChecked="{Binding FollowTerminalScheme, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="Logo 颜色 / 尺寸 / 终端背景模糊" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.629ddbd39b}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="100" Text="{Binding LogoColor, Mode=TwoWay}" />
               <TextBox Width="60" Text="{Binding LogoSizeText, Mode=TwoWay}" />
               <TextBox Width="60" Text="{Binding TerminalBackgroundBlurText, Mode=TwoWay}" />
             </StackPanel>
-            <TextBlock Text="主题编辑器（界面颜色 + ANSI 16 色，支持 200+ 内置/生成配色与 .xresources 导入）" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock Text="{loc:Loc ui.b828560a7a}" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
             <ListBox Height="120" ItemsSource="{Binding ThemeEditorItems}" SelectedItem="{Binding SelectedThemeEditorItem, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ThemeEditorItem">
@@ -168,35 +168,35 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Content="新建" Command="{Binding BeginNewThemeCommand}" />
-              <Button Content="复制" Command="{Binding DuplicateThemeCommand}" />
-              <Button Content="保存" Command="{Binding SaveThemeCommand}" />
-              <Button Content="删除" Command="{Binding DeleteThemeCommand}" />
-              <Button Content="重置编辑" Command="{Binding ResetThemeEditorCommand}" />
-              <Button Content="应用" Command="{Binding ApplyThemeEditorCommand}" />
-              <Button Content="导入 .xresources…" Click="OnImportThemeClick" />
+              <Button Content="{loc:Loc ui.0cda8d1c71}" Command="{Binding BeginNewThemeCommand}" />
+              <Button Content="{loc:Loc ui.4edd1d0087}" Command="{Binding DuplicateThemeCommand}" />
+              <Button Content="{loc:Loc ui.fadf24dbc5}" Command="{Binding SaveThemeCommand}" />
+              <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding DeleteThemeCommand}" />
+              <Button Content="{loc:Loc ui.ef560c22ff}" Command="{Binding ResetThemeEditorCommand}" />
+              <Button Content="{loc:Loc ui.4562024dde}" Command="{Binding ApplyThemeEditorCommand}" />
+              <Button Content="{loc:Loc ui.0c6e60e45e}" Click="OnImportThemeClick" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBox Width="200" Text="{Binding ThemeEditorName, Mode=TwoWay}" PlaceholderText="主题名称" />
-              <CheckBox Content="深色主题" IsChecked="{Binding ThemeEditorIsDark, Mode=TwoWay}" />
-              <TextBox Width="90" Text="{Binding ThemeEditorBackground, Mode=TwoWay}" PlaceholderText="背景 #RRGGBB" />
-              <TextBox Width="90" Text="{Binding ThemeEditorForeground, Mode=TwoWay}" PlaceholderText="前景 #RRGGBB" />
-              <TextBox Width="90" Text="{Binding ThemeEditorCursor, Mode=TwoWay}" PlaceholderText="光标 #RRGGBB" />
-              <TextBox Width="90" Text="{Binding ThemeEditorSelection, Mode=TwoWay}" PlaceholderText="选区（可选）" />
+              <TextBox Width="200" Text="{Binding ThemeEditorName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.b2376708dd}" />
+              <CheckBox Content="{loc:Loc ui.9ec33097dd}" IsChecked="{Binding ThemeEditorIsDark, Mode=TwoWay}" />
+              <TextBox Width="90" Text="{Binding ThemeEditorBackground, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.89e1be2a92}" />
+              <TextBox Width="90" Text="{Binding ThemeEditorForeground, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.5d69bc5582}" />
+              <TextBox Width="90" Text="{Binding ThemeEditorCursor, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7bca8cb6f1}" />
+              <TextBox Width="90" Text="{Binding ThemeEditorSelection, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.ce27becc3f}" />
             </StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Grid.Column="0" Spacing="2">
-                <TextBlock Text="ANSI 0–15（每行/每项 #RRGGBB）" FontSize="11" Opacity="0.65" />
+                <TextBlock Text="{loc:Loc ui.c48d6527f1}" FontSize="11" Opacity="0.65" />
                 <TextBox Height="110" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding ThemeEditorAnsiText, Mode=TwoWay}" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Text="界面颜色（key=#RRGGBB：background/panel/foreground/secondary/accent/border/hover/pressed/tab_active/tab_inactive）" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Loc ui.9985aeaf29}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
                 <TextBox Height="110" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding ThemeEditorUiText, Mode=TwoWay}" />
               </StackPanel>
             </Grid>
             <TextBlock Text="{Binding ThemeEditorStatus}" IsVisible="{Binding HasThemeEditorStatus}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                       Text="界面主题与语言保存在本机设备设置；终端配色分别保存在共享设置 terminal_scheme_dark / terminal_scheme_light；自定义主题保存在共享设置 custom_themes。" />
+                       Text="{loc:Loc ui.5a6d7a7c3c}" />
           </StackPanel>
         </Border>
 
@@ -205,7 +205,7 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="8">
-            <TextBlock Text="终端" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.7f55a26d7d}" FontSize="16" FontWeight="SemiBold" />
             <ItemsControl ItemsSource="{Binding TerminalSubpageOptions}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
@@ -221,59 +221,59 @@
 
             <StackPanel IsVisible="{Binding IsTerminalDisplay}" Spacing="8">
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="字号" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.576ccdb1f1}" Width="180" VerticalAlignment="Center" />
                 <ComboBox Width="240" ItemsSource="{Binding FontSizeOptions}" SelectedItem="{Binding SelectedFontSize, Mode=TwoWay}">
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:FontSizeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="字体族" Width="180" VerticalAlignment="Center" />
-                <TextBox Width="340" Text="{Binding TerminalFontFamily, Mode=TwoWay}" PlaceholderText="留空使用等宽字体回退列表" />
+                <TextBlock Text="{loc:Loc ui.df2cacb9f3}" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="340" Text="{Binding TerminalFontFamily, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.30aa77f9f4}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="内边距 / 行高" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.1363b4a596}" Width="180" VerticalAlignment="Center" />
                 <TextBox Width="80" Text="{Binding TerminalPaddingText, Mode=TwoWay}" />
                 <TextBox Width="80" Text="{Binding TerminalLineHeightText, Mode=TwoWay}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="光标形状" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.da2433bab6}" Width="180" VerticalAlignment="Center" />
                 <ComboBox Width="160" ItemsSource="{Binding CursorShapeOptions}" SelectedItem="{Binding SelectedCursorShape, Mode=TwoWay}">
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:CursorShapeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
-                <CheckBox Content="闪烁" IsChecked="{Binding CursorBlink, Mode=TwoWay}" />
-                <CheckBox Content="亮色加粗" IsChecked="{Binding IntenseBold, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.2ce3733bad}" IsChecked="{Binding CursorBlink, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.9887b3754d}" IsChecked="{Binding IntenseBold, Mode=TwoWay}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="背景图 / 透明度" Width="180" VerticalAlignment="Center" />
-                <TextBox Width="260" Text="{Binding TerminalBackgroundImage, Mode=TwoWay}" PlaceholderText="背景图片绝对路径（可选）" />
+                <TextBlock Text="{loc:Loc ui.d858faec12}" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="260" Text="{Binding TerminalBackgroundImage, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.e72ed430f5}" />
                 <TextBox Width="70" Text="{Binding TerminalBackgroundOpacityText, Mode=TwoWay}" PlaceholderText="1.0" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="回滚行数" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.32e8c08015}" Width="180" VerticalAlignment="Center" />
                 <ComboBox Width="240" ItemsSource="{Binding ScrollbackOptions}" SelectedItem="{Binding SelectedScrollback, Mode=TwoWay}">
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScrollbackOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
               </StackPanel>
-              <CheckBox Content="无限回滚（仅受内存限制）" IsChecked="{Binding UnlimitedScrollback, Mode=TwoWay}" />
-              <CheckBox Content="连字字体特性（终端字体支持时生效）" IsChecked="{Binding TerminalLigatures, Mode=TwoWay}" />
-              <CheckBox Content="预测式本地回显（SSH，可选）" IsChecked="{Binding PredictiveEcho, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.36e20ce563}" IsChecked="{Binding UnlimitedScrollback, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.7393f37cf1}" IsChecked="{Binding TerminalLigatures, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.7073de5ecb}" IsChecked="{Binding PredictiveEcho, Mode=TwoWay}" />
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="滚动条宽度" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.b4c254de63}" VerticalAlignment="Center" />
                 <TextBox Width="60" Text="{Binding ScrollBarWidthText, Mode=TwoWay}" />
-                <TextBlock Text="光标拖尾" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.e9b00a7ccf}" VerticalAlignment="Center" />
                 <ComboBox Width="130" ItemsSource="{Binding CursorTrailOptions}" SelectedItem="{Binding SelectedCursorTrail, Mode=TwoWay}">
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
               </StackPanel>
-              <Button Content="恢复终端默认设置" Command="{Binding ResetTerminalDefaultsCommand}" HorizontalAlignment="Left" />
+              <Button Content="{loc:Loc ui.9fad99fa61}" Command="{Binding ResetTerminalDefaultsCommand}" HorizontalAlignment="Left" />
             </StackPanel>
 
             <StackPanel IsVisible="{Binding IsTerminalInput}" Spacing="8">
-              <CheckBox Content="选中文本后自动复制" IsChecked="{Binding CopyOnSelect, Mode=TwoWay}" />
-              <CheckBox Content="右键粘贴（Shift+右键始终打开菜单）" IsChecked="{Binding RightClickPaste, Mode=TwoWay}" />
-              <CheckBox Content="自动识别网址和文件路径链接（关闭后仅 OSC 8 链接可点击）" IsChecked="{Binding AutoDetectLinks, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.6d4fdb7c8f}" IsChecked="{Binding CopyOnSelect, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.88f3e8db80}" IsChecked="{Binding RightClickPaste, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.18c12c1cee}" IsChecked="{Binding AutoDetectLinks, Mode=TwoWay}" />
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="远程写入剪贴板（OSC 52）" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.1b4ec395cc}" Width="180" VerticalAlignment="Center" />
                 <ComboBox Width="200" ItemsSource="{Binding ClipboardPolicyOptions}" SelectedItem="{Binding SelectedClipboardPolicy, Mode=TwoWay}">
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
@@ -282,48 +282,48 @@
 
             <StackPanel IsVisible="{Binding IsTerminalShell}" Spacing="8">
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="自定义本地 Shell" Width="180" VerticalAlignment="Center" />
-                <TextBox Width="180" Text="{Binding LocalShellPath, Mode=TwoWay}" PlaceholderText="绝对路径（留空自动探测）" />
-                <TextBox Width="80" Text="{Binding LocalShellArgs, Mode=TwoWay}" PlaceholderText="参数" />
+                <TextBlock Text="{loc:Loc ui.e3722503cb}" Width="180" VerticalAlignment="Center" />
+                <TextBox Width="180" Text="{Binding LocalShellPath, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.c65c8cb060}" />
+                <TextBox Width="80" Text="{Binding LocalShellArgs, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.749d765242}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="环境变量（本机）" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.2358b425dd}" Width="180" VerticalAlignment="Center" />
                 <TextBox Width="340" Text="{Binding LocalShellEnv, Mode=TwoWay}" PlaceholderText="KEY=VAL;KEY2=VAL2" />
               </StackPanel>
               <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                         Text="自定义 Shell 与参数仅对本机终端生效；WSL 发行版可与 --dir 目录自动做 Windows→WSL 路径映射。" />
+                         Text="{loc:Loc ui.edeb0ac8fb}" />
             </StackPanel>
 
             <StackPanel IsVisible="{Binding IsTerminalAutomation}" Spacing="8">
-              <TextBlock Text="行为与自动化" FontSize="13" FontWeight="SemiBold" />
-              <CheckBox Content="启用 Shell 集成（本地/SSH Bash/Zsh + 本地 PowerShell；报告目录/提示符/命令边界，SSH 需服务器允许 exec；新终端生效）" IsChecked="{Binding ShellIntegration, Mode=TwoWay}" />
-              <CheckBox Content="输入兼容性检查（全角空格/全角减号/智能引号发送前确认）" IsChecked="{Binding InputCompatibility, Mode=TwoWay}" />
-              <CheckBox Content="会话日志记录输入时间线（本机独立 SQLite，不同步/备份；含敏感输入请谨慎开启）" IsChecked="{Binding SessionLogInput, Mode=TwoWay}" />
+              <TextBlock Text="{loc:Loc ui.24b1034c62}" FontSize="13" FontWeight="SemiBold" />
+              <CheckBox Content="{loc:Loc ui.d7630fc281}" IsChecked="{Binding ShellIntegration, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.1e01c667c3}" IsChecked="{Binding InputCompatibility, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.9420daad01}" IsChecked="{Binding SessionLogInput, Mode=TwoWay}" />
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="会话日志保留天数" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.8e77463fd1}" Width="180" VerticalAlignment="Center" />
                 <TextBox Width="90" Text="{Binding SessionLogRetentionDaysText, Mode=TwoWay}" />
-                <TextBlock Text="0=不自动清理；超过保留天数的日志在下次打开窗口时清理（最多保留 5000 条会话）" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.7db177be72}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
               </StackPanel>
-              <CheckBox Content="记录本地命令历史（Ctrl/Cmd+Shift+H 打开历史，Ctrl/Cmd+Shift+J 补全）" IsChecked="{Binding CommandHistoryEnabled, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.db1771ca62}" IsChecked="{Binding CommandHistoryEnabled, Mode=TwoWay}" />
               <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                         Text="快捷键：命令面板可执行「开始/停止当前终端输出日志」与「复制最近命令块」；敏感登录终端永不自动记录输出日志。" />
-              <CheckBox Content="新终端自动输出日志（敏感登录终端除外）" IsChecked="{Binding OutputLogAuto, Mode=TwoWay}" />
-              <CheckBox Content="输出日志每行前加本地时间戳" IsChecked="{Binding OutputLogTimestamp, Mode=TwoWay}" />
+                         Text="{loc:Loc ui.0b9868729a}" />
+              <CheckBox Content="{loc:Loc ui.a7ed8bd58a}" IsChecked="{Binding OutputLogAuto, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.06ec59b097}" IsChecked="{Binding OutputLogTimestamp, Mode=TwoWay}" />
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="输出日志目录" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.5e5981ea56}" Width="180" VerticalAlignment="Center" />
                 <TextBox Width="340" Text="{Binding OutputLogDirectory, Mode=TwoWay}"
-                         PlaceholderText="留空使用数据目录 logs/；相对路径相对数据目录" />
+                         PlaceholderText="{loc:Loc ui.4dd131e2e7}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="单文件轮转大小（MB）/ 保留文件数" Width="180" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.a9f9f68fa7}" Width="180" VerticalAlignment="Center" />
                 <TextBox Width="80" Text="{Binding OutputLogMaxMbText, Mode=TwoWay}" />
                 <TextBox Width="80" Text="{Binding OutputLogKeepFilesText, Mode=TwoWay}" />
-                <TextBlock Text="每个日志按大小轮转，保留 N 个 .1…N 备份" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Loc ui.2521c84e98}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
               </StackPanel>
               <Separator Margin="0,6" />
-              <TextBlock Text="关键字高亮（自定义规则）" FontWeight="SemiBold" />
+              <TextBlock Text="{loc:Loc ui.8d880f3b3c}" FontWeight="SemiBold" />
               <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
-                         Text="{Binding BuiltInHighlightCount, StringFormat='内置规则 {0} 条（日志级别/URL/IPv4/MAC/UUID/日期时间），自定义规则按优先级优先匹配并保留程序自身颜色。'}" />
+                         Text="{Binding BuiltInHighlightDescription}" />
               <ListBox Height="110" ItemsSource="{Binding HighlightRules}" SelectedItem="{Binding SelectedHighlightRule, Mode=TwoWay}">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:HighlightRuleListItem">
@@ -336,22 +336,30 @@
                 </ListBox.ItemTemplate>
               </ListBox>
               <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
-                <TextBox Grid.Column="0" Text="{Binding HighlightName, Mode=TwoWay}" PlaceholderText="规则名称" />
-                <TextBox Grid.Column="1" Text="{Binding HighlightPattern, Mode=TwoWay}" PlaceholderText="匹配内容（普通子串或正则）" />
-                <TextBox Grid.Column="2" Width="90" Text="{Binding HighlightColor, Mode=TwoWay}" PlaceholderText="颜色" />
+                <TextBox Grid.Column="0" Text="{Binding HighlightName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1937bcb105}" />
+                <TextBox Grid.Column="1" Text="{Binding HighlightPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.940190ecb3}" />
+                <TextBox Grid.Column="2" Width="90" Text="{Binding HighlightColor, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.8ef4886033}" />
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <CheckBox Content="使用正则" IsChecked="{Binding HighlightRegex, Mode=TwoWay}" />
-                <CheckBox Content="区分大小写" IsChecked="{Binding HighlightCaseSensitive, Mode=TwoWay}" />
-                <Button Content="添加规则" Command="{Binding AddHighlightRuleCommand}" />
-                <Button Content="删除所选" Command="{Binding DeleteHighlightRuleCommand}" />
-                <Button Content="导入…" Click="OnImportHighlightsClick" />
-                <Button Content="导出…" Click="OnExportHighlightsClick" />
+                <CheckBox Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding HighlightRegex, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.e6f5345b68}" IsChecked="{Binding HighlightCaseSensitive, Mode=TwoWay}" />
+                <Button Content="{loc:Loc ui.d2fc32282a}" Command="{Binding AddHighlightRuleCommand}" />
+                <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding DeleteHighlightRuleCommand}" />
+                <Button Content="{loc:Loc ui.d4b4b049ac}" Click="OnImportHighlightsClick" />
+                <Button Content="{loc:Loc ui.aa093cf6ec}" Click="OnExportHighlightsClick" />
               </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{loc:Loc ui.b882dda7cc}" Width="240" VerticalAlignment="Center" />
+                <TextBox Width="300" Text="{Binding CommandCatalogUrl, Mode=TwoWay}"
+                         PlaceholderText="https://example.com/commands.txt" />
+                <Button Content="{loc:Loc ui.01642eacf6}" Command="{Binding UpdateCommandCatalogCommand}" IsEnabled="{Binding !IsUpdatingCommandCatalog}" />
+              </StackPanel>
+              <TextBlock Text="{Binding CommandCatalogStatusMessage}" IsVisible="{Binding HasCommandCatalogStatus}"
+                         FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
               <TextBlock Text="{Binding HighlightStatusMessage}" IsVisible="{Binding HasHighlightStatus}"
                          FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
               <Separator Margin="0,6" />
-              <TextBlock Text="输出触发器（匹配终端输出后执行动作）" FontWeight="SemiBold" />
+              <TextBlock Text="{loc:Loc ui.6eec5dd427}" FontWeight="SemiBold" />
               <ListBox Height="100" ItemsSource="{Binding TriggerRules}" SelectedItem="{Binding SelectedTriggerRule, Mode=TwoWay}">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:TriggerRuleItem">
@@ -364,9 +372,9 @@
                 </ListBox.ItemTemplate>
               </ListBox>
               <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
-                <TextBox Grid.Column="0" Text="{Binding TriggerName, Mode=TwoWay}" PlaceholderText="触发器名称" />
-                <TextBox Grid.Column="1" Text="{Binding TriggerPattern, Mode=TwoWay}" PlaceholderText="匹配模式（支持正则）" />
-                <TextBox Grid.Column="2" Width="80" Text="{Binding TriggerCooldownText, Mode=TwoWay}" PlaceholderText="冷却秒" />
+                <TextBox Grid.Column="0" Text="{Binding TriggerName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.0ccd724837}" />
+                <TextBox Grid.Column="1" Text="{Binding TriggerPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7bbf2c13cb}" />
+                <TextBox Grid.Column="2" Width="80" Text="{Binding TriggerCooldownText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.c1bae11ca4}" />
               </Grid>
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                 <ComboBox Grid.Column="0" Width="150" ItemsSource="{Binding TriggerActionOptions}" SelectedItem="{Binding SelectedTriggerAction, Mode=TwoWay}">
@@ -374,20 +382,20 @@
                     <DataTemplate x:DataType="vm:TriggerActionOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
-                <TextBox Grid.Column="1" Text="{Binding TriggerActionText, Mode=TwoWay}" PlaceholderText="动作文本（支持捕获组 0-9）" />
-                <CheckBox Grid.Column="2" Content="末尾回车" IsChecked="{Binding TriggerActionAppendEnter, Mode=TwoWay}" />
+                <TextBox Grid.Column="1" Text="{Binding TriggerActionText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.dfab331fab}" />
+                <CheckBox Grid.Column="2" Content="{loc:Loc ui.2ae34be09b}" IsChecked="{Binding TriggerActionAppendEnter, Mode=TwoWay}" />
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <CheckBox Content="使用正则" IsChecked="{Binding TriggerRegex, Mode=TwoWay}" />
-                <CheckBox Content="区分大小写" IsChecked="{Binding TriggerCaseSensitive, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding TriggerRegex, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.e6f5345b68}" IsChecked="{Binding TriggerCaseSensitive, Mode=TwoWay}" />
                 <CheckBox Content="Instant" IsChecked="{Binding TriggerInstant, Mode=TwoWay}" />
-                <CheckBox Content="每会话一次" IsChecked="{Binding TriggerOncePerSession, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.ea23298df0}" IsChecked="{Binding TriggerOncePerSession, Mode=TwoWay}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Content="添加触发器" Command="{Binding AddTriggerRuleCommand}" />
-                <Button Content="删除所选" Command="{Binding DeleteTriggerRuleCommand}" />
-                <Button Content="导入…" Click="OnImportTriggersClick" />
-                <Button Content="导出…" Click="OnExportTriggersClick" />
+                <Button Content="{loc:Loc ui.218106727c}" Command="{Binding AddTriggerRuleCommand}" />
+                <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding DeleteTriggerRuleCommand}" />
+                <Button Content="{loc:Loc ui.d4b4b049ac}" Click="OnImportTriggersClick" />
+                <Button Content="{loc:Loc ui.aa093cf6ec}" Click="OnExportTriggersClick" />
               </StackPanel>
               <TextBlock Text="{Binding TriggerStatusMessage}" IsVisible="{Binding HasTriggerStatus}"
                          FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
@@ -400,17 +408,17 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="连接" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.7328deebb5}" FontSize="16" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="连接超时（秒）" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.6a7f252fd9}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="110" Text="{Binding ConnectionTimeoutText, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="保活间隔（秒）" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.ee178233e1}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="110" Text="{Binding ConnectionKeepAliveText, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="断线重连策略" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.f57daf0fd1}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="200" ItemsSource="{Binding ReconnectOptions}" SelectedItem="{Binding SelectedReconnect, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -418,12 +426,12 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="全局出站代理配置 ID" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="240" Text="{Binding OutboundProxyProfile, Mode=TwoWay}" PlaceholderText="留空直连；填写代理配置 ID" />
+              <TextBlock Text="{loc:Loc ui.9215a54a70}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="240" Text="{Binding OutboundProxyProfile, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.bf59d8ab54}" />
             </StackPanel>
-            <CheckBox Content="自动信任新主机密钥（accept-new；密钥变更/撤销仍会提示）" IsChecked="{Binding KnownHostsAcceptNew, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.51e3b98475}" IsChecked="{Binding KnownHostsAcceptNew, Mode=TwoWay}" />
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                       Text="代理配置列表位于「代理配置」页面；主机自身指定的代理优先于这里的全局默认代理。" />
+                       Text="{loc:Loc ui.08eeb984ef}" />
           </StackPanel>
         </Border>
 
@@ -432,9 +440,9 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="文件传输" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.c3111e974f}" FontSize="16" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="并发传输任务" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.5bc404af9e}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="200" ItemsSource="{Binding ParallelOptions}" SelectedItem="{Binding SelectedParallel, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ParallelOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -442,34 +450,34 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="侧边文件面板宽度" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.691942b840}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="110" Text="{Binding SftpPanelWidthText, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="文件预览上限（MB）" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.fa0332aecc}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="110" Text="{Binding FilePreviewLimitText, Mode=TwoWay}" />
-              <TextBlock Text="默认 20 MB；0 表示不限制（对之后打开的文件生效）" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.22576ea684}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="冲突处理策略" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.2595807d32}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding ConflictPolicyOptions}" SelectedItem="{Binding SelectedConflictPolicy, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ConflictPolicyUiOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </StackPanel>
-            <CheckBox Content="SSH 连接后自动打开侧边文件面板" IsChecked="{Binding SftpAutoOpen, Mode=TwoWay}" />
-            <CheckBox Content="保留文件修改时间" IsChecked="{Binding SftpKeepTimes, Mode=TwoWay}" />
-            <CheckBox Content="传输目录时跟随目录结构" IsChecked="{Binding SftpFollow, Mode=TwoWay}" />
-            <CheckBox Content="压缩传输目录" IsChecked="{Binding SftpCompressFolders, Mode=TwoWay}" />
-            <CheckBox Content="文件面板跟随终端当前目录" IsChecked="{Binding SftpTerminalFollow, Mode=TwoWay}" />
-            <CheckBox Content="终端跟随文件面板目录（仅在空闲提示符下发送 cd）" IsChecked="{Binding TerminalFollowFilePanel, Mode=TwoWay}" />
-            <CheckBox Content="下载按服务器地址和本地日期归档（当前本地目录/服务器/yyyy-MM-dd）" IsChecked="{Binding SftpDownloadArchive, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.ee09e8b459}" IsChecked="{Binding SftpAutoOpen, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.2c4f2bdfd7}" IsChecked="{Binding SftpKeepTimes, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.5e9b09330e}" IsChecked="{Binding SftpFollow, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.dd4d8285d4}" IsChecked="{Binding SftpCompressFolders, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.8328220286}" IsChecked="{Binding SftpTerminalFollow, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.0a310fbc14}" IsChecked="{Binding TerminalFollowFilePanel, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.b977e4b5df}" IsChecked="{Binding SftpDownloadArchive, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="固定下载目录" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.d66f967ebf}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="340" Text="{Binding SftpDownloadDirectory, Mode=TwoWay}"
-                       PlaceholderText="留空使用本地文件面板当前目录" />
-              <Button Content="选择…" Click="OnPickDownloadDirectoryClick" Padding="8,3" />
+                       PlaceholderText="{loc:Loc ui.5a7c7894a5}" />
+              <Button Content="{loc:Loc ui.b7107770b0}" Click="OnPickDownloadDirectoryClick" Padding="8,3" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -479,18 +487,18 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="通用：通知、托盘、热键与会话恢复" FontSize="16" FontWeight="SemiBold" />
-            <CheckBox Content="启用桌面系统通知" IsChecked="{Binding NotificationsEnabled, Mode=TwoWay}" />
-            <CheckBox Content="终端响铃时提醒（2 秒限频）" IsChecked="{Binding BellNotifications, Mode=TwoWay}" />
-            <CheckBox Content="启动时恢复上次打开的标签" IsChecked="{Binding SessionRestore, Mode=TwoWay}" />
-            <CheckBox Content="显示系统托盘图标" IsChecked="{Binding TrayEnabled, Mode=TwoWay}" />
-            <CheckBox Content="关闭最后一个窗口时最小化到托盘" IsChecked="{Binding CloseToTray, Mode=TwoWay}" />
+            <TextBlock Text="{loc:Loc ui.7438ba02b2}" FontSize="16" FontWeight="SemiBold" />
+            <CheckBox Content="{loc:Loc ui.0cd5fbfb95}" IsChecked="{Binding NotificationsEnabled, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.e5e41730b8}" IsChecked="{Binding BellNotifications, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.b5bfd7dec4}" IsChecked="{Binding SessionRestore, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.48d8748ae1}" IsChecked="{Binding TrayEnabled, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.40ee53648c}" IsChecked="{Binding CloseToTray, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="全局显示/隐藏热键" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="220" Text="{Binding GlobalHotkey, Mode=TwoWay}" PlaceholderText="例如 CmdOrCtrl+Alt+A（留空禁用）" />
+              <TextBlock Text="{loc:Loc ui.880497088f}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="220" Text="{Binding GlobalHotkey, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.9e856bdc4a}" />
             </StackPanel>
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                       Text="全局热键使用系统级注册：Windows RegisterHotKey / macOS Carbon / Linux X11；若被其他程序占用会静默回退。" />
+                       Text="{loc:Loc ui.17e3c038c0}" />
           </StackPanel>
         </Border>
 
@@ -499,24 +507,24 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="备份与同步" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.774fb84fcf}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
 
-            <TextBlock Text="加密备份（.attoybak）" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock Text="{loc:Loc ui.99674642e9}" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,0" />
             <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
-                       Text="导出使用 AES-256-GCM + Argon2id 加密；导入会覆盖同名记录并保留 config.db.before-restore 安全副本。保险库与系统密钥不进入备份。" />
+                       Text="{loc:Loc ui.3fa5f8606f}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="导出加密备份…" Click="OnExportBackupClick" />
-              <Button Content="导入备份…" Click="OnImportBackupClick" />
-              <Button Content="从 Motty 导入…" Click="OnImportMottyClick" />
+              <Button Content="{loc:Loc ui.a9ff7c1ac5}" Click="OnExportBackupClick" />
+              <Button Content="{loc:Loc ui.39ab535aff}" Click="OnImportBackupClick" />
+              <Button Content="{loc:Loc ui.615d9777cc}" Click="OnImportMottyClick" />
             </StackPanel>
             <TextBlock Text="{Binding BackupStatusMessage}" IsVisible="{Binding HasBackupStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
 
             <Separator Margin="0,6" />
-            <TextBlock Text="云同步" FontSize="14" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.6ed1b2bd01}" FontSize="14" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="同步后端" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.bf4e8686fd}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="240" ItemsSource="{Binding SyncBackendOptions}" SelectedItem="{Binding SelectedSyncBackend, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -524,22 +532,22 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
-              <TextBlock Text="WebDAV 地址" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.f4b3d36f35}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="420" Text="{Binding SyncWebDavUrl, Mode=TwoWay}" PlaceholderText="https://dav.example.com/remote/" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
-              <TextBlock Text="远程文件路径" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.58ed6a4e85}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="420" Text="{Binding SyncWebDavPath, Mode=TwoWay}" PlaceholderText="attoy-sync.bin" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
-              <TextBlock Text="用户名" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncWebDavUsername, Mode=TwoWay}" PlaceholderText="可留空" />
+              <TextBlock Text="{loc:Loc ui.a1aaf352cb}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncWebDavUsername, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.3afb36406d}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
-              <TextBlock Text="WebDAV 密码" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncWebDavPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+              <TextBlock Text="{loc:Loc ui.1ee7efc6a9}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncWebDavPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
-            <CheckBox Content="允许局域网 HTTP WebDAV（不加密，仅本机保存）" IsChecked="{Binding SyncWebDavAllowInsecure, Mode=TwoWay}"
+            <CheckBox Content="{loc:Loc ui.859a5202c7}" IsChecked="{Binding SyncWebDavAllowInsecure, Mode=TwoWay}"
                       IsVisible="{Binding IsWebDavBackend}" />
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
               <TextBlock Text="S3 Endpoint" Width="180" VerticalAlignment="Center" />
@@ -563,54 +571,54 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
               <TextBlock Text="Secret Key" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncS3SecretKey, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+              <TextBox Width="420" Text="{Binding SyncS3SecretKey, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding IsS3Backend}">
-              <CheckBox Content="Path-style URL（MinIO 等自建服务通常需要）" IsChecked="{Binding SyncS3PathStyle, Mode=TwoWay}" />
-              <CheckBox Content="允许 HTTP" IsChecked="{Binding SyncS3AllowInsecure, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.b39757c233}" IsChecked="{Binding SyncS3PathStyle, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.626b2bf26e}" IsChecked="{Binding SyncS3AllowInsecure, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
-              <TextBlock Text="Gist / 片段 ID" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncGistId, Mode=TwoWay}" PlaceholderText="GitHub gist id 或 Gitee 代码片段 id" />
+              <TextBlock Text="{loc:Loc ui.5c18523f26}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncGistId, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.ce26a8f84b}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
-              <TextBlock Text="文件名" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.1275f6feb7}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="420" Text="{Binding SyncGistFile, Mode=TwoWay}" PlaceholderText="attoy-sync.bin" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
-              <TextBlock Text="API 地址（可选）" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncGistApi, Mode=TwoWay}" PlaceholderText="留空使用官方 API" />
+              <TextBlock Text="{loc:Loc ui.fa4324d162}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncGistApi, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.e5b05fa514}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
               <TextBlock Text="{Binding GistTokenLabel}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncGistToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+              <TextBox Width="420" Text="{Binding SyncGistToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
-              <TextBlock Text="服务地址" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncRepoServer, Mode=TwoWay}" PlaceholderText="留空使用官方服务（gitea.com / gitlab.com）" />
+              <TextBlock Text="{loc:Loc ui.86e118291e}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncRepoServer, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.8597a941d8}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
-              <TextBlock Text="仓库路径" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncRepoRepository, Mode=TwoWay}" PlaceholderText="owner/name 或 GitLab 完整路径" />
+              <TextBlock Text="{loc:Loc ui.41cf8168f0}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncRepoRepository, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.68acb4d7cc}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
-              <TextBlock Text="分支" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.2f6f9d51c5}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="420" Text="{Binding SyncRepoBranch, Mode=TwoWay}" PlaceholderText="main" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
-              <TextBlock Text="文件路径" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.0fd3a9b4ea}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="420" Text="{Binding SyncRepoPath, Mode=TwoWay}" PlaceholderText="attoy/sync.bin" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
               <TextBlock Text="{Binding RepoTokenLabel}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncRepoToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+              <TextBox Width="420" Text="{Binding SyncRepoToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="同步加密密码" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncEncryptionPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；远端只保存加密后的同步包" />
+              <TextBlock Text="{loc:Loc ui.cd846b021b}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding SyncEncryptionPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.9b40193a42}" />
             </StackPanel>
-            <CheckBox Content="启动时自动同步一次（需保险库已解锁）" IsChecked="{Binding SyncAuto, Mode=TwoWay}" />
-            <TextBlock Text="同步范围（至少启用一项；空配置默认全部）" FontSize="12" Opacity="0.7" Margin="0,4,0,0" />
+            <CheckBox Content="{loc:Loc ui.eec1dc9790}" IsChecked="{Binding SyncAuto, Mode=TwoWay}" />
+            <TextBlock Text="{loc:Loc ui.549ff6839e}" FontSize="12" Opacity="0.7" Margin="0,4,0,0" />
             <ItemsControl ItemsSource="{Binding SyncScopes}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -624,35 +632,40 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="保存同步配置" Command="{Binding SaveSyncSettingsCommand}" />
-              <Button Content="测试连接" Command="{Binding TestSyncCommand}" />
-              <Button Content="立即同步" Command="{Binding SyncNowCommand}" />
+              <Button Content="{loc:Loc ui.e0a38864d8}" Command="{Binding SaveSyncSettingsCommand}" />
+              <Button Content="{loc:Loc ui.10b7d8eccc}" Command="{Binding TestSyncCommand}" />
+              <Button Content="{loc:Loc ui.098d06ecac}" Command="{Binding SyncNowCommand}" />
             </StackPanel>
             <TextBlock Text="{Binding SyncStatusMessage}" IsVisible="{Binding HasSyncStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
-                       Text="WebDAV、S3 兼容存储、GitHub Gist、Gitee、Gitea、GitLab 后端已可用；CNB 后端尚未实现。同步包在客户端加密后上传，凭据只保存在本机保险库。" />
+                       Text="{loc:Loc ui.02a490839a}" />
           </StackPanel>
         </Border>
         <Border IsVisible="{Binding IsAiCategory}" CornerRadius="10" Padding="18"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="8">
-            <TextBlock Text="AI 助手 · 服务商" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.c1d9082c2c}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
-                       Text="API Key 保存在保险库（ai:&lt;id&gt;），不会写入设置文件或同步记录。支持 Ask / Agent 模式、工具审批门与本地工具审计；Agent 工具调用会先按风险弹出审批。本机 CLI 服务商使用 CLI 自身登录状态，在隔离的私有工作目录中运行；Agent 模式通过本次请求的短期回环 MCP 入口调用 Attoy 工具（结束后立即关闭，仍走同一审批门）。" />
+                       Text="{loc:Loc ui.3918f23392}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="预设服务商" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.9d0441e814}" VerticalAlignment="Center" />
               <ComboBox Width="260" ItemsSource="{Binding AiProviderPresets}" SelectedItem="{Binding SelectedAiPreset, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="ai:AiProviderPreset"><TextBlock Text="{Binding Name}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <Button Content="应用预设" Command="{Binding ApplyAiPresetCommand}" />
+              <Button Content="{loc:Loc ui.47bc87587d}" Command="{Binding ApplyAiPresetCommand}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="AI 本机传输根目录" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding AiTransferRoot, Mode=TwoWay}" PlaceholderText="留空禁用 sftp_upload/sftp_download（仅允许此目录内文件）" />
+              <TextBlock Text="{loc:Loc ui.669348d7f1}" VerticalAlignment="Center" />
+              <TextBox Width="70" Text="{Binding AiMaxHostsText, Mode=TwoWay}" />
+              <TextBlock Text="{loc:Loc ui.fd2057a118}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{loc:Loc ui.8ece5fe914}" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding AiTransferRoot, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.5a32cf624f}" />
             </StackPanel>
             <ListBox Height="120" ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}">
               <ListBox.ItemTemplate>
@@ -665,34 +678,34 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding AiProviderName, Mode=TwoWay}" PlaceholderText="服务商名称（如 OpenAI）" />
+              <TextBox Grid.Column="0" Text="{Binding AiProviderName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.be5e70457f}" />
               <ComboBox Grid.Column="1" Width="150" ItemsSource="{Binding AiProviderKindOptions}" SelectedItem="{Binding SelectedAiProviderKind, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:AiProviderKindOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                <Button Content="新建" Command="{Binding NewAiProviderCommand}" />
-                <Button Content="添加" Command="{Binding AddAiProviderCommand}" />
-                <Button Content="保存修改" Command="{Binding UpdateAiProviderCommand}" />
-                <Button Content="删除" Command="{Binding DeleteAiProviderCommand}" />
+                <Button Content="{loc:Loc ui.0cda8d1c71}" Command="{Binding NewAiProviderCommand}" />
+                <Button Content="{loc:Loc ui.94191ce210}" Command="{Binding AddAiProviderCommand}" />
+                <Button Content="{loc:Loc ui.60b4ae9082}" Command="{Binding UpdateAiProviderCommand}" />
+                <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding DeleteAiProviderCommand}" />
               </StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
               <TextBox Grid.Column="0" Text="{Binding AiProviderEndpoint, Mode=TwoWay}" IsVisible="{Binding IsHttpAiProviderSelected}"
-                       PlaceholderText="Endpoint（如 https://api.openai.com/v1）" />
+                       PlaceholderText="{loc:Loc ui.a3ea0e4d48}" />
               <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                <TextBox Grid.Column="0" Text="{Binding AiProviderModel, Mode=TwoWay}" PlaceholderText="模型（API 填模型名；CLI 留空即 default）" />
-                <Button Grid.Column="1" Content="刷新模型" Command="{Binding RefreshAiModelsCommand}" />
+                <TextBox Grid.Column="0" Text="{Binding AiProviderModel, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.04175add61}" />
+                <Button Grid.Column="1" Content="{loc:Loc ui.892f82cd16}" Command="{Binding RefreshAiModelsCommand}" />
               </Grid>
             </Grid>
             <Border IsVisible="{Binding IsAiCliKindSelected}" CornerRadius="8" Padding="10"
                     Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
               <StackPanel Spacing="6">
-                <TextBlock Text="本机 CLI 适配器" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock Text="{loc:Loc ui.80b9793bb8}" FontSize="13" FontWeight="SemiBold" />
                 <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
-                  <TextBlock Text="适配器" VerticalAlignment="Center" />
+                  <TextBlock Text="{loc:Loc ui.9c89c975a7}" VerticalAlignment="Center" />
                   <ComboBox Grid.Column="1" Width="220" ItemsSource="{Binding AiCliAdapterOptions}"
                             SelectedItem="{Binding SelectedAiCliAdapter, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>
@@ -701,14 +714,14 @@
                       </DataTemplate>
                     </ComboBox.ItemTemplate>
                   </ComboBox>
-                  <TextBlock Grid.Column="2" Text="可执行路径" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{loc:Loc ui.22c3e49a56}" VerticalAlignment="Center" />
                   <TextBox Grid.Column="3" Text="{Binding AiCliPath, Mode=TwoWay}"
-                           PlaceholderText="留空自动查找 PATH；或指定可执行文件绝对路径" />
+                           PlaceholderText="{loc:Loc ui.4b4639abe1}" />
                 </Grid>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="刷新检测" Command="{Binding RefreshAiCliDiscoveryCommand}" />
-                  <Button Content="检查登录状态" Command="{Binding CheckAiCliAuthCommand}" />
-                  <Button Content="打开登录终端" Command="{Binding OpenAiCliLoginTerminalCommand}" />
+                  <Button Content="{loc:Loc ui.5ab42ada2a}" Command="{Binding RefreshAiCliDiscoveryCommand}" />
+                  <Button Content="{loc:Loc ui.07f966e532}" Command="{Binding CheckAiCliAuthCommand}" />
+                  <Button Content="{loc:Loc ui.4fe1418bb8}" Command="{Binding OpenAiCliLoginTerminalCommand}" />
                 </StackPanel>
                 <TextBlock Text="{Binding AiCliStatusMessage}" IsVisible="{Binding HasAiCliStatus}"
                            FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
@@ -717,22 +730,22 @@
             <ComboBox ItemsSource="{Binding AiModels}" SelectedItem="{Binding AiProviderModel, Mode=TwoWay}" />
             <TextBlock Text="{Binding AiProviderModelsStatus}" IsVisible="{Binding HasAiProviderModelsStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
-            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsHttpAiProviderSelected}">
-              <TextBlock Text="推理档位" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{loc:Loc ui.94cfa01700}" VerticalAlignment="Center" />
               <ComboBox Width="180" ItemsSource="{Binding AiReasoningOptions}"
                         SelectedItem="{Binding SelectedAiReasoningEffort, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:AiReasoningOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="OpenAI 兼容发送 reasoning_effort；Anthropic 启用 thinking 预算并自动预留输出空间。" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.f129dff6ab}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
             </StackPanel>
             <TextBox Text="{Binding AiProviderApiKey, Mode=TwoWay}" IsVisible="{Binding IsHttpAiProviderSelected}"
-                     PasswordChar="●" PlaceholderText="API Key（写入保险库；编辑已有服务商时留空表示不变）" />
+                     PasswordChar="●" PlaceholderText="{loc:Loc ui.1035137023}" />
             <TextBlock Text="{Binding AiProviderStatusMessage}" IsVisible="{Binding HasAiProviderStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <Separator Margin="0,6" />
-            <TextBlock Text="本机 CLI 适配器检测（7 种）" FontSize="14" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.b706a45402}" FontSize="14" FontWeight="SemiBold" />
             <ItemsControl ItemsSource="{Binding DetectedCliAdapters}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AiCliAdapterStatusItem">
@@ -744,32 +757,32 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
-                       Text="CLI 运行时会禁用原生工具、用户级扩展/技能/上下文文件与第三方 MCP，仅使用私有工作目录；登录凭据只读复制到本次运行目录，不写入设置、日志或同步记录。" />
+                       Text="{loc:Loc ui.cd8f8b2d69}" />
             <Separator Margin="0,6" />
-            <TextBlock Text="自定义指令" FontSize="14" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.ba59a7f361}" FontSize="14" FontWeight="SemiBold" />
             <TextBox Text="{Binding AiCustomInstructions, Mode=TwoWay}" MaxLength="256"
-                     PlaceholderText="回答偏好或操作规范（最多 256 字符，仅本机保存；不要填写密码或密钥）" />
+                     PlaceholderText="{loc:Loc ui.8c5e2ded26}" />
             <TextBlock Text="{Binding AiInstructionsStatusMessage}" IsVisible="{Binding HasAiInstructionsStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
-                       Text="自定义指令会附加到 Ask/Agent 请求的系统消息，不改变工具权限或审批规则；发送前会按脱敏规则处理。" />
+                       Text="{loc:Loc ui.38dc068b5b}" />
           </StackPanel>
         </Border>
         <Border IsVisible="{Binding IsMcpCategory}" CornerRadius="10" Padding="18"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="MCP 服务" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.463f3bc770}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
-            <CheckBox Content="启用应用内 HTTP MCP 服务（默认关闭）" IsChecked="{Binding McpEnabled, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.f6747c4fb0}" IsChecked="{Binding McpEnabled, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="监听地址" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.4fc129411a}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="220" Text="{Binding McpHost, Mode=TwoWay}" PlaceholderText="127.0.0.1" />
-              <TextBlock Text="端口" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.6cbb7335b5}" VerticalAlignment="Center" />
               <TextBox Width="100" Text="{Binding McpPortText, Mode=TwoWay}" PlaceholderText="17890" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="访问级别" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.f1b1d674c3}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="360" ItemsSource="{Binding McpAccessOptions}" SelectedItem="{Binding SelectedMcpAccess, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
@@ -777,19 +790,19 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="Bearer 令牌" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding McpToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="写入保险库；留空表示保持不变" />
+              <TextBlock Text="{loc:Loc ui.e00e33e8fc}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding McpToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
-            <CheckBox Content="显式允许非回环监听（需要 ≥16 字符令牌；有安全风险）" IsChecked="{Binding McpAllowRemote, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.0be9faaaec}" IsChecked="{Binding McpAllowRemote, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="保存并应用 MCP 配置" Command="{Binding SaveMcpSettingsCommand}" />
+              <Button Content="{loc:Loc ui.a9315e6b21}" Command="{Binding SaveMcpSettingsCommand}" />
             </StackPanel>
             <TextBlock Text="{Binding McpStatusMessage}" IsVisible="{Binding HasMcpStatus}"
                        FontSize="11" Opacity="0.8" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
-                       Text="observe 仅暴露 Low 风险工具；ask 对 Medium/High 弹窗审批；all 允许 Medium/High，Critical 仍需确认。CLI 可用：attoy mcp-serve（stdio）/ attoy mcp-bridge（stdio↔HTTP）。" />
+                       Text="{loc:Loc ui.98bf1221fe}" />
             <Separator Margin="0,6" />
-            <TextBlock Text="客户端配置预设（15 个）" FontSize="14" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.c761a9d828}" FontSize="14" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <ComboBox Width="260" ItemsSource="{Binding McpClientPresets}" SelectedItem="{Binding SelectedMcpPreset, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
@@ -799,33 +812,33 @@
               <TextBlock Text="{Binding SelectedMcpPreset.ConfigFileHint}" VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
             </StackPanel>
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
-                       Text="令牌不会从保险库回显：上方输入令牌后可复制含真实令牌的配置；否则使用 &lt;MCP_TOKEN&gt; 占位符。" />
+                       Text="{loc:Loc ui.895c2d7e45}" />
             <TextBox Text="{Binding McpPresetConfig, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                      TextWrapping="Wrap" FontFamily="monospace" FontSize="11" Height="150" />
             <Separator Margin="0,6" />
-            <TextBlock Text="命名令牌（非回环/多客户端；仅本机保存哈希）" FontSize="14" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.3cfad947d3}" FontSize="14" FontWeight="SemiBold" />
             <ListBox Height="90" ItemsSource="{Binding McpNamedTokens}" SelectedItem="{Binding SelectedMcpNamedToken, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:McpNamedTokenItem"><TextBlock Text="{Binding Summary}" FontSize="12" /></DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBox Width="200" Text="{Binding McpTokenName, Mode=TwoWay}" PlaceholderText="令牌名称" />
+              <TextBox Width="200" Text="{Binding McpTokenName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.25a130fc5b}" />
               <ComboBox Width="220" ItemsSource="{Binding McpAccessOptions}" SelectedItem="{Binding SelectedMcpNamedTokenAccess, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <Button Content="创建命名令牌" Command="{Binding CreateMcpNamedTokenCommand}" />
-              <Button Content="撤销所选" Command="{Binding DeleteMcpNamedTokenCommand}" />
+              <Button Content="{loc:Loc ui.4eed71f76b}" Command="{Binding CreateMcpNamedTokenCommand}" />
+              <Button Content="{loc:Loc ui.76a311696d}" Command="{Binding DeleteMcpNamedTokenCommand}" />
             </StackPanel>
             <TextBox Text="{Binding McpNewToken, Mode=OneWay}" IsVisible="{Binding HasMcpNewToken}" IsReadOnly="True"
                      TextWrapping="Wrap" FontFamily="monospace" FontSize="11"
-                     PlaceholderText="新令牌明文（仅显示一次）" />
+                     PlaceholderText="{loc:Loc ui.2a731f3007}" />
             <TextBlock Text="{Binding McpNamedTokenStatus}" IsVisible="{Binding HasMcpNamedTokenStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
-                       Text="主令牌仅接受回环请求；非回环监听必须使用命名令牌。命名令牌按自身访问级别执行工具。" />
+                       Text="{loc:Loc ui.7331a5f4d2}" />
           </StackPanel>
         </Border>
 
@@ -834,55 +847,55 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="8">
-            <TextBlock Text="应用锁" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.cf421e9b19}" FontSize="16" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="状态" Width="180" Opacity="0.7" />
+              <TextBlock Text="{loc:Loc ui.62e951a692}" Width="180" Opacity="0.7" />
               <TextBlock Text="{Binding AppLockStatus}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="设置 / 修改应用锁密码…" Command="{Binding SetAppLockCommand}" />
-              <Button Content="锁定应用" Command="{Binding LockAppCommand}" IsVisible="{Binding HasAppLock}" />
-              <Button Content="移除应用锁…" Command="{Binding ClearAppLockCommand}" IsVisible="{Binding HasAppLock}" />
+              <Button Content="{loc:Loc ui.f06a2de9a1}" Command="{Binding SetAppLockCommand}" />
+              <Button Content="{loc:Loc ui.c00e46cc08}" Command="{Binding LockAppCommand}" IsVisible="{Binding HasAppLock}" />
+              <Button Content="{loc:Loc ui.80baca4b14}" Command="{Binding ClearAppLockCommand}" IsVisible="{Binding HasAppLock}" />
             </StackPanel>
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                       Text="应用锁使用独立主密码（至少 6 个字符）遮挡界面；快捷键 Ctrl/Cmd+Shift+L 可快速锁定。" />
+                       Text="{loc:Loc ui.5be9dfc734}" />
             <Separator Margin="0,6" />
-            <TextBlock Text="保险库" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.1d811fced8}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock Text="{Binding VaultStatus}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="锁定保险库" Command="{Binding LockVaultCommand}" IsVisible="{Binding CanLockVault}" />
-              <Button Content="解锁保险库…" Command="{Binding UnlockVaultCommand}" IsVisible="{Binding CanUnlockVault}" />
-              <Button Content="设置主密码…" Command="{Binding SetMasterPasswordCommand}" IsVisible="{Binding CanSetMasterPassword}" />
-              <Button Content="修改主密码…" Command="{Binding ChangeMasterPasswordCommand}" IsVisible="{Binding CanChangeMasterPassword}" />
-              <Button Content="移除主密码…" Command="{Binding RequestRemoveMasterPasswordCommand}" IsVisible="{Binding CanRemoveMasterPassword}" />
+              <Button Content="{loc:Loc ui.a83860c5e3}" Command="{Binding LockVaultCommand}" IsVisible="{Binding CanLockVault}" />
+              <Button Content="{loc:Loc ui.d63d8e4a50}" Command="{Binding UnlockVaultCommand}" IsVisible="{Binding CanUnlockVault}" />
+              <Button Content="{loc:Loc ui.846102a031}" Command="{Binding SetMasterPasswordCommand}" IsVisible="{Binding CanSetMasterPassword}" />
+              <Button Content="{loc:Loc ui.7113d92bd4}" Command="{Binding ChangeMasterPasswordCommand}" IsVisible="{Binding CanChangeMasterPassword}" />
+              <Button Content="{loc:Loc ui.08767cf28e}" Command="{Binding RequestRemoveMasterPasswordCommand}" IsVisible="{Binding CanRemoveMasterPassword}" />
             </StackPanel>
-            <TextBlock Text="保险库条目（仅本机，删除后不可恢复）" FontSize="13" FontWeight="SemiBold" Margin="0,6,0,0" />
-            <TextBox Text="{Binding VaultEntrySearch, Mode=TwoWay}" PlaceholderText="搜索保险库条目名称（host:/proxy:/keychain:/identity:）" />
+            <TextBlock Text="{loc:Loc ui.0dfb95873b}" FontSize="13" FontWeight="SemiBold" Margin="0,6,0,0" />
+            <TextBox Text="{Binding VaultEntrySearch, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.e650f10134}" />
             <ListBox Height="100" ItemsSource="{Binding VaultEntries}" SelectedItem="{Binding SelectedVaultEntry, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" FontSize="11" FontFamily="monospace" /></DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="刷新条目" Click="OnRefreshVaultEntriesClick" />
-              <Button Content="删除所选条目" Command="{Binding DeleteVaultEntryCommand}" />
+              <Button Content="{loc:Loc ui.e083a74776}" Click="OnRefreshVaultEntriesClick" />
+              <Button Content="{loc:Loc ui.553bd7759b}" Command="{Binding DeleteVaultEntryCommand}" />
               <TextBlock Text="{Binding VaultEntryStatus}" IsVisible="{Binding HasVaultEntryStatus}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
             <Border IsVisible="{Binding IsRemovePasswordConfirming}" Margin="0,6,0,0" Padding="12" CornerRadius="6"
                     Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
               <StackPanel Spacing="8">
                 <TextBlock TextWrapping="Wrap"
-                           Text="确认移除主密码？移除后仅依赖系统凭据存储解锁保险库；若系统凭据丢失，保险库内容将无法恢复。" />
+                           Text="{loc:Loc ui.381a7c8950}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="确认移除" Command="{Binding ConfirmRemoveMasterPasswordCommand}" />
-                  <Button Content="取消" Command="{Binding CancelRemoveMasterPasswordCommand}" />
+                  <Button Content="{loc:Loc ui.050ff5c725}" Command="{Binding ConfirmRemoveMasterPasswordCommand}" />
+                  <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelRemoveMasterPasswordCommand}" />
                 </StackPanel>
               </StackPanel>
             </Border>
             <Separator Margin="0,6" />
-            <TextBlock Text="密码身份（终端密码提示自动填充候选）" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.376c6fb35f}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
-                       Text="密码保存在保险库（identity:&lt;id&gt;）；终端出现 password/口令 提示时提供候选列表。" />
+                       Text="{loc:Loc ui.567c6a9598}" />
             <ListBox Height="100" ItemsSource="{Binding Identities}" SelectedItem="{Binding SelectedIdentity, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:IdentityListItem">
@@ -891,18 +904,18 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding IdentityName, Mode=TwoWay}" PlaceholderText="身份名称" />
-              <TextBox Grid.Column="1" Text="{Binding IdentityUsername, Mode=TwoWay}" PlaceholderText="用户名" />
-              <TextBox Grid.Column="2" Text="{Binding IdentityPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="密码" />
+              <TextBox Grid.Column="0" Text="{Binding IdentityName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1a73bc6df4}" />
+              <TextBox Grid.Column="1" Text="{Binding IdentityUsername, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.a1aaf352cb}" />
+              <TextBox Grid.Column="2" Text="{Binding IdentityPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.c839a8ff17}" />
               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
-                <Button Content="添加" Command="{Binding AddIdentityCommand}" />
-                <Button Content="删除" Command="{Binding DeleteIdentityCommand}" />
+                <Button Content="{loc:Loc ui.94191ce210}" Command="{Binding AddIdentityCommand}" />
+                <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding DeleteIdentityCommand}" />
               </StackPanel>
             </Grid>
             <TextBlock Text="{Binding IdentityStatusMessage}" IsVisible="{Binding HasIdentityStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <Separator Margin="0,6" />
-            <TextBlock Text="自动填充规则" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.da43cd4fe7}" FontSize="16" FontWeight="SemiBold" />
             <ListBox Height="100" ItemsSource="{Binding AutofillRules}" SelectedItem="{Binding SelectedAutofillRule, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:AutofillRuleItem">
@@ -915,9 +928,9 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding AutofillName, Mode=TwoWay}" PlaceholderText="规则名称" />
-              <TextBox Grid.Column="1" Text="{Binding AutofillPattern, Mode=TwoWay}" PlaceholderText="提示匹配（留空=任意提示）" />
-              <TextBox Grid.Column="2" Width="80" Text="{Binding AutofillPriorityText, Mode=TwoWay}" PlaceholderText="优先级" />
+              <TextBox Grid.Column="0" Text="{Binding AutofillName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1937bcb105}" />
+              <TextBox Grid.Column="1" Text="{Binding AutofillPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.f5364b8f58}" />
+              <TextBox Grid.Column="2" Width="80" Text="{Binding AutofillPriorityText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7cabe771eb}" />
             </Grid>
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
               <ComboBox Grid.Column="0" Width="150" ItemsSource="{Binding AutofillActionOptions}" SelectedItem="{Binding SelectedAutofillAction, Mode=TwoWay}">
@@ -930,16 +943,16 @@
                   <DataTemplate x:DataType="vm:AutofillIdentityOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBox Grid.Column="2" Width="160" Text="{Binding AutofillText, Mode=TwoWay}" PlaceholderText="固定文本（可选）" />
+              <TextBox Grid.Column="2" Width="160" Text="{Binding AutofillText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.c6df33eeb4}" />
             </Grid>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding AutofillScope, Mode=TwoWay}" PlaceholderText="主机范围：分组/名称/用户，逗号分隔（留空=全部）" />
-              <CheckBox Grid.Column="1" Content="使用正则" IsChecked="{Binding AutofillRegex, Mode=TwoWay}" />
-              <CheckBox Grid.Column="2" Content="本机免确认发送" IsChecked="{Binding AutofillSendWithoutConfirm, Mode=TwoWay}" />
+              <TextBox Grid.Column="0" Text="{Binding AutofillScope, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.b5a046075d}" />
+              <CheckBox Grid.Column="1" Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding AutofillRegex, Mode=TwoWay}" />
+              <CheckBox Grid.Column="2" Content="{loc:Loc ui.5344400cff}" IsChecked="{Binding AutofillSendWithoutConfirm, Mode=TwoWay}" />
             </Grid>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="添加自动填充规则" Command="{Binding AddAutofillRuleCommand}" />
-              <Button Content="删除所选" Command="{Binding DeleteAutofillRuleCommand}" />
+              <Button Content="{loc:Loc ui.33518da43d}" Command="{Binding AddAutofillRuleCommand}" />
+              <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding DeleteAutofillRuleCommand}" />
             </StackPanel>
             <TextBlock Text="{Binding AutofillStatusMessage}" IsVisible="{Binding HasAutofillStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
@@ -951,8 +964,8 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="快捷键" FontSize="16" FontWeight="SemiBold" />
-            <TextBlock Text="自定义快捷键（本地保存，不同步）" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.31e3310765}" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.e479d1f491}" FontSize="13" FontWeight="SemiBold" />
             <ListBox Height="160" ItemsSource="{Binding EditableShortcuts}" SelectedItem="{Binding SelectedShortcut, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ShortcutBindingItem">
@@ -965,13 +978,13 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding ShortcutGestureInput, Mode=TwoWay}" PlaceholderText="例如：CtrlOrCmd+Shift+P（留空=恢复默认）" />
-              <Button Grid.Column="1" Content="保存" Command="{Binding SaveShortcutCommand}" />
-              <Button Grid.Column="2" Content="恢复默认" Command="{Binding ResetShortcutCommand}" />
+              <TextBox Grid.Column="0" Text="{Binding ShortcutGestureInput, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.2d2cf3ba50}" />
+              <Button Grid.Column="1" Content="{loc:Loc ui.fadf24dbc5}" Command="{Binding SaveShortcutCommand}" />
+              <Button Grid.Column="2" Content="{loc:Loc ui.a191935bc6}" Command="{Binding ResetShortcutCommand}" />
             </Grid>
             <TextBlock Text="{Binding ShortcutStatusMessage}" IsVisible="{Binding HasShortcutStatus}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <Separator Margin="0,6" />
-            <TextBlock Text="内置快捷键参考" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.9b2e984732}" FontSize="13" FontWeight="SemiBold" />
             <ItemsControl ItemsSource="{Binding Shortcuts}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ShortcutHelp">
@@ -993,22 +1006,22 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
-            <TextBlock Text="更新" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.d9db02d07a}" FontSize="16" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="更新通道" Width="180" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.9075113d6f}" Width="180" VerticalAlignment="Center" />
               <ComboBox Width="200" ItemsSource="{Binding UpdateChannelOptions}" SelectedItem="{Binding SelectedUpdateChannel, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </StackPanel>
-            <CheckBox Content="启动时自动检查更新" IsChecked="{Binding UpdateAutoCheck, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.934437a4b6}" IsChecked="{Binding UpdateAutoCheck, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button Content="立即检查更新" Command="{Binding CheckUpdatesCommand}" />
+              <Button Content="{loc:Loc ui.36c3227924}" Command="{Binding CheckUpdatesCommand}" />
               <TextBlock Text="{Binding UpdateStatusText}" VerticalAlignment="Center" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
             </StackPanel>
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                       Text="更新通过 GitHub Releases 通道检查（可在发布流水线中接入 Velopack 增量包）；下载后提示重启安装。" />
+                       Text="{loc:Loc ui.b3e834fc5d}" />
           </StackPanel>
         </Border>
 
@@ -1017,47 +1030,47 @@
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="8">
-            <TextBlock Text="关于 Attoy" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.a218958afa}" FontSize="16" FontWeight="SemiBold" />
             <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-              <TextBlock Grid.Row="0" Grid.Column="0" Text="版本" Opacity="0.7" />
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Loc ui.989d1affa0}" Opacity="0.7" />
               <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Version}" />
-              <TextBlock Grid.Row="1" Grid.Column="0" Text="运行时" Opacity="0.7" Margin="0,4,0,0" />
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Loc ui.cef8154370}" Opacity="0.7" Margin="0,4,0,0" />
               <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RuntimeDescription}" Margin="0,4,0,0" />
-              <TextBlock Grid.Row="2" Grid.Column="0" Text="语言" Opacity="0.7" Margin="0,4,0,0" />
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Loc ui.cd99b225a0}" Opacity="0.7" Margin="0,4,0,0" />
               <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LanguageValue}" Margin="0,4,0,0" />
-              <TextBlock Grid.Row="3" Grid.Column="0" Text="终端字号" Opacity="0.7" Margin="0,4,0,0" />
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="{loc:Loc ui.17c0038db4}" Opacity="0.7" Margin="0,4,0,0" />
               <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding TerminalFontSize}" Margin="0,4,0,0" />
-              <TextBlock Grid.Row="4" Grid.Column="0" Text="回滚行数" Opacity="0.7" Margin="0,4,0,0" />
+              <TextBlock Grid.Row="4" Grid.Column="0" Text="{loc:Loc ui.32e8c08015}" Opacity="0.7" Margin="0,4,0,0" />
               <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Scrollback}" Margin="0,4,0,0" />
             </Grid>
-            <CheckBox Content="主机列表隐私掩码（遮蔽地址/用户名/标签）" IsChecked="{Binding PrivacyMask, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.c4f934da7c}" IsChecked="{Binding PrivacyMask, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="应用日志保留天数（0=不清理）" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Loc ui.21e032f86c}" VerticalAlignment="Center" />
               <TextBox Width="80" Text="{Binding LogRetentionDaysText, Mode=TwoWay}" />
             </StackPanel>
-            <TextBlock Text="最近错误摘要（脱敏、内存中最近 50 条）" FontSize="12" Opacity="0.7" Margin="0,6,0,0" />
+            <TextBlock Text="{loc:Loc ui.845dc0b53d}" FontSize="12" Opacity="0.7" Margin="0,6,0,0" />
             <TextBlock Text="{Binding RecentErrorsText}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" MaxHeight="100" />
-            <TextBlock Text="数据目录" FontSize="12" Opacity="0.7" Margin="0,8,0,0" />
+            <TextBlock Text="{loc:Loc ui.9742cd9ffb}" FontSize="12" Opacity="0.7" Margin="0,8,0,0" />
             <TextBlock Text="{Binding DataDirectory}" FontSize="12" TextWrapping="Wrap" Opacity="0.8" />
-            <TextBlock Text="日志目录" FontSize="12" Opacity="0.7" Margin="0,6,0,0" />
+            <TextBlock Text="{loc:Loc ui.5dc77ebd90}" FontSize="12" Opacity="0.7" Margin="0,6,0,0" />
             <TextBlock Text="{Binding LogDirectory}" FontSize="12" TextWrapping="Wrap" Opacity="0.8" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="刷新摘要" Command="{Binding ReloadValuesCommand}" />
-              <Button Content="导出诊断包…" Command="{Binding ExportDiagnosticsCommand}" />
-              <Button Content="打开数据目录" Click="OnOpenDataDirectoryClick" />
-              <Button Content="打开日志目录" Click="OnOpenLogDirectoryClick" />
-              <Button Content="导出日志 ZIP…" Click="OnExportLogsClick" />
+              <Button Content="{loc:Loc ui.38bca9e881}" Command="{Binding ReloadValuesCommand}" />
+              <Button Content="{loc:Loc ui.e834d3d957}" Command="{Binding ExportDiagnosticsCommand}" />
+              <Button Content="{loc:Loc ui.46996a8e76}" Click="OnOpenDataDirectoryClick" />
+              <Button Content="{loc:Loc ui.e153b1be0e}" Click="OnOpenLogDirectoryClick" />
+              <Button Content="{loc:Loc ui.6f1f7f5a20}" Click="OnExportLogsClick" />
             </StackPanel>
-            <TextBlock Text="版本说明 / 更新日志" FontSize="12" Opacity="0.7" Margin="0,8,0,0" />
+            <TextBlock Text="{loc:Loc ui.7e1308334d}" FontSize="12" Opacity="0.7" Margin="0,8,0,0" />
             <TextBlock Text="{Binding ReleaseNotes}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <Separator Margin="0,6" />
-            <TextBlock Text="隐私与数据清理" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc ui.dfb39ea8b0}" FontSize="13" FontWeight="SemiBold" />
             <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
-                       Text="以下清理仅作用于本机数据，不可恢复；会话日志/命令历史不参与同步与备份。" />
+                       Text="{loc:Loc ui.fb1007440a}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="清除命令历史" Command="{Binding ClearCommandHistoryCommand}" />
-              <Button Content="清空会话日志" Command="{Binding ClearSessionLogsCommand}" />
-              <Button Content="清理已结束传输记录" Command="{Binding ClearFinishedTransfersCommand}" />
+              <Button Content="{loc:Loc ui.b0029bd49a}" Command="{Binding ClearCommandHistoryCommand}" />
+              <Button Content="{loc:Loc ui.f4eed148a8}" Command="{Binding ClearSessionLogsCommand}" />
+              <Button Content="{loc:Loc ui.2aa9aa3b00}" Command="{Binding ClearFinishedTransfersCommand}" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -1070,17 +1083,17 @@
             <TextBlock Text="{Binding StatusMessage}" FontSize="12" Opacity="0.8" Foreground="#16A34A" TextWrapping="Wrap" />
             <TextBlock Text="{Binding SettingOverrideSummary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="恢复当前分类默认值" Click="OnResetCurrentCategory" />
-              <Button Content="恢复全部设置默认值…" Command="{Binding RequestResetAllCommand}" />
+              <Button Content="{loc:Loc ui.51de1a2485}" Click="OnResetCurrentCategory" />
+              <Button Content="{loc:Loc ui.64779e9b2b}" Command="{Binding RequestResetAllCommand}" />
             </StackPanel>
             <Border IsVisible="{Binding IsResetAllConfirming}" Padding="12" CornerRadius="6"
                     Background="#1FDC2626" BorderBrush="#DC2626" BorderThickness="1">
               <StackPanel Spacing="8">
                 <TextBlock TextWrapping="Wrap"
-                           Text="确认将全部已注册设置恢复为默认值？此操作会影响外观、终端、连接、文件、通知和窗口状态，但不会删除主机、密钥链或保险库。" />
+                           Text="{loc:Loc ui.389348754d}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="确认恢复全部默认" Command="{Binding ConfirmResetAllCommand}" />
-                  <Button Content="取消" Command="{Binding CancelResetAllCommand}" />
+                  <Button Content="{loc:Loc ui.438cc34605}" Command="{Binding ConfirmResetAllCommand}" />
+                  <Button Content="{loc:Loc ui.4d0b4688c7}" Command="{Binding CancelResetAllCommand}" />
                 </StackPanel>
               </StackPanel>
             </Border>

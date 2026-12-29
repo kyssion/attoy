@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              xmlns:views="using:Attoy.App.Views"
              x:Class="Attoy.App.Views.FileDualPaneTabView"
@@ -30,7 +30,7 @@
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
       <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="传输队列" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+        <TextBlock DockPanel.Dock="Top" Text="{loc:Loc ui.1cad125a49}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
         <ListBox ItemsSource="{Binding TransferQueue.Items}" Background="Transparent" BorderThickness="0" Padding="0">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:TransferItem">
@@ -39,11 +39,11 @@
                 <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <ProgressBar Grid.Column="2" Minimum="0" Maximum="1" Value="{Binding Progress}" Width="120" Height="4" VerticalAlignment="Center" Margin="8,0" />
                 <TextBlock Grid.Column="3" Text="{Binding StateText}" FontSize="11" Opacity="0.75" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <Button Grid.Column="4" Content="暂停" Click="OnPauseTransfer" IsVisible="{Binding CanPause}" FontSize="10" Padding="6,1" />
-                <Button Grid.Column="5" Content="继续" Click="OnResumeTransfer" IsVisible="{Binding CanResume}" FontSize="10" Padding="6,1" Margin="4,0,0,0" />
+                <Button Grid.Column="4" Content="{loc:Loc ui.130448bce6}" Click="OnPauseTransfer" IsVisible="{Binding CanPause}" FontSize="10" Padding="6,1" />
+                <Button Grid.Column="5" Content="{loc:Loc ui.1fc1afc5c5}" Click="OnResumeTransfer" IsVisible="{Binding CanResume}" FontSize="10" Padding="6,1" Margin="4,0,0,0" />
                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" Margin="4,0,0,0">
-                  <Button Content="取消" Click="OnCancelTransfer" IsVisible="{Binding CanCancel}" FontSize="10" Padding="6,1" />
-                  <Button Content="重试" Click="OnRetryTransfer" IsVisible="{Binding CanRetry}" FontSize="10" Padding="6,1" />
+                  <Button Content="{loc:Loc ui.4d0b4688c7}" Click="OnCancelTransfer" IsVisible="{Binding CanCancel}" FontSize="10" Padding="6,1" />
+                  <Button Content="{loc:Loc ui.e2d53a6d3a}" Click="OnRetryTransfer" IsVisible="{Binding CanRetry}" FontSize="10" Padding="6,1" />
                 </StackPanel>
               </Grid>
             </DataTemplate>

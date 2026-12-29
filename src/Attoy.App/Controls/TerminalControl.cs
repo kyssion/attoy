@@ -11,6 +11,8 @@ using Avalonia.Input.TextInput;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using System.Runtime.InteropServices;
 using Avalonia.Threading;
 using Attoy.App.Views;
 using Attoy.Terminal;
@@ -41,6 +43,18 @@ public sealed class TerminalControl : Control
     private static readonly Dictionary<uint, IBrush> BrushCache = [];
     private static readonly HashSet<char> DefaultWordDelimiters = [' ', '\t', '(', ')', '[', ']', '{', '}', '\'', '"', ',', ';', '|'];
     private HashSet<char> _wordDelimiters = new(DefaultWordDelimiters);
+    private bool _ligatures = true;
+    private string _cursorTrail = "off";
+    private readonly List<(int Row, int Col, int Alpha)> _trail = [];
+    private int _lastCursorRow = -1, _lastCursorCol = -1;
+    private string _inlineSuggestion = string.Empty;
+    private string _predictedText = string.Empty;
+    private int _contextBlockIndex = -1;
+    private MenuItem? _collapseBlockItem;
+    private MenuItem? _copyBlockCommandItem;
+    private MenuItem? _copyBlockOutputItem;
+    public Func<int, string?>? BlockCommandProvider { get; set; }
+    public Func<int, string?>? BlockOutputProvider { get; set; }
 
     private TerminalEmulator? _terminal;
     private double _cellWidth;
@@ -106,6 +120,29 @@ public sealed class TerminalControl : Control
         _locateLinkItem.Click += (_, _) => { if (_contextLink is { } link && RemoteFileLocator is not null) _ = RemoteFileLocator(link); };
         menu.Items.Add(_openLinkItem);
         menu.Items.Add(_locateLinkItem);
+        _collapseBlockItem = new MenuItem { Header = "折叠/展开所属命令块", IsVisible = false };
+        _collapseBlockItem.Click += (_, _) =>
+        {
+            if (_terminal is null || _contextBlockIndex < 0) return;
+            var collapsed = !_terminal.IsCommandBlockCollapsed(_contextBlockIndex);
+            _terminal.CollapseCommandBlock(_contextBlockIndex, collapsed);
+            InvalidateVisual();
+        };
+        _copyBlockCommandItem = new MenuItem { Header = "复制所属命令块命令", IsVisible = false };
+        _copyBlockCommandItem.Click += (_, _) =>
+        {
+            if (_contextBlockIndex < 0 || BlockCommandProvider?.Invoke(_contextBlockIndex) is not { Length: > 0 } command) return;
+            _ = SetClipboardTextAsync(command);
+        };
+        _copyBlockOutputItem = new MenuItem { Header = "复制所属命令块输出", IsVisible = false };
+        _copyBlockOutputItem.Click += (_, _) =>
+        {
+            if (_contextBlockIndex < 0 || BlockOutputProvider?.Invoke(_contextBlockIndex) is not { Length: > 0 } output) return;
+            _ = SetClipboardTextAsync(output);
+        };
+        menu.Items.Add(_collapseBlockItem);
+        menu.Items.Add(_copyBlockCommandItem);
+        menu.Items.Add(_copyBlockOutputItem);
         menu.Items.Add(new Separator());
         menu.Items.Add(copyItem);
         menu.Items.Add(pasteItem);
@@ -182,6 +219,55 @@ public sealed class TerminalControl : Control
             foreach (var ch in value ?? string.Empty)
                 if (!char.IsControl(ch) && ch != '\t') parsed.Add(ch);
             _wordDelimiters = parsed;
+        }
+    }
+
+    public bool Ligatures
+    {
+        get => _ligatures;
+        set
+        {
+            if (_ligatures == value) return;
+            _ligatures = value;
+            ResetMetrics();
+            InvalidateVisual();
+        }
+    }
+
+    public string CursorTrail
+    {
+        get => _cursorTrail;
+        set
+        {
+            var next = value is "fast" or "smooth" ? value : "off";
+            if (_cursorTrail == next) return;
+            _cursorTrail = next;
+            _trail.Clear();
+            InvalidateVisual();
+        }
+    }
+
+    public string InlineSuggestion
+    {
+        get => _inlineSuggestion;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (_inlineSuggestion == next) return;
+            _inlineSuggestion = next;
+            InvalidateVisual();
+        }
+    }
+
+    public string PredictedText
+    {
+        get => _predictedText;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (_predictedText == next) return;
+            _predictedText = next;
+            InvalidateVisual();
         }
     }
 
@@ -682,8 +768,16 @@ public sealed class TerminalControl : Control
         return result;
     }
 
-    private FormattedText MakeText(string text, Typeface typeface, Color color) =>
-        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, _fontSize, Brush(color));
+    private FormattedText MakeText(string text, Typeface typeface, Color color)
+    {
+        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, _fontSize, Brush(color));
+        if (_ligatures)
+        {
+            try { formatted.SetFontFeatures(new FontFeatureCollection { FontFeature.Parse("liga"), FontFeature.Parse("calt") }); }
+            catch (Exception) { }
+        }
+        return formatted;
+    }
 
     private static Color ToColor(TerminalRgb rgb) => Color.FromRgb(rgb.R, rgb.G, rgb.B);
 
@@ -737,18 +831,17 @@ public sealed class TerminalControl : Control
                 var range = term.CommandBlockRanges[bi];
                 if (logical >= range.StartRow && logical <= range.EndRow) { blockIndex = bi; break; }
             }
+            var collapsedBlockRange = default((int StartRow, int EndRow)?);
             if (blockIndex >= 0)
             {
                 if (term.IsCommandBlockCollapsed(blockIndex))
                 {
                     var range = term.CommandBlockRanges[blockIndex];
                     if (logical > range.StartRow) continue;
+                    collapsedBlockRange = range;
                     context.FillRectangle(Brush(Color.FromArgb(30, 128, 128, 128)), new Rect(0, y, width, _cellHeight));
-                    var collapsed = MakeText($"… ({Math.Max(0, range.EndRow - range.StartRow)} 行已折叠)", _italicTypeface, Color.FromRgb(160, 160, 160));
-                    context.DrawText(collapsed, new Point(_padding, y + _textOffsetY));
-                    continue;
                 }
-                if (blockIndex % 2 == 1)
+                else if (blockIndex % 2 == 1)
                     context.FillRectangle(Brush(Color.FromArgb(14, 128, 128, 128)), new Rect(0, y, width, _cellHeight));
             }
             while (col < maxCols)
@@ -803,13 +896,51 @@ public sealed class TerminalControl : Control
                     context.DrawText(formatted, new Point(_padding + startCol * _cellWidth, y + _textOffsetY));
                 }
             }
+            if (collapsedBlockRange is { } cr)
+            {
+                var label = $"▸ {Math.Max(0, cr.EndRow - cr.StartRow)} 行已折叠";
+                var badge = MakeText(label, _italicTypeface, Color.FromRgb(190, 190, 190));
+                var bx = Math.Max(_padding, width - badge.Width - 12);
+                context.FillRectangle(Brush(Color.FromArgb(170, 40, 40, 40)), new Rect(bx - 4, y + 1, badge.Width + 8, _cellHeight - 2));
+                context.DrawText(badge, new Point(bx, y + _textOffsetY));
+            }
         }
 
         foreach (var image in term.InlineImages)
         {
             var imageRow = image.Row - top;
             if (imageRow < -image.CellsHigh || imageRow > maxRows) continue;
-            if (image.Format is "png" or "jpeg" && image.Data.Length > 0)
+            if (image.Rgba is { Length: > 0 } && image.Width > 0 && image.Height > 0)
+            {
+                try
+                {
+                    using var bitmap = new WriteableBitmap(new PixelSize(image.Width, image.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+                    using (var fb = bitmap.Lock())
+                    {
+                        var stride = image.Width * 4;
+                        var buffer = new byte[stride * image.Height];
+                        for (var y = 0; y < image.Height; y++)
+                        {
+                            var src = y * image.Width * 4;
+                            var dst = y * stride;
+                            for (var x = 0; x < image.Width; x++)
+                            {
+                                buffer[dst + x * 4] = image.Rgba[src + x * 4 + 2];
+                                buffer[dst + x * 4 + 1] = image.Rgba[src + x * 4 + 1];
+                                buffer[dst + x * 4 + 2] = image.Rgba[src + x * 4];
+                                buffer[dst + x * 4 + 3] = image.Rgba[src + x * 4 + 3];
+                            }
+                        }
+                        Marshal.Copy(buffer, 0, fb.Address, buffer.Length);
+                    }
+                    var sx = _padding + image.Column * _cellWidth;
+                    var sy = _padding + imageRow * _cellHeight;
+                    context.DrawImage(bitmap, new Rect(0, 0, image.Width, image.Height),
+                        new Rect(sx, sy, Math.Max(1, image.Width), Math.Max(1, image.Height)));
+                }
+                catch (Exception) { }
+            }
+            else if (image.Format is "png" or "jpeg" && image.Data.Length > 0)
             {
                 try
                 {
@@ -831,6 +962,40 @@ public sealed class TerminalControl : Control
                 var label = MakeText($"[{image.Protocol} {image.Width}×{image.Height}]", _italicTypeface, Color.FromRgb(160, 200, 255));
                 context.FillRectangle(Brush(Color.FromArgb(40, 60, 60, 60)), new Rect(x, y, Math.Max(60, label.Width + 8), _cellHeight));
                 context.DrawText(label, new Point(x + 4, y + _textOffsetY));
+            }
+        }
+
+        if (!string.IsNullOrEmpty(_predictedText) && _scrollOffset == 0 && term.CursorRow < maxRows && term.CursorColumn < term.Columns)
+        {
+            var predicted = MakeText(_predictedText, _italicTypeface, Color.FromArgb(175, 160, 170, 180));
+            var px = _padding + term.CursorColumn * _cellWidth;
+            var py = _padding + term.CursorRow * _cellHeight;
+            context.DrawText(predicted, new Point(px, py + _textOffsetY));
+        }
+
+        if (!string.IsNullOrEmpty(_inlineSuggestion) && _scrollOffset == 0 && term.CursorRow < maxRows && term.CursorColumn < maxCols)
+        {
+            var suggestion = MakeText(_inlineSuggestion, _regularTypeface, Color.FromArgb(150, 140, 150, 160));
+            var offset = _predictedText.Length > 0 ? _predictedText.Length : 1;
+            var sx = _padding + (term.CursorColumn + offset) * _cellWidth;
+            var sy = _padding + term.CursorRow * _cellHeight;
+            context.DrawText(suggestion, new Point(sx, sy + _textOffsetY));
+        }
+
+        if (_cursorTrail != "off" && _scrollOffset == 0 && term.CursorVisible)
+        {
+            if (_lastCursorRow != term.CursorRow || _lastCursorCol != term.CursorColumn)
+            {
+                if (_lastCursorRow >= 0) _trail.Insert(0, (_lastCursorRow, _lastCursorCol, _cursorTrail == "smooth" ? 70 : 50));
+                if (_trail.Count > (_cursorTrail == "smooth" ? 8 : 3)) _trail.RemoveAt(_trail.Count - 1);
+                _lastCursorRow = term.CursorRow;
+                _lastCursorCol = term.CursorColumn;
+            }
+            var trailBrush = Brush(ToColor(_colorScheme.Cursor));
+            foreach (var (row, col, alpha) in _trail)
+            {
+                if (row < 0 || row >= maxRows || col < 0 || col >= maxCols) continue;
+                context.FillRectangle(trailBrush, new Rect(_padding + col * _cellWidth, _padding + row * _cellHeight, _cellWidth, _cellHeight), alpha / 180f);
             }
         }
 
@@ -991,6 +1156,15 @@ public sealed class TerminalControl : Control
             if (_locateLinkItem is not null)
                 _locateLinkItem.IsVisible = _contextLink is not null && RemoteFileLocator is not null &&
                     (_contextLink.StartsWith('/') || _contextLink.StartsWith("./", StringComparison.Ordinal) || _contextLink.StartsWith("../", StringComparison.Ordinal));
+            _contextBlockIndex = -1;
+            for (var bi = 0; bi < term.CommandBlockRanges.Count; bi++)
+            {
+                var range = term.CommandBlockRanges[bi];
+                if (ctxLogical >= range.StartRow && ctxLogical <= range.EndRow) { _contextBlockIndex = bi; break; }
+            }
+            if (_collapseBlockItem is not null) _collapseBlockItem.IsVisible = _contextBlockIndex >= 0;
+            if (_copyBlockCommandItem is not null) _copyBlockCommandItem.IsVisible = _contextBlockIndex >= 0 && BlockCommandProvider?.Invoke(_contextBlockIndex) is { Length: > 0 };
+            if (_copyBlockOutputItem is not null) _copyBlockOutputItem.IsVisible = _contextBlockIndex >= 0 && BlockOutputProvider?.Invoke(_contextBlockIndex) is { Length: > 0 };
             if (shiftHeld)
             {
                 ContextMenu?.Open(this);
@@ -1225,6 +1399,16 @@ public sealed class TerminalControl : Control
         if (shift && e.Key == Key.PageDown) { ScrollBy(Math.Max(1, term.Rows - 1)); e.Handled = true; return; }
 
         var modifiers = ToModifiers(e.KeyModifiers);
+        if (term.Win32InputMode)
+        {
+            var vk = Win32VirtualKey(e.Key);
+            if (vk != 0)
+            {
+                Send(TerminalInput.EncodeWin32Key(vk, 0, Win32Unicode(e.Key, shift), 1, (int)modifiers, 1));
+                e.Handled = true;
+                return;
+            }
+        }
         if (control && e.Key >= Key.A && e.Key <= Key.Z)
         {
             var letter = (char)('A' + (e.Key - Key.A));
@@ -1342,6 +1526,42 @@ public sealed class TerminalControl : Control
             _ => 0,
         };
         return code != 0;
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        var term = _terminal;
+        if (term is { Win32InputMode: true })
+        {
+            var vk = Win32VirtualKey(e.Key);
+            if (vk != 0)
+            {
+                Send(TerminalInput.EncodeWin32Key(vk, 0, 0, 0, (int)ToModifiers(e.KeyModifiers), 1));
+                e.Handled = true;
+                return;
+            }
+        }
+        base.OnKeyUp(e);
+    }
+
+    private static int Win32VirtualKey(Key key) => key switch
+    {
+        >= Key.A and <= Key.Z => 0x41 + (key - Key.A),
+        >= Key.D0 and <= Key.D9 => 0x30 + (key - Key.D0),
+        Key.Enter => 0x0D, Key.Tab => 0x09, Key.Escape => 0x1B, Key.Back => 0x08, Key.Delete => 0x2E,
+        Key.Left => 0x25, Key.Up => 0x26, Key.Right => 0x27, Key.Down => 0x28, Key.Home => 0x24, Key.End => 0x23,
+        Key.Space => 0x20, _ => 0,
+    };
+
+    private static int Win32Unicode(Key key, bool shift)
+    {
+        if (key is >= Key.A and <= Key.Z)
+        {
+            var ch = (char)('a' + (key - Key.A));
+            return shift ? char.ToUpperInvariant(ch) : ch;
+        }
+        if (key is >= Key.D0 and <= Key.D9) return '0' + (key - Key.D0);
+        return key == Key.Enter ? 13 : key == Key.Tab ? 9 : 0;
     }
 
     private static TerminalKey MapKey(Key key) => key switch

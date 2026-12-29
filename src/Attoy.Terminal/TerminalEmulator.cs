@@ -806,6 +806,11 @@ public sealed class TerminalEmulator
     {
         if (raw.Contains("9001", StringComparison.Ordinal))
             Win32InputMode = final == 'h';
+        if (final == 'J' && (raw == "2" || raw == "3" || raw == "?2" || raw == "?3"))
+        {
+            _imageState.Clear();
+            InlineImagesChanged?.Invoke();
+        }
         var p = ParseParams(raw, out var prefix);
         if (final == 'u' && prefix is '>' or '<' or '=' or '?')
         {
@@ -1227,7 +1232,7 @@ public sealed class TerminalEmulator
                 if (_openCommandBlockRow is { } startRow)
                 {
                     _commandBlockRanges.Add((Math.Clamp(startRow, 0, Math.Max(0, TotalLines - 1)), Math.Clamp(TotalLineIndex(), 0, Math.Max(0, TotalLines - 1))));
-                    if (_commandBlockRanges.Count > 1000) _commandBlockRanges.RemoveAt(0);
+                    if (_commandBlockRanges.Count > 100) _commandBlockRanges.RemoveAt(0);
                     _openCommandBlockRow = null;
                 }
                 int? exitCode = int.TryParse(argument, out var parsed) ? parsed : null;
