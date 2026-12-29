@@ -205,4 +205,19 @@ public static class TextFileCodec
         "UTF-32 BE" => [0x00, 0x00, 0xFE, 0xFF],
         _ => [],
     };
+    public static string? DetectUnsupportedKind(byte[] bytes)
+    {
+        if (bytes.Length >= 16 && bytes.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8))
+            return "SQLite 数据库";
+        if (bytes.Length >= 4 && bytes[0] == 'P' && bytes[1] == 'K' && bytes[2] == 3 && bytes[3] == 4)
+            return "ZIP/Office 压缩包";
+        if (bytes.Length >= 4 && bytes[0] == 0x7F && bytes[1] == 'E' && bytes[2] == 'L' && bytes[3] == 'F')
+            return "ELF 可执行文件";
+        if (bytes.Length >= 2 && ((bytes[0] == 0x1F && bytes[1] == 0x8B) || (bytes[0] == 'B' && bytes[1] == 'Z')))
+            return "压缩文件";
+        if (bytes.Length >= 4 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F')
+            return "PDF 文档";
+        return null;
+    }
+
 }

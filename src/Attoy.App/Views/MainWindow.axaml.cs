@@ -114,6 +114,8 @@ public partial class MainWindow : Window
 
     private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
 
+    private void OnToastPressed(object? sender, PointerPressedEventArgs e) => Vm?.FocusNotificationTarget();
+
     private void OnMenuNewTab(object? sender, RoutedEventArgs e) { if (Vm is { } vm) _ = vm.ShowNewTabPickerAsync(); }
     private void OnMenuNewLocal(object? sender, RoutedEventArgs e) => Vm?.NewLocalTerminalShortcut();
     private void OnMenuNewWindow(object? sender, RoutedEventArgs e) => Vm?.RequestNewWindow();

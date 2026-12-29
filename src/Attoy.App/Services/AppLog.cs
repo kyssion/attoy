@@ -15,6 +15,16 @@ public static partial class AppLog
     private static string? _logDirectory;
     private static string? _logFilePath;
     private static int _maxBytes = DefaultMaxBytes;
+    private static readonly List<string> RecentErrorList = [];
+    public static IReadOnlyList<string> RecentErrors { get { lock (Sync) return RecentErrorList.ToList(); } }
+    private static void RememberError(string category, string message)
+    {
+        lock (Sync)
+        {
+            RecentErrorList.Add($"{DateTimeOffset.Now:HH:mm:ss} [{category}] {Redact(message)}");
+            if (RecentErrorList.Count > 50) RecentErrorList.RemoveAt(0);
+        }
+    }
 
     public static string? LogDirectory => _logDirectory;
     public static string? LogFilePath => _logFilePath;
@@ -41,7 +51,11 @@ public static partial class AppLog
 
     public static void Info(string category, string message) => Write("INFO", category, message);
     public static void Warn(string category, string message) => Write("WARN", category, message);
-    public static void Error(string category, string message) => Write("ERROR", category, message);
+    public static void Error(string category, string message)
+    {
+        RememberError(category, message);
+        Write("ERROR", category, message);
+    }
 
     public static void RecordException(string category, Exception exception, string? context = null)
     {

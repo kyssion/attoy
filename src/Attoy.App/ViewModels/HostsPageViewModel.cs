@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using System.Collections.ObjectModel;
 using Attoy.Core.Hosts;
 using Attoy.Core.Proxies;
@@ -18,13 +19,18 @@ public sealed record HostSortOption(string Value, string Label);
 
 public sealed partial class HostListItem : ObservableObject
 {
-    public HostListItem(Host host) => Host = host;
+    public HostListItem(Host host, bool privacyMask = false)
+    {
+        Host = host;
+        PrivacyMask = privacyMask;
+    }
     public Host Host { get; }
+    public bool PrivacyMask { get; }
     [ObservableProperty] private bool _isSelected;
     public string Id => Host.Id;
-    public string Label => Host.Label;
-    public string AddressLine => Host.Port > 0 ? $"{Host.Address}:{Host.Port}" : Host.Address;
-    public string UserLine => string.IsNullOrEmpty(Host.User) ? Host.Protocol.ToString().ToUpperInvariant() : $"{Host.User} · {Host.Protocol.ToString().ToUpperInvariant()}";
+    public string Label => PrivacyMask ? PrivacyMasking.Mask(Host.Label) : Host.Label;
+    public string AddressLine => PrivacyMask ? "••••••" : Host.Port > 0 ? $"{Host.Address}:{Host.Port}" : Host.Address;
+    public string UserLine => PrivacyMask ? "•••" : string.IsNullOrEmpty(Host.User) ? Host.Protocol.ToString().ToUpperInvariant() : $"{Host.User} · {Host.Protocol.ToString().ToUpperInvariant()}";
     public string GroupLine => string.IsNullOrEmpty(Host.Group) ? "未分组" : Host.Group;
     public string TagsLine => Host.Tags.Count == 0 ? "" : "标签: " + string.Join(", ", Host.Tags);
     public bool HasTags => Host.Tags.Count > 0;
@@ -43,6 +49,13 @@ public sealed partial class HostsPageViewModel : PageViewModel
     private byte[]? _editingRevision;
     private bool _loadingEditor;
     private bool _loadingFilters;
+    public bool PrivacyMaskEnabled { get; private set; }
+    public void SetPrivacyMask(bool enabled)
+    {
+        if (PrivacyMaskEnabled == enabled) return;
+        PrivacyMaskEnabled = enabled;
+        Reload();
+    }
 
     public HostsPageViewModel(HostCatalog catalog, JumpRouteCatalog? routes = null, ProxyProfileCatalog? proxies = null, VaultStore? vault = null,
         HostImportService? imports = null, SshConfigSyncService? sshConfigSync = null)

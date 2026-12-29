@@ -61,6 +61,11 @@ public sealed partial class FileEditorViewModel : ObservableObject
     [ObservableProperty] private bool _wholeWord;
     [ObservableProperty] private bool _useRegex;
     [ObservableProperty] private bool _wordWrap;
+    [ObservableProperty] private string _languageId = "plain";
+    [ObservableProperty] private bool _syntaxHighlightEnabled = true;
+    [ObservableProperty] private bool _largeFileSyntaxDegraded;
+    [ObservableProperty] private bool _canRetrySave;
+    [ObservableProperty] private string _saveRecoveryHint = string.Empty;
     [ObservableProperty] private string _jumpLineText = string.Empty;
     [ObservableProperty] private int _caretIndex;
     [ObservableProperty] private int _selectionStart;
@@ -75,13 +80,17 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public bool IsMarkdown => Path.GetExtension(FileName).ToLowerInvariant() is ".md" or ".markdown";
     public bool IsJson => Path.GetExtension(FileName).ToLowerInvariant() is ".json" or ".jsonc";
     public bool IsXml => Path.GetExtension(FileName).ToLowerInvariant() is
-        ".xml" or ".xaml" or ".svg" or ".csproj" or ".props" or ".targets" or ".resx" or
+        ".xml" or ".xaml" or ".axaml" or ".svg" or ".csproj" or ".props" or ".targets" or ".resx" or
         ".plist" or ".xsl" or ".xslt" or ".xhtml" or ".rss" or ".atom";
+    public bool IsYaml => Path.GetExtension(FileName).ToLowerInvariant() is ".yaml" or ".yml";
+    public bool IsToml => Path.GetExtension(FileName).ToLowerInvariant() is ".toml";
+    public bool IsCss => Path.GetExtension(FileName).ToLowerInvariant() is ".css" or ".scss" or ".less";
+    public bool IsSql => Path.GetExtension(FileName).ToLowerInvariant() is ".sql";
     public bool IsBraceFormattable => Path.GetExtension(FileName).ToLowerInvariant() is
         ".cs" or ".c" or ".h" or ".cc" or ".cpp" or ".hpp" or ".java" or
         ".js" or ".jsx" or ".ts" or ".tsx" or ".go" or ".rs" or ".kt" or ".kts" or
         ".swift" or ".scala" or ".dart" or ".css" or ".scss" or ".less" or ".php" or ".m" or ".mm" or ".groovy";
-    public bool IsFormattable => IsJson || IsXml || IsBraceFormattable;
+    public bool IsFormattable => IsJson || IsXml || IsYaml || IsToml || IsCss || IsSql || IsBraceFormattable;
     public string IndentUnit => _indentUnit;
     public string IndentStyleLabel => _indentUnit == "\t" ? "Tab" : $"{_indentUnit.Length} 空格";
     partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(TabTitle));
@@ -99,6 +108,17 @@ public sealed partial class FileEditorViewModel : ObservableObject
         _ => "#",
     };
 
+    public IReadOnlyList<EditorLanguageOption> LanguageOptions => EditorLanguageCatalog.All;
+    public string LanguageLabel => EditorLanguageCatalog.Label(LanguageId);
+    public bool IsSyntaxHighlightActive => SyntaxHighlightEnabled && !LargeFileSyntaxDegraded;
+    public EditorLanguageOption SelectedLanguageOption
+    {
+        get => EditorLanguageCatalog.All.FirstOrDefault(option => option.Id == LanguageId) ?? EditorLanguageCatalog.All[0];
+        set
+        {
+            if (value is not null && value.Id != LanguageId) LanguageId = value.Id;
+        }
+    }
     public event Action? CloseRequested;
     public event Action<int, int>? SelectRequested;
     public event Action<int>? CaretRequested;
@@ -108,6 +128,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     {
         IsDirty = !IsReadOnly && !string.Equals(value, _savedText, StringComparison.Ordinal);
         OnPropertyChanged(nameof(LineCountText));
+        UpdateSyntaxDegradation(value);
         if (HasFolds)
         {
             _foldedRanges.Clear();
@@ -117,6 +138,25 @@ public sealed partial class FileEditorViewModel : ObservableObject
         UpdateCaretStatus();
         _findCursor = 0;
     }
+
+    partial void OnLanguageIdChanged(string value)
+    {
+        OnPropertyChanged(nameof(LanguageLabel));
+        OnPropertyChanged(nameof(SelectedLanguageOption));
+        OnPropertyChanged(nameof(IsSyntaxHighlightActive));
+    }
+
+    partial void OnSyntaxHighlightEnabledChanged(bool value) => OnPropertyChanged(nameof(IsSyntaxHighlightActive));
+
+    private void UpdateSyntaxDegradation(string value)
+    {
+        var degraded = value.Length > 500_000 || value.Count(ch => ch == '\n') > 20_000;
+        if (degraded == LargeFileSyntaxDegraded) return;
+        LargeFileSyntaxDegraded = degraded;
+        OnPropertyChanged(nameof(IsSyntaxHighlightActive));
+    }
+
+    partial void OnLargeFileSyntaxDegradedChanged(bool value) => OnPropertyChanged(nameof(IsSyntaxHighlightActive));
 
     partial void OnDisplayTextChanged(string value)
     {
@@ -181,6 +221,22 @@ public sealed partial class FileEditorViewModel : ObservableObject
         return hasTrailingNewLine ? result + newLine : result;
     }
 
+    public bool ToggleFoldAtLine(int lineNumber)
+    {
+        var ranges = EditorTextOperations.FindExtendedFoldRanges(Text);
+        var range = ranges.FirstOrDefault(r => r.StartLine == lineNumber);
+        if (range is null) return false;
+        var existing = _foldedRanges.FindIndex(r => r.StartLine == range.StartLine && r.EndLine == range.EndLine);
+        if (existing >= 0) _foldedRanges.RemoveAt(existing);
+        else
+        {
+            _foldedRanges.RemoveAll(r => r.StartLine >= range.StartLine && r.EndLine <= range.EndLine);
+            _foldedRanges.Add(range);
+        }
+        ApplyFoldDisplay();
+        return true;
+    }
+
     [RelayCommand]
     private void ToggleFold()
     {
@@ -191,7 +247,8 @@ public sealed partial class FileEditorViewModel : ObservableObject
             StatusMessage = "已展开全部折叠区域。";
             return;
         }
-        var ranges = EditorTextOperations.FindFoldRanges(Text);
+        var ranges = EditorTextOperations.FindExtendedFoldRanges(Text);
+        if (IsYaml || IsToml) ranges = ranges.Concat(EditorTextOperations.FindIndentFoldRanges(Text, 2)).Distinct().OrderBy(r => r.StartLine).ThenBy(r => r.EndLine).ToList();
         if (ranges.Count == 0)
         {
             StatusMessage = "当前文档没有可折叠的代码块。";
@@ -216,7 +273,8 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private void FoldAll()
     {
         ErrorMessage = string.Empty;
-        var ranges = EditorTextOperations.FindFoldRanges(Text);
+        var ranges = EditorTextOperations.FindExtendedFoldRanges(Text);
+        if (IsYaml || IsToml) ranges = ranges.Concat(EditorTextOperations.FindIndentFoldRanges(Text, 2)).Distinct().OrderBy(r => r.StartLine).ThenBy(r => r.EndLine).ToList();
         if (ranges.Count == 0)
         {
             StatusMessage = "当前文档没有可折叠的代码块。";
@@ -364,13 +422,17 @@ public sealed partial class FileEditorViewModel : ObservableObject
                 if (_detected.IsBinary)
                 {
                     IsReadOnly = true;
+                    var unsupported = TextFileCodec.DetectUnsupportedKind(bytes);
                     Text = string.Empty;
                     _savedText = string.Empty;
                     IsDirty = false;
-                    StatusMessage = "二进制文件仅支持只读/下载，不提供文本编辑。";
+                    StatusMessage = unsupported is not null
+                        ? $"检测到 {unsupported}，不支持文本编辑（仅支持只读/下载）。"
+                        : "二进制文件仅支持只读/下载，不提供文本编辑。";
                     ErrorMessage = string.Empty;
                     return;
                 }
+                LanguageId = EditorLanguageCatalog.Detect(FileName);
                 var decoded = TextFileCodec.DecodeText(bytes, _detected);
                 _savedText = decoded;
                 _indentUnit = EditorTextOperations.DetectIndentUnit(decoded);
@@ -446,7 +508,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
                     try { preservedMode = File.GetUnixFileMode(uploadTarget); } catch (Exception) { }
                 }
             }
-            await _backend.UploadAsync(temp, uploadTarget, null);
+            await _backend.UploadAtomicAsync(temp, uploadTarget, null);
             if (preservedMode is { } mode && !_backend.IsRemote && !OperatingSystem.IsWindows())
             {
                 try { File.SetUnixFileMode(uploadTarget, mode); } catch (Exception) { }
@@ -456,6 +518,8 @@ public sealed partial class FileEditorViewModel : ObservableObject
             _savedText = Text;
             IsDirty = false;
             HasConflict = false;
+            CanRetrySave = false;
+            SaveRecoveryHint = string.Empty;
             StatusMessage = $"已保存 {bytes.Length} 字节（{EncodingName}，{NewLineLabel}）。";
         }
         catch (EncoderFallbackException ex)
@@ -465,8 +529,40 @@ public sealed partial class FileEditorViewModel : ObservableObject
         catch (Exception ex)
         {
             ErrorMessage = "保存失败：" + ex.Message;
+            if (_backend.IsRemote)
+            {
+                CanRetrySave = true;
+                SaveRecoveryHint = "远程连接可能已断开：草稿仍保留在编辑器中，可重新连接后点击「重试保存」，或使用「另存为」。";
+            }
         }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
+    }
+
+    [RelayCommand]
+    public async Task RetrySaveAsync()
+    {
+        CanRetrySave = false;
+        await SaveCoreAsync(force: false);
+    }
+
+    public sealed record ReplaceAllPreview(int Count, string Preview);
+    public ReplaceAllPreview BuildReplaceAllPreview()
+    {
+        var matches = FindAllMatches();
+        if (HasError || matches.Count == 0) return new ReplaceAllPreview(0, string.Empty);
+        var preview = new StringBuilder();
+        var last = 0;
+        var shown = 0;
+        foreach (var match in matches)
+        {
+            preview.Append(Text, last, match.Index - last);
+            preview.Append(ReplaceText ?? string.Empty);
+            last = match.Index + match.Length;
+            if (shown++ < 200) break;
+        }
+        preview.Append(Text, last, Text.Length - last);
+        var text = preview.ToString();
+        return new ReplaceAllPreview(matches.Count, text.Length > 4000 ? text[..4000] + "…" : text);
     }
 
     public IReadOnlyList<EditorMatch> FindAllMatches()
@@ -719,6 +815,11 @@ public sealed partial class FileEditorViewModel : ObservableObject
             FormatXmlCore();
             return;
         }
+        if (IsYaml || IsToml || IsCss || IsSql)
+        {
+            FormatStructuredCore();
+            return;
+        }
         if (!IsBraceFormattable)
         {
             ErrorMessage = "当前文件类型不支持格式化。";
@@ -739,6 +840,28 @@ public sealed partial class FileEditorViewModel : ObservableObject
         Text = formatted;
         _findCursor = 0;
         StatusMessage = "已按花括号层级格式化缩进。";
+    }
+
+    private void FormatStructuredCore()
+    {
+        if (IsReadOnly)
+        {
+            ErrorMessage = "当前文件为只读，无法格式化。";
+            return;
+        }
+        bool ok;
+        string formatted, error;
+        string label;
+        if (IsYaml) { ok = EditorTextOperations.TryFormatYaml(Text, out formatted, out error); label = "YAML"; }
+        else if (IsToml) { ok = EditorTextOperations.TryFormatToml(Text, out formatted, out error); label = "TOML"; }
+        else if (IsCss) { ok = EditorTextOperations.TryFormatCss(Text, out formatted, out error); label = "CSS"; }
+        else { ok = EditorTextOperations.TryFormatSql(Text, out formatted, out error); label = "SQL"; }
+        if (!ok) { ErrorMessage = error; return; }
+        ErrorMessage = string.Empty;
+        if (string.Equals(formatted, Text, StringComparison.Ordinal)) { StatusMessage = $"{label} 格式已规范。"; return; }
+        Text = formatted;
+        _findCursor = 0;
+        StatusMessage = $"已格式化 {label}。";
     }
 
     private void FormatJsonCore()

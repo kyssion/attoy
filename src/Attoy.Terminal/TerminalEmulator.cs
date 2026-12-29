@@ -87,6 +87,10 @@ public sealed class TerminalEmulator
         IgnoreString,
         IgnoreStringEscape,
         CharsetIgnore,
+        Apc,
+        ApcEscape,
+        Dcs,
+        DcsEscape,
     }
 
     private readonly Decoder _decoder = new UTF8Encoding(false, false).GetDecoder();
@@ -110,6 +114,8 @@ public sealed class TerminalEmulator
     private ParseState _state = ParseState.Ground;
     private readonly StringBuilder _params = new();
     private readonly StringBuilder _oscText = new();
+    private readonly StringBuilder _stringText = new();
+    private readonly TerminalImageState _imageState = new();
     private Rune _lastPrinted = new(' ');
     private string? _currentLink;
 
@@ -125,6 +131,15 @@ public sealed class TerminalEmulator
         _scrollBottom = rows - 1;
         _style = TerminalStyle.Default;
     }
+
+    public TerminalImageState ImageState => _imageState;
+    public IReadOnlyList<TerminalInlineImage> InlineImages => _imageState.Images;
+    public event Action? InlineImagesChanged;
+    public bool Win32InputMode { get; private set; }
+    public IReadOnlyList<(int StartRow, int EndRow)> CommandBlockRanges => _commandBlockRanges;
+    private readonly List<(int StartRow, int EndRow)> _commandBlockRanges = [];
+    private readonly HashSet<int> _collapsedBlocks = [];
+    private int? _openCommandBlockRow;
 
     public int Columns => _active.Columns;
     public int Rows => _active.Rows;
@@ -444,6 +459,32 @@ public sealed class TerminalEmulator
                     _state = ParseState.Ground;
                 }
                 break;
+            case ParseState.Apc:
+                if (rune.Value == 0x07 || rune.Value == 0x9c)
+                {
+                    DispatchApc();
+                    _state = ParseState.Ground;
+                }
+                else if (rune.Value == 0x1b) _state = ParseState.ApcEscape;
+                else _stringText.Append(rune.ToString());
+                break;
+            case ParseState.ApcEscape:
+                if (rune.Value == '\\') DispatchApc();
+                _state = ParseState.Ground;
+                break;
+            case ParseState.Dcs:
+                if (rune.Value == 0x07 || rune.Value == 0x9c)
+                {
+                    DispatchDcs();
+                    _state = ParseState.Ground;
+                }
+                else if (rune.Value == 0x1b) _state = ParseState.DcsEscape;
+                else _stringText.Append(rune.ToString());
+                break;
+            case ParseState.DcsEscape:
+                if (rune.Value == '\\') DispatchDcs();
+                _state = ParseState.Ground;
+                break;
             case ParseState.IgnoreString:
                 if (rune.Value == 0x1b) _state = ParseState.IgnoreStringEscape;
                 break;
@@ -669,9 +710,15 @@ public sealed class TerminalEmulator
                 Reset();
                 break;
             case 'P':
+                _stringText.Clear();
+                _state = ParseState.Dcs;
+                break;
+            case '_':
+                _stringText.Clear();
+                _state = ParseState.Apc;
+                break;
             case 'X':
             case '^':
-            case '_':
                 _state = ParseState.IgnoreString;
                 break;
             case '(':
@@ -757,6 +804,8 @@ public sealed class TerminalEmulator
 
     private void DispatchCsi(char final, string raw)
     {
+        if (raw.Contains("9001", StringComparison.Ordinal))
+            Win32InputMode = final == 'h';
         var p = ParseParams(raw, out var prefix);
         if (final == 'u' && prefix is '>' or '<' or '=' or '?')
         {
@@ -1115,7 +1164,43 @@ public sealed class TerminalEmulator
             case "133":
                 HandleOsc133(body);
                 break;
+            case "1337":
+                if (_imageState.FeedOsc1337(body, Math.Max(0, TotalLineIndex()), _col))
+                    InlineImagesChanged?.Invoke();
+                break;
         }
+    }
+
+    private int TotalLineIndex() => _onAlt ? _row : _scrollback.Count + _row;
+
+    private void DispatchApc()
+    {
+        var body = _stringText.ToString();
+        _stringText.Clear();
+        if (_imageState.FeedApc(body, TotalLineIndex(), _col))
+            InlineImagesChanged?.Invoke();
+    }
+
+    private void DispatchDcs()
+    {
+        var body = _stringText.ToString();
+        _stringText.Clear();
+        if (body.Contains('q') && _imageState.FeedSixel(body, TotalLineIndex(), _col))
+            InlineImagesChanged?.Invoke();
+    }
+
+    public void CollapseCommandBlock(int index, bool collapsed = true)
+    {
+        if (index < 0 || index >= _commandBlockRanges.Count) return;
+        if (collapsed) _collapsedBlocks.Add(index); else _collapsedBlocks.Remove(index);
+    }
+
+    public bool IsCommandBlockCollapsed(int index) => _collapsedBlocks.Contains(index);
+
+    public void ClearInlineImages()
+    {
+        _imageState.Clear();
+        InlineImagesChanged?.Invoke();
     }
 
     private void HandleOsc133(string body)
@@ -1134,10 +1219,17 @@ public sealed class TerminalEmulator
                 break;
             case "C":
                 AtShellPrompt = false;
+                _openCommandBlockRow = TotalLineIndex();
                 CommandStarted?.Invoke();
                 break;
             case "D":
                 AtShellPrompt = false;
+                if (_openCommandBlockRow is { } startRow)
+                {
+                    _commandBlockRanges.Add((Math.Clamp(startRow, 0, Math.Max(0, TotalLines - 1)), Math.Clamp(TotalLineIndex(), 0, Math.Max(0, TotalLines - 1))));
+                    if (_commandBlockRanges.Count > 1000) _commandBlockRanges.RemoveAt(0);
+                    _openCommandBlockRow = null;
+                }
                 int? exitCode = int.TryParse(argument, out var parsed) ? parsed : null;
                 CommandFinished?.Invoke(exitCode);
                 break;
@@ -1185,6 +1277,11 @@ public sealed class TerminalEmulator
         _style = TerminalStyle.Default;
         _pendingWrap = false;
         CursorVisible = true;
+        _imageState.Clear();
+        _commandBlockRanges.Clear();
+        _collapsedBlocks.Clear();
+        _openCommandBlockRow = null;
+        InlineImagesChanged?.Invoke();
         AutoWrap = true;
         InsertMode = false;
         BracketedPaste = false;

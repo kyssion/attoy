@@ -82,6 +82,8 @@ public sealed record Host
     public bool AllowMcpConnect { get; init; }
     public bool MoshEnabled { get; init; }
     public bool AutoReconnect { get; init; }
+    /// <summary>Optional per-host override for automatic link detection (null = follow global setting).</summary>
+    public bool? AutoLinksOverride { get; init; }
     /// <summary>File transfer protocol preference: Auto tries SFTP then falls back to SCP.</summary>
     public HostFileProtocol FileProtocol { get; init; } = HostFileProtocol.Auto;
 }

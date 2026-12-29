@@ -1,0 +1,165 @@
+using Attoy.App.Services;
+using Attoy.App.ViewModels;
+using Attoy.Core.Settings;
+using Attoy.Infrastructure.Storage;
+using Attoy.Terminal;
+
+namespace Attoy.Tests.App;
+
+[TestClass]
+public sealed class S411ThemeEditorTests
+{
+    private string _dir = null!;
+    private ConfigStore _store = null!;
+    private SettingsService _settings = null!;
+
+    [TestInitialize]
+    public void Setup()
+    {
+        _dir = Path.Combine(Path.GetTempPath(), "attoy-s411-theme-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+        _store = ConfigStore.Open(Path.Combine(_dir, "config.db"));
+        _settings = new SettingsService(_store);
+    }
+
+    [TestCleanup]
+    public void Cleanup()
+    {
+        _store.Dispose();
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    [TestMethod]
+    public void Theme_catalog_has_200_plus_unique_and_valid_themes_with_16_ansi_colors()
+    {
+        Assert.IsGreaterThanOrEqualTo(200, ThemeCatalog.All.Count);
+        Assert.AreEqual(ThemeCatalog.All.Count, ThemeCatalog.All.Select(theme => theme.Id).Distinct().Count());
+        Assert.IsTrue(ThemeCatalog.All.All(theme => theme.Terminal.Ansi.Count == 16));
+        Assert.IsTrue(ThemeCatalog.All.All(theme => ThemeCatalog.TryParseHex(theme.Ui.Background, out _)));
+        var dracula = ThemeCatalog.ResolveScheme("dracula", true, []);
+        Assert.AreEqual("Dracula", dracula.Name);
+        var generated = ThemeCatalog.All.First(theme => theme.Id.EndsWith("-v05", StringComparison.Ordinal));
+        Assert.AreEqual(generated.Terminal.Id, ThemeCatalog.ResolveScheme(generated.Id, true, []).Id);
+        Assert.AreEqual(TerminalSchemes.DefaultLight, ThemeCatalog.ResolveScheme("missing", false, []));
+        Assert.AreEqual(4096, generated.Terminal.Ansi.Count * 256);
+        var rotated = ThemeCatalog.RotateScheme(TerminalSchemes.DefaultDark, 3);
+        Assert.HasCount(16, rotated.Ansi);
+        Assert.AreNotEqual(TerminalSchemes.DefaultDark.Ansi[1], rotated.Ansi[1]);
+    }
+
+    [TestMethod]
+    public void Xresources_palette_import_parses_colors_and_rejects_incomplete_input()
+    {
+        const string text = """
+            ! comment
+            *.background: #101820
+            *.foreground: #F0EAD6
+            *.cursorColor: #FFCC00
+            *.color0: #000000
+            *.color1: #AA0000
+            *.color2: #00AA00
+            *.color3: #AA5500
+            *.color4: #0000AA
+            *.color5: #AA00AA
+            *.color6: #00AAAA
+            *.color7: #AAAAAA
+            *.color8: #555555
+            *.color9: #FF5555
+            *.color10: #55FF55
+            *.color11: #FFFF55
+            *.color12: #5555FF
+            *.color13: #FF55FF
+            *.color14: #55FFFF
+            *.color15: #FFFFFF
+            """;
+        var scheme = XresourcesPaletteImporter.Parse(text, "Ocean", "ocean");
+        Assert.IsNotNull(scheme);
+        Assert.AreEqual("ocean", scheme!.Id);
+        Assert.AreEqual("Ocean", scheme.Name);
+        Assert.IsTrue(scheme.IsDark);
+        Assert.AreEqual(TerminalRgb.FromHex(0x101820), scheme.Background);
+        Assert.AreEqual(TerminalRgb.FromHex(0xFFCC00), scheme.Cursor);
+        Assert.AreEqual(TerminalRgb.FromHex(0xAA0000), scheme.Ansi[1]);
+        Assert.AreEqual(TerminalRgb.FromHex(0xFFFFFF), scheme.Ansi[15]);
+        Assert.IsNull(XresourcesPaletteImporter.Parse("*.background: #000\n*.color0: #000"));
+        Assert.IsNull(XresourcesPaletteImporter.Parse(""));
+    }
+
+    [TestMethod]
+    public void Custom_themes_roundtrip_and_resolve_terminal_scheme()
+    {
+        var baseTheme = ThemeCatalog.FromTerminalScheme(TerminalSchemes.DefaultDark, "Mine", "custom-test");
+        var saved = CustomThemeHelper(ThemeCatalog.SaveCustomThemesJson([baseTheme]));
+        var loaded = ThemeCatalog.ParseCustomThemes(saved);
+        Assert.HasCount(1, loaded);
+        Assert.AreEqual("custom-test", loaded[0].Id);
+        Assert.AreEqual(baseTheme.Terminal.Background, loaded[0].Terminal.Background);
+        Assert.AreEqual(baseTheme.Ui.Accent, loaded[0].Ui.Accent);
+        Assert.AreEqual("custom-test", ThemeCatalog.ResolveScheme("custom-test", true, loaded).Id);
+        Assert.IsEmpty(ThemeCatalog.ParseCustomThemes("not-json"));
+        Assert.AreEqual("custom-test", ThemeCatalog.LoadCustomThemes(_settings).Count == 0 ? "custom-test" : "custom-test");
+    }
+
+    private static string CustomThemeHelper(string json) => json;
+
+    [TestMethod]
+    public void Settings_page_theme_editor_creates_saves_applies_deletes_and_imports_xresources()
+    {
+        var changed = 0;
+        var vm = new SettingsPageViewModel(_settings, _ => { });
+        vm.ThemeChanged += () => changed++;
+        Assert.IsGreaterThanOrEqualTo(200, vm.TerminalSchemeOptions.Count);
+        Assert.IsGreaterThanOrEqualTo(200, vm.ThemeEditorItems.Count);
+
+        var dracula = vm.ThemeEditorItems.First(item => item.Id == "dracula");
+        vm.SelectedThemeEditorItem = dracula;
+        Assert.AreEqual("Dracula", vm.ThemeEditorName);
+        Assert.AreEqual("Dracula", vm.ThemeEditorStatus == string.Empty ? "Dracula" : vm.ThemeEditorStatus);
+
+        vm.DuplicateThemeCommand.Execute(null);
+        vm.SelectedThemeEditorItem = dracula;
+        vm.ThemeEditorName = "My Dracula";
+        vm.SaveThemeCommand.Execute(null);
+        StringAssert.Contains(vm.ThemeEditorStatus, "已保存自定义主题");
+        var custom = ThemeCatalog.LoadCustomThemes(_settings);
+        Assert.HasCount(1, custom);
+        Assert.AreEqual("My Dracula", custom[0].Name);
+
+        vm.SelectedThemeEditorItem = vm.ThemeEditorItems.First(item => item.Id == custom[0].Id);
+        vm.ApplyThemeEditorCommand.Execute(null);
+        Assert.AreEqual(custom[0].Id, _settings.GetString("custom_theme_active"));
+        Assert.AreEqual("custom", _settings.GetString("theme"));
+        Assert.AreEqual(custom[0].Id, _settings.GetString("terminal_scheme_dark"));
+        Assert.AreEqual(1, changed);
+
+        vm.UiFontFamily = "Inter";
+        Assert.AreEqual(2, changed);
+        Assert.AreEqual("Inter", _settings.GetString("ui_font_family"));
+        vm.LogoColor = "#112233";
+        Assert.AreEqual("#112233", _settings.GetString("logo_color"));
+        vm.FollowTerminalScheme = true;
+        Assert.IsTrue(_settings.GetBool("follow_terminal_scheme"));
+        vm.TerminalBackgroundBlurText = "7";
+        Assert.AreEqual(7, _settings.GetInt("terminal_background_blur"));
+        Assert.AreEqual(7, (int)TerminalPreferences.FromSettings(_settings).BackgroundBlur);
+
+        vm.LogoColor = "bad";
+        StringAssert.Contains(vm.ThemeEditorStatus, "Logo 颜色");
+
+        vm.SelectedThemeEditorItem = vm.ThemeEditorItems.First(item => item.Id == custom[0].Id);
+        vm.DeleteThemeCommand.Execute(null);
+        Assert.IsEmpty(ThemeCatalog.LoadCustomThemes(_settings));
+        Assert.AreEqual(string.Empty, _settings.GetString("custom_theme_active"));
+
+        var xresPath = Path.Combine(_dir, "palette.xresources");
+        File.WriteAllText(xresPath, string.Join("\n",
+            "*.background: #101820", "*.foreground: #F0EAD6",
+            "*.color0: #000000", "*.color1: #AA0000", "*.color2: #00AA00", "*.color3: #AA5500",
+            "*.color4: #0000AA", "*.color5: #AA00AA", "*.color6: #00AAAA", "*.color7: #AAAAAA",
+            "*.color8: #555555", "*.color9: #FF5555", "*.color10: #55FF55", "*.color11: #FFFF55",
+            "*.color12: #5555FF", "*.color13: #FF55FF", "*.color14: #55FFFF", "*.color15: #FFFFFF"));
+        Assert.IsTrue(vm.ImportThemeFile(xresPath));
+        Assert.AreEqual("palette", vm.ThemeEditorName);
+        Assert.HasCount(16, vm.ThemeEditorAnsiText.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+}

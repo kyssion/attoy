@@ -57,6 +57,8 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     private readonly AiConversationStore? _conversationStore;
     private readonly Func<IReadOnlyList<AiMentionTarget>>? _mentionTargets;
     private readonly Func<string, string?>? _mentionContext;
+    private readonly AiNoteContextProviderNoteStore? _noteStore;
+    private readonly List<string> _inbox = [];
     private readonly TimeSpan _requestTimeout;
     private readonly List<AiChatMessage> _history = [];
     private readonly List<AiChatMessage> _agentHistory = [];
@@ -78,7 +80,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         AiConversationStore? conversations = null,
         AiCliAgentRunner? cliAgentRunner = null,
         Func<IReadOnlyList<AiMentionTarget>>? mentionTargets = null,
-        Func<string, string?>? mentionContext = null)
+        Func<string, string?>? mentionContext = null, Attoy.Core.Records.IRecordStore? recordStore = null)
     {
         _providers = providers;
         _vault = vault;
@@ -90,6 +92,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         _conversationStore = conversations;
         _mentionTargets = mentionTargets;
         _mentionContext = mentionContext;
+        _noteStore = recordStore is null ? null : new AiNoteContextProviderNoteStore(recordStore);
         _requestTimeout = requestTimeout is { } timeout && timeout > TimeSpan.Zero ? timeout : TimeSpan.FromMinutes(30);
         if (_settings is not null)
         {
@@ -100,6 +103,76 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         ReloadProviders();
         ReloadConversations();
         RefreshMentionHint();
+    }
+
+    private sealed class AiNoteContextProviderNoteStore(Attoy.Core.Records.IRecordStore store)
+    {
+        public Attoy.Core.Records.IRecordStore Store { get; } = store;
+    }
+
+    public int MaxMentionCount
+    {
+        get
+        {
+            try { return Math.Clamp(_settings?.GetInt("ai_max_hosts") ?? 7, 1, 64); }
+            catch (Exception) { return 7; }
+        }
+    }
+
+    public ObservableCollection<string> Inbox { get; } = [];
+    public int InboxCount => Inbox.Count;
+    public bool HasInbox => Inbox.Count > 0;
+    public string RunState { get; private set; } = "空闲";
+    public event Action<string>? RunStateChanged;
+
+    private void SetRunState(string state)
+    {
+        if (RunState == state) return;
+        RunState = state;
+        RunStateChanged?.Invoke(state);
+    }
+
+    public bool QueueMessage(string? text)
+    {
+        var message = (text ?? string.Empty).Trim();
+        if (message.Length == 0 || message.Length > 4000) { StatusMessage = "输入队列消息不能为空且不能超过 4000 字符。"; return false; }
+        if (Inbox.Count >= 16) { StatusMessage = "输入队列最多 16 条消息。"; return false; }
+        Inbox.Add(message);
+        OnPropertyChanged(nameof(InboxCount));
+        OnPropertyChanged(nameof(HasInbox));
+        StatusMessage = "已加入输入队列。";
+        return true;
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void Interject()
+    {
+        if (QueueMessage(InputText))
+        {
+            InputText = string.Empty;
+            if (!IsBusy && Inbox.Count > 0) _ = FlushInboxAsync();
+        }
+    }
+
+    private async Task FlushInboxAsync()
+    {
+        while (!IsBusy && Inbox.Count > 0)
+        {
+            var next = Inbox[0];
+            Inbox.RemoveAt(0);
+            OnPropertyChanged(nameof(InboxCount));
+            OnPropertyChanged(nameof(HasInbox));
+            InputText = next;
+            await SendAsync();
+        }
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void RevokeSessionApprovals()
+    {
+        _agentRunner?.Gate.ResetSessionAllowances();
+        _cliAgentRunner?.Gate.ResetSessionAllowances();
+        StatusMessage = "已撤销当前会话的工具审批。";
     }
 
     public ObservableCollection<AiProviderItem> Providers { get; } = [];
@@ -215,7 +288,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     public void RefreshMentionHint()
     {
         _currentMentionTargets = _mentionTargets?.Invoke() ?? [];
-        MentionHint = AiMentionParser.FormatHint(_currentMentionTargets);
+        MentionHint = AiMentionParser.FormatHint(_currentMentionTargets, MaxMentionCount);
     }
 
     public bool AddAttachment(string path)
@@ -314,6 +387,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var attachments = TakeAttachments();
         var attachmentsLabel = FormatAttachmentsLabel(attachments);
         IsBusy = true;
+        SetRunState("运行中");
         StatusMessage = "正在请求 AI…";
         InputText = string.Empty;
         Messages.Add(new AiChatMessageView("user", input, true, attachmentsLabel));
@@ -348,8 +422,10 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         {
             if (ReferenceEquals(_requestCts, linked)) _requestCts = null;
             IsBusy = false;
+            SetRunState("空闲");
             OnPropertyChanged(nameof(HasMessages));
             SaveCurrentConversation();
+            if (Inbox.Count > 0) _ = FlushInboxAsync();
         }
     }
 
@@ -369,6 +445,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var attachments = TakeAttachments();
         var attachmentsLabel = FormatAttachmentsLabel(attachments);
         IsBusy = true;
+        SetRunState("运行中");
         StatusMessage = "Agent 正在处理…";
         InputText = string.Empty;
         Messages.Add(new AiChatMessageView("user", input, true, attachmentsLabel));
@@ -410,8 +487,10 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         {
             if (ReferenceEquals(_requestCts, linked)) _requestCts = null;
             IsBusy = false;
+            SetRunState("空闲");
             OnPropertyChanged(nameof(HasMessages));
             SaveCurrentConversation();
+            if (Inbox.Count > 0) _ = FlushInboxAsync();
         }
     }
 
@@ -438,6 +517,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         system.Append("You are in Ask mode: you can see the current terminal screen but cannot execute commands or modify files.");
         AppendCustomInstructions(system);
         AppendTerminalContexts(system, currentInput);
+        AppendNoteContexts(system, currentInput);
         list.Add(new AiChatMessage("system", system.ToString()));
         foreach (var message in _history.TakeLast(20))
             list.Add(SanitizeMessage(message));
@@ -456,10 +536,18 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         AppendCustomInstructions(system);
         var lastUserInput = _agentHistory.LastOrDefault(message => message.Role == "user")?.Content ?? string.Empty;
         AppendTerminalContexts(system, lastUserInput);
+        AppendNoteContexts(system, lastUserInput);
         list.Add(new AiChatMessage("system", system.ToString()));
         foreach (var message in _agentHistory.TakeLast(40))
             list.Add(SanitizeMessage(message));
         return list;
+    }
+
+    private void AppendNoteContexts(StringBuilder system, string? userInput)
+    {
+        if (_noteStore is null) return;
+        var context = AiNoteContextProvider.BuildContext(_noteStore.Store, userInput, 8);
+        if (!string.IsNullOrWhiteSpace(context)) system.Append(context);
     }
 
     private void AppendCustomInstructions(StringBuilder system)
@@ -478,7 +566,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
 
     private void AppendTerminalContexts(StringBuilder system, string? userInput)
     {
-        var mentions = AiMentionParser.FindMentions(userInput, _currentMentionTargets);
+        var mentions = AiMentionParser.FindMentions(userInput, _currentMentionTargets, MaxMentionCount);
         var currentBudget = mentions.Count == 0 ? AiContextSanitizer.DefaultContextChars : 4000;
         var context = AiContextSanitizer.BuildTerminalContext(_terminalContext?.Invoke(), currentBudget);
         if (!string.IsNullOrWhiteSpace(context))

@@ -8,6 +8,8 @@
 | [architecture.md](architecture.md) | 工程结构、模块职责与跨模块设计 |
 | [features.md](features.md) | 当前已实现功能与未实现边界 |
 | [testing.md](testing.md) | 构建与测试命令、e2esshd 夹具、性能回归 |
+| [security.md](security.md) | 安全威胁模型、凭据/AI/MCP/同步边界与审批测试矩阵 |
+| [sbom.md](sbom.md) | 依赖与许可/SBOM 清单 |
 | [packaging.md](packaging.md) | 三平台打包、CI/发布、签名/公证、更新检查、URL Scheme |
 | [roadmap.md](roadmap.md) | 现状分析、Motty 0.5.5 差距矩阵与分阶段可执行路线图（S4–S8） |
 | [adr/README.md](adr/README.md) | 已实现契约：`.attoybak`、同步范围、MCP 访问模型 |

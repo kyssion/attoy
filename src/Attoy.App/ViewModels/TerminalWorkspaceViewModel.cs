@@ -36,8 +36,18 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     private TerminalSessionViewModel? _monitorSession;
     private bool _filePanelInitialized;
     private AppLaunchOptions? _pendingLaunch;
+    [ObservableProperty] private bool _aggregateVerticalTabs = true;
+    [ObservableProperty] private bool _autoCollapseVerticalTabs;
+    [ObservableProperty] private bool _isVerticalTabStripCollapsed;
+    [ObservableProperty] private bool _showLatency;
+    [ObservableProperty] private bool _isToolbarEditorOpen;
+    [ObservableProperty] private ToolbarItemState? _selectedToolbarItem;
+    [ObservableProperty] private string _selectedToolbarZone = "top-right";
 
     public FilePanelViewModel FilePanel { get; }
+    public ToolbarDockController Toolbar { get; }
+    public IReadOnlyList<string> ToolbarZones => ToolbarDockController.Zones;
+    public SidePanelController SidePanels { get; }
     public RemoteStatsViewModel MonitorPanel { get; } = new();
     [ObservableProperty] private bool _isMonitorPanelOpen;
     [ObservableProperty] private double _monitorPanelWidth = 320;
@@ -59,6 +69,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     {
         OnPropertyChanged(nameof(IsVerticalTabStrip));
         OnPropertyChanged(nameof(IsHorizontalTabStrip));
+        RefreshTabGrouping();
     }
     public bool HasBroadcastTargets => _broadcastTargets.Count > 0;
     public IReadOnlyList<TerminalSessionViewModel> AllSessions =>
@@ -142,11 +153,24 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         TabStripOrientation = string.Equals(orientation, "vertical", StringComparison.OrdinalIgnoreCase) ? "Vertical" : "Horizontal";
     }
 
-    public TerminalWorkspaceViewModel(AppLaunchOptions? launch = null, FileBookmarkStore? bookmarkStore = null, TransferHistoryStore? transferHistory = null)
+    public TerminalWorkspaceViewModel(AppLaunchOptions? launch = null, FileBookmarkStore? bookmarkStore = null,
+        TransferHistoryStore? transferHistory = null, Attoy.Core.Settings.SettingsService? settings = null)
     {
         _pendingLaunch = launch;
         FilePanel = new FilePanelViewModel(bookmarkStore: bookmarkStore, historyStore: transferHistory);
+        Toolbar = new ToolbarDockController(settings);
+        Toolbar.Changed += OnToolbarChanged;
+        SidePanels = new SidePanelController(settings);
         Tabs.CollectionChanged += OnTabsChanged;
+        try
+        {
+            if (settings is not null)
+            {
+                AggregateVerticalTabs = settings.GetBool("vertical_tabs_aggregate");
+                AutoCollapseVerticalTabs = settings.GetBool("vertical_tabs_auto_collapse");
+            }
+        }
+        catch (Exception) { }
     }
 
     public override string Title => "终端";
@@ -162,7 +186,104 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         OnPropertyChanged(nameof(HasSelectedTab));
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(TabCount));
+        RefreshTabGrouping();
         SessionStateChanged?.Invoke();
+    }
+
+    private void OnToolbarChanged()
+    {
+        OnPropertyChanged(nameof(ToolbarZones));
+        if (SelectedToolbarItem is null && Toolbar.Items.Count > 0) SelectedToolbarItem = Toolbar.Items[0];
+    }
+
+    /// <summary>Groups vertical tabs by connection target (display only; no sessions merged).</summary>
+    public void RefreshTabGrouping()
+    {
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var tab in Tabs)
+        {
+            var session = tab.ActiveSession;
+            var key = session is SshTerminalViewModel ssh
+                ? $"{ssh.HostProtocol}|{ssh.HostId}|{ssh.HostUser}@{ssh.HostAddress}:{ssh.HostPort}"
+                : "local|" + tab.GetHashCode().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            tab.ConnectionGroupKey = key;
+            if (session is SshTerminalViewModel sshTab)
+            {
+                seen.TryGetValue(key, out var count);
+                tab.ShowGroupHeader = AggregateVerticalTabs && count == 0 && IsVerticalTabStrip;
+                tab.GroupHeader = $"{sshTab.HostLabel} · {sshTab.HostUser}@{sshTab.HostAddress}:{sshTab.HostPort}";
+                seen[key] = count + 1;
+            }
+            else
+            {
+                tab.ShowGroupHeader = false;
+                tab.GroupHeader = string.Empty;
+            }
+        }
+    }
+
+    public void SetVerticalTabGrouping(bool aggregate)
+    {
+        AggregateVerticalTabs = aggregate;
+        RefreshTabGrouping();
+    }
+
+    [RelayCommand]
+    private void ToggleVerticalTabCollapse()
+    {
+        IsVerticalTabStripCollapsed = !IsVerticalTabStripCollapsed;
+    }
+
+    [RelayCommand]
+    private void ToggleToolbarEditor()
+    {
+        IsToolbarEditorOpen = !IsToolbarEditorOpen;
+        if (IsToolbarEditorOpen && SelectedToolbarItem is null) SelectedToolbarItem = Toolbar.Items.FirstOrDefault();
+    }
+
+    [RelayCommand]
+    private void MoveSelectedToolbarItem()
+    {
+        if (SelectedToolbarItem is null) return;
+        Toolbar.Move(SelectedToolbarItem.Id, SelectedToolbarZone);
+    }
+
+    [RelayCommand]
+    private void HideSelectedToolbarItem()
+    {
+        if (SelectedToolbarItem is not null) Toolbar.Hide(SelectedToolbarItem.Id);
+    }
+
+    [RelayCommand]
+    private void ShowSelectedToolbarItem()
+    {
+        if (SelectedToolbarItem is not null) Toolbar.Show(SelectedToolbarItem.Id);
+    }
+
+    [RelayCommand]
+    private void ResetToolbarLayout() => Toolbar.Reset();
+
+    [RelayCommand]
+    private void ExecuteToolbarItem(string id)
+    {
+        switch (id)
+        {
+            case "new-tab": OpenNewTabPicker(); break;
+            case "local": NewLocalTab(); break;
+            case "broadcast":
+                if (HasSelectedTab) IsBroadcastInput = !IsBroadcastInput;
+                break;
+            case "broadcast-targets": ChooseBroadcastTargets(); break;
+            case "split-columns": SplitColumns(); break;
+            case "split-rows": SplitRows(); break;
+            case "maximize": ToggleMaximize(); break;
+            case "close-pane": CloseSelectedPane(); break;
+            case "files": ToggleFilePanel(); break;
+            case "transfer": OpenTransferCenter(); break;
+            case "monitor": ToggleMonitorPanel(); break;
+            case "processes": OpenProcessManager(); break;
+            case "dual-pane": OpenDualPane(); break;
+        }
     }
 
     private void RefreshTabIndices()
@@ -184,6 +305,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         OnPropertyChanged(nameof(SelectedSession));
         _ = FilePanel.AttachAsync(SelectedSession);
         UpdateMonitorTarget();
+        RefreshTabGrouping();
         SessionStateChanged?.Invoke();
     }
 
@@ -245,6 +367,21 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             foreach (var pane in tab.Panes) pane.Session.Preferences = value;
     }
 
+    partial void OnShowLatencyChanged(bool value)
+    {
+        foreach (var tab in Tabs)
+            foreach (var pane in tab.Panes) pane.Session.ShowLatency = value;
+    }
+
+    /// <summary>Closes the tab owning a session (used by the session-end policy).</summary>
+    public bool CloseTabBySession(TerminalSessionViewModel session)
+    {
+        var tab = Tabs.FirstOrDefault(candidate => candidate.Panes.Any(pane => ReferenceEquals(pane.Session, session)));
+        if (tab is null) return false;
+        CloseTab(tab);
+        return true;
+    }
+
     partial void OnTriggerEngineChanged(TriggerEngine value)
     {
         var next = value ?? TriggerEngine.Empty;
@@ -266,6 +403,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         session.Preferences = Preferences;
         session.Highlighter = Highlighter;
         session.TriggerEngine = TriggerEngine;
+        session.ShowLatency = ShowLatency;
         var tab = new TerminalTabViewModel(session);
         tab.ActivePaneChanged += () => OnTabChanged(tab);
         session.BellRequested += () => NotifyBell(session);
@@ -623,9 +761,18 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         SessionStateChanged?.Invoke();
     }
 
+    public bool ValidateNoEmptyPanes(TerminalTabViewModel tab) =>
+        tab.Panes.Count > 0 && tab.ActivePane is not null && tab.Panes.Contains(tab.ActivePane);
+
     public void ClosePane(TerminalTabViewModel tab, TerminalPaneViewModel pane)
     {
         if (!Tabs.Contains(tab)) return;
+        if (!ValidateNoEmptyPanes(tab))
+        {
+            Tabs.Remove(tab);
+            if (ReferenceEquals(SelectedTab, tab)) SelectedTab = Tabs.FirstOrDefault();
+            return;
+        }
         if (tab.Panes.Count <= 1)
         {
             RequestCloseTab(tab);

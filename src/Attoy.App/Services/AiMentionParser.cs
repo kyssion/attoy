@@ -8,7 +8,7 @@ public static class AiMentionParser
 {
     public const int MaxMentions = 4;
 
-    public static IReadOnlyList<AiMentionTarget> FindMentions(string? input, IReadOnlyList<AiMentionTarget>? targets)
+    public static IReadOnlyList<AiMentionTarget> FindMentions(string? input, IReadOnlyList<AiMentionTarget>? targets, int maxMentions = MaxMentions)
     {
         if (string.IsNullOrWhiteSpace(input) || targets is null || targets.Count == 0) return [];
         var matches = new List<(int Index, AiMentionTarget Target)>();
@@ -22,7 +22,7 @@ public static class AiMentionParser
             .OrderBy(match => match.Index)
             .GroupBy(match => match.Target.Id, StringComparer.Ordinal)
             .Select(group => group.First().Target)
-            .Take(MaxMentions)
+            .Take(Math.Clamp(maxMentions, 1, 64))
             .ToList();
     }
 
@@ -52,12 +52,12 @@ public static class AiMentionParser
     private static bool IsAsciiWordChar(char value) =>
         char.IsAsciiLetterOrDigit(value) || value is '_' or '-';
 
-    public static string FormatHint(IReadOnlyList<AiMentionTarget>? targets)
+    public static string FormatHint(IReadOnlyList<AiMentionTarget>? targets, int maxMentions = MaxMentions)
     {
         if (targets is null || targets.Count == 0)
             return "未发现可提及终端；打开非敏感终端后输入 @标题 可附带其屏幕上下文。";
         var shown = targets.Take(6).Select(target => "@" + target.Title);
         var suffix = targets.Count > 6 ? " …" : string.Empty;
-        return "可用 @ 提及：" + string.Join(" · ", shown) + suffix + "（最多 " + MaxMentions + " 个，仅读取非敏感终端）";
+        return "可用 @ 提及：" + string.Join(" · ", shown) + suffix + "（最多 " + Math.Clamp(maxMentions, 1, 64) + " 个，仅读取非敏感终端）";
     }
 }

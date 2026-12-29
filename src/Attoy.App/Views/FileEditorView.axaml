@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Attoy.App.ViewModels"
+             xmlns:services="using:Attoy.App.Services"
              x:Class="Attoy.App.Views.FileEditorView"
              x:DataType="vm:FileEditorViewModel">
   <DockPanel>
@@ -22,6 +23,12 @@
           <TextBlock Text="编码" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
           <ComboBox Width="138" FontSize="11" ItemsSource="{Binding EncodingOptions}"
                     SelectedItem="{Binding SelectedEncoding, Mode=TwoWay}" />
+          <TextBlock Text="语言" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
+          <ComboBox Width="120" FontSize="11" ItemsSource="{Binding LanguageOptions}"
+                    SelectedItem="{Binding SelectedLanguageOption, Mode=TwoWay}">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="services:EditorLanguageOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <CheckBox Content="语法高亮" FontSize="11" IsChecked="{Binding SyntaxHighlightEnabled, Mode=TwoWay}" />
           <Button Content="复制行" Command="{Binding DuplicateLineCommand}" FontSize="11" Padding="7,2" />
           <Button Content="删除行" Command="{Binding DeleteLineCommand}" FontSize="11" Padding="7,2" />
           <Button Content="上移行" Command="{Binding MoveLineUpCommand}" FontSize="11" Padding="7,2" />
@@ -83,6 +90,7 @@
                  BorderThickness="0" CornerRadius="0"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
       </Grid>
+      <Canvas x:Name="SyntaxOverlayCanvas" IsHitTestVisible="False" ClipToBounds="True" />
     </Grid>
   </DockPanel>
 </UserControl>

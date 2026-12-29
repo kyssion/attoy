@@ -540,5 +540,18 @@ public partial class MarkdownPreviewWindow : Window
         catch (Exception) { }
     }
 
-    private void OnClose(object? sender, RoutedEventArgs e) => Close();
+    private void OnReplaceCurrentClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null) return;
+        _viewModel.StatusMessage = _viewModel.ReplaceCurrent() ? "已替换当前匹配。" : "没有可替换的匹配。";
+    }
+
+    private void OnReplaceAllClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null) return;
+        var count = _viewModel.ReplaceAllMatches();
+        _viewModel.StatusMessage = count > 0 ? $"已替换 {count} 处。" : "没有可替换的匹配。";
+    }
+
+    private void OnClose(object? sender, RoutedEventArgs e) => Close(_viewModel is { HasChanges: true } ? _viewModel.MarkdownText : null);
 }

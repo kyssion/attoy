@@ -2,14 +2,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Attoy.App.ViewModels"
              xmlns:views="using:Attoy.App.Views"
+             xmlns:services="using:Attoy.App.Services"
              x:Class="Attoy.App.Views.TerminalWorkspaceView"
              x:DataType="vm:TerminalWorkspaceViewModel">
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,*,Auto">
     <!-- Terminal tabs + split controls -->
     <Border Padding="8,6"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="*,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto">
         <ListBox x:Name="TabsList" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
                  IsVisible="{Binding IsHorizontalTabStrip}"
                  Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="160"
@@ -70,23 +71,30 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
-          <Button Content="+ 新建标签…" Command="{Binding OpenNewTabPickerCommand}" />
-          <Button Content="+ 本地终端" Command="{Binding NewLocalTabCommand}" />
-          <ToggleButton Content="广播输入" IsChecked="{Binding IsBroadcastInput, Mode=TwoWay}"
-                        IsVisible="{Binding HasSelectedTab}" ToolTip.Tip="将输入同步发送到当前标签的所有窗格" />
-          <Button Content="广播目标…" Command="{Binding ChooseBroadcastTargetsCommand}"
-                  IsVisible="{Binding HasSelectedTab}" ToolTip.Tip="勾选接收广播输入的终端（不选=当前标签全部窗格）" />
-          <Button Content="左右分屏" Command="{Binding SplitColumnsCommand}" IsVisible="{Binding HasSelectedTab}" />
-          <Button Content="上下分屏" Command="{Binding SplitRowsCommand}" IsVisible="{Binding HasSelectedTab}" />
-          <Button Content="最大化/还原" Command="{Binding ToggleMaximizeCommand}" IsVisible="{Binding HasSelectedTab}" />
-          <Button Content="关闭窗格" Command="{Binding CloseSelectedPaneCommand}" IsVisible="{Binding HasSelectedTab}" />
-          <Button Content="文件" Command="{Binding ToggleFilePanelCommand}" />
-          <Button Content="传输" Command="{Binding OpenTransferCenterCommand}" ToolTip.Tip="打开传输中心（速度/ETA/筛选/批量操作）" />
-          <Button Content="监控" Command="{Binding ToggleMonitorPanelCommand}" ToolTip.Tip="打开/关闭当前 SSH 会话的资源监控面板" />
-          <Button Content="进程" Command="{Binding OpenProcessManagerCommand}" ToolTip.Tip="打开当前 SSH 会话的远程进程管理窗口" />
-          <Button Content="双栏" Command="{Binding OpenDualPaneCommand}" ToolTip.Tip="打开本地/远程双栏文件窗口" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
+          <ItemsControl ItemsSource="{Binding Toolbar.TopLeftItems}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="services:ToolbarItemState">
+                <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,4"
+                        Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
+                        CommandParameter="{Binding Id}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Toolbar.TopRightItems}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="services:ToolbarItemState">
+                <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,4"
+                        Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
+                        CommandParameter="{Binding Id}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
+        <Button Grid.Column="2" Content="⚙" Margin="6,0,0,0" Padding="8,4"
+                Command="{Binding ToggleToolbarEditorCommand}" ToolTip.Tip="工具栏停靠布局" />
       </Grid>
     </Border>
 
@@ -95,8 +103,13 @@
               Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,1,0">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="会话" FontSize="11" Opacity="0.6" Margin="4,2,4,6" />
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="4,2,4,6">
+            <TextBlock Text="会话" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="⇥" FontSize="10" Padding="5,1"
+                    Command="{Binding ToggleVerticalTabCollapseCommand}" ToolTip.Tip="折叠/展开垂直标签（保持终端宽度）" />
+          </Grid>
           <ListBox ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
+                   IsVisible="{Binding !IsVerticalTabStripCollapsed}"
                    Background="Transparent" BorderThickness="0" Padding="0"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
             <ListBox.ItemTemplate>
@@ -129,20 +142,24 @@
                         <MenuItem Header="关闭标签" Click="OnCloseTabMenu" />
                     </ContextMenu>
                   </Border.ContextMenu>
-                  <StackPanel Orientation="Horizontal" Spacing="4" Margin="2,0">
-                    <Border Width="3" CornerRadius="2" Margin="0,2" Background="{Binding AccentBrush}"
-                              IsVisible="{Binding HasColor}" />
-                    <TextBlock Text="{Binding IndexLabel}" FontSize="10" Opacity="0.5" VerticalAlignment="Center" Margin="0,0,2,0" />
-                    <TextBlock Text="{Binding TabIcon}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
-                    <TextBlock Text="🔒" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsLocked}" />
-                    <TextBlock Text="🔔" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsBellVisible}" />
-                    <TextBlock Text="●" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsOutputBadgeVisible}"
-                                 Foreground="{Binding OutputBadgeColor}" ToolTip.Tip="{Binding OutputBadgeTooltip}" />
-                    <TextBlock Text="{Binding TabTitle}" VerticalAlignment="Center" MaxWidth="220"
-                                 TextTrimming="CharacterEllipsis" />
-                    <Button Content="×" Click="OnCloseTab" Padding="6,0" MinWidth="24"
-                              Background="Transparent" BorderThickness="0"
-                              ToolTip.Tip="关闭终端标签" />
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="{Binding GroupHeader}" IsVisible="{Binding ShowGroupHeader}" FontSize="10" Opacity="0.6"
+                               FontWeight="SemiBold" Margin="6,4,0,0" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" Margin="2,0">
+                      <Border Width="3" CornerRadius="2" Margin="0,2" Background="{Binding AccentBrush}"
+                                IsVisible="{Binding HasColor}" />
+                      <TextBlock Text="{Binding IndexLabel}" FontSize="10" Opacity="0.5" VerticalAlignment="Center" Margin="0,0,2,0" />
+                      <TextBlock Text="{Binding TabIcon}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
+                      <TextBlock Text="🔒" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsLocked}" />
+                      <TextBlock Text="🔔" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsBellVisible}" />
+                      <TextBlock Text="●" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsOutputBadgeVisible}"
+                                   Foreground="{Binding OutputBadgeColor}" ToolTip.Tip="{Binding OutputBadgeTooltip}" />
+                      <TextBlock Text="{Binding TabTitle}" VerticalAlignment="Center" MaxWidth="220"
+                                   TextTrimming="CharacterEllipsis" />
+                      <Button Content="×" Click="OnCloseTab" Padding="6,0" MinWidth="24"
+                                Background="Transparent" BorderThickness="0"
+                                ToolTip.Tip="关闭终端标签" />
+                    </StackPanel>
                   </StackPanel>
                 </Border>
               </DataTemplate>
@@ -214,5 +231,62 @@
         </Border>
       </Border>
     </Grid>
+    <Border Grid.Row="2" Padding="4,2"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,0">
+      <StackPanel Orientation="Horizontal" Spacing="4">
+        <ItemsControl ItemsSource="{Binding Toolbar.BottomLeftItems}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="services:ToolbarItemState">
+              <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,2"
+                      Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
+                      CommandParameter="{Binding Id}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding Toolbar.BottomRightItems}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="services:ToolbarItemState">
+              <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" Padding="8,2"
+                      Command="{Binding $parent[UserControl].((vm:TerminalWorkspaceViewModel)DataContext).ExecuteToolbarItemCommand}"
+                      CommandParameter="{Binding Id}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+    <Border Grid.RowSpan="3" IsVisible="{Binding IsToolbarEditorOpen}" Background="#99000000" ZIndex="30">
+      <Border Width="520" MaxHeight="440" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="10" Padding="16"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+        <StackPanel Spacing="8">
+          <TextBlock Text="工具栏停靠布局" FontSize="16" FontWeight="SemiBold" />
+          <ListBox Height="180" ItemsSource="{Binding Toolbar.Items}" SelectedItem="{Binding SelectedToolbarItem, Mode=TwoWay}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="services:ToolbarItemState">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Zone}" FontSize="10" Opacity="0.6" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="目标区域" VerticalAlignment="Center" />
+            <ComboBox Width="180" ItemsSource="{Binding ToolbarZones}" SelectedItem="{Binding SelectedToolbarZone, Mode=TwoWay}" />
+            <Button Content="移动/显示" Command="{Binding MoveSelectedToolbarItemCommand}" />
+            <Button Content="隐藏" Command="{Binding HideSelectedToolbarItemCommand}" />
+            <Button Content="显示" Command="{Binding ShowSelectedToolbarItemCommand}" />
+            <Button Content="恢复默认" Command="{Binding ResetToolbarLayoutCommand}" />
+          </StackPanel>
+          <TextBlock Text="{Binding Toolbar.LastError}" FontSize="11" Foreground="#DC2626" TextWrapping="Wrap" />
+          <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                     Text="工具栏项目可移动到顶部左/右、侧边上下或底部左/右区域并隐藏/恢复；布局保存在共享设置 toolbar_layout。" />
+          <Button Content="关闭" Command="{Binding ToggleToolbarEditorCommand}" HorizontalAlignment="Right" />
+        </StackPanel>
+      </Border>
+    </Border>
   </Grid>
 </UserControl>

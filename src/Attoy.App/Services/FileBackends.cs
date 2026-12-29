@@ -33,6 +33,8 @@ public interface IFileBackend
     Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default);
     /// <summary>Copies a local source file to the target represented by this backend (local copy or SFTP upload).</summary>
     Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default);
+    Task UploadAtomicAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default) =>
+        UploadAsync(localPath, remotePath, progress, cancellationToken);
     /// <summary>Copies a source represented by this backend (remote download or local copy) to a local path.</summary>
     Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default);
     /// <summary>Upload with a stable partial path and prefix-validated resume from an existing partial file.</summary>
@@ -851,6 +853,23 @@ public sealed class ScpFileBackend : IFileBackend
             return;
         }
         await _scp.UploadFileAsync(localPath, Normalize(remotePath), cancellationToken, progress);
+    }
+
+    public async Task UploadAtomicAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default)
+    {
+        if (Directory.Exists(localPath)) { await UploadAsync(localPath, remotePath, progress, cancellationToken); return; }
+        var target = Normalize(remotePath);
+        var partial = target + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            await _scp.UploadFileAsync(localPath, partial, cancellationToken, progress);
+            await RenameAsync(partial, Path.GetFileName(target), overwrite: true, cancellationToken);
+        }
+        catch
+        {
+            try { await RunAsync($"rm -f -- {ScpClient.Quote(partial)}", cancellationToken); } catch (Exception) { }
+            throw;
+        }
     }
 
     public async Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default)

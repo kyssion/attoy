@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using Attoy.App.Services;
+using System.Text;
+using System.Text.Json;
 using Attoy.Core.Highlights;
 using Attoy.Ai;
 using Attoy.Core.Identities;
@@ -192,11 +194,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new ThemeOption("rename", "重命名标签"),
             new ThemeOption("none", "不操作"),
         ];
-        TerminalSchemeOptions =
-        [
-            new TerminalSchemeOption(string.Empty, "默认（跟随外观）"),
-            .. TerminalSchemes.BuiltIn.Select(scheme => new TerminalSchemeOption(scheme.Id, scheme.Name)),
-        ];
+        TerminalSchemeOptions = [];
+        RebuildTerminalSchemeOptions();
         FontSizeOptions = Enumerable.Range(9, 20).Select(value => new FontSizeOption(value, value.ToString())).ToList();
         ScrollbackOptions =
         [
@@ -347,6 +346,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         InitializeBackupSync();
         InitializeMcp();
         InitializeAiTransfer();
+        InitializeThemeEditor();
     }
 
     public override string Title => "设置";
@@ -357,7 +357,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public IReadOnlyList<ThemeOption> UpdateChannelOptions { get; }
     public IReadOnlyList<ThemeOption> TabOrientationOptions { get; }
     public IReadOnlyList<ThemeOption> TabDoubleClickOptions { get; }
-    public IReadOnlyList<TerminalSchemeOption> TerminalSchemeOptions { get; }
+    public System.Collections.ObjectModel.ObservableCollection<TerminalSchemeOption> TerminalSchemeOptions { get; }
     public IReadOnlyList<FontSizeOption> FontSizeOptions { get; }
     public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; }
     public IReadOnlyList<ThemeOption> ClipboardPolicyOptions { get; }
@@ -476,6 +476,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? AppLockClearRequested;
     public event Action? LockAppRequested;
     public event Action? TerminalSchemeChanged;
+    public event Action? ThemeChanged;
     public event Action? TerminalPreferencesChanged;
     public event Action? UpdateCheckRequested;
     public event Action<string, string>? OpenCliLoginRequested;
@@ -630,6 +631,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         new(TriggerActionKind.SendText, "发送文本"),
         new(TriggerActionKind.RingBell, "响铃"),
         new(TriggerActionKind.SetTitle, "设置标题"),
+        new(TriggerActionKind.RunCommand, "执行命令"),
+        new(TriggerActionKind.HighlightText, "高亮文本"),
+        new(TriggerActionKind.HighlightLine, "高亮整行"),
+        new(TriggerActionKind.Hyperlink, "打开超链接"),
+        new(TriggerActionKind.InjectData, "注入数据"),
+        new(TriggerActionKind.ReportDirectory, "报告目录"),
+        new(TriggerActionKind.StopProcessing, "停止后续处理"),
     ];
     [ObservableProperty] private string _sftpPanelWidthText;
     [ObservableProperty] private string _filePreviewLimitText = "20";
@@ -662,6 +670,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         NotifyCategoryVisibility();
         OnPropertyChanged(nameof(SearchStatus));
+        OnPropertyChanged(nameof(SettingOverrideSummary));
     }
 
     partial void OnTerminalSubpageChanged(SubpageOption value)
@@ -699,6 +708,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(CurrentCategoryDescription));
         OnPropertyChanged(nameof(HasCategoryDescription));
         OnPropertyChanged(nameof(HasCategoryResults));
+        OnPropertyChanged(nameof(SettingOverrideSummary));
     }
 
     /// <summary>Updates category titles when the UI language changes.</summary>
@@ -720,13 +730,16 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private static IReadOnlyList<string> KeysForCategory(string id) => id switch
     {
         "general" => ["notifications_enabled", "bell_notifications", "session_restore", "tray_enabled", "close_to_tray", "global_hotkey_show"],
-        "appearance" => ["theme", "language", "toast_position", "local_only_mode", "terminal_scheme_dark", "terminal_scheme_light", "tab_orientation", "max_tabs", "tab_hover_switch", "tab_double_click_action"],
+        "appearance" => ["theme", "language", "toast_position", "local_only_mode", "terminal_scheme_dark", "terminal_scheme_light", "tab_orientation", "max_tabs", "tab_hover_switch", "tab_double_click_action",
+            "custom_themes", "custom_theme_active", "ui_font_family", "ui_font_size", "theme_corner_radius", "theme_animations", "theme_background_blur", "logo_color", "logo_size", "follow_terminal_scheme"],
+        "security" => ["privacy_mask", "log_retention_days"],
         "terminal" => ["terminal_font_size", "terminal_font_family", "terminal_scrollback", "terminal_scrollback_unlimited",
             "terminal_copy_on_select", "terminal_right_click_paste", "terminal_clipboard", "terminal_auto_links", "terminal_padding",
             "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink", "terminal_intense_bold",
             "terminal_background_opacity", "terminal_background_image", "local_shell_path", "local_shell_args", "local_shell_env",
             "output_log_auto", "output_log_directory", "output_log_timestamp", "output_log_max_mb", "output_log_keep_files",
-            "session_log_retention_days"],
+            "session_log_retention_days", "terminal_ligatures", "terminal_cursor_trail", "terminal_scrollbar_width",
+            "terminal_predictive_echo", "terminal_word_delimiters", "terminal_background_blur", "command_catalog_url"],
         "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile", "known_hosts_accept_new"],
         "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_download_archive", "sftp_download_directory", "sftp_panel_width", "file_preview_limit_mb", "sftp_auto_open", "sftp_conflict_policy"],
         "updates" => ["update_channel", "update_auto_check"],
@@ -777,8 +790,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         foreach (var category in Categories)
         {
             if (query.Length == 0 ||
-                category.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                category.Keywords.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                PinyinSearch.Matches(category.Title, query) ||
+                PinyinSearch.Matches(category.Keywords, query) ||
                 category.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
             {
                 FilteredCategories.Add(category);
@@ -791,8 +804,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         {
             foreach (var item in SettingEntries)
             {
-                if (item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                    item.Keywords.Contains(query, StringComparison.OrdinalIgnoreCase))
+                if (PinyinSearch.Matches(item.Title, query) || PinyinSearch.Matches(item.Keywords, query))
                     FilteredSettingItems.Add(item);
             }
         }
@@ -811,6 +823,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         if (item is null) return;
         var category = Categories.FirstOrDefault(c => c.Id == item.CategoryId);
         if (category is not null) SelectedCategory = category;
+        LocatedSettingTitle = item.Title;
+        OnPropertyChanged(nameof(SettingOverrideSummary));
         if (item.CategoryId == "terminal" && item.Subpage is not null)
         {
             var subpage = TerminalSubpageOptions.FirstOrDefault(o => o.Value == item.Subpage);
@@ -1745,6 +1759,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public void RefreshFromSettings()
     {
         SyncAllControls();
+        try { _loading = true; PrivacyMask = _settings.GetBool("privacy_mask"); LogRetentionDaysText = _settings.GetInt("log_retention_days").ToString(); _loading = false; OnPropertyChanged(nameof(RecentErrorsText)); } catch (Exception) { _loading = false; }
         RefreshBackupSyncControls();
         RefreshMcpControls();
         OnPropertyChanged(nameof(LanguageValue));

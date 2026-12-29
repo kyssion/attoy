@@ -31,6 +31,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     private bool _isConnecting;
     private bool _closed;
     private bool _isConnected;
+    private bool _hasConnectedOnce;
 
     public SshTerminalViewModel(Host host, SshConnectOptions options, TerminalPreferences? preferences = null, string? loginPassword = null) : base(preferences)
     {
@@ -39,10 +40,12 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         _loginPassword = loginPassword;
         _session = new TmdsSshSession(options);
         _encoding = ShellEncoding.ForName(host.Encoding);
+        if (host.AutoLinksOverride is { } autoLinks) Preferences = Preferences with { AutoDetectLinks = autoLinks };
         StatusText = $"正在准备连接 {host.Address}:{host.Port}…";
     }
 
     public string HostId => _host.Id;
+    public override string? HostIdForTrigger => _host.Id;
     public override string? HostLabelForAutofill => _host.Label;
     public override string? HostGroupForAutofill => _host.Group;
     public override string? HostUserForAutofill => string.IsNullOrEmpty(_host.User) ? null : _host.User;
@@ -64,11 +67,16 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         {
             if (_isConnected == value) return;
             _isConnected = value;
+            if (value) _hasConnectedOnce = true;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsDisconnected));
+            OnPropertyChanged(nameof(StatusLightBrush));
+            OnPropertyChanged(nameof(StatusLightTooltip));
             NotifyConnectionControls();
         }
     }
 
+    public override bool IsDisconnected => !_isConnecting && !IsConnected && _hasConnectedOnce && !_closed;
     public override bool CanReconnect => !_isConnecting && !IsConnected && !_closed;
     public override bool CanCancel => _isConnecting;
     public override bool NeedsCloseConfirmation => IsConnected;
@@ -161,11 +169,21 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 TerminalType = "xterm-256color",
             };
             IsShellIntegrationActive = false;
-            if (Preferences.ShellIntegrationEnabled && await SupportsRemoteIntegrationAsync(token))
+            if (Preferences.ShellIntegrationEnabled)
             {
-                request = request with { Command = RemoteShellIntegration.BuildCommand() };
-                IsShellIntegrationActive = true;
-                ReportStage("正在启用 SSH Shell 集成…");
+                var posix = await SupportsRemoteIntegrationAsync(token);
+                if (posix)
+                {
+                    request = request with { Command = RemoteShellIntegration.BuildCommand() };
+                    IsShellIntegrationActive = true;
+                    ReportStage("正在启用 SSH Shell 集成…");
+                }
+                else if (await SupportsRemotePowerShellAsync(token))
+                {
+                    request = request with { Command = RemoteShellIntegration.BuildPowerShellCommand() };
+                    IsShellIntegrationActive = true;
+                    ReportStage("正在启用 SSH PowerShell 集成…");
+                }
             }
             SshShell shell;
             try
@@ -327,6 +345,32 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         }
     }
 
+    private async Task<bool> SupportsRemotePowerShellAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        foreach (var executable in new[] { "powershell", "pwsh" })
+        {
+            try
+            {
+                using var probe = await _session.OpenExecAsync($"{executable} -NoLogo -NoProfile -Command \"exit 0\"", timeout.Token);
+                probe.WriteEof();
+                var code = await probe.WaitForExitAsync(timeout.Token);
+                if (code == 0)
+                {
+                    ShellIntegrationProbeResult = $"{executable} exit 0";
+                    return true;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                if (cancellationToken.IsCancellationRequested) throw;
+            }
+            catch (Exception) { }
+        }
+        return false;
+    }
+
     private async Task ResetSessionAsync()
     {
         try { _cts?.Cancel(); } catch (Exception) { }
@@ -408,6 +452,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 else
                 {
                     ReportStage("SSH 会话已结束。");
+                    if (!_closed) NotifySessionEnded(0);
                 }
             }
         }
@@ -426,6 +471,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 else
                 {
                     ReportFailure("SSH 会话已断开：" + ex.Message);
+                    if (!_closed) NotifySessionEnded(null);
                 }
             }
         }
@@ -493,6 +539,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         var shell = _shell;
         if (shell is null || data.Length == 0) return;
         TrackInput(data);
+        NoteInputSent();
         try { await shell.WriteAsync(_encoding.FromEmulator(data)); }
         catch (Exception) { /* shell closed */ }
     }

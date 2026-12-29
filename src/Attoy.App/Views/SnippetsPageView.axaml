@@ -74,7 +74,12 @@
               <TextBox Width="100" Text="{Binding Color, Mode=TwoWay}" PlaceholderText="颜色" />
               <TextBox Width="160" Text="{Binding Shortcut, Mode=TwoWay}" PlaceholderText="快捷键（可选）" />
             </StackPanel>
-            <CheckBox Content="发送后按回车" IsChecked="{Binding SendEnter, Mode=TwoWay}" Margin="110,2,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="110,2,0,0">
+              <CheckBox Content="发送后按回车" IsChecked="{Binding SendEnter, Mode=TwoWay}" />
+              <CheckBox Content="后台执行（完成后通知）" IsChecked="{Binding Background, Mode=TwoWay}" />
+              <Button Content="上移" Command="{Binding MoveSelectedUpCommand}" FontSize="11" Padding="7,2" />
+              <Button Content="下移" Command="{Binding MoveSelectedDownCommand}" FontSize="11" Padding="7,2" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="110,6,0,0">
               <Button Content="发送到当前终端" Command="{Binding SendSelectedCommand}" />
               <Button Content="保存" Command="{Binding SaveCommand}" />

@@ -39,7 +39,8 @@ public sealed class TerminalControl : Control
     private string _clipboardPolicy = "ask";
 
     private static readonly Dictionary<uint, IBrush> BrushCache = [];
-    private static readonly HashSet<char> WordDelimiters = [' ', '\t', '(', ')', '[', ']', '{', '}', '\'', '"', ',', ';', '|'];
+    private static readonly HashSet<char> DefaultWordDelimiters = [' ', '\t', '(', ')', '[', ']', '{', '}', '\'', '"', ',', ';', '|'];
+    private HashSet<char> _wordDelimiters = new(DefaultWordDelimiters);
 
     private TerminalEmulator? _terminal;
     private double _cellWidth;
@@ -172,6 +173,17 @@ public sealed class TerminalControl : Control
 
     public bool CopyOnSelect { get => _copyOnSelect; set => _copyOnSelect = value; }
     public bool RightClickPaste { get => _rightClickPaste; set => _rightClickPaste = value; }
+    public string WordDelimiterCharacters
+    {
+        get => new string(_wordDelimiters.OrderBy(ch => ch).ToArray());
+        set
+        {
+            var parsed = new HashSet<char>(DefaultWordDelimiters);
+            foreach (var ch in value ?? string.Empty)
+                if (!char.IsControl(ch) && ch != '\t') parsed.Add(ch);
+            _wordDelimiters = parsed;
+        }
+    }
 
     public double Padding
     {
@@ -719,6 +731,26 @@ public sealed class TerminalControl : Control
             var selectionRange = SelectionColumnsForRow(logical, term.Columns);
             var searchRanges = SearchRangesForRow(logical, term.Columns);
             var highlightCols = BuildRowHighlights(line, maxCols);
+            var blockIndex = -1;
+            for (var bi = 0; bi < term.CommandBlockRanges.Count; bi++)
+            {
+                var range = term.CommandBlockRanges[bi];
+                if (logical >= range.StartRow && logical <= range.EndRow) { blockIndex = bi; break; }
+            }
+            if (blockIndex >= 0)
+            {
+                if (term.IsCommandBlockCollapsed(blockIndex))
+                {
+                    var range = term.CommandBlockRanges[blockIndex];
+                    if (logical > range.StartRow) continue;
+                    context.FillRectangle(Brush(Color.FromArgb(30, 128, 128, 128)), new Rect(0, y, width, _cellHeight));
+                    var collapsed = MakeText($"… ({Math.Max(0, range.EndRow - range.StartRow)} 行已折叠)", _italicTypeface, Color.FromRgb(160, 160, 160));
+                    context.DrawText(collapsed, new Point(_padding, y + _textOffsetY));
+                    continue;
+                }
+                if (blockIndex % 2 == 1)
+                    context.FillRectangle(Brush(Color.FromArgb(14, 128, 128, 128)), new Rect(0, y, width, _cellHeight));
+            }
             while (col < maxCols)
             {
                 if (line[col].IsContinuation) { col++; continue; }
@@ -770,6 +802,35 @@ public sealed class TerminalControl : Control
                     if (style.Underline) formatted.SetTextDecorations(TextDecorations.Underline);
                     context.DrawText(formatted, new Point(_padding + startCol * _cellWidth, y + _textOffsetY));
                 }
+            }
+        }
+
+        foreach (var image in term.InlineImages)
+        {
+            var imageRow = image.Row - top;
+            if (imageRow < -image.CellsHigh || imageRow > maxRows) continue;
+            if (image.Format is "png" or "jpeg" && image.Data.Length > 0)
+            {
+                try
+                {
+                    using var stream = new MemoryStream(image.Data);
+                    var bitmap = new Avalonia.Media.Imaging.Bitmap(stream);
+                    var drawWidth = image.CellsWide > 0 ? image.CellsWide * _cellWidth : Math.Min(bitmap.Size.Width, maxCols * _cellWidth);
+                    var drawHeight = image.CellsHigh > 0 ? image.CellsHigh * _cellHeight : Math.Min(bitmap.Size.Height, maxRows * _cellHeight);
+                    var x = _padding + image.Column * _cellWidth;
+                    var y = _padding + imageRow * _cellHeight;
+                    context.DrawImage(bitmap, new Rect(0, 0, bitmap.Size.Width, bitmap.Size.Height),
+                        new Rect(x, y, Math.Max(1, drawWidth), Math.Max(1, drawHeight)));
+                }
+                catch (Exception) { }
+            }
+            else if (image.Width > 0 && image.Height > 0)
+            {
+                var x = _padding + image.Column * _cellWidth;
+                var y = _padding + imageRow * _cellHeight;
+                var label = MakeText($"[{image.Protocol} {image.Width}×{image.Height}]", _italicTypeface, Color.FromRgb(160, 200, 255));
+                context.FillRectangle(Brush(Color.FromArgb(40, 60, 60, 60)), new Rect(x, y, Math.Max(60, label.Width + 8), _cellHeight));
+                context.DrawText(label, new Point(x + 4, y + _textOffsetY));
             }
         }
 
@@ -930,7 +991,11 @@ public sealed class TerminalControl : Control
             if (_locateLinkItem is not null)
                 _locateLinkItem.IsVisible = _contextLink is not null && RemoteFileLocator is not null &&
                     (_contextLink.StartsWith('/') || _contextLink.StartsWith("./", StringComparison.Ordinal) || _contextLink.StartsWith("../", StringComparison.Ordinal));
-            if (term.MouseReporting && !shiftHeld)
+            if (shiftHeld)
+            {
+                ContextMenu?.Open(this);
+            }
+            else if (term.MouseReporting)
             {
                 var (rc, rr) = MouseCell(term, point.Position);
                 _mouseButton = 2;
@@ -1090,12 +1155,12 @@ public sealed class TerminalControl : Control
         InvalidateVisual();
     }
 
-    private static bool IsWordCell(IReadOnlyList<TerminalCell> line, int column)
+    private bool IsWordCell(IReadOnlyList<TerminalCell> line, int column)
     {
         var cell = line[column];
         if (cell.IsContinuation || string.IsNullOrEmpty(cell.Text)) return false;
         var ch = cell.Text[0];
-        return !WordDelimiters.Contains(ch) && !char.IsControl(ch);
+        return !_wordDelimiters.Contains(ch) && !char.IsControl(ch);
     }
 
     private void ScrollBy(int lines)

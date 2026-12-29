@@ -26,6 +26,15 @@
     <Border Grid.Row="1" Background="Transparent">
       <Grid ColumnDefinitions="*,Auto,Auto">
         <controls:TerminalControl x:Name="Terminal" Grid.Column="0" />
+        <Border Grid.Column="0" IsVisible="{Binding IsDisconnected}" Background="#CC111827"
+                HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="8" Padding="16" ZIndex="5"
+                BorderBrush="#F59E0B" BorderThickness="1">
+          <StackPanel Spacing="8" HorizontalAlignment="Center">
+            <TextBlock Text="连接已断开（保留最后画面）" FontWeight="SemiBold" />
+            <TextBlock Text="按 Enter 或点击按钮重新连接；未保存的会话状态仍保留在终端中。" FontSize="11" Opacity="0.75" TextWrapping="Wrap" MaxWidth="320" />
+            <Button Content="重新连接（Enter）" Click="OnReconnectOverlayClick" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Border>
         <ScrollBar x:Name="TerminalScrollBar" Grid.Column="1" Orientation="Vertical" Width="12"
                    AllowAutoHide="True" IsVisible="False" />
         <Border Grid.Column="2" Width="320" IsVisible="{Binding IsCommandBlockPanelOpen}" Padding="8"
@@ -86,6 +95,8 @@
         <TextBlock Text="{Binding StatusText}" FontSize="12" Opacity="0.75" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ConnectionLog}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="●" Foreground="{Binding StatusLightBrush}" ToolTip.Tip="{Binding StatusLightTooltip}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding LatencyText}" IsVisible="{Binding ShowLatency}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
           <ToggleButton Content="命令块" IsChecked="{Binding IsCommandBlockPanelOpen, Mode=TwoWay}" FontSize="12" Padding="8,2" />
           <Button Content="导出诊断…" Click="OnExportDiagnosticsClick" IsVisible="{Binding CanExportDiagnostics}" FontSize="12" Padding="8,2" />
           <Button Content="取消连接" Click="OnCancelClick" IsVisible="{Binding CanCancel}" FontSize="12" Padding="8,2" />

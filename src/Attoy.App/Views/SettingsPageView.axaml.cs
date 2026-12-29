@@ -27,6 +27,40 @@ public partial class SettingsPageView : UserControl
         if (!string.IsNullOrEmpty(path)) vm.ImportHighlightRules(path);
     }
 
+    private async void OnImportThemeClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "导入 .xresources 配色",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Xresources") { Patterns = ["*.xresources", "*.Xresources", "*.txt"] }],
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrEmpty(path)) vm.ImportThemeFile(path);
+    }
+
+    private void OnOpenDataDirectoryClick(object? sender, RoutedEventArgs e) => (DataContext as SettingsPageViewModel)?.OpenDataDirectory();
+    private void OnOpenLogDirectoryClick(object? sender, RoutedEventArgs e) => (DataContext as SettingsPageViewModel)?.OpenLogDirectory();
+
+    private async void OnExportLogsClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "导出日志与诊断包",
+            SuggestedFileName = $"attoy-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
+            DefaultExtension = "zip",
+        });
+        var path = file?.TryGetLocalPath();
+        if (string.IsNullOrEmpty(path)) return;
+        vm.ExportLogBundle(path, $"Attoy {vm.Version}\nDataDirectory: {vm.DataDirectory}\nLogDirectory: {vm.LogDirectory}\n");
+    }
+
     private void OnRefreshVaultEntriesClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is SettingsPageViewModel vm) vm.RefreshVaultEntries();

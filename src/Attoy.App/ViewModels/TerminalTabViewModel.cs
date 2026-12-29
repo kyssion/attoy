@@ -52,6 +52,9 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     [ObservableProperty] private double _columnRatio = 0.5;
     [ObservableProperty] private double _rowRatio = 0.5;
     [ObservableProperty] private string _indexLabel = string.Empty;
+    [ObservableProperty] private string _connectionGroupKey = string.Empty;
+    [ObservableProperty] private bool _showGroupHeader;
+    [ObservableProperty] private string _groupHeader = string.Empty;
 
     public TerminalTabViewModel(TerminalSessionViewModel session)
     {
@@ -60,6 +63,9 @@ public sealed partial class TerminalTabViewModel : ObservableObject
 
     public TerminalSessionViewModel? ActiveSession => ActivePane?.Session;
     public string TabTitle => ActiveSession?.Title ?? "终端";
+    public string ConnectionTargetSummary => ActiveSession is SshTerminalViewModel ssh
+        ? $"{ssh.HostProtocol}://{ssh.HostUser}@{ssh.HostAddress}:{ssh.HostPort}"
+        : "本地终端";
     public string TabSubtitle => ActiveSession?.Subtitle ?? string.Empty;
     public string TabIcon => ActiveSession is SshTerminalViewModel ? "🖥" : ">_";
     public int PaneCount => Panes.Count;
@@ -149,6 +155,7 @@ public sealed partial class TerminalTabViewModel : ObservableObject
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(TabSubtitle));
         OnPropertyChanged(nameof(TabIcon));
+        OnPropertyChanged(nameof(ConnectionTargetSummary));
         ActivePaneChanged?.Invoke();
     }
 

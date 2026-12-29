@@ -31,6 +31,8 @@ public sealed class WindowManager : IDisposable
     private bool _shuttingDown;
     private bool _disposed;
     private bool _hotkeyRefreshQueued;
+    private int _activeSessionCount;
+    private IDisposable? _sessionEventSubscription;
 
     public WindowManager(AppServices services, IClassicDesktopStyleApplicationLifetime desktop)
     {
@@ -38,6 +40,12 @@ public sealed class WindowManager : IDisposable
         _desktop = desktop;
         _desktop.ShutdownRequested += (_, _) => Dispose();
         _tray = CreateTray();
+        _sessionEventSubscription = _services.Events.Subscribe<AppSessionEvent>(evt =>
+        {
+            if (evt.Kind == "opened") _activeSessionCount++;
+            else if (evt.Kind == "closed") _activeSessionCount = Math.Max(0, _activeSessionCount - 1);
+            Dispatcher.UIThread.Post(UpdateTrayStatus);
+        });
         RefreshIntegrationSettings();
     }
 
@@ -214,6 +222,17 @@ public sealed class WindowManager : IDisposable
         Dispose();
     }
 
+    public void UpdateTrayStatus()
+    {
+        if (_tray is null) return;
+        try
+        {
+            var show = _services.Settings.GetBool("tray_show_status");
+            _tray.ToolTipText = show ? $"Attoy {AppVersion.Value} · 会话 {_activeSessionCount}" : "Attoy";
+        }
+        catch (Exception) { }
+    }
+
     private TrayIcon? CreateTray()
     {
         try
@@ -258,6 +277,7 @@ public sealed class WindowManager : IDisposable
             exit.Click += (_, _) => Dispatcher.UIThread.Post(ExitApplication);
             menu.Add(exit);
             tray.Menu = menu;
+            UpdateTrayStatus();
             tray.Clicked += (_, _) => Dispatcher.UIThread.Post(ShowLastWindow);
             LogWindowEvent("tray created");
             var app = Application.Current;
@@ -319,6 +339,8 @@ public sealed class WindowManager : IDisposable
 
     public void Dispose()
     {
+        try { _sessionEventSubscription?.Dispose(); } catch (Exception) { }
+        _sessionEventSubscription = null;
         if (_disposed) return;
         _disposed = true;
         _shuttingDown = true;

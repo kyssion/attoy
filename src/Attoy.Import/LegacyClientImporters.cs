@@ -145,50 +145,83 @@ public sealed class XshellImporter : IHostImporter
         {
             if (file.Extension.Equals(".xts", StringComparison.OrdinalIgnoreCase))
             {
-                warnings.Add($"{file.Name}: .xts 归档导入尚未支持，请解压后选择文件夹");
+                if (!TryParseXts(file, entries, warnings)) continue;
                 continue;
             }
-            var text = File.ReadAllText(file.FullName);
-            var root = File.Exists(path) ? file.Directory! : new DirectoryInfo(path);
-            var relative = Path.GetRelativePath(root.FullName, file.DirectoryName ?? root.FullName);
-            var group = relative is "." or "" ? string.Empty : relative.Replace('\\', '/');
-            var sections = ImportUtil.ParseIniValues(text, out var parsed);
-            var connection = parsed.FirstOrDefault(s => s.Name.Equals("CONNECTION", StringComparison.OrdinalIgnoreCase)).Values
-                ?? new Dictionary<string, string>();
-            if (!connection.TryGetValue("Host", out var host) && !connection.ContainsKey("Protocol"))
-            {
-                warnings.Add($"{file.Name}: 缺少 [CONNECTION]，已跳过");
-                continue;
-            }
-            var protocol = connection.GetValueOrDefault("Protocol")?.Trim().ToUpperInvariant();
-            var kind = protocol switch
-            {
-                null or "" or "SSH" or "SSH2" => HostProtocol.Ssh,
-                "TELNET" => HostProtocol.Telnet,
-                _ => HostProtocol.Ssh,
-            };
-            if (protocol is not (null or "" or "SSH" or "SSH2" or "TELNET"))
-            {
-                warnings.Add($"{file.Name}: 跳过不支持的协议 {protocol}");
-                continue;
-            }
-            var auth = parsed.FirstOrDefault(s => s.Name.Equals("CONNECTION:AUTHENTICATION", StringComparison.OrdinalIgnoreCase)).Values
-                ?? new Dictionary<string, string>();
-            var user = auth.GetValueOrDefault("UserName") ?? string.Empty;
-            var key = auth.GetValueOrDefault("UserKey");
-            entries.Add(new ImportedHostEntry(new Host
-            {
-                Label = ImportUtil.Clean(Path.GetFileNameWithoutExtension(file.Name), HostValidator.MaxLabelLength),
-                Protocol = kind,
-                Address = ImportUtil.Clean(host ?? string.Empty, HostValidator.MaxAddressLength),
-                Port = ImportUtil.ParsePort(connection.GetValueOrDefault("Port"), HostDefaults.DefaultPort(kind)),
-                User = ImportUtil.Clean(kind == HostProtocol.Telnet ? string.Empty : user, 128),
-                Group = ImportUtil.Clean(group, HostValidator.MaxGroupLength),
-                IdentityFile = IsPlaceholderKey(key) ? null : ImportUtil.NullIfEmpty(ImportUtil.ExpandHome(key)),
-                Notes = ImportUtil.Clean(DecodeXshellText(connection.GetValueOrDefault("Description")), HostValidator.MaxNotesLength),
-            }, file.Name));
+            ParseXshFile(file, path, entries, warnings, File.ReadAllText(file.FullName), file.Directory!);
         }
         return new HostImportParseResult(entries, warnings);
+    }
+
+    private static bool TryParseXts(FileInfo file, List<ImportedHostEntry> entries, List<string> warnings)
+    {
+        try
+        {
+            using var archive = System.IO.Compression.ZipFile.OpenRead(file.FullName);
+            var count = 0;
+            foreach (var entry in archive.Entries.Where(e => e.Name.EndsWith(".xsh", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (entry.Length > 1024 * 1024) { warnings.Add($"{file.Name}: 跳过超大条目 {entry.FullName}"); continue; }
+                using var reader = new StreamReader(entry.Open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var text = reader.ReadToEnd();
+                ParseXshText(entry.Name, text, entries, warnings);
+                count++;
+            }
+            if (count == 0) warnings.Add($"{file.Name}: .xts 归档中没有 .xsh 会话（可能已加密或格式不受支持）");
+            return count > 0;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            warnings.Add($"{file.Name}: 无法读取 .xts（可能已加密或不是 ZIP）：{ex.Message}");
+            return false;
+        }
+    }
+
+    private static void ParseXshFile(FileInfo file, string rootPath, List<ImportedHostEntry> entries, List<string> warnings, string text, DirectoryInfo directory)
+    {
+        var root = File.Exists(rootPath) ? directory : new DirectoryInfo(rootPath);
+        var relative = Path.GetRelativePath(root.FullName, directory.FullName);
+        var group = relative is "." or "" ? string.Empty : relative.Replace('\\', '/');
+        ParseXshText(file.Name, text, entries, warnings, group);
+    }
+
+    private static void ParseXshText(string fileName, string text, List<ImportedHostEntry> entries, List<string> warnings, string group = "")
+    {
+        var sections = ImportUtil.ParseIniValues(text, out var parsed);
+        var connection = parsed.FirstOrDefault(s => s.Name.Equals("CONNECTION", StringComparison.OrdinalIgnoreCase)).Values
+            ?? new Dictionary<string, string>();
+        if (!connection.TryGetValue("Host", out var host) && !connection.ContainsKey("Protocol"))
+        {
+            warnings.Add($"{fileName}: 缺少 [CONNECTION]，已跳过");
+            return;
+        }
+        var protocol = connection.GetValueOrDefault("Protocol")?.Trim().ToUpperInvariant();
+        var kind = protocol switch
+        {
+            null or "" or "SSH" or "SSH2" => HostProtocol.Ssh,
+            "TELNET" => HostProtocol.Telnet,
+            _ => HostProtocol.Ssh,
+        };
+        if (protocol is not (null or "" or "SSH" or "SSH2" or "TELNET"))
+        {
+            warnings.Add($"{fileName}: 跳过不支持的协议 {protocol}");
+            return;
+        }
+        var auth = parsed.FirstOrDefault(s => s.Name.Equals("CONNECTION:AUTHENTICATION", StringComparison.OrdinalIgnoreCase)).Values
+            ?? new Dictionary<string, string>();
+        var user = auth.GetValueOrDefault("UserName") ?? string.Empty;
+        var key = auth.GetValueOrDefault("UserKey");
+        entries.Add(new ImportedHostEntry(new Host
+        {
+            Label = ImportUtil.Clean(Path.GetFileNameWithoutExtension(fileName), HostValidator.MaxLabelLength),
+            Protocol = kind,
+            Address = ImportUtil.Clean(host ?? string.Empty, HostValidator.MaxAddressLength),
+            Port = ImportUtil.ParsePort(connection.GetValueOrDefault("Port"), HostDefaults.DefaultPort(kind)),
+            User = ImportUtil.Clean(kind == HostProtocol.Telnet ? string.Empty : user, 128),
+            Group = ImportUtil.Clean(group, HostValidator.MaxGroupLength),
+            IdentityFile = IsPlaceholderKey(key) ? null : ImportUtil.NullIfEmpty(ImportUtil.ExpandHome(key)),
+            Notes = ImportUtil.Clean(DecodeXshellText(connection.GetValueOrDefault("Description")), HostValidator.MaxNotesLength),
+        }, fileName));
     }
 
     private static bool IsPlaceholderKey(string? key) =>

@@ -1,6 +1,7 @@
 using Attoy.App.Services;
 using Attoy.Terminal;
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
@@ -9,6 +10,20 @@ namespace Attoy.App.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _uiFontFamily = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private double _uiFontSize = 13;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _logoColor = "#2563EB";
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private double _logoSize = 30;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private double _uiCornerRadius = 8;
+    public FontFamily? UiFontFamilyValue => string.IsNullOrWhiteSpace(UiFontFamily) ? null : new FontFamily(UiFontFamily);
+    public IBrush LogoBrush => new SolidColorBrush(Color.TryParse(LogoColor, out var color) ? color : Color.Parse("#2563EB"));
+    public CornerRadius UiCornerRadiusValue => new(Math.Clamp(UiCornerRadius, 0, 20));
+    public bool UiAnimationsEnabled { get; private set; } = true;
+
+    partial void OnUiFontFamilyChanged(string value) => OnPropertyChanged(nameof(UiFontFamilyValue));
+    partial void OnLogoColorChanged(string value) => OnPropertyChanged(nameof(LogoBrush));
+    partial void OnUiCornerRadiusChanged(double value) => OnPropertyChanged(nameof(UiCornerRadiusValue));
+
     private void ApplyToastPosition()
     {
         var position = "top-right";
@@ -65,6 +80,7 @@ public sealed partial class MainWindowViewModel
         var selectedId = NavItems.FirstOrDefault(item => item.IsSelected)?.Id;
         if (selectedId is not null)
             CurrentPageTitle = Localization.PageTitle(language, selectedId, CurrentPage.Title);
+        UpdateWindowTitle();
     }
 
     private void ApplyUserFontSize(double size)
@@ -82,6 +98,8 @@ public sealed partial class MainWindowViewModel
     private void ApplyTerminalPreferences()
     {
         _terminalWorkspace.Preferences = TerminalPreferences.FromSettings(_services.Settings);
+        try { _terminalWorkspace.ShowLatency = _services.Settings.GetBool("show_terminal_rtt"); }
+        catch (Exception) { }
     }
 
     [RelayCommand]
@@ -120,7 +138,71 @@ public sealed partial class MainWindowViewModel
         if (Application.Current is { } app)
             app.RequestedThemeVariant = variant;
         ApplyTerminalScheme();
+        ApplyUiAppearance();
     }
+
+    public void ApplyAppearanceSettings()
+    {
+        ApplySavedTheme();
+        ApplyTerminalPreferences();
+    }
+
+    private void ApplyUiAppearance()
+    {
+        try
+        {
+            UiFontFamily = _services.Settings.GetString("ui_font_family")?.Trim() ?? string.Empty;
+            UiFontSize = Math.Clamp(_services.Settings.GetInt("ui_font_size"), 10, 20);
+            UiCornerRadius = Math.Clamp(_services.Settings.GetInt("theme_corner_radius"), 0, 20);
+            UiAnimationsEnabled = _services.Settings.GetBool("theme_animations");
+            LogoColor = _services.Settings.GetString("logo_color");
+            LogoSize = Math.Clamp(_services.Settings.GetInt("logo_size"), 18, 48);
+            var custom = ThemeCatalog.LoadCustomThemes(_services.Settings);
+            var customActive = _services.Settings.GetString("custom_theme_active");
+            AppTheme? active = string.IsNullOrEmpty(customActive) ? null : custom.FirstOrDefault(theme => theme.Id == customActive);
+            if (active is null && _services.Settings.GetBool("follow_terminal_scheme"))
+            {
+                var scheme = ResolveTerminalScheme(IsDarkLook(), custom);
+                active = ThemeCatalog.FromTerminalScheme(scheme, scheme.Name, scheme.Id);
+            }
+            ApplyUiPalette(active?.Ui);
+        }
+        catch (Exception)
+        {
+            ApplyUiPalette(null);
+        }
+    }
+
+    private static void ApplyUiPalette(UiThemePalette? palette)
+    {
+        var app = Application.Current;
+        if (app is null) return;
+        if (palette is null)
+        {
+            foreach (var key in UiResourceKeys) app.Resources.Remove(key);
+            return;
+        }
+        void Set(string key, string value)
+        {
+            if (Color.TryParse(value, out var color)) app.Resources[key] = new SolidColorBrush(color);
+        }
+        Set(UiResourceKeys[0], palette.Background);
+        Set(UiResourceKeys[1], palette.Panel);
+        Set(UiResourceKeys[2], palette.Foreground);
+        Set(UiResourceKeys[3], palette.Secondary);
+        Set(UiResourceKeys[4], palette.Border);
+        Set(UiResourceKeys[5], palette.Accent);
+    }
+
+    private static readonly string[] UiResourceKeys =
+    [
+        "SystemControlBackgroundBaseLowBrush",
+        "SystemControlBackgroundChromeMediumLowBrush",
+        "SystemControlForegroundBaseHighBrush",
+        "SystemControlForegroundBaseMediumBrush",
+        "SystemControlForegroundBaseLowBrush",
+        "SystemControlHighlightAccentBrush",
+    ];
 
     private void OnActualThemeVariantChanged(object? sender, EventArgs e) => ApplyTerminalScheme();
 
@@ -148,9 +230,15 @@ public sealed partial class MainWindowViewModel
     {
         if (_terminalWorkspace is null) return;
         var darkLook = IsDarkLook();
+        var custom = ThemeCatalog.LoadCustomThemes(_services.Settings);
+        _terminalWorkspace.ColorScheme = ResolveTerminalScheme(darkLook, custom);
+    }
+
+    private TerminalColorScheme ResolveTerminalScheme(bool darkLook, IReadOnlyList<AppTheme> custom)
+    {
         var schemeId = darkLook
             ? ReadSettingOrEmpty("terminal_scheme_dark")
             : ReadSettingOrEmpty("terminal_scheme_light");
-        _terminalWorkspace.ColorScheme = TerminalSchemes.Resolve(schemeId, darkLook);
+        return ThemeCatalog.ResolveScheme(schemeId, darkLook, custom);
     }
 }

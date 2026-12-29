@@ -25,10 +25,41 @@ public sealed partial class ImagePreviewViewModel : ObservableObject
     [ObservableProperty] private string _infoText = string.Empty;
     [ObservableProperty] private string _statusMessage = "正在加载图片…";
     [ObservableProperty] private string _errorMessage = string.Empty;
+    [ObservableProperty] private double _zoom = 1.0;
+    [ObservableProperty] private double _scaledWidth;
+    [ObservableProperty] private double _scaledHeight;
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasInfo => !string.IsNullOrWhiteSpace(InfoText);
+    private double _pixelWidth;
+    private double _pixelHeight;
+    public double ZoomPercent => Math.Round(Zoom * 100);
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ZoomIn() => SetZoom(Zoom * 1.25);
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ZoomOut() => SetZoom(Zoom / 1.25);
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ResetZoom() => SetZoom(1.0);
+
+    public void SetZoom(double value)
+    {
+        Zoom = Math.Clamp(value, 0.25, 8.0);
+        ApplyZoom();
+    }
+
+    private void ApplyZoom()
+    {
+        ScaledWidth = Math.Max(1, _pixelWidth * Zoom);
+        ScaledHeight = Math.Max(1, _pixelHeight * Zoom);
+        OnPropertyChanged(nameof(ZoomPercent));
+        OnPropertyChanged(nameof(ZoomLabel));
+    }
+
+    public string ZoomLabel => $"{ZoomPercent:0}%";
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
     partial void OnInfoTextChanged(string value) => OnPropertyChanged(nameof(HasInfo));
@@ -45,6 +76,9 @@ public sealed partial class ImagePreviewViewModel : ObservableObject
             using var stream = new MemoryStream(data.Bytes, writable: false);
             Image = new Bitmap(stream);
             HasImage = true;
+            _pixelWidth = data.Info.Width;
+            _pixelHeight = data.Info.Height;
+            ApplyZoom();
             InfoText = $"{data.Info.Format} · {data.Info.Width}×{data.Info.Height} · " +
                        $"{TransferItem.FormatBytes(data.Info.ByteLength)} · 只读预览（上限 1600 万像素 / 32 MiB）";
             StatusMessage = "已加载图片预览。";

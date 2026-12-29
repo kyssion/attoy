@@ -60,6 +60,10 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     private string? _pendingStartOutput;
     private readonly StringBuilder _outputTail = new();
     private bool _promptPending;
+    private DateTimeOffset? _inputSentAt;
+    private int? _latencyMs;
+    private bool _hasReceivedOutput;
+    [ObservableProperty] private bool _showLatency;
     private TerminalOutputLogger? _outputLogger;
     private AsciicastRecorder? _recorder;
     private readonly Decoder _outputDecoder = Encoding.UTF8.GetDecoder();
@@ -73,6 +77,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         Engine.DirectoryChanged += directory => DirectoryChanged?.Invoke(directory);
         Engine.CommandStarted += OnCommandBlockStarted;
         Engine.CommandFinished += OnCommandBlockFinished;
+        Engine.InlineImagesChanged += NotifyRedraw;
     }
 
     public event Action? BellRequested;
@@ -88,6 +93,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     public string SessionKey { get; } = Guid.NewGuid().ToString("N");
     public string CurrentInputLine => _inputLine.ToString();
     public virtual string? HostLabelForAutofill => null;
+    public virtual string? HostIdForTrigger => null;
     public virtual string? HostGroupForAutofill => null;
     public virtual string? HostUserForAutofill => null;
     public event Action<string>? PasswordPromptDetected;
@@ -95,6 +101,8 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     [ObservableProperty] private TriggerEngine? _triggerEngine;
     public event Action<TerminalCommandBlock>? CommandBlockCompleted;
     public event Action? OutputProduced;
+    public event Action<TerminalSessionViewModel>? SessionEnded;
+    public int? LastExitCode { get; private set; }
     public event Action<int?>? CommandCompleted;
     public bool HasCommandBlocks
     {
@@ -249,6 +257,26 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     partial void OnCustomTitleChanged(string? value) => OnPropertyChanged(nameof(Title));
 
     public virtual bool IsSensitive => false;
+    public virtual bool IsDisconnected => false;
+    public bool HasReceivedOutput => _hasReceivedOutput;
+    public bool IsWaitingForOutput => !_hasReceivedOutput;
+    public int? LatencyMs => _latencyMs;
+    public string LatencyText => ShowLatency && _latencyMs is { } ms ? $"{ms} ms" : string.Empty;
+    public IBrush StatusLightBrush => IsDisconnected ? Brushes.Crimson : _hasReceivedOutput ? Brushes.ForestGreen : Brushes.Goldenrod;
+    public string StatusLightTooltip => IsDisconnected ? "连接已断开" : _hasReceivedOutput ? "已收到输出" : "等待首输出";
+
+    partial void OnShowLatencyChanged(bool value) => OnPropertyChanged(nameof(LatencyText));
+
+    protected void NoteInputSent()
+    {
+        _inputSentAt = DateTimeOffset.UtcNow;
+    }
+
+    protected void NotifySessionEnded(int? exitCode = null)
+    {
+        LastExitCode = exitCode;
+        SessionEnded?.Invoke(this);
+    }
     public virtual bool CanReconnect => false;
     public virtual bool CanCancel => false;
     public virtual bool NeedsCloseConfirmation => false;
@@ -329,6 +357,21 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         }
         if (chunkText.Length > 0)
         {
+            if (!_hasReceivedOutput)
+            {
+                _hasReceivedOutput = true;
+                OnPropertyChanged(nameof(HasReceivedOutput));
+                OnPropertyChanged(nameof(IsWaitingForOutput));
+                OnPropertyChanged(nameof(StatusLightBrush));
+                OnPropertyChanged(nameof(StatusLightTooltip));
+            }
+            if (_inputSentAt is { } sent)
+            {
+                _inputSentAt = null;
+                _latencyMs = (int)Math.Clamp((DateTimeOffset.UtcNow - sent).TotalMilliseconds, 0, 999999);
+                OnPropertyChanged(nameof(LatencyMs));
+                OnPropertyChanged(nameof(LatencyText));
+            }
             OutputProduced?.Invoke();
             _outputTail.Append(chunkText);
             if (_outputTail.Length > 2000) _outputTail.Remove(0, _outputTail.Length - 2000);
@@ -344,7 +387,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
             try
             {
                 var plain = TerminalOutputLogger.StripAnsi(chunkText);
-                foreach (var firing in TriggerEngine.Process(SessionKey, plain))
+                foreach (var firing in TriggerEngine.Process(SessionKey, plain, hostId: HostIdForTrigger, hostGroup: HostGroupForAutofill))
                     TriggerFired?.Invoke(firing);
             }
             catch (Exception) { }

@@ -311,7 +311,12 @@ public sealed partial class SettingsPageViewModel
     {
         if (SelectedAiProviderKind.Value == AiProviderKind.LocalCli)
         {
-            AiProviderModelsStatus = "本机 CLI 使用自身的登录账号与模型；模型名留空即 default。";
+            var adapterId = SelectedAiCliAdapter?.Id ?? string.Empty;
+            var models = AiCliModelCatalog.KnownModels(adapterId);
+            AiModels.Clear();
+            foreach (var model in models) AiModels.Add(model);
+            if (AiModels.Count > 0) AiProviderModel = AiModels[0];
+            AiProviderModelsStatus = $"本机 CLI 使用自身登录账号；已加载 {AiModels.Count} 个推荐模型（仍可手动输入模型名）。";
             return;
         }
         if (_aiClient is null) { AiProviderModelsStatus = "AI 客户端不可用。"; return; }

@@ -30,6 +30,8 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock Text="{Binding LocatedSettingTitle, StringFormat='已定位：{0}'}" FontSize="11" Opacity="0.7" Margin="4,6,0,2"
+                       IsVisible="{Binding LocatedSettingTitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="匹配的设置项" FontSize="11" Opacity="0.6" Margin="4,6,0,2"
                        IsVisible="{Binding HasFilteredSettingItems}" />
             <ItemsControl ItemsSource="{Binding FilteredSettingItems}">
@@ -136,8 +138,65 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="界面字体 / 字号" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="220" Text="{Binding UiFontFamily, Mode=TwoWay}" PlaceholderText="界面字体族（留空默认）" />
+              <TextBox Width="70" Text="{Binding UiFontSizeText, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="圆角 / 动画 / 背景模糊" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="60" Text="{Binding ThemeCornerRadiusText, Mode=TwoWay}" />
+              <CheckBox Content="启用动画" IsChecked="{Binding ThemeAnimations, Mode=TwoWay}" />
+              <TextBox Width="60" Text="{Binding ThemeBackgroundBlurText, Mode=TwoWay}" />
+              <CheckBox Content="外观跟随终端配色" IsChecked="{Binding FollowTerminalScheme, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Logo 颜色 / 尺寸 / 终端背景模糊" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="100" Text="{Binding LogoColor, Mode=TwoWay}" />
+              <TextBox Width="60" Text="{Binding LogoSizeText, Mode=TwoWay}" />
+              <TextBox Width="60" Text="{Binding TerminalBackgroundBlurText, Mode=TwoWay}" />
+            </StackPanel>
+            <TextBlock Text="主题编辑器（界面颜色 + ANSI 16 色，支持 200+ 内置/生成配色与 .xresources 导入）" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <ListBox Height="120" ItemsSource="{Binding ThemeEditorItems}" SelectedItem="{Binding SelectedThemeEditorItem, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ThemeEditorItem">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Summary}" FontSize="10" Opacity="0.6" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Content="新建" Command="{Binding BeginNewThemeCommand}" />
+              <Button Content="复制" Command="{Binding DuplicateThemeCommand}" />
+              <Button Content="保存" Command="{Binding SaveThemeCommand}" />
+              <Button Content="删除" Command="{Binding DeleteThemeCommand}" />
+              <Button Content="重置编辑" Command="{Binding ResetThemeEditorCommand}" />
+              <Button Content="应用" Command="{Binding ApplyThemeEditorCommand}" />
+              <Button Content="导入 .xresources…" Click="OnImportThemeClick" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox Width="200" Text="{Binding ThemeEditorName, Mode=TwoWay}" PlaceholderText="主题名称" />
+              <CheckBox Content="深色主题" IsChecked="{Binding ThemeEditorIsDark, Mode=TwoWay}" />
+              <TextBox Width="90" Text="{Binding ThemeEditorBackground, Mode=TwoWay}" PlaceholderText="背景 #RRGGBB" />
+              <TextBox Width="90" Text="{Binding ThemeEditorForeground, Mode=TwoWay}" PlaceholderText="前景 #RRGGBB" />
+              <TextBox Width="90" Text="{Binding ThemeEditorCursor, Mode=TwoWay}" PlaceholderText="光标 #RRGGBB" />
+              <TextBox Width="90" Text="{Binding ThemeEditorSelection, Mode=TwoWay}" PlaceholderText="选区（可选）" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Text="ANSI 0–15（每行/每项 #RRGGBB）" FontSize="11" Opacity="0.65" />
+                <TextBox Height="110" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding ThemeEditorAnsiText, Mode=TwoWay}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Text="界面颜色（key=#RRGGBB：background/panel/foreground/secondary/accent/border/hover/pressed/tab_active/tab_inactive）" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+                <TextBox Height="110" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding ThemeEditorUiText, Mode=TwoWay}" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Text="{Binding ThemeEditorStatus}" IsVisible="{Binding HasThemeEditorStatus}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
-                       Text="界面主题与语言保存在本机设备设置；终端配色分别保存在共享设置 terminal_scheme_dark / terminal_scheme_light。" />
+                       Text="界面主题与语言保存在本机设备设置；终端配色分别保存在共享设置 terminal_scheme_dark / terminal_scheme_light；自定义主题保存在共享设置 custom_themes。" />
           </StackPanel>
         </Border>
 
@@ -196,6 +255,16 @@
                 </ComboBox>
               </StackPanel>
               <CheckBox Content="无限回滚（仅受内存限制）" IsChecked="{Binding UnlimitedScrollback, Mode=TwoWay}" />
+              <CheckBox Content="连字字体特性（终端字体支持时生效）" IsChecked="{Binding TerminalLigatures, Mode=TwoWay}" />
+              <CheckBox Content="预测式本地回显（SSH，可选）" IsChecked="{Binding PredictiveEcho, Mode=TwoWay}" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="滚动条宽度" VerticalAlignment="Center" />
+                <TextBox Width="60" Text="{Binding ScrollBarWidthText, Mode=TwoWay}" />
+                <TextBlock Text="光标拖尾" VerticalAlignment="Center" />
+                <ComboBox Width="130" ItemsSource="{Binding CursorTrailOptions}" SelectedItem="{Binding SelectedCursorTrail, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
               <Button Content="恢复终端默认设置" Command="{Binding ResetTerminalDefaultsCommand}" HorizontalAlignment="Left" />
             </StackPanel>
 
@@ -961,6 +1030,13 @@
               <TextBlock Grid.Row="4" Grid.Column="0" Text="回滚行数" Opacity="0.7" Margin="0,4,0,0" />
               <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Scrollback}" Margin="0,4,0,0" />
             </Grid>
+            <CheckBox Content="主机列表隐私掩码（遮蔽地址/用户名/标签）" IsChecked="{Binding PrivacyMask, Mode=TwoWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="应用日志保留天数（0=不清理）" VerticalAlignment="Center" />
+              <TextBox Width="80" Text="{Binding LogRetentionDaysText, Mode=TwoWay}" />
+            </StackPanel>
+            <TextBlock Text="最近错误摘要（脱敏、内存中最近 50 条）" FontSize="12" Opacity="0.7" Margin="0,6,0,0" />
+            <TextBlock Text="{Binding RecentErrorsText}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" MaxHeight="100" />
             <TextBlock Text="数据目录" FontSize="12" Opacity="0.7" Margin="0,8,0,0" />
             <TextBlock Text="{Binding DataDirectory}" FontSize="12" TextWrapping="Wrap" Opacity="0.8" />
             <TextBlock Text="日志目录" FontSize="12" Opacity="0.7" Margin="0,6,0,0" />
@@ -968,7 +1044,12 @@
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="刷新摘要" Command="{Binding ReloadValuesCommand}" />
               <Button Content="导出诊断包…" Command="{Binding ExportDiagnosticsCommand}" />
+              <Button Content="打开数据目录" Click="OnOpenDataDirectoryClick" />
+              <Button Content="打开日志目录" Click="OnOpenLogDirectoryClick" />
+              <Button Content="导出日志 ZIP…" Click="OnExportLogsClick" />
             </StackPanel>
+            <TextBlock Text="版本说明 / 更新日志" FontSize="12" Opacity="0.7" Margin="0,8,0,0" />
+            <TextBlock Text="{Binding ReleaseNotes}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <Separator Margin="0,6" />
             <TextBlock Text="隐私与数据清理" FontSize="13" FontWeight="SemiBold" />
             <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
@@ -987,6 +1068,7 @@
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding StatusMessage}" FontSize="12" Opacity="0.8" Foreground="#16A34A" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SettingOverrideSummary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="恢复当前分类默认值" Click="OnResetCurrentCategory" />
               <Button Content="恢复全部设置默认值…" Command="{Binding RequestResetAllCommand}" />

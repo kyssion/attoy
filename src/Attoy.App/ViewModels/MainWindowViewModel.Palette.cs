@@ -43,6 +43,12 @@ public sealed partial class MainWindowViewModel
             _settingsPage.RefreshVaultState();
             ShowStatus("保险库已锁定。");
         }));
+        foreach (var snippet in _services.Snippets.List())
+        {
+            if (string.IsNullOrWhiteSpace(snippet.Shortcut)) continue;
+            var sn = snippet;
+            Commands.Register(new AppCommand("snippet." + sn.Id, "快捷命令：" + sn.Name, sn.Command, "快捷命令", sn.Shortcut, () => _ = SendSnippetAsync(sn)));
+        }
         Commands.Register(new AppCommand("security.refresh_known_hosts", "刷新已知主机", "known_hosts", "安全", null, () =>
         {
             Select("known-hosts");
@@ -134,12 +140,31 @@ public sealed partial class MainWindowViewModel
                 "快捷命令",
                 () => _ = SendSnippetAsync(sn)));
         }
+        try
+        {
+            var state = _services.SessionState.Load();
+            foreach (var hostId in (state?.Tabs ?? []).SelectMany(tab => tab.Panes)
+                         .Where(pane => pane.Kind == "ssh" && !string.IsNullOrWhiteSpace(pane.HostId))
+                         .Select(pane => pane.HostId!)
+                         .Distinct(StringComparer.Ordinal).Take(5))
+            {
+                var recentHost = _services.Hosts.Get(hostId);
+                if (recentHost is null) continue;
+                var recent = recentHost;
+                _allPaletteItems.Add(new PaletteItem(
+                    $"最近连接：{recent.Label}",
+                    $"{recent.User}@{recent.Address}:{recent.Port}",
+                    "最近连接",
+                    () => _ = ConnectToHostAsync(recent)));
+            }
+        }
+        catch (Exception) { }
         PaletteItem? quickItem = null;
         if (QuickConnectParser.TryParse(CommandPaletteQuery, out var quick))
         {
             quickItem = new PaletteItem(
                 $"快速连接：{quick.User}@{quick.Address}:{quick.Port}",
-                "ssh:// 快速连接（不保存主机）",
+                quick.Protocol == HostProtocol.Ssh ? "ssh:// 快速连接（不保存主机）" : $"{quick.Protocol}:// 快速连接（协议后端尚未接入）",
                 "快速连接",
                 () => _ = ConnectToHostAsync(quick));
             _allPaletteItems.Add(quickItem);
@@ -149,9 +174,9 @@ public sealed partial class MainWindowViewModel
         foreach (var item in _allPaletteItems)
         {
             if (ReferenceEquals(item, quickItem) || query.Length == 0 ||
-                item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                item.Subtitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                item.Kind.Contains(query, StringComparison.OrdinalIgnoreCase))
+                PinyinSearch.Matches(item.Title, query) ||
+                PinyinSearch.Matches(item.Subtitle, query) ||
+                PinyinSearch.Matches(item.Kind, query))
             {
                 FilteredPaletteItems.Add(item);
             }

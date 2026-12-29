@@ -34,6 +34,9 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     [ObservableProperty] private bool _searchCaseSensitive;
     [ObservableProperty] private int _searchMatchCount;
     [ObservableProperty] private string _searchStatus = string.Empty;
+    [ObservableProperty] private string _replaceText = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    public bool HasChanges { get; private set; }
 
     public bool HasBlocks => Blocks.Count > 0;
     public int ImageCount => MarkdownBlockText.CountImages(Blocks);
@@ -67,6 +70,89 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     }
 
     public string BuildPlainText() => MarkdownBlockText.BuildPlainText(Blocks);
+
+    public bool ReplaceCurrent()
+    {
+        var query = (SearchQuery ?? string.Empty).Trim();
+        if (query.Length == 0 || SearchMatchCount <= 0) return false;
+        var updated = MarkdownText;
+        var comparison = MarkdownSearch.Comparison(SearchCaseSensitive);
+        var matchIndex = 0;
+        var replaced = false;
+        foreach (var block in Blocks)
+        {
+            foreach (var segment in MarkdownBlockText.GetSearchSegments([block]))
+            {
+                // Replace by exact visible segment match occurrences, mapped back to raw text where possible.
+                var segmentMatches = MarkdownSearch.FindMatches(segment, query, SearchCaseSensitive).ToList();
+                if (segmentMatches.Count == 0) continue;
+                // Only raw-identical segments are safely replaceable; otherwise fall back to first raw occurrence.
+                if (updated.Contains(segment, StringComparison.Ordinal))
+                {
+                    foreach (var offset in segmentMatches)
+                    {
+                        if (matchIndex++ != CurrentMatchIndex) continue;
+                        var newSegment = segment[..offset] + (ReplaceText ?? string.Empty) + segment[(offset + query.Length)..];
+                        var rawIndex = updated.IndexOf(segment, StringComparison.Ordinal);
+                        if (rawIndex >= 0)
+                        {
+                            updated = updated[..rawIndex] + newSegment + updated[(rawIndex + segment.Length)..];
+                            replaced = true;
+                            break;
+                        }
+                    }
+                }
+                if (replaced) break;
+            }
+            if (replaced) break;
+        }
+        if (!replaced)
+        {
+            var index = updated.IndexOf(query, comparison);
+            if (index < 0) return false;
+            updated = updated[..index] + (ReplaceText ?? string.Empty) + updated[(index + query.Length)..];
+        }
+        HasChanges = true;
+        UpdateMarkdownInternal(updated);
+        return true;
+    }
+
+    public int ReplaceAllMatches()
+    {
+        var query = (SearchQuery ?? string.Empty).Trim();
+        if (query.Length == 0) return 0;
+        var comparison = MarkdownSearch.Comparison(SearchCaseSensitive);
+        var builder = new System.Text.StringBuilder();
+        var index = 0;
+        var count = 0;
+        while (index < MarkdownText.Length)
+        {
+            var found = MarkdownText.IndexOf(query, index, comparison);
+            if (found < 0) { builder.Append(MarkdownText, index, MarkdownText.Length - index); break; }
+            builder.Append(MarkdownText, index, found - index);
+            builder.Append(ReplaceText ?? string.Empty);
+            index = found + query.Length;
+            count++;
+        }
+        if (count == 0) return 0;
+        HasChanges = true;
+        UpdateMarkdownInternal(builder.ToString());
+        return count;
+    }
+
+    private void UpdateMarkdownInternal(string markdown)
+    {
+        MarkdownText = markdown;
+        Blocks = MarkdownParser.Parse(MarkdownText);
+        RecomputeSearch(resetIndex: true);
+        OnPropertyChanged(nameof(HasBlocks));
+        OnPropertyChanged(nameof(ImageCount));
+        OnPropertyChanged(nameof(TableCount));
+        OnPropertyChanged(nameof(TaskCount));
+        OnPropertyChanged(nameof(FootnoteCount));
+        OnPropertyChanged(nameof(Summary));
+        Rendered?.Invoke();
+    }
 
     partial void OnSearchQueryChanged(string value)
     {

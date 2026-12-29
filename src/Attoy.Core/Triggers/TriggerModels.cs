@@ -14,6 +14,13 @@ public enum TriggerActionKind
     Alert,
     RingBell,
     SetTitle,
+    RunCommand,
+    HighlightText,
+    HighlightLine,
+    Hyperlink,
+    InjectData,
+    ReportDirectory,
+    StopProcessing,
 }
 
 public sealed record TriggerAction
@@ -21,6 +28,8 @@ public sealed record TriggerAction
     public TriggerActionKind Kind { get; init; } = TriggerActionKind.Notify;
     public string Text { get; init; } = string.Empty;
     public bool AppendEnter { get; init; }
+    public int DelayMs { get; init; }
+    public bool VaultParameter { get; init; }
 }
 
 public sealed record TriggerRule
@@ -36,6 +45,8 @@ public sealed record TriggerRule
     public bool Enabled { get; init; } = true;
     public bool OncePerSession { get; init; }
     public int CooldownSeconds { get; init; }
+    public string HostId { get; init; } = string.Empty;
+    public string HostGroup { get; init; } = string.Empty;
     public IReadOnlyList<TriggerAction> Actions { get; init; } = [];
 }
 
@@ -65,7 +76,10 @@ public static class TriggerValidator
         foreach (var action in rule.Actions)
         {
             if (action.Text.Length > 4000) errors.Add("动作文本不能超过 4000 个字符");
-            if (action.Kind is TriggerActionKind.SendText or TriggerActionKind.Notify or TriggerActionKind.Alert or TriggerActionKind.SetTitle &&
+            if (action.DelayMs is < 0 or > 60000) errors.Add("延迟必须在 0–60000 毫秒之间");
+            if (action.Kind is TriggerActionKind.SendText or TriggerActionKind.Notify or TriggerActionKind.Alert or TriggerActionKind.SetTitle
+                or TriggerActionKind.RunCommand or TriggerActionKind.HighlightText or TriggerActionKind.HighlightLine
+                or TriggerActionKind.Hyperlink or TriggerActionKind.InjectData &&
                 string.IsNullOrEmpty(action.Text))
                 errors.Add($"{ActionLabel(action.Kind)} 需要填写文本");
         }
@@ -76,7 +90,9 @@ public static class TriggerValidator
     {
         Name = (rule.Name ?? string.Empty).Trim(),
         Pattern = rule.Pattern ?? string.Empty,
-        Actions = rule.Actions.Select(a => a with { Text = a.Text ?? string.Empty }).ToList(),
+        HostId = (rule.HostId ?? string.Empty).Trim(),
+        HostGroup = (rule.HostGroup ?? string.Empty).Trim(),
+        Actions = rule.Actions.Select(a => a with { Text = a.Text ?? string.Empty, DelayMs = Math.Clamp(a.DelayMs, 0, 60000) }).ToList(),
     };
 
     public static string NewId() => "trigger_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
@@ -88,6 +104,13 @@ public static class TriggerValidator
         TriggerActionKind.Alert => "弹出提示",
         TriggerActionKind.RingBell => "响铃",
         TriggerActionKind.SetTitle => "设置标题",
+        TriggerActionKind.RunCommand => "执行命令",
+        TriggerActionKind.HighlightText => "高亮文本",
+        TriggerActionKind.HighlightLine => "高亮整行",
+        TriggerActionKind.Hyperlink => "打开超链接",
+        TriggerActionKind.InjectData => "注入数据",
+        TriggerActionKind.ReportDirectory => "报告目录",
+        TriggerActionKind.StopProcessing => "停止后续处理",
         _ => kind.ToString(),
     };
 }
@@ -213,7 +236,8 @@ public sealed class TriggerEngine
     public static TriggerEngine Empty { get; } = new([]);
     public bool HasRules => _rules.Count > 0;
 
-    public IReadOnlyList<TriggerFiring> Process(string sessionKey, string text, DateTimeOffset? now = null)
+    public IReadOnlyList<TriggerFiring> Process(string sessionKey, string text, DateTimeOffset? now = null,
+        string? hostId = null, string? hostGroup = null)
     {
         if (_rules.Count == 0 || string.IsNullOrEmpty(text)) return [];
         var current = now ?? DateTimeOffset.UtcNow;
@@ -225,6 +249,8 @@ public sealed class TriggerEngine
             foreach (var compiled in _rules)
             {
                 var rule = compiled.Rule;
+                if (!string.IsNullOrWhiteSpace(rule.HostId) && !string.Equals(rule.HostId, hostId, StringComparison.Ordinal)) continue;
+                if (!string.IsNullOrWhiteSpace(rule.HostGroup) && !string.Equals(rule.HostGroup, hostGroup, StringComparison.Ordinal)) continue;
                 var matches = new List<(string Full, string[] Groups)>();
                 if (compiled.Regex is not null)
                 {
@@ -262,7 +288,10 @@ public sealed class TriggerEngine
                     state.LastFired[rule.Id] = current;
                     if (rule.OncePerSession) state.FiredOnce.Add(rule.Id);
                     foreach (var action in rule.Actions)
+                    {
                         result.Add(new TriggerFiring(rule, action, Expand(action.Text, match.Groups)));
+                        if (action.Kind == TriggerActionKind.StopProcessing) return result;
+                    }
                     break;
                 }
             }
@@ -292,7 +321,7 @@ public static class TriggerImportExport
         {
             var actions = new JsonArray();
             foreach (var action in rule.Actions)
-                actions.Add(new JsonObject { ["kind"] = action.Kind.ToString(), ["text"] = action.Text, ["appendEnter"] = action.AppendEnter });
+                actions.Add(new JsonObject { ["kind"] = action.Kind.ToString(), ["text"] = action.Text, ["appendEnter"] = action.AppendEnter, ["delayMs"] = action.DelayMs, ["vaultParameter"] = action.VaultParameter });
             array.Add(new JsonObject
             {
                 ["name"] = rule.Name,
@@ -303,6 +332,8 @@ public static class TriggerImportExport
                 ["enabled"] = rule.Enabled,
                 ["oncePerSession"] = rule.OncePerSession,
                 ["cooldownSeconds"] = rule.CooldownSeconds,
+                ["hostId"] = rule.HostId,
+                ["hostGroup"] = rule.HostGroup,
                 ["actions"] = actions,
             });
         }

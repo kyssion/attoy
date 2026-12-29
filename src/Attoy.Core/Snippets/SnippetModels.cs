@@ -18,6 +18,8 @@ public sealed record Snippet
     public string? Color { get; init; }
     public string? Shortcut { get; init; }
     public bool SendEnter { get; init; } = true;
+    public bool Background { get; init; }
+    public int SortOrder { get; init; }
 }
 
 public static partial class SnippetValidator
@@ -81,6 +83,8 @@ public sealed class SnippetCatalog
         }
         result.Sort((a, b) =>
         {
+            var order = a.SortOrder.CompareTo(b.SortOrder);
+            if (order != 0) return order;
             var group = string.Compare(a.Group, b.Group, StringComparison.OrdinalIgnoreCase);
             return group != 0 ? group : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
         });
@@ -104,6 +108,11 @@ public sealed class SnippetCatalog
     {
         var normalized = SnippetValidator.Normalize(snippet);
         if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = SnippetValidator.NewId() };
+        if (normalized.SortOrder <= 0)
+        {
+            var max = List().Select(item => item.SortOrder).DefaultIfEmpty(0).Max();
+            normalized = normalized with { SortOrder = max + 1 };
+        }
         Validate(normalized);
         var existing = _store.GetRecord(RecordKinds.Snippet, normalized.Id);
         if (existing is { Deleted: false }) throw new SnippetValidationException(["快捷命令 ID 已存在"]);
@@ -134,6 +143,28 @@ public sealed class SnippetCatalog
         change.Delete.Add(new RecordKey(RecordKinds.Snippet, id));
         change.Expected[new RecordKey(RecordKinds.Snippet, id)] = record.Payload;
         _store.Commit(change);
+    }
+
+    public bool Reorder(IReadOnlyList<string> orderedIds)
+    {
+        var list = List();
+        if (list.Count == 0) return false;
+        var byId = list.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var ordered = new List<Snippet>();
+        foreach (var id in orderedIds)
+            if (byId.TryGetValue(id, out var snippet) && !ordered.Contains(snippet)) ordered.Add(snippet);
+        foreach (var snippet in list) if (!ordered.Contains(snippet)) ordered.Add(snippet);
+        var order = 1;
+        foreach (var snippet in ordered)
+        {
+            var current = Get(snippet.Id);
+            if (current is null) continue;
+            var changed = current with { SortOrder = order++ };
+            var revision = GetRevision(snippet.Id);
+            if (revision is null) continue;
+            try { Update(changed, revision); } catch (Exception) { }
+        }
+        return true;
     }
 
     private static void Validate(Snippet snippet)

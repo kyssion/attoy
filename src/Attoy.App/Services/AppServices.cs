@@ -48,6 +48,8 @@ public sealed class AppServices : IDisposable
         McpTokens = new McpTokenStore(Path.Combine(dataDirectory, "mcp-tokens.json"));
         CommandHistory = new CommandHistoryStore(Path.Combine(dataDirectory, "command-history.json"));
         Lock = AppLockService.Open(dataDirectory);
+        BackgroundTasks = new AppBackgroundTasks();
+        Events = new AppEventBus();
         DataDirectory = dataDirectory;
         Vault = vault;
         VaultError = vaultError;
@@ -77,6 +79,8 @@ public sealed class AppServices : IDisposable
     public McpTokenStore McpTokens { get; }
     public CommandHistoryStore CommandHistory { get; }
     public AppLockService Lock { get; }
+    public AppBackgroundTasks BackgroundTasks { get; }
+    public AppEventBus Events { get; }
     public string DataDirectory { get; }
     public VaultStore? Vault { get; }
     public string? VaultError { get; }
@@ -97,6 +101,7 @@ public sealed class AppServices : IDisposable
         AppLog.Info("app", $"opening data directory {dir}");
         var store = ConfigStore.OpenShared(Path.Combine(dir, "config.db"));
         var settings = new SettingsService(store);
+        try { LogRetentionService.Prune(Path.Combine(dir, "logs"), settings.GetInt("log_retention_days")); } catch (Exception) { }
         var hosts = new HostCatalog(store);
         VaultStore? vault = null;
         string? vaultError = null;
@@ -113,6 +118,7 @@ public sealed class AppServices : IDisposable
 
     public void Dispose()
     {
+        try { BackgroundTasks.Dispose(); } catch (Exception) { }
         try { SessionLogs.Dispose(); } catch (Exception) { }
         Store.Dispose();
     }

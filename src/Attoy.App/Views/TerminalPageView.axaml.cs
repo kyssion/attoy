@@ -28,6 +28,7 @@ public partial class TerminalPageView : UserControl
         Terminal.RemoteFileLocator = OnRemoteFileLocator;
         Terminal.CompatibilityResolver = ResolveInputCompatibilityAsync;
         TerminalScrollBar.ValueChanged += OnScrollBarValueChanged;
+        AddHandler(KeyDownEvent, OnTunnelKeyDown, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) =>
         {
@@ -35,6 +36,20 @@ public partial class TerminalPageView : UserControl
             Terminal.Focus();
         };
         Unloaded += (_, _) => Detach();
+    }
+
+    private void OnTunnelKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_viewModel is { IsDisconnected: true, CanReconnect: true } vm && e.Key == Key.Enter)
+        {
+            _ = vm.ReconnectAsync();
+            e.Handled = true;
+        }
+    }
+
+    private void OnReconnectOverlayClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is { IsDisconnected: true, CanReconnect: true } vm) _ = vm.ReconnectAsync();
     }
 
     private void Detach()
@@ -83,6 +98,8 @@ public partial class TerminalPageView : UserControl
         Terminal.IntenseBold = preferences.IntenseBold;
         Terminal.BackgroundOpacity = preferences.BackgroundOpacity;
         Terminal.BackgroundImagePath = preferences.BackgroundImagePath;
+        Terminal.WordDelimiterCharacters = preferences.WordDelimiters;
+        TerminalScrollBar.Width = preferences.ScrollBarWidth;
         UpdateScrollBar(Terminal.ScrollOffset, Terminal.ScrollbackCount);
     }
 

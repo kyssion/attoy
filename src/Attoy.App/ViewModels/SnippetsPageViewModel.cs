@@ -44,6 +44,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
     [ObservableProperty] private string _color = string.Empty;
     [ObservableProperty] private string _shortcut = string.Empty;
     [ObservableProperty] private bool _sendEnter = true;
+    [ObservableProperty] private bool _background;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
@@ -106,6 +107,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         Color = snippet.Color ?? string.Empty;
         Shortcut = snippet.Shortcut ?? string.Empty;
         SendEnter = snippet.SendEnter;
+        Background = snippet.Background;
         _loading = false;
     }
 
@@ -127,6 +129,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         Color = string.Empty;
         Shortcut = string.Empty;
         SendEnter = true;
+        Background = false;
         _loading = false;
     }
 
@@ -153,6 +156,8 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
             Color = Color,
             Shortcut = Shortcut,
             SendEnter = SendEnter,
+            Background = Background,
+            SortOrder = IsNewSnippet ? 0 : SelectedSnippet?.Snippet.SortOrder ?? 0,
         };
         try
         {
@@ -229,6 +234,26 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         }
         ErrorMessage = string.Empty;
         SendRequested?.Invoke(snippet);
+    }
+
+    [RelayCommand]
+    private void MoveSelectedUp() => MoveSelected(-1);
+
+    [RelayCommand]
+    private void MoveSelectedDown() => MoveSelected(1);
+
+    private void MoveSelected(int delta)
+    {
+        if (SelectedSnippet is not { } selected) return;
+        var items = Snippets.ToList();
+        var index = items.IndexOf(selected);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= items.Count) return;
+        items.RemoveAt(index);
+        items.Insert(target, selected);
+        _catalog.Reorder(items.Select(item => item.Id).ToList());
+        Reload();
+        SelectedSnippet = Snippets.FirstOrDefault(item => item.Id == selected.Id);
     }
 
     [RelayCommand]

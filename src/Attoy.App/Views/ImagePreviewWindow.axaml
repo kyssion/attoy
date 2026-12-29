@@ -15,7 +15,13 @@
           <TextBlock Text="{Binding FilePath}" FontSize="10" Opacity="0.55" FontFamily="monospace"
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FilePath}" />
         </StackPanel>
-        <Button Grid.Column="1" Content="关闭" Click="OnClose" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="缩小" />
+          <TextBlock Text="{Binding ZoomLabel}" VerticalAlignment="Center" FontSize="11" MinWidth="42" TextAlignment="Center" />
+          <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="放大" />
+          <Button Content="1:1" Command="{Binding ResetZoomCommand}" ToolTip.Tip="重置缩放" />
+          <Button Content="关闭" Click="OnClose" />
+        </StackPanel>
       </Grid>
     </Border>
     <Border DockPanel.Dock="Bottom" Padding="10,6"
@@ -28,7 +34,10 @@
       </StackPanel>
     </Border>
     <Grid>
-      <Image Source="{Binding Image}" IsVisible="{Binding HasImage}" Stretch="Uniform" Margin="10" />
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <Image Source="{Binding Image}" IsVisible="{Binding HasImage}" Stretch="Fill"
+               Width="{Binding ScaledWidth}" Height="{Binding ScaledHeight}" Margin="10" />
+      </ScrollViewer>
       <TextBlock Text="正在加载图片…" IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center"
                  Opacity="0.55" FontSize="13" />
     </Grid>

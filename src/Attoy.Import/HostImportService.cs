@@ -26,6 +26,14 @@ public sealed class HostImportService
         new ElectermImporter(),
         new TabbyImporter(),
         new ExcelHostImporter(),
+        new SecureCrtImporter(),
+        new FinalShellImporter(),
+        new XterminalImporter(),
+        new XpipeImporter(),
+        new UniTermImporter(),
+        new NetcattyImporter(),
+        new RemoteDesktopManagerImporter(),
+        new MRemoteNgImporter(),
     ];
 
     public IHostImporter? FindImporter(string id) =>

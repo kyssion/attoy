@@ -999,4 +999,221 @@ public static class EditorTextOperations
         }
         return lines.Count - 1;
     }
+    /// <summary>Finds brace folds plus region markers and multi-line block comments.</summary>
+    public static IReadOnlyList<EditorFoldRange> FindExtendedFoldRanges(string text)
+    {
+        var ranges = FindFoldRanges(text).ToList();
+        if (string.IsNullOrEmpty(text)) return ranges;
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var lineCount = text.Replace("\r\n", "\n").EndsWith('\n') ? lines.Length - 1 : lines.Length;
+        var regionStack = new Stack<int>();
+        var commentStart = -1;
+        for (var i = 0; i < lineCount; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith("#region", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("// region", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("//region", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("<!-- region", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("#region", StringComparison.OrdinalIgnoreCase))
+            {
+                regionStack.Push(i + 1);
+            }
+            else if (trimmed.StartsWith("#endregion", StringComparison.OrdinalIgnoreCase) ||
+                     trimmed.StartsWith("// endregion", StringComparison.OrdinalIgnoreCase) ||
+                     trimmed.StartsWith("<!-- /region", StringComparison.OrdinalIgnoreCase))
+            {
+                if (regionStack.Count > 0)
+                {
+                    var start = regionStack.Pop();
+                    if (i + 1 > start) ranges.Add(new EditorFoldRange(start, i + 1));
+                }
+            }
+            var openIndex = line.IndexOf("/*", StringComparison.Ordinal);
+            var closeIndex = line.IndexOf("*/", StringComparison.Ordinal);
+            if (commentStart < 0 && openIndex >= 0 && (closeIndex < 0 || closeIndex < openIndex))
+            {
+                commentStart = i + 1;
+            }
+            else if (commentStart >= 0 && closeIndex >= 0)
+            {
+                if (i + 1 > commentStart) ranges.Add(new EditorFoldRange(commentStart, i + 1));
+                commentStart = -1;
+            }
+        }
+        return ranges.Distinct().OrderBy(r => r.StartLine).ThenBy(r => r.EndLine).ToList();
+    }
+
+    public static IReadOnlyList<EditorFoldRange> FindIndentFoldRanges(string text, int indentWidth = 2)
+    {
+        var ranges = new List<EditorFoldRange>();
+        if (string.IsNullOrEmpty(text)) return ranges;
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var stack = new Stack<(int Indent, int Line)>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#') || line.TrimStart().StartsWith("//")) continue;
+            var indent = line.TakeWhile(ch => ch == ' ').Count();
+            while (stack.Count > 0 && indent <= stack.Peek().Indent)
+            {
+                var open = stack.Pop();
+                if (i > open.Line) ranges.Add(new EditorFoldRange(open.Line, i));
+            }
+            if (line.TrimEnd().EndsWith(':'))
+                stack.Push((indent, i + 1));
+        }
+        return ranges;
+    }
+
+    public static bool TryFormatYaml(string text, out string formatted, out string error)
+    {
+        formatted = text;
+        error = string.Empty;
+        if (text.Contains("\t", StringComparison.Ordinal))
+        {
+            error = "YAML 缩进不能包含 Tab。";
+            return false;
+        }
+        var newLine = DetectNewLine(text);
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var indents = new List<int> { 0 };
+        var output = new List<string>();
+        var blank = false;
+        foreach (var raw in lines)
+        {
+            var line = raw.TrimEnd();
+            if (line.Trim().Length == 0)
+            {
+                if (!blank && output.Count > 0) output.Add(string.Empty);
+                blank = true;
+                continue;
+            }
+            blank = false;
+            var leading = line.TakeWhile(ch => ch == ' ').Count();
+            var content = line.TrimStart();
+            if (content.StartsWith('#'))
+            {
+                output.Add(new string(' ', DepthFor(indents, leading) * 2) + content);
+                continue;
+            }
+            while (indents.Count > 1 && leading < indents[^1]) indents.RemoveAt(indents.Count - 1);
+            if (leading > indents[^1]) indents.Add(leading);
+            var depth = indents.Count - 1;
+            if (content.Contains(": ", StringComparison.Ordinal) || content.EndsWith(':'))
+            {
+                var colon = content.IndexOf(':');
+                if (colon > 0 && colon + 1 < content.Length && content[colon + 1] != ' ' && content[colon + 1] != ':')
+                    content = content[..(colon + 1)] + " " + content[(colon + 1)..].TrimStart();
+            }
+            output.Add(new string(' ', depth * 2) + content.Replace(":  ", ": "));
+        }
+        while (output.Count > 0 && output[^1].Length == 0) output.RemoveAt(output.Count - 1);
+        formatted = string.Join(newLine, output) + (text.EndsWith('\n') ? newLine : string.Empty);
+        return true;
+    }
+
+    private static int DepthFor(List<int> indents, int leading)
+    {
+        var depth = 0;
+        for (var i = 1; i < indents.Count; i++) if (leading >= indents[i]) depth = i;
+        return depth;
+    }
+
+    public static bool TryFormatToml(string text, out string formatted, out string error)
+    {
+        formatted = text;
+        error = string.Empty;
+        var newLine = DetectNewLine(text);
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var output = new List<string>();
+        var blank = false;
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+            {
+                if (!blank && output.Count > 0) output.Add(string.Empty);
+                blank = true;
+                continue;
+            }
+            blank = false;
+            if (line.StartsWith('#') || line.StartsWith('['))
+            {
+                output.Add(line);
+                continue;
+            }
+            var comment = line.IndexOf('#');
+            var code = comment >= 0 ? line[..comment].TrimEnd() : line;
+            var suffix = comment >= 0 ? " " + line[comment..] : string.Empty;
+            var eq = code.IndexOf('=');
+            if (eq > 0)
+            {
+                var key = code[..eq].TrimEnd();
+                var value = code[(eq + 1)..].TrimStart();
+                output.Add($"{key} = {value}{suffix}");
+            }
+            else output.Add(line);
+        }
+        while (output.Count > 0 && output[^1].Length == 0) output.RemoveAt(output.Count - 1);
+        formatted = string.Join(newLine, output) + (text.EndsWith('\n') ? newLine : string.Empty);
+        return true;
+    }
+
+    public static bool TryFormatCss(string text, out string formatted, out string error)
+    {
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(text)) { formatted = text; return true; }
+        if (text.Count(ch => ch == '{') != text.Count(ch => ch == '}'))
+        {
+            formatted = text;
+            error = "CSS 花括号不匹配。";
+            return false;
+        }
+        var expanded = text.Replace("\r\n", "\n").Replace('\r', '\n')
+            .Replace("{", " {\n").Replace(";", ";\n").Replace("}", "\n}\n");
+        var indented = FormatIndentation(expanded, 2);
+        var newLine = DetectNewLine(text);
+        var lines = indented.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').Select(line =>
+        {
+            var trimmed = line.TrimEnd();
+            var colon = trimmed.IndexOf(':');
+            if (colon > 0 && !trimmed.TrimStart().StartsWith("//") && !trimmed.TrimStart().StartsWith("/*") &&
+                trimmed.TrimEnd().EndsWith(';'))
+            {
+                var leading = trimmed[..colon];
+                var value = trimmed[(colon + 1)..].Trim();
+                return leading + ": " + value;
+            }
+            return trimmed;
+        }).Where(line => line.Length > 0);
+        formatted = string.Join(newLine, lines) + (text.EndsWith('\n') ? newLine : string.Empty);
+        return true;
+    }
+
+    public static bool TryFormatSql(string text, out string formatted, out string error)
+    {
+        error = string.Empty;
+        var newLine = DetectNewLine(text);
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var output = new List<string>();
+        var blank = false;
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+            {
+                if (!blank && output.Count > 0) output.Add(string.Empty);
+                blank = true;
+                continue;
+            }
+            blank = false;
+            output.Add(line);
+        }
+        while (output.Count > 0 && output[^1].Length == 0) output.RemoveAt(output.Count - 1);
+        formatted = string.Join(newLine, output) + (text.EndsWith('\n') ? newLine : string.Empty);
+        return true;
+    }
+
 }

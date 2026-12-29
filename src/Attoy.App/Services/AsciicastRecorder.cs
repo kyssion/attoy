@@ -88,9 +88,18 @@ public sealed record AsciicastRecording(int Width, int Height, string Title, dou
 
 public static class AsciicastPlayer
 {
+    private static readonly byte[] LegacyMagic = "GOPREC\r\n"u8.ToArray();
+    public const long MaxFileBytes = 64L * 1024 * 1024;
+    public const int MaxEvents = 1_000_000;
+
     public static AsciicastRecording Load(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("recording not found", path);
+        var info = new FileInfo(path);
+        if (info.Length > MaxFileBytes) throw new InvalidDataException("录制文件超过 64 MiB 上限");
+        var bytes = File.ReadAllBytes(path);
+        if (bytes.Length >= LegacyMagic.Length && bytes.AsSpan(0, LegacyMagic.Length).SequenceEqual(LegacyMagic))
+            return LoadLegacy(bytes);
         var lines = File.ReadLines(path);
         using var enumerator = lines.GetEnumerator();
         if (!enumerator.MoveNext()) throw new InvalidDataException("empty recording file");
@@ -122,5 +131,40 @@ public static class AsciicastPlayer
         }
         events.Sort((a, b) => a.Time.CompareTo(b.Time));
         return new AsciicastRecording(width, height, title, timestamp, events);
+    }
+
+    private static AsciicastRecording LoadLegacy(byte[] data)
+    {
+        if (data.Length < 16) throw new InvalidDataException("mottyrec 文件头不完整");
+        var version = BitConverter.ToUInt16(data, 8);
+        if (version != 1) throw new InvalidDataException($"不支持的 mottyrec 版本：{version}");
+        var flags = BitConverter.ToUInt16(data, 10);
+        if ((flags & ~1) != 0) throw new InvalidDataException("mottyrec 包含不支持的标志");
+        var count = BitConverter.ToUInt32(data, 12);
+        if (count > MaxEvents) throw new InvalidDataException("mottyrec 事件数量超过上限");
+        var events = new List<AsciicastEvent>();
+        var offset = 16;
+        long payloadBytes = 0;
+        var previousAt = 0UL;
+        for (var index = 0; index < count; index++)
+        {
+            if (data.Length - offset < 16) throw new InvalidDataException("mottyrec 事件头被截断");
+            var atMicros = BitConverter.ToUInt64(data, offset);
+            if (atMicros < previousAt) throw new InvalidDataException("mottyrec 时间戳不是单调递增");
+            previousAt = atMicros;
+            var direction = data[offset + 8];
+            if (direction is not (1 or 2)) throw new InvalidDataException("mottyrec 方向无效");
+            if (data[offset + 9] != 0 || data[offset + 10] != 0 || data[offset + 11] != 0) throw new InvalidDataException("mottyrec 保留字节非零");
+            var length = BitConverter.ToUInt32(data, offset + 12);
+            offset += 16;
+            if (length > 64 * 1024 || length > (uint)(data.Length - offset)) throw new InvalidDataException("mottyrec 负载长度无效");
+            if (payloadBytes + length > 64 * 1024 * 1024) throw new InvalidDataException("mottyrec 负载超过上限");
+            payloadBytes += length;
+            var text = System.Text.Encoding.UTF8.GetString(data, offset, (int)length);
+            offset += (int)length;
+            events.Add(new AsciicastEvent(atMicros / 1_000_000.0, direction == 1 ? "i" : "o", text));
+        }
+        if (offset != data.Length) throw new InvalidDataException("mottyrec 文件尾部有多余数据");
+        return new AsciicastRecording(80, 24, (flags & 1) != 0 ? "mottyrec（已截断）" : "mottyrec", 0, events);
     }
 }

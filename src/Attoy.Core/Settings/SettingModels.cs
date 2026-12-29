@@ -571,6 +571,156 @@ public sealed class SettingsRegistry
             Key = "ai_transfer_root", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
             Description = "Local directory authorized for AI/MCP sftp_upload and sftp_download (empty disables them)",
         });
+        registry.Register(new SettingDefinition
+        {
+            Key = "ai_max_hosts", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "7",
+            MinInteger = 1, MaxInteger = 64, Description = "Maximum hosts/terminals (1-64) exposed in one AI context",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "privacy_mask", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Mask host addresses/users in host lists",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "log_retention_days", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "30",
+            MinInteger = 0, MaxInteger = 3650, Description = "Delete application log files older than N days (0 = never)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "custom_themes", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"[]\"",
+            Description = "User-created terminal/UI themes JSON (shared)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "ui_font_family", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Interface font family override (empty uses system font)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "ui_font_size", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "13",
+            MinInteger = 10, MaxInteger = 20, Description = "Interface base font size",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "theme_corner_radius", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "8",
+            MinInteger = 0, MaxInteger = 20, Description = "Interface corner radius",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "theme_animations", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Enable interface animations",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "theme_background_blur", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "0",
+            MinInteger = 0, MaxInteger = 30, Description = "Background blur radius",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "logo_color", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"#2563EB\"",
+            Description = "Brand logo background color",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "logo_size", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "30",
+            MinInteger = 18, MaxInteger = 48, Description = "Brand logo size",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "follow_terminal_scheme", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Derive interface theme colors from the active terminal color scheme",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_background_blur", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "0",
+            MinInteger = 0, MaxInteger = 30, Description = "Terminal background image blur radius",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "custom_theme_active", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Active custom UI theme id (empty uses built-in appearance)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "toolbar_layout", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"{}\"",
+            Description = "Terminal toolbar docking layout JSON (shared)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "side_panel_layout", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"{}\"",
+            Description = "Universal side panel layout/state JSON (shared)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "startup_hosts", Scope = SettingScope.Device, Type = SettingType.StringArray, DefaultJson = "[]",
+            Description = "Host ids to connect on startup (in order)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "show_terminal_rtt", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Show terminal connection latency/RTT status",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "window_title_follow_session", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Include active session title in the window title",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "tray_show_status", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Show app version and active session count in the tray tooltip",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "vertical_tabs_aggregate", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Group vertical tabs by connection target (display only)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "vertical_tabs_auto_collapse", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Automatically collapse vertical tab list without changing terminal width",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_word_delimiters", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\" ()[]{},;|\"",
+            Description = "Extra terminal word delimiter characters for double-click selection",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_ligatures", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Enable terminal programming font ligatures when supported by the font",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_cursor_trail", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\"off\"",
+            AllowedStrings = ["off", "fast", "smooth"], Description = "Terminal cursor trail animation",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_scrollbar_width", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "12",
+            MinInteger = 4, MaxInteger = 24, Description = "Terminal scrollbar width",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_predictive_echo", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Show predictive local echo for SSH terminal input",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "command_catalog_url", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
+            Description = "Optional online command catalog URL (utf-8 lines)",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "remembered_directories", Scope = SettingScope.Device, Type = SettingType.Object, DefaultJson = "{}",
+            Description = "Remembered terminal directories keyed by host or local",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "highlight_disabled_builtins", Scope = SettingScope.Shared, Type = SettingType.StringArray, DefaultJson = "[]",
+            Description = "Built-in highlight rule ids disabled by the user",
+        });
         return registry;
     }
 }

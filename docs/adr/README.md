@@ -10,3 +10,4 @@
 | [ADR-004](ADR-004-remote-desktop-protocol-framework.md) | 远程桌面协议后端、统一桌面框架与 RDP 路线 spike | 规划（S7-0） | 待实现 `src/Attoy.Desktop`（暂定） |
 | [ADR-005](ADR-005-notes-model-and-sync.md) | 笔记数据模型、版本合并与同步 | 规划（S5-0） | 待实现 `src/Attoy.Notes`（暂定） |
 | [ADR-006](ADR-006-protocol-backend-and-fixed-command-safety.md) | 协议后端抽象与固定命令安全模式 | 规划（S6） | 待实现协议扩展与服务器工具 |
+| [ADR-007](ADR-007-rdp-spike.md) | RDP 技术路线 Spike 结论（FreeRDP 3.x C ABI） | 已评审（S4-0） | `src/Attoy.App/Services/RdpSpikeProbe.cs` |

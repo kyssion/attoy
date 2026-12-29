@@ -11,6 +11,13 @@ public static class RemoteShellIntegration
 {
     public static string BuildCommand() => "sh -c " + PosixQuote(WrapperScript);
 
+    /// <summary>Starts a remote Windows PowerShell session with OSC 133 markers (used when POSIX probe fails).</summary>
+    public static string BuildPowerShellCommand() =>
+        "powershell -NoLogo -NoExit -Command \"" + PowerShellScript.Replace("\"", "\\\"") + "\"";
+
+    public const string PowerShellScript =
+        "$global:__AttoyOriginalPrompt = $function:prompt; function global:prompt { $e=[char]27; $b=[char]7; $s=if ($null -ne $global:LASTEXITCODE) { $global:LASTEXITCODE } else { 0 }; $p=& $global:__AttoyOriginalPrompt; $u=$pwd.ProviderPath.Replace('\\','/'); if ($u -match '^[A-Za-z]:') { $u='/'+$u }; return \"$e]133;D;$s$b$e]133;A$b$e]7;file://localhost$u$b$p$e]133;B$b\" }; if (Get-Command Set-PSReadLineKeyHandler -ErrorAction SilentlyContinue) { Set-PSReadLineKeyHandler -Key Enter -ScriptBlock { [Console]::Write(\"`e]133;C`a\"); [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine() } }";
+
     private static string PosixQuote(string value) => "'" + value.Replace("'", "'\\''") + "'";
 
     private const string WrapperScript = """

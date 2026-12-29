@@ -150,13 +150,21 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
                 Post(() => FeedAndRedraw(chunk));
             }
             var exitCode = session.Exited ? session.ExitCode : -1;
-            Post(() => StatusText = exitCode >= 0 ? $"Shell 已退出（代码 {exitCode}）。" : "Shell 已结束。");
+            Post(() =>
+            {
+                StatusText = exitCode >= 0 ? $"Shell 已退出（代码 {exitCode}）。" : "Shell 已结束。";
+                NotifySessionEnded(exitCode >= 0 ? exitCode : null);
+            });
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             if (!cancellationToken.IsCancellationRequested)
-                Post(() => StatusText = "本地终端已断开：" + ex.Message);
+                Post(() =>
+                {
+                    StatusText = "本地终端已断开：" + ex.Message;
+                    NotifySessionEnded(null);
+                });
         }
     }
 
@@ -165,6 +173,7 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
         var session = _session;
         if (session is null || data.Length == 0) return;
         TrackInput(data);
+        NoteInputSent();
         try { await session.WriteAsync(data); }
         catch (Exception) { /* shell exited */ }
     }

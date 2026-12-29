@@ -11,6 +11,39 @@ public static class QuickConnectParser
         var text = input?.Trim() ?? string.Empty;
         if (text.Length == 0) return false;
 
+        var protocol = HostProtocol.Ssh;
+        var prefix = string.Empty;
+        foreach (var (scheme, kind) in new[]
+                 {
+                     ("ssh://", HostProtocol.Ssh), ("telnet://", HostProtocol.Telnet), ("vnc://", HostProtocol.Vnc),
+                     ("rdp://", HostProtocol.Rdp), ("spice://", HostProtocol.Spice), ("mosh://", HostProtocol.Mosh),
+                 })
+        {
+            if (text.StartsWith(scheme, StringComparison.OrdinalIgnoreCase))
+            {
+                protocol = kind;
+                prefix = scheme;
+                break;
+            }
+        }
+        if (prefix.Length > 0 && prefix != "ssh://")
+        {
+            if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || string.IsNullOrWhiteSpace(uri.Host)) return false;
+            var user = Uri.UnescapeDataString(uri.UserInfo);
+            if (string.IsNullOrWhiteSpace(user)) user = Environment.UserName;
+            var schemePort = uri.Port > 0 ? uri.Port : protocol switch
+            {
+                HostProtocol.Telnet => 23, HostProtocol.Vnc => 5900, HostProtocol.Rdp => 3389, HostProtocol.Spice => 5930, _ => 22,
+            };
+            if (schemePort is < 1 or > 65535) return false;
+            var schemeAddress = uri.Host.Trim('[', ']');
+            host = new Host
+            {
+                Label = $"{schemeAddress}:{schemePort}", Protocol = protocol, Address = schemeAddress, Port = schemePort, User = user,
+            };
+            return true;
+        }
+
         if (text.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase))
         {
             if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || string.IsNullOrWhiteSpace(uri.Host)) return false;

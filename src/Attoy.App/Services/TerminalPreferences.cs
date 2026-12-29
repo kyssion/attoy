@@ -22,7 +22,13 @@ public sealed record TerminalPreferences(
     string BackgroundImagePath = "",
     bool ShellIntegrationEnabled = true,
     bool InputCompatibilityEnabled = true,
-    bool AutoDetectLinks = true)
+    bool AutoDetectLinks = true,
+    double BackgroundBlur = 0,
+    string WordDelimiters = " ()[]{},;|",
+    bool Ligatures = true,
+    string CursorTrail = "off",
+    double ScrollBarWidth = 12,
+    bool PredictiveEcho = false)
 {
     public const int UnlimitedScrollback = int.MaxValue;
 
@@ -66,7 +72,13 @@ public sealed record TerminalPreferences(
                 backgroundImage,
                 settings.GetBool("shell_integration"),
                 settings.GetBool("input_compatibility"),
-                settings.GetBool("terminal_auto_links"));
+                settings.GetBool("terminal_auto_links"),
+                Math.Clamp(settings.GetInt("terminal_background_blur"), 0, 30),
+                settings.GetString("terminal_word_delimiters") ?? " ()[]{},;|",
+                settings.GetBool("terminal_ligatures"),
+                settings.GetString("terminal_cursor_trail") ?? "off",
+                Math.Clamp(settings.GetInt("terminal_scrollbar_width"), 4, 24),
+                settings.GetBool("terminal_predictive_echo"));
         }
         catch (SettingException)
         {

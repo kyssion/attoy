@@ -26,6 +26,7 @@ public sealed class AiCliAgentRunner
     private readonly AiAuditLog? _audit;
     private readonly AiCliAgentExecutor _executor;
     private readonly Action<Action> _dispatch;
+    public AiApprovalGate Gate => _gate;
 
     public AiCliAgentRunner(
         AiToolCatalog catalog,

@@ -53,6 +53,21 @@ public static class WslPathMapper
         return normalized.StartsWith('/') ? normalized : "/" + normalized;
     }
 
+    public static string ToWindowsPath(string wslPath, string? distro = null)
+    {
+        var path = (wslPath ?? string.Empty).Trim().Replace('\\', '/');
+        if (path.Length == 0) return string.Empty;
+        var match = System.Text.RegularExpressions.Regex.Match(path, "^/mnt/([a-zA-Z])(?:/(.*))?$");
+        if (match.Success)
+        {
+            var drive = char.ToUpperInvariant(match.Groups[1].Value[0]);
+            var rest = (match.Groups[2].Value ?? string.Empty).Replace('/', '\\');
+            return $"{drive}:\\" + rest;
+        }
+        var name = string.IsNullOrWhiteSpace(distro) ? "Ubuntu" : distro!.Trim();
+        return $"\\\\wsl.localhost\\{name}" + path.Replace('/', '\\');
+    }
+
     public static IReadOnlyList<string> ApplyCd(IReadOnlyList<string> args, string wslDirectory)
     {
         var list = args.ToList();

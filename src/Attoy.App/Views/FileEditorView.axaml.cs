@@ -3,6 +3,7 @@ using Attoy.App.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -18,10 +19,13 @@ public partial class FileEditorView : UserControl
     private ScrollViewer? _editorScroll;
     private bool _editorScrollWired;
     private readonly List<TextBlock> _lineNumberBlocks = [];
+    private readonly IBrush? _defaultForeground;
+    private static readonly IBrush[] TokenBrushes = BuildBrushes();
 
     public FileEditorView()
     {
         InitializeComponent();
+        _defaultForeground = EditorBox.Foreground;
         DataContextChanged += (_, _) => AttachViewModel();
         EditorBox.PropertyChanged += OnEditorPropertyChanged;
         EditorBox.AddHandler(KeyDownEvent, OnEditorKeyDown, RoutingStrategies.Tunnel);
@@ -96,6 +100,60 @@ public partial class FileEditorView : UserControl
         CurrentLineHighlight.Width = EditorArea.Bounds.Width;
         CurrentLineHighlight.RenderTransform = new TranslateTransform(0, highlightTop);
         CurrentLineHighlight.IsVisible = highlightTop + EditorLineHeight >= 0 && highlightTop <= EditorArea.Bounds.Height;
+        UpdateSyntaxOverlay(vm, text, origin.Value, first, last);
+    }
+
+    private static IBrush[] BuildBrushes()
+    {
+        return
+        [
+            Brushes.Transparent,
+            new SolidColorBrush(Color.Parse("#6B7280")),
+            new SolidColorBrush(Color.Parse("#B45309")),
+            new SolidColorBrush(Color.Parse("#7C3AED")),
+            new SolidColorBrush(Color.Parse("#0F766E")),
+            new SolidColorBrush(Color.Parse("#0369A1")),
+            new SolidColorBrush(Color.Parse("#BE123C")),
+            new SolidColorBrush(Color.Parse("#1D4ED8")),
+        ];
+    }
+
+    private void UpdateSyntaxOverlay(FileEditorViewModel vm, string text, Point origin, int firstLine, int lastLine)
+    {
+        SyntaxOverlayCanvas.Children.Clear();
+        if (!vm.IsSyntaxHighlightActive || vm.WordWrap || vm.LanguageId == "plain" || _textPresenter is null)
+        {
+            EditorBox.Foreground = _defaultForeground;
+            return;
+        }
+        EditorBox.Foreground = Brushes.Transparent;
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var visible = new List<string>();
+        for (var line = firstLine; line <= lastLine && line - 1 < lines.Length; line++)
+            visible.Add(lines[line - 1]);
+        var highlighted = CodeSyntaxHighlighter.HighlightLines(string.Join("\n", visible), vm.LanguageId);
+        for (var i = 0; i < highlighted.Count; i++)
+        {
+            var block = new TextBlock
+            {
+                FontFamily = new FontFamily("monospace"),
+                FontSize = 13,
+                LineHeight = EditorLineHeight,
+                TextWrapping = TextWrapping.NoWrap,
+            };
+            foreach (var token in highlighted[i])
+            {
+                var run = new Run(token.Text)
+                {
+                    Foreground = TokenBrushes[(int)token.Kind],
+                };
+                if (token.Kind == CodeTokenKind.Keyword) run.FontWeight = FontWeight.SemiBold;
+                block.Inlines!.Add(run);
+            }
+            Canvas.SetLeft(block, origin.X);
+            Canvas.SetTop(block, EditorViewportMath.LineTop(origin.Y, firstLine + i, EditorLineHeight));
+            SyntaxOverlayCanvas.Children.Add(block);
+        }
     }
 
     private void OnEditorKeyDown(object? sender, KeyEventArgs e)
@@ -150,13 +208,22 @@ public partial class FileEditorView : UserControl
             _viewModel.CaretRequested -= OnCaretRequested;
             _viewModel.DiffRequested -= OnDiffRequested;
         }
+        if (_viewModel is not null) _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel = DataContext as FileEditorViewModel;
         if (_viewModel is null) return;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.SelectRequested += OnSelectRequested;
         _viewModel.CaretRequested += OnCaretRequested;
         _viewModel.DiffRequested += OnDiffRequested;
         UpdateViewModelCaret();
         UpdateEditorChrome();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(FileEditorViewModel.LanguageId) or nameof(FileEditorViewModel.SyntaxHighlightEnabled)
+            or nameof(FileEditorViewModel.DisplayText) or nameof(FileEditorViewModel.WordWrap))
+            UpdateEditorChrome();
     }
 
     private Window? OwnerWindow => TopLevel.GetTopLevel(this) as Window;
@@ -180,11 +247,14 @@ public partial class FileEditorView : UserControl
         if (_viewModel is not { } vm || OwnerWindow is not { } owner) return;
         try
         {
-            var preview = new MarkdownPreviewWindow
+            var previewVm = new MarkdownPreviewViewModel(vm.FileName, vm.Text, vm.LoadMarkdownImageAsync);
+            var preview = new MarkdownPreviewWindow { DataContext = previewVm };
+            var updated = await preview.ShowDialog<string?>(owner);
+            if (updated is not null && !string.Equals(updated, vm.Text, StringComparison.Ordinal))
             {
-                DataContext = new MarkdownPreviewViewModel(vm.FileName, vm.Text, vm.LoadMarkdownImageAsync),
-            };
-            await preview.ShowDialog(owner);
+                vm.Text = updated;
+                vm.StatusMessage = "已应用 Markdown 预览中的替换编辑。";
+            }
         }
         catch (Exception) { }
     }
