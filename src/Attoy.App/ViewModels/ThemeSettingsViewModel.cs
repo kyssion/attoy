@@ -12,8 +12,46 @@ public sealed record ThemeEditorItem(AppTheme Theme, bool IsCustom)
     public string Summary => $"{Theme.Terminal.Name} · {(Theme.IsDark ? "深色" : "浅色")} · {(IsCustom ? "自定义" : "内置")}";
 }
 
-public sealed partial class SettingsPageViewModel
+/// <summary>Dedicated settings category view-model for appearance, theme editor and terminal color schemes.</summary>
+public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
 {
+    private readonly Attoy.Core.Settings.SettingsService _settings;
+    private readonly Action<string, object> _setSetting;
+    private readonly Action<string> _applyTheme;
+    private readonly Action _syncTheme;
+    private readonly Action<string> _setStatus;
+    private bool _loading;
+
+    public ThemeSettingsViewModel(
+        Attoy.Core.Settings.SettingsService settings,
+        Action<string, object> setSetting,
+        Action<string> applyTheme,
+        Action syncTheme,
+        Action<string> setStatus)
+    {
+        _settings = settings;
+        _setSetting = setSetting;
+        _applyTheme = applyTheme;
+        _syncTheme = syncTheme;
+        _setStatus = setStatus;
+        Initialize();
+    }
+
+    public ObservableCollection<TerminalSchemeOption> TerminalSchemeOptions { get; } = [];
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private TerminalSchemeOption _selectedDarkScheme = null!;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private TerminalSchemeOption _selectedLightScheme = null!;
+    public event Action? ThemeChanged;
+    public event Action? TerminalSchemeChanged;
+    partial void OnSelectedDarkSchemeChanged(TerminalSchemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveTerminalScheme("terminal_scheme_dark", value);
+    }
+    partial void OnSelectedLightSchemeChanged(TerminalSchemeOption value)
+    {
+        if (_loading || value is null) return;
+        SaveTerminalScheme("terminal_scheme_light", value);
+    }
     public ObservableCollection<ThemeEditorItem> ThemeEditorItems { get; } = [];
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private ThemeEditorItem? _selectedThemeEditorItem;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _themeEditorName = string.Empty;
@@ -130,9 +168,9 @@ public sealed partial class SettingsPageViewModel
         {
             switch (value)
             {
-                case int intValue: SetSetting(key, intValue); break;
-                case bool boolValue: SetSetting(key, boolValue); break;
-                default: SetSetting(key, value.ToString() ?? string.Empty); break;
+                case int intValue: _setSetting(key, intValue); break;
+                case bool boolValue: _setSetting(key, boolValue); break;
+                default: _setSetting(key, value.ToString() ?? string.Empty); break;
             }
             ThemeEditorStatus = message;
             ThemeChanged?.Invoke();
@@ -143,7 +181,12 @@ public sealed partial class SettingsPageViewModel
         }
     }
 
-    private void InitializeThemeEditor()
+    public void Initialize()
+    {
+        RefreshFromSettings();
+    }
+
+    public void RefreshFromSettings()
     {
         _loading = true;
         try
@@ -155,8 +198,6 @@ public sealed partial class SettingsPageViewModel
             LogoColor = _settings.GetString("logo_color");
             LogoSizeText = _settings.GetInt("logo_size").ToString();
             FollowTerminalScheme = _settings.GetBool("follow_terminal_scheme");
-            PrivacyMask = _settings.GetBool("privacy_mask");
-            LogRetentionDaysText = _settings.GetInt("log_retention_days").ToString();
             TerminalLigatures = _settings.GetBool("terminal_ligatures");
             PredictiveEcho = _settings.GetBool("terminal_predictive_echo");
             ScrollBarWidthText = _settings.GetInt("terminal_scrollbar_width").ToString();
@@ -171,6 +212,7 @@ public sealed partial class SettingsPageViewModel
         finally
         {
             _loading = false;
+            SyncSchemes();
         }
     }
 
@@ -231,7 +273,7 @@ public sealed partial class SettingsPageViewModel
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void ToggleThemeEditorMaximized() => ThemeEditorMaximized = !ThemeEditorMaximized;
 
-    private void RecomputeThemePreview()
+    public void RecomputeThemePreview()
     {
         Avalonia.Media.IBrush Brush(string? hex, Avalonia.Media.IBrush fallback)
         {
@@ -312,7 +354,7 @@ public sealed partial class SettingsPageViewModel
         var custom = ThemeCatalog.LoadCustomThemes(_settings).Where(theme => theme.Id != item.Id).ToList();
         ThemeCatalog.SaveCustomThemes(_settings, custom);
         if (string.Equals(_settings.GetString("custom_theme_active"), item.Id, StringComparison.Ordinal))
-            SetSetting("custom_theme_active", string.Empty);
+            _setSetting("custom_theme_active", string.Empty);
         RefreshThemeEditorItems();
         ThemeEditorStatus = "已删除自定义主题：" + item.Theme.Name;
         ThemeChanged?.Invoke();
@@ -326,17 +368,17 @@ public sealed partial class SettingsPageViewModel
         {
             if (item.IsCustom)
             {
-                SetSetting("custom_theme_active", item.Id);
-                SetSetting("theme", "custom");
-                SetSetting(item.Theme.IsDark ? "terminal_scheme_dark" : "terminal_scheme_light", item.Id);
+                _setSetting("custom_theme_active", item.Id);
+                _setSetting("theme", "custom");
+                _setSetting(item.Theme.IsDark ? "terminal_scheme_dark" : "terminal_scheme_light", item.Id);
             }
             else
             {
-                SetSetting("custom_theme_active", string.Empty);
-                SetSetting("theme", item.Theme.IsDark ? "dark" : "light");
-                SetSetting(item.Theme.IsDark ? "terminal_scheme_dark" : "terminal_scheme_light", item.Id);
+                _setSetting("custom_theme_active", string.Empty);
+                _setSetting("theme", item.Theme.IsDark ? "dark" : "light");
+                _setSetting(item.Theme.IsDark ? "terminal_scheme_dark" : "terminal_scheme_light", item.Id);
             }
-            SyncTheme();
+            _syncTheme();
             _loading = true;
             SelectedDarkScheme = FindSchemeOption(_settings.GetString("terminal_scheme_dark"));
             SelectedLightScheme = FindSchemeOption(_settings.GetString("terminal_scheme_light"));
@@ -459,5 +501,31 @@ public sealed partial class SettingsPageViewModel
             ThemeCatalog.ToHex(bg), Get("panel", bg), ThemeCatalog.ToHex(fg), Get("secondary", fg),
             Get("accent", fg), Get("border", bg), Get("hover", bg), Get("pressed", bg),
             Get("tab_active", bg), Get("tab_inactive", bg));
+    }
+
+    private void SaveTerminalScheme(string key, TerminalSchemeOption option)
+    {
+        try
+        {
+            _setSetting(key, option.Value);
+            _setStatus($"已保存终端配色：{option.Label}");
+            TerminalSchemeChanged?.Invoke();
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            _setStatus("保存终端配色失败：" + ex.Message);
+        }
+    }
+
+    private TerminalSchemeOption FindSchemeOption(string? value) =>
+        TerminalSchemeOptions.FirstOrDefault(option =>
+            string.Equals(option.Value, value ?? string.Empty, StringComparison.Ordinal)) ?? TerminalSchemeOptions[0];
+
+    public void SyncSchemes()
+    {
+        _loading = true;
+        SelectedDarkScheme = FindSchemeOption(_settings.GetString("terminal_scheme_dark"));
+        SelectedLightScheme = FindSchemeOption(_settings.GetString("terminal_scheme_light"));
+        _loading = false;
     }
 }

@@ -63,13 +63,13 @@
           </StackPanel>
         </Border>
         <!-- Management hub -->
-        <Border x:Name="ManagementCard" IsVisible="{Binding IsManagementCategory}" CornerRadius="10" Padding="18"
+        <Border x:Name="ManagementCard" IsVisible="{Binding Manage.IsManagementCategory}" CornerRadius="10" Padding="18"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="10">
             <TextBlock Text="{loc:Loc settings.management_title}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock Text="{loc:Loc settings.management_desc}" FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
-            <ItemsControl ItemsSource="{Binding ManagementShortcuts}">
+            <ItemsControl ItemsSource="{Binding Manage.ManagementShortcuts}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ManagementShortcut">
                   <Grid ColumnDefinitions="*,Auto" Margin="0,4">
@@ -78,7 +78,7 @@
                       <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.6" TextWrapping="Wrap" />
                     </StackPanel>
                     <Button Grid.Column="1" Content="→" Padding="10,4" VerticalAlignment="Center"
-                            Command="{Binding $parent[UserControl].((vm:SettingsPageViewModel)DataContext).NavigateManagementShortcutCommand}"
+                            Command="{Binding $parent[UserControl].((vm:SettingsPageViewModel)DataContext).Manage.NavigateManagementShortcutCommand}"
                             CommandParameter="{Binding}" />
                   </Grid>
                 </DataTemplate>
@@ -87,17 +87,17 @@
             <Separator />
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="{loc:Loc settings.management_overrides}" FontWeight="SemiBold" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="{loc:Loc settings.management_refresh}" Command="{Binding RefreshManagementCommand}" FontSize="11" Padding="8,2" />
+              <Button Grid.Column="1" Content="{loc:Loc settings.management_refresh}" Command="{Binding Manage.RefreshManagementCommand}" FontSize="11" Padding="8,2" />
             </Grid>
-            <TextBlock Text="{Binding OverriddenSettingsSummary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Manage.OverriddenSettingsSummary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
             <ScrollViewer MaxHeight="240">
-              <ItemsControl ItemsSource="{Binding OverriddenSettings}">
+              <ItemsControl ItemsSource="{Binding Manage.OverriddenSettings}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SettingOverrideItem">
                     <Grid ColumnDefinitions="*,Auto" Margin="0,2">
                       <TextBlock Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
                       <Button Grid.Column="1" Content="{loc:Loc settings.management_reset_item}" FontSize="10" Padding="6,2" Margin="8,0,0,0"
-                              Command="{Binding $parent[UserControl].((vm:SettingsPageViewModel)DataContext).ResetOverriddenSettingCommand}"
+                              Command="{Binding $parent[UserControl].((vm:SettingsPageViewModel)DataContext).Manage.ResetOverriddenSettingCommand}"
                               CommandParameter="{Binding}" />
                     </Grid>
                   </DataTemplate>
@@ -139,7 +139,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.9ec597b422}" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="240" ItemsSource="{Binding TerminalSchemeOptions}" SelectedItem="{Binding SelectedDarkScheme, Mode=TwoWay}">
+              <ComboBox Width="240" ItemsSource="{Binding Theme.TerminalSchemeOptions}" SelectedItem="{Binding Theme.SelectedDarkScheme, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:TerminalSchemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
@@ -147,7 +147,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.afc8575ed5}" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="240" ItemsSource="{Binding TerminalSchemeOptions}" SelectedItem="{Binding SelectedLightScheme, Mode=TwoWay}">
+              <ComboBox Width="240" ItemsSource="{Binding Theme.TerminalSchemeOptions}" SelectedItem="{Binding Theme.SelectedLightScheme, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:TerminalSchemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
@@ -194,24 +194,24 @@
             </ListBox>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.68a28791f1}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="220" Text="{Binding UiFontFamily, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.89ecc1454c}" />
-              <TextBox Width="70" Text="{Binding UiFontSizeText, Mode=TwoWay}" />
+              <TextBox Width="220" Text="{Binding Theme.UiFontFamily, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.89ecc1454c}" />
+              <TextBox Width="70" Text="{Binding Theme.UiFontSizeText, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.4693fc8ccb}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="60" Text="{Binding ThemeCornerRadiusText, Mode=TwoWay}" />
-              <CheckBox Content="{loc:Loc ui.2702b49703}" IsChecked="{Binding FollowTerminalScheme, Mode=TwoWay}" />
+              <TextBox Width="60" Text="{Binding Theme.ThemeCornerRadiusText, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.2702b49703}" IsChecked="{Binding Theme.FollowTerminalScheme, Mode=TwoWay}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.629ddbd39b}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="100" Text="{Binding LogoColor, Mode=TwoWay}" />
+              <TextBox Width="100" Text="{Binding Theme.LogoColor, Mode=TwoWay}" />
               <Button Content="🎨" Padding="6,2" Click="OnPickLogoColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
-              <TextBox Width="60" Text="{Binding LogoSizeText, Mode=TwoWay}" />
+              <TextBox Width="60" Text="{Binding Theme.LogoSizeText, Mode=TwoWay}" />
               <TextBlock Text="{loc:Loc settings.terminal_bg_blur}" VerticalAlignment="Center" />
-              <TextBox Width="60" Text="{Binding TerminalBackgroundBlurText, Mode=TwoWay}" />
+              <TextBox Width="60" Text="{Binding Theme.TerminalBackgroundBlurText, Mode=TwoWay}" />
             </StackPanel>
             <TextBlock Text="{loc:Loc ui.b828560a7a}" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
-            <ListBox Height="120" ItemsSource="{Binding ThemeEditorItems}" SelectedItem="{Binding SelectedThemeEditorItem, Mode=TwoWay}">
+            <ListBox Height="120" ItemsSource="{Binding Theme.ThemeEditorItems}" SelectedItem="{Binding Theme.SelectedThemeEditorItem, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ThemeEditorItem">
                   <StackPanel Spacing="1">
@@ -222,64 +222,64 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Content="{loc:Loc ui.0cda8d1c71}" Command="{Binding BeginNewThemeCommand}" />
-              <Button Content="{loc:Loc ui.4edd1d0087}" Command="{Binding DuplicateThemeCommand}" />
-              <Button Content="{loc:Loc ui.fadf24dbc5}" Command="{Binding SaveThemeCommand}" />
-              <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding DeleteThemeCommand}" />
-              <Button Content="{loc:Loc ui.ef560c22ff}" Command="{Binding ResetThemeEditorCommand}" />
-              <Button Content="{loc:Loc ui.4562024dde}" Command="{Binding ApplyThemeEditorCommand}" />
+              <Button Content="{loc:Loc ui.0cda8d1c71}" Command="{Binding Theme.BeginNewThemeCommand}" />
+              <Button Content="{loc:Loc ui.4edd1d0087}" Command="{Binding Theme.DuplicateThemeCommand}" />
+              <Button Content="{loc:Loc ui.fadf24dbc5}" Command="{Binding Theme.SaveThemeCommand}" />
+              <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding Theme.DeleteThemeCommand}" />
+              <Button Content="{loc:Loc ui.ef560c22ff}" Command="{Binding Theme.ResetThemeEditorCommand}" />
+              <Button Content="{loc:Loc ui.4562024dde}" Command="{Binding Theme.ApplyThemeEditorCommand}" />
               <Button Content="{loc:Loc ui.0c6e60e45e}" Click="OnImportThemeClick" />
-              <Button Content="{loc:Loc settings.theme_toggle_max}" Command="{Binding ToggleThemeEditorMaximizedCommand}" />
+              <Button Content="{loc:Loc settings.theme_toggle_max}" Command="{Binding Theme.ToggleThemeEditorMaximizedCommand}" />
             </StackPanel>
-            <Border CornerRadius="8" Padding="10" Height="{Binding ThemePreviewHeight}"
-                    Background="{Binding ThemePreviewBackground}" BorderBrush="{Binding ThemePreviewBorder}" BorderThickness="1">
+            <Border CornerRadius="8" Padding="10" Height="{Binding Theme.ThemePreviewHeight}"
+                    Background="{Binding Theme.ThemePreviewBackground}" BorderBrush="{Binding Theme.ThemePreviewBorder}" BorderThickness="1">
               <StackPanel Spacing="6">
-                <TextBlock Text="{loc:Loc settings.theme_preview}" Foreground="{Binding ThemePreviewForeground}" FontWeight="SemiBold" />
+                <TextBlock Text="{loc:Loc settings.theme_preview}" Foreground="{Binding Theme.ThemePreviewForeground}" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Border Background="{Binding ThemePreviewPanel}" CornerRadius="4" Padding="8,3">
-                    <TextBlock Text="{loc:Loc settings.theme_preview}" Foreground="{Binding ThemePreviewForeground}" FontSize="11" />
+                  <Border Background="{Binding Theme.ThemePreviewPanel}" CornerRadius="4" Padding="8,3">
+                    <TextBlock Text="{loc:Loc settings.theme_preview}" Foreground="{Binding Theme.ThemePreviewForeground}" FontSize="11" />
                   </Border>
-                  <Border Background="{Binding ThemePreviewAccent}" CornerRadius="4" Padding="8,3">
+                  <Border Background="{Binding Theme.ThemePreviewAccent}" CornerRadius="4" Padding="8,3">
                     <TextBlock Text="Accent" Foreground="White" FontSize="11" />
                   </Border>
-                  <Border Background="{Binding ThemePreviewHover}" CornerRadius="4" Padding="8,3">
-                    <TextBlock Text="Hover" Foreground="{Binding ThemePreviewForeground}" FontSize="11" />
+                  <Border Background="{Binding Theme.ThemePreviewHover}" CornerRadius="4" Padding="8,3">
+                    <TextBlock Text="Hover" Foreground="{Binding Theme.ThemePreviewForeground}" FontSize="11" />
                   </Border>
-                  <Border Background="{Binding ThemePreviewPressed}" CornerRadius="4" Padding="8,3">
-                    <TextBlock Text="Pressed" Foreground="{Binding ThemePreviewForeground}" FontSize="11" />
+                  <Border Background="{Binding Theme.ThemePreviewPressed}" CornerRadius="4" Padding="8,3">
+                    <TextBlock Text="Pressed" Foreground="{Binding Theme.ThemePreviewForeground}" FontSize="11" />
                   </Border>
-                  <Border Background="{Binding ThemePreviewTabActive}" CornerRadius="4" Padding="8,3">
+                  <Border Background="{Binding Theme.ThemePreviewTabActive}" CornerRadius="4" Padding="8,3">
                     <TextBlock Text="Tab" Foreground="White" FontSize="11" />
                   </Border>
-                  <Border Background="{Binding ThemePreviewTabInactive}" CornerRadius="4" Padding="8,3">
-                    <TextBlock Text="Tab" Foreground="{Binding ThemePreviewForeground}" FontSize="11" />
+                  <Border Background="{Binding Theme.ThemePreviewTabInactive}" CornerRadius="4" Padding="8,3">
+                    <TextBlock Text="Tab" Foreground="{Binding Theme.ThemePreviewForeground}" FontSize="11" />
                   </Border>
                 </StackPanel>
               </StackPanel>
             </Border>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBox Width="200" Text="{Binding ThemeEditorName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.b2376708dd}" />
-              <CheckBox Content="{loc:Loc ui.9ec33097dd}" IsChecked="{Binding ThemeEditorIsDark, Mode=TwoWay}" />
-              <TextBox Width="90" Text="{Binding ThemeEditorBackground, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.89e1be2a92}" />
+              <TextBox Width="200" Text="{Binding Theme.ThemeEditorName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.b2376708dd}" />
+              <CheckBox Content="{loc:Loc ui.9ec33097dd}" IsChecked="{Binding Theme.ThemeEditorIsDark, Mode=TwoWay}" />
+              <TextBox Width="90" Text="{Binding Theme.ThemeEditorBackground, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.89e1be2a92}" />
               <Button Content="🎨" Padding="5,1" Click="OnPickThemeBackgroundColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
-              <TextBox Width="90" Text="{Binding ThemeEditorForeground, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.5d69bc5582}" />
+              <TextBox Width="90" Text="{Binding Theme.ThemeEditorForeground, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.5d69bc5582}" />
               <Button Content="🎨" Padding="5,1" Click="OnPickThemeForegroundColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
-              <TextBox Width="90" Text="{Binding ThemeEditorCursor, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7bca8cb6f1}" />
+              <TextBox Width="90" Text="{Binding Theme.ThemeEditorCursor, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7bca8cb6f1}" />
               <Button Content="🎨" Padding="5,1" Click="OnPickThemeCursorColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
-              <TextBox Width="90" Text="{Binding ThemeEditorSelection, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.ce27becc3f}" />
+              <TextBox Width="90" Text="{Binding Theme.ThemeEditorSelection, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.ce27becc3f}" />
               <Button Content="🎨" Padding="5,1" Click="OnPickThemeSelectionColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
             </StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Grid.Column="0" Spacing="2">
                 <TextBlock Text="{loc:Loc ui.c48d6527f1}" FontSize="11" Opacity="0.65" />
-                <TextBox Height="110" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding ThemeEditorAnsiText, Mode=TwoWay}" />
+                <TextBox Height="110" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding Theme.ThemeEditorAnsiText, Mode=TwoWay}" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="2">
                 <TextBlock Text="{loc:Loc ui.9985aeaf29}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
-                <TextBox Height="110" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding ThemeEditorUiText, Mode=TwoWay}" />
+                <TextBox Height="110" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding Theme.ThemeEditorUiText, Mode=TwoWay}" />
               </StackPanel>
             </Grid>
-            <TextBlock Text="{Binding ThemeEditorStatus}" IsVisible="{Binding HasThemeEditorStatus}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Theme.ThemeEditorStatus}" IsVisible="{Binding Theme.HasThemeEditorStatus}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="12" Opacity="0.55" TextWrapping="Wrap"
                        Text="{loc:Loc ui.5a6d7a7c3c}" />
           </StackPanel>
@@ -340,15 +340,15 @@
                 </ComboBox>
               </StackPanel>
               <CheckBox Content="{loc:Loc ui.36e20ce563}" IsChecked="{Binding UnlimitedScrollback, Mode=TwoWay}" />
-              <CheckBox Content="{loc:Loc ui.7393f37cf1}" IsChecked="{Binding TerminalLigatures, Mode=TwoWay}" />
-              <CheckBox Content="{loc:Loc ui.7073de5ecb}" IsChecked="{Binding PredictiveEcho, Mode=TwoWay}" />
-              <CheckBox Content="{loc:Loc settings.sixel_advertise}" IsChecked="{Binding TerminalSixelAdvertise, Mode=TwoWay}" />
-              <CheckBox Content="{loc:Loc settings.force_cursor_style}" IsChecked="{Binding ForceCursorStyle, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.7393f37cf1}" IsChecked="{Binding Theme.TerminalLigatures, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.7073de5ecb}" IsChecked="{Binding Theme.PredictiveEcho, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc settings.sixel_advertise}" IsChecked="{Binding General.TerminalSixelAdvertise, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc settings.force_cursor_style}" IsChecked="{Binding General.ForceCursorStyle, Mode=TwoWay}" />
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="{loc:Loc ui.b4c254de63}" VerticalAlignment="Center" />
-                <TextBox Width="60" Text="{Binding ScrollBarWidthText, Mode=TwoWay}" />
+                <TextBox Width="60" Text="{Binding Theme.ScrollBarWidthText, Mode=TwoWay}" />
                 <TextBlock Text="{loc:Loc ui.e9b00a7ccf}" VerticalAlignment="Center" />
-                <ComboBox Width="130" ItemsSource="{Binding CursorTrailOptions}" SelectedItem="{Binding SelectedCursorTrail, Mode=TwoWay}">
+                <ComboBox Width="130" ItemsSource="{Binding Theme.CursorTrailOptions}" SelectedItem="{Binding Theme.SelectedCursorTrail, Mode=TwoWay}">
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
               </StackPanel>
@@ -361,7 +361,7 @@
               <CheckBox Content="{loc:Loc ui.18c12c1cee}" IsChecked="{Binding AutoDetectLinks, Mode=TwoWay}" />
               <StackPanel Orientation="Horizontal" Spacing="12">
                 <TextBlock Text="{loc:Loc settings.word_delimiters}" Width="180" VerticalAlignment="Center" />
-                <TextBox Width="260" Text="{Binding TerminalWordDelimiters, Mode=TwoWay}" />
+                <TextBox Width="260" Text="{Binding General.TerminalWordDelimiters, Mode=TwoWay}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
                 <TextBlock Text="{loc:Loc ui.1b4ec395cc}" Width="180" VerticalAlignment="Center" />
@@ -462,11 +462,11 @@
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="{loc:Loc ui.b882dda7cc}" Width="240" VerticalAlignment="Center" />
-                <TextBox Width="300" Text="{Binding CommandCatalogUrl, Mode=TwoWay}"
+                <TextBox Width="300" Text="{Binding CommandCatalog.CommandCatalogUrl, Mode=TwoWay}"
                          PlaceholderText="https://example.com/commands.txt" />
-                <Button Content="{loc:Loc ui.01642eacf6}" Command="{Binding UpdateCommandCatalogCommand}" IsEnabled="{Binding !IsUpdatingCommandCatalog}" />
+                <Button Content="{loc:Loc ui.01642eacf6}" Command="{Binding CommandCatalog.UpdateCommandCatalogCommand}" IsEnabled="{Binding !CommandCatalog.IsUpdatingCommandCatalog}" />
               </StackPanel>
-              <TextBlock Text="{Binding CommandCatalogStatusMessage}" IsVisible="{Binding HasCommandCatalogStatus}"
+              <TextBlock Text="{Binding CommandCatalog.CommandCatalogStatusMessage}" IsVisible="{Binding CommandCatalog.HasCommandCatalogStatus}"
                          FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
               <TextBlock Text="{Binding HighlightStatusMessage}" IsVisible="{Binding HasHighlightStatus}"
                          FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
@@ -625,14 +625,14 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc settings.close_on_end}" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="280" ItemsSource="{Binding CloseOnEndOptions}" SelectedItem="{Binding SelectedCloseOnEnd, Mode=TwoWay}">
+              <ComboBox Width="280" ItemsSource="{Binding CloseOnEndOptions}" SelectedItem="{Binding General.SelectedCloseOnEnd, Mode=TwoWay}">
                 <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
               </ComboBox>
             </StackPanel>
-            <CheckBox Content="{loc:Loc settings.show_terminal_rtt}" IsChecked="{Binding ShowTerminalRtt, Mode=TwoWay}" />
-            <CheckBox Content="{loc:Loc settings.window_title_follow}" IsChecked="{Binding WindowTitleFollowSession, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc settings.show_terminal_rtt}" IsChecked="{Binding General.ShowTerminalRtt, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc settings.window_title_follow}" IsChecked="{Binding General.WindowTitleFollowSession, Mode=TwoWay}" />
             <TextBlock Text="{loc:Loc settings.startup_hosts}" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,0" />
-            <ListBox Height="120" ItemsSource="{Binding StartupHostOptions}">
+            <ListBox Height="120" ItemsSource="{Binding General.StartupHostOptions}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:StartupHostOption">
                   <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" FontSize="12" />
@@ -793,23 +793,23 @@
                        Text="{loc:Loc ui.3918f23392}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{loc:Loc ui.9d0441e814}" VerticalAlignment="Center" />
-              <ComboBox Width="260" ItemsSource="{Binding AiProviderPresets}" SelectedItem="{Binding SelectedAiPreset, Mode=TwoWay}">
+              <ComboBox Width="260" ItemsSource="{Binding Ai.AiProviderPresets}" SelectedItem="{Binding Ai.SelectedAiPreset, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="ai:AiProviderPreset"><TextBlock Text="{Binding Name}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <Button Content="{loc:Loc ui.47bc87587d}" Command="{Binding ApplyAiPresetCommand}" />
+              <Button Content="{loc:Loc ui.47bc87587d}" Command="{Binding Ai.ApplyAiPresetCommand}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{loc:Loc ui.669348d7f1}" VerticalAlignment="Center" />
-              <TextBox Width="70" Text="{Binding AiMaxHostsText, Mode=TwoWay}" />
+              <TextBox Width="70" Text="{Binding Ai.AiMaxHostsText, Mode=TwoWay}" />
               <TextBlock Text="{loc:Loc ui.fd2057a118}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{loc:Loc ui.8ece5fe914}" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding AiTransferRoot, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.5a32cf624f}" />
+              <TextBox Width="420" Text="{Binding Ai.AiTransferRoot, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.5a32cf624f}" />
             </StackPanel>
-            <ListBox Height="120" ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}">
+            <ListBox Height="120" ItemsSource="{Binding Ai.AiProviders}" SelectedItem="{Binding Ai.SelectedAiProvider, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:AiProviderItem">
                   <StackPanel Spacing="1">
@@ -820,36 +820,36 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding AiProviderName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.be5e70457f}" />
-              <ComboBox Grid.Column="1" Width="150" ItemsSource="{Binding AiProviderKindOptions}" SelectedItem="{Binding SelectedAiProviderKind, Mode=TwoWay}">
+              <TextBox Grid.Column="0" Text="{Binding Ai.AiProviderName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.be5e70457f}" />
+              <ComboBox Grid.Column="1" Width="150" ItemsSource="{Binding Ai.AiProviderKindOptions}" SelectedItem="{Binding Ai.SelectedAiProviderKind, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:AiProviderKindOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                <Button Content="{loc:Loc ui.0cda8d1c71}" Command="{Binding NewAiProviderCommand}" />
-                <Button Content="{loc:Loc ui.94191ce210}" Command="{Binding AddAiProviderCommand}" />
-                <Button Content="{loc:Loc ui.60b4ae9082}" Command="{Binding UpdateAiProviderCommand}" />
-                <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding DeleteAiProviderCommand}" />
+                <Button Content="{loc:Loc ui.0cda8d1c71}" Command="{Binding Ai.NewAiProviderCommand}" />
+                <Button Content="{loc:Loc ui.94191ce210}" Command="{Binding Ai.AddAiProviderCommand}" />
+                <Button Content="{loc:Loc ui.60b4ae9082}" Command="{Binding Ai.UpdateAiProviderCommand}" />
+                <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding Ai.DeleteAiProviderCommand}" />
               </StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding AiProviderEndpoint, Mode=TwoWay}" IsVisible="{Binding IsHttpAiProviderSelected}"
+              <TextBox Grid.Column="0" Text="{Binding Ai.AiProviderEndpoint, Mode=TwoWay}" IsVisible="{Binding Ai.IsHttpAiProviderSelected}"
                        PlaceholderText="{loc:Loc ui.a3ea0e4d48}" />
               <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                <TextBox Grid.Column="0" Text="{Binding AiProviderModel, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.04175add61}" />
-                <Button Grid.Column="1" Content="{loc:Loc ui.892f82cd16}" Command="{Binding RefreshAiModelsCommand}" />
+                <TextBox Grid.Column="0" Text="{Binding Ai.AiProviderModel, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.04175add61}" />
+                <Button Grid.Column="1" Content="{loc:Loc ui.892f82cd16}" Command="{Binding Ai.RefreshAiModelsCommand}" />
               </Grid>
             </Grid>
-            <Border IsVisible="{Binding IsAiCliKindSelected}" CornerRadius="8" Padding="10"
+            <Border IsVisible="{Binding Ai.IsAiCliKindSelected}" CornerRadius="8" Padding="10"
                     Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
               <StackPanel Spacing="6">
                 <TextBlock Text="{loc:Loc ui.80b9793bb8}" FontSize="13" FontWeight="SemiBold" />
                 <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
                   <TextBlock Text="{loc:Loc ui.9c89c975a7}" VerticalAlignment="Center" />
-                  <ComboBox Grid.Column="1" Width="220" ItemsSource="{Binding AiCliAdapterOptions}"
-                            SelectedItem="{Binding SelectedAiCliAdapter, Mode=TwoWay}">
+                  <ComboBox Grid.Column="1" Width="220" ItemsSource="{Binding Ai.AiCliAdapterOptions}"
+                            SelectedItem="{Binding Ai.SelectedAiCliAdapter, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:AiCliAdapterOption">
                         <TextBlock Text="{Binding Name}" />
@@ -857,38 +857,38 @@
                     </ComboBox.ItemTemplate>
                   </ComboBox>
                   <TextBlock Grid.Column="2" Text="{loc:Loc ui.22c3e49a56}" VerticalAlignment="Center" />
-                  <TextBox Grid.Column="3" Text="{Binding AiCliPath, Mode=TwoWay}"
+                  <TextBox Grid.Column="3" Text="{Binding Ai.AiCliPath, Mode=TwoWay}"
                            PlaceholderText="{loc:Loc ui.4b4639abe1}" />
                 </Grid>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="{loc:Loc ui.5ab42ada2a}" Command="{Binding RefreshAiCliDiscoveryCommand}" />
-                  <Button Content="{loc:Loc ui.07f966e532}" Command="{Binding CheckAiCliAuthCommand}" />
-                  <Button Content="{loc:Loc ui.4fe1418bb8}" Command="{Binding OpenAiCliLoginTerminalCommand}" />
+                  <Button Content="{loc:Loc ui.5ab42ada2a}" Command="{Binding Ai.RefreshAiCliDiscoveryCommand}" />
+                  <Button Content="{loc:Loc ui.07f966e532}" Command="{Binding Ai.CheckAiCliAuthCommand}" />
+                  <Button Content="{loc:Loc ui.4fe1418bb8}" Command="{Binding Ai.OpenAiCliLoginTerminalCommand}" />
                 </StackPanel>
-                <TextBlock Text="{Binding AiCliStatusMessage}" IsVisible="{Binding HasAiCliStatus}"
+                <TextBlock Text="{Binding Ai.AiCliStatusMessage}" IsVisible="{Binding Ai.HasAiCliStatus}"
                            FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
-            <ComboBox ItemsSource="{Binding AiModels}" SelectedItem="{Binding AiProviderModel, Mode=TwoWay}" />
-            <TextBlock Text="{Binding AiProviderModelsStatus}" IsVisible="{Binding HasAiProviderModelsStatus}"
+            <ComboBox ItemsSource="{Binding Ai.AiModels}" SelectedItem="{Binding Ai.AiProviderModel, Mode=TwoWay}" />
+            <TextBlock Text="{Binding Ai.AiProviderModelsStatus}" IsVisible="{Binding Ai.HasAiProviderModelsStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{loc:Loc ui.94cfa01700}" VerticalAlignment="Center" />
-              <ComboBox Width="180" ItemsSource="{Binding AiReasoningOptions}"
-                        SelectedItem="{Binding SelectedAiReasoningEffort, Mode=TwoWay}">
+              <ComboBox Width="180" ItemsSource="{Binding Ai.AiReasoningOptions}"
+                        SelectedItem="{Binding Ai.SelectedAiReasoningEffort, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:AiReasoningOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
               <TextBlock Text="{loc:Loc ui.f129dff6ab}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
             </StackPanel>
-            <TextBox Text="{Binding AiProviderApiKey, Mode=TwoWay}" IsVisible="{Binding IsHttpAiProviderSelected}"
+            <TextBox Text="{Binding Ai.AiProviderApiKey, Mode=TwoWay}" IsVisible="{Binding Ai.IsHttpAiProviderSelected}"
                      PasswordChar="●" PlaceholderText="{loc:Loc ui.1035137023}" />
-            <TextBlock Text="{Binding AiProviderStatusMessage}" IsVisible="{Binding HasAiProviderStatus}"
+            <TextBlock Text="{Binding Ai.AiProviderStatusMessage}" IsVisible="{Binding Ai.HasAiProviderStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <Separator Margin="0,6" />
             <TextBlock Text="{loc:Loc ui.b706a45402}" FontSize="14" FontWeight="SemiBold" />
-            <ItemsControl ItemsSource="{Binding DetectedCliAdapters}">
+            <ItemsControl ItemsSource="{Binding Ai.DetectedCliAdapters}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AiCliAdapterStatusItem">
                   <StackPanel Spacing="1" Margin="0,2">
@@ -902,20 +902,20 @@
                        Text="{loc:Loc ui.cd8f8b2d69}" />
             <Separator Margin="0,6" />
             <TextBlock Text="{loc:Loc ui.ba59a7f361}" FontSize="14" FontWeight="SemiBold" />
-            <TextBox Text="{Binding AiCustomInstructions, Mode=TwoWay}" MaxLength="256"
+            <TextBox Text="{Binding Ai.AiCustomInstructions, Mode=TwoWay}" MaxLength="256"
                      PlaceholderText="{loc:Loc ui.8c5e2ded26}" />
-            <TextBlock Text="{Binding AiInstructionsStatusMessage}" IsVisible="{Binding HasAiInstructionsStatus}"
+            <TextBlock Text="{Binding Ai.AiInstructionsStatusMessage}" IsVisible="{Binding Ai.HasAiInstructionsStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
                        Text="{loc:Loc ui.38dc068b5b}" />
             <Separator Margin="0,6" />
             <TextBlock Text="{loc:Loc settings.ai_hooks_title}" FontSize="14" FontWeight="SemiBold" />
             <TextBlock Text="{loc:Loc settings.ai_hooks_hint}" FontSize="11" Opacity="0.6" TextWrapping="Wrap" />
-            <TextBox Text="{Binding AiHooksText, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
+            <TextBox Text="{Binding Ai.AiHooksText, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
                      MinHeight="90" MaxHeight="160" FontFamily="monospace" FontSize="11" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="{loc:Loc settings.ai_hooks_save}" Command="{Binding SaveAiHooksCommand}" />
-              <TextBlock Text="{Binding AiHooksStatusMessage}" IsVisible="{Binding HasAiHooksStatus}"
+              <Button Content="{loc:Loc settings.ai_hooks_save}" Command="{Binding Ai.SaveAiHooksCommand}" />
+              <TextBlock Text="{Binding Ai.AiHooksStatusMessage}" IsVisible="{Binding Ai.HasAiHooksStatus}"
                          FontSize="11" Opacity="0.75" VerticalAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
@@ -1195,13 +1195,13 @@
               <TextBlock Grid.Row="4" Grid.Column="0" Text="{loc:Loc ui.32e8c08015}" Opacity="0.7" Margin="0,4,0,0" />
               <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Scrollback}" Margin="0,4,0,0" />
             </Grid>
-            <CheckBox Content="{loc:Loc ui.c4f934da7c}" IsChecked="{Binding PrivacyMask, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.c4f934da7c}" IsChecked="{Binding About.PrivacyMask, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{loc:Loc ui.21e032f86c}" VerticalAlignment="Center" />
-              <TextBox Width="80" Text="{Binding LogRetentionDaysText, Mode=TwoWay}" />
+              <TextBox Width="80" Text="{Binding About.LogRetentionDaysText, Mode=TwoWay}" />
             </StackPanel>
             <TextBlock Text="{loc:Loc settings.diagnostics_audit_title}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,0" />
-            <ItemsControl ItemsSource="{Binding DiagnosticsAuditItems}">
+            <ItemsControl ItemsSource="{Binding About.DiagnosticsAuditItems}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="x:String">
                   <TextBlock Text="{Binding}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,1" />
@@ -1209,22 +1209,22 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="{loc:Loc settings.diagnostics_preview}" Command="{Binding PreviewDiagnosticsCommand}" />
-              <Button Content="{loc:Loc settings.diagnostics_clear_preview}" Command="{Binding CloseDiagnosticsPreviewCommand}" IsVisible="{Binding HasDiagnosticsPreview}" />
-              <Button Content="{loc:Loc settings.diagnostics_clear_logs}" Command="{Binding ClearApplicationLogsCommand}" />
-              <Button Content="{loc:Loc settings.clear_recent_errors}" Command="{Binding ClearRecentErrorsCommand}" />
+              <Button Content="{loc:Loc settings.diagnostics_preview}" Command="{Binding About.PreviewDiagnosticsCommand}" />
+              <Button Content="{loc:Loc settings.diagnostics_clear_preview}" Command="{Binding About.CloseDiagnosticsPreviewCommand}" IsVisible="{Binding About.HasDiagnosticsPreview}" />
+              <Button Content="{loc:Loc settings.diagnostics_clear_logs}" Command="{Binding About.ClearApplicationLogsCommand}" />
+              <Button Content="{loc:Loc settings.clear_recent_errors}" Command="{Binding About.ClearRecentErrorsCommand}" />
             </StackPanel>
-            <TextBlock Text="{Binding DiagnosticsCopyStatus}" IsVisible="{Binding HasDiagnosticsCopyStatus}" FontSize="11" Opacity="0.7" />
-            <Border IsVisible="{Binding HasDiagnosticsPreview}" Padding="8" CornerRadius="6"
+            <TextBlock Text="{Binding About.DiagnosticsCopyStatus}" IsVisible="{Binding About.HasDiagnosticsCopyStatus}" FontSize="11" Opacity="0.7" />
+            <Border IsVisible="{Binding About.HasDiagnosticsPreview}" Padding="8" CornerRadius="6"
                     Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
               <ScrollViewer MaxHeight="200">
-                <SelectableTextBlock Text="{Binding DiagnosticsPreviewText}" FontFamily="monospace" FontSize="10" TextWrapping="Wrap" />
+                <SelectableTextBlock Text="{Binding About.DiagnosticsPreviewText}" FontFamily="monospace" FontSize="10" TextWrapping="Wrap" />
               </ScrollViewer>
             </Border>
             <TextBlock Text="{loc:Loc ui.845dc0b53d}" FontSize="12" Opacity="0.7" Margin="0,6,0,0" />
             <ScrollViewer MaxHeight="120">
-              <SelectableTextBlock Text="{Binding RecentErrorsText}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+              <SelectableTextBlock Text="{Binding About.RecentErrorsText}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
             </ScrollViewer>
             <TextBlock Text="{loc:Loc ui.9742cd9ffb}" FontSize="12" Opacity="0.7" Margin="0,8,0,0" />
             <TextBlock Text="{Binding DataDirectory}" FontSize="12" TextWrapping="Wrap" Opacity="0.8" />
@@ -1238,7 +1238,7 @@
               <Button Content="{loc:Loc ui.6f1f7f5a20}" Click="OnExportLogsClick" />
             </StackPanel>
             <TextBlock Text="{loc:Loc ui.7e1308334d}" FontSize="12" Opacity="0.7" Margin="0,8,0,0" />
-            <TextBlock Text="{Binding ReleaseNotes}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding About.ReleaseNotes}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <Separator Margin="0,6" />
             <TextBlock Text="{loc:Loc ui.dfb39ea8b0}" FontSize="13" FontWeight="SemiBold" />
             <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
@@ -1257,7 +1257,7 @@
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding StatusMessage}" FontSize="12" Opacity="0.8" Foreground="#16A34A" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding SettingOverrideSummary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding About.SettingOverrideSummary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="{loc:Loc ui.51de1a2485}" Click="OnResetCurrentCategory" />
               <Button Content="{loc:Loc ui.64779e9b2b}" Command="{Binding RequestResetAllCommand}" />

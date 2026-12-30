@@ -43,18 +43,18 @@ public sealed class S41AiAndTerminalSettingsTests
     {
         Assert.AreEqual(string.Empty, _settings.GetString("ai_custom_instructions"));
         var vm = new SettingsPageViewModel(_settings, _ => { });
-        vm.AiCustomInstructions = "  用中文简洁回答  ";
+        vm.Ai.AiCustomInstructions = "  用中文简洁回答  ";
         Assert.AreEqual("用中文简洁回答", _settings.GetString("ai_custom_instructions"));
-        StringAssert.Contains(vm.AiInstructionsStatusMessage, "已保存");
+        StringAssert.Contains(vm.Ai.AiInstructionsStatusMessage, "已保存");
 
-        vm.AiCustomInstructions = new string('x', 257);
+        vm.Ai.AiCustomInstructions = new string('x', 257);
         // 超长输入被拒绝，保留上一次成功保存的值。
         Assert.AreEqual("用中文简洁回答", _settings.GetString("ai_custom_instructions"));
-        StringAssert.Contains(vm.AiInstructionsStatusMessage, "256");
+        StringAssert.Contains(vm.Ai.AiInstructionsStatusMessage, "256");
 
-        vm.AiCustomInstructions = "bad\ninstruction";
+        vm.Ai.AiCustomInstructions = "bad\ninstruction";
         Assert.DoesNotContain("\n", _settings.GetString("ai_custom_instructions"));
-        StringAssert.Contains(vm.AiInstructionsStatusMessage, "控制字符");
+        StringAssert.Contains(vm.Ai.AiInstructionsStatusMessage, "控制字符");
 
         vm.SearchQuery = "自定义指令";
         Assert.AreEqual("ai", vm.SelectedCategory!.Id);

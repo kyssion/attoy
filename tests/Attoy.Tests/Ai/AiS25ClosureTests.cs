@@ -302,43 +302,43 @@ public sealed class AiProviderModelTests
         vault.SetSecret(provider.ApiKeyVaultName, "sk-old");
         var client = new ModelClient();
         var vm = new SettingsPageViewModel(new SettingsService(store), _ => { }, vault, aiProviders: catalog, aiClient: client);
-        vm.RefreshAiProviders();
-        Assert.HasCount(1, vm.AiProviders);
-        vm.SelectedAiProvider = vm.AiProviders[0];
-        Assert.AreEqual("old", vm.AiProviderName);
-        Assert.AreEqual("old-model", vm.AiProviderModel);
+        vm.Ai.RefreshAiProviders();
+        Assert.HasCount(1, vm.Ai.AiProviders);
+        vm.Ai.SelectedAiProvider = vm.Ai.AiProviders[0];
+        Assert.AreEqual("old", vm.Ai.AiProviderName);
+        Assert.AreEqual("old-model", vm.Ai.AiProviderModel);
 
-        vm.AiProviderName = "new-name";
-        vm.SelectedAiProviderKind = vm.AiProviderKindOptions.First(o => o.Value == AiProviderKind.Anthropic);
-        vm.AiProviderEndpoint = "https://new.example";
-        vm.AiProviderModel = "claude-new";
-        vm.AiProviderApiKey = "sk-new";
-        vm.UpdateAiProviderCommand.Execute(null);
-        Assert.IsFalse(vm.HasAiProviderStatus && vm.AiProviderStatusMessage.Contains("失败"), vm.AiProviderStatusMessage);
-        StringAssert.Contains(vm.AiProviderStatusMessage, "已更新");
+        vm.Ai.AiProviderName = "new-name";
+        vm.Ai.SelectedAiProviderKind = vm.Ai.AiProviderKindOptions.First(o => o.Value == AiProviderKind.Anthropic);
+        vm.Ai.AiProviderEndpoint = "https://new.example";
+        vm.Ai.AiProviderModel = "claude-new";
+        vm.Ai.AiProviderApiKey = "sk-new";
+        vm.Ai.UpdateAiProviderCommand.Execute(null);
+        Assert.IsFalse(vm.Ai.HasAiProviderStatus && vm.Ai.AiProviderStatusMessage.Contains("失败"), vm.Ai.AiProviderStatusMessage);
+        StringAssert.Contains(vm.Ai.AiProviderStatusMessage, "已更新");
         var updated = catalog.Get(provider.Id)!;
         Assert.AreEqual("new-name", updated.Name);
         Assert.AreEqual(AiProviderKind.Anthropic, updated.Kind);
         Assert.AreEqual("https://new.example", updated.Endpoint);
         Assert.AreEqual("claude-new", updated.Model);
         Assert.AreEqual("sk-new", vault.GetSecret(provider.ApiKeyVaultName));
-        Assert.HasCount(1, vm.AiProviders);
+        Assert.HasCount(1, vm.Ai.AiProviders);
 
-        vm.SelectedAiProvider = vm.AiProviders[0];
-        vm.AiProviderModel = string.Empty;
-        await vm.RefreshAiModelsCommand.ExecuteAsync(null);
-        Assert.IsFalse(vm.HasAiProviderModelsStatus && vm.AiProviderModelsStatus.Contains("失败"), vm.AiProviderModelsStatus);
-        StringAssert.Contains(vm.AiProviderModelsStatus, "已获取 2 个模型");
-        Assert.HasCount(2, vm.AiModels);
-        Assert.AreEqual("gpt-b", vm.AiModels[0]);
-        Assert.AreEqual("gpt-b", vm.AiProviderModel);
+        vm.Ai.SelectedAiProvider = vm.Ai.AiProviders[0];
+        vm.Ai.AiProviderModel = string.Empty;
+        await vm.Ai.RefreshAiModelsCommand.ExecuteAsync(null);
+        Assert.IsFalse(vm.Ai.HasAiProviderModelsStatus && vm.Ai.AiProviderModelsStatus.Contains("失败"), vm.Ai.AiProviderModelsStatus);
+        StringAssert.Contains(vm.Ai.AiProviderModelsStatus, "已获取 2 个模型");
+        Assert.HasCount(2, vm.Ai.AiModels);
+        Assert.AreEqual("gpt-b", vm.Ai.AiModels[0]);
+        Assert.AreEqual("gpt-b", vm.Ai.AiProviderModel);
         Assert.AreEqual("https://new.example", client.LastProvider!.Endpoint);
         Assert.AreEqual("sk-new", client.LastApiKey);
         Assert.AreEqual(1, client.ListCalls);
 
-        vm.AiProviderEndpoint = "not-a-url";
-        await vm.RefreshAiModelsCommand.ExecuteAsync(null);
-        StringAssert.Contains(vm.AiProviderModelsStatus, "Endpoint");
+        vm.Ai.AiProviderEndpoint = "not-a-url";
+        await vm.Ai.RefreshAiModelsCommand.ExecuteAsync(null);
+        StringAssert.Contains(vm.Ai.AiProviderModelsStatus, "Endpoint");
         Assert.AreEqual(1, client.ListCalls);
         try { Directory.Delete(dir, true); } catch (IOException) { }
     }

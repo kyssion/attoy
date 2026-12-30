@@ -506,16 +506,16 @@ public sealed class S4CompletionTests
 
             var settings = new SettingsService(store);
             var vm = new SettingsPageViewModel(settings, _ => { });
-            vm.PrivacyMask = true;
+            vm.About.PrivacyMask = true;
             Assert.IsTrue(settings.GetBool("privacy_mask"));
-            vm.LogRetentionDaysText = "7";
+            vm.About.LogRetentionDaysText = "7";
             Assert.AreEqual(7, settings.GetInt("log_retention_days"));
-            vm.LogRetentionDaysText = "99999";
+            vm.About.LogRetentionDaysText = "99999";
             StringAssert.Contains(vm.StatusMessage ?? string.Empty, "日志保留");
-            Assert.IsTrue(vm.ReleaseNotes.Contains("Attoy", StringComparison.Ordinal));
+            Assert.IsTrue(vm.About.ReleaseNotes.Contains("Attoy", StringComparison.Ordinal));
 
             var logZip = Path.Combine(dir, "bundle.zip");
-            vm.ExportLogBundle(logZip, "diag");
+            vm.About.ExportLogBundle(logZip, "diag");
             Assert.IsTrue(File.Exists(logZip));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }

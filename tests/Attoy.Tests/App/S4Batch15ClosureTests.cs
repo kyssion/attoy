@@ -412,14 +412,14 @@ public sealed class S4Batch15ClosureTests
         Assert.IsEmpty(AiHookDispatcher.Parse("""[{"event":"run_started","command":"x\u0001"}]""", out error));
 
         var settingsVm = new SettingsPageViewModel(_settings, _ => { });
-        settingsVm.AiHooksText = """[{"event":"run_completed","command":"echo ok"}]""";
-        settingsVm.SaveAiHooksCommand.Execute(null);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(settingsVm.AiHooksStatusMessage));
+        settingsVm.Ai.AiHooksText = """[{"event":"run_completed","command":"echo ok"}]""";
+        settingsVm.Ai.SaveAiHooksCommand.Execute(null);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(settingsVm.Ai.AiHooksStatusMessage));
         Assert.AreEqual("run_completed", AiHookDispatcher.Parse(_settings.GetString("ai_lifecycle_hooks"), out _)[0].Event);
         Assert.AreEqual(SettingScope.Device, _settings.Registry.All.Single(d => d.Key == "ai_lifecycle_hooks").Scope);
-        settingsVm.AiHooksText = "not-json";
-        settingsVm.SaveAiHooksCommand.Execute(null);
-        StringAssert.Contains(settingsVm.AiHooksStatusMessage, "JSON");
+        settingsVm.Ai.AiHooksText = "not-json";
+        settingsVm.Ai.SaveAiHooksCommand.Execute(null);
+        StringAssert.Contains(settingsVm.Ai.AiHooksStatusMessage, "JSON");
 
         var dispatcher = new AiHookDispatcher(_settings);
         var calls = new List<(AiHookDefinition Hook, string Event, string? Payload)>();

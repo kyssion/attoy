@@ -132,14 +132,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _aiClient = aiClient;
         _store = store;
         _hosts = hosts;
+        CommandCatalog = new CommandCatalogSettingsViewModel(settings, SetSettingObject, () => DataDirectory);
+        CommandCatalog.Updated += () => CommandCatalogUpdated?.Invoke();
         BackupSync = new BackupSyncSettingsViewModel(settings, vault, store, SetSettingObject, ReadStringList, () => DataDirectory, RefreshFromSettings);
         BackupSync.BackupImported += () => BackupImported?.Invoke();
         BackupSync.SyncCompleted += () => SyncCompleted?.Invoke();
         Mcp = new McpSettingsViewModel(settings, vault, mcpTokens, SetSettingObject, BackupSync.ReadVaultSecret);
         Mcp.SettingsChanged += () => McpSettingsChanged?.Invoke();
         var defaults = SettingsOptionCatalog.Create();
-        AiProviderKindOptions = defaults.AiProviderKindOptions;
-        AiReasoningOptions = defaults.AiReasoningOptions;
         ToastPositionOptions = defaults.ToastPositionOptions;
         ThemeOptions = defaults.ThemeOptions;
         LanguageOptions = defaults.LanguageOptions;
@@ -148,8 +148,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         TabOrientationOptions = defaults.TabOrientationOptions;
         TabDoubleClickOptions = defaults.TabDoubleClickOptions;
         CloseOnEndOptions = defaults.CloseOnEndOptions;
-        TerminalSchemeOptions = [];
-        RebuildTerminalSchemeOptions();
         FontSizeOptions = defaults.FontSizeOptions;
         ScrollbackOptions = defaults.ScrollbackOptions;
         ClipboardPolicyOptions = defaults.ClipboardPolicyOptions;
@@ -159,18 +157,36 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         Categories = new ObservableCollection<SettingCategory>(defaults.Categories.Select(c => new SettingCategory(c.Id, c.Title, c.Glyph, c.Keywords)));
         TerminalSubpageOptions = defaults.TerminalSubpageOptions;
         Shortcuts = defaults.Shortcuts;
-        _selectedAiProviderKind = AiProviderKindOptions[0];
-        _selectedAiReasoningEffort = AiReasoningOptions[0];
         _selectedTriggerAction = TriggerActionOptions[0];
         _selectedAutofillAction = AutofillActionOptions[0];
         _selectedAutofillIdentity = new AutofillIdentityOption(string.Empty, "无（使用固定文本）");
+        Theme = new ThemeSettingsViewModel(settings, SetSettingObject, applyTheme, SyncTheme, message => StatusMessage = message);
+        Theme.ThemeChanged += () => ThemeChanged?.Invoke();
+        Theme.TerminalSchemeChanged += () => TerminalSchemeChanged?.Invoke();
+        General = new GeneralSettingsViewModel(settings, hosts, SetSettingObject, () => TerminalPreferencesChanged?.Invoke(), message => StatusMessage = message);
+        About = new AboutSettingsViewModel(settings, store,
+            () => DataDirectory, () => LogDirectory, SetSettingObject, SyncAllControls, applyTheme,
+            KeysForCategory, () => SelectedCategory?.Id, message => StatusMessage = message);
+        About.SettingsResetAll += () => SettingsResetAll?.Invoke();
+        Manage = new ManageSettingsViewModel(settings, store,
+            () => Categories,
+            () => SelectedCategory?.Id,
+            id => SelectedCategory = Categories.FirstOrDefault(c => c.Id == id),
+            () => SearchQuery = string.Empty,
+            value => TerminalSubpageOptions.FirstOrDefault(o => o.Value == value),
+            sub => TerminalSubpage = sub,
+            key => SettingEntries.FirstOrDefault(entry => string.Equals(entry.Key, key, StringComparison.Ordinal))?.Title,
+            message => StatusMessage = message,
+            key => About.ResetSingleSetting(key));
+        Ai = new AiSettingsViewModel(settings, vault, aiProviders, aiClient,
+            defaults.AiProviderKindOptions, defaults.AiReasoningOptions, SetSettingObject,
+            message => StatusMessage = message);
+        Ai.OpenCliLoginRequested += (adapterId, path) => OpenCliLoginRequested?.Invoke(adapterId, path);
         _loading = true;
         var stored = settings.GetString("theme");
         _selectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == stored) ?? ThemeOptions[0];
         _selectedToastPosition = ToastPositionOptions.FirstOrDefault(o => o.Value == settings.GetString("toast_position")) ?? ToastPositionOptions[0];
         _selectedLanguage = LanguageOptions.FirstOrDefault(o => o.Value == settings.GetString("language")) ?? LanguageOptions[0];
-        _selectedDarkScheme = FindSchemeOption(settings.GetString("terminal_scheme_dark"));
-        _selectedLightScheme = FindSchemeOption(settings.GetString("terminal_scheme_light"));
         _selectedFontSize = FontSizeOptions.FirstOrDefault(option => option.Value == settings.GetInt("terminal_font_size"))
             ?? FontSizeOptions.First(option => option.Value == 13);
         var scrollback = settings.GetInt("terminal_scrollback");
@@ -240,23 +256,18 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _tabHoverSwitch = settings.GetBool("tab_hover_switch");
         _selectedTabOrientation = TabOrientationOptions.FirstOrDefault(o => o.Value == settings.GetString("tab_orientation")) ?? TabOrientationOptions[0];
         _selectedTabDoubleClick = TabDoubleClickOptions.FirstOrDefault(o => o.Value == settings.GetString("tab_double_click_action")) ?? TabDoubleClickOptions[0];
-        _selectedCloseOnEnd = CloseOnEndOptions.FirstOrDefault(o => o.Value == settings.GetString("close_on_end")) ?? CloseOnEndOptions[0];
-        _aiHooksText = settings.GetString("ai_lifecycle_hooks");
-        _showTerminalRtt = settings.GetBool("show_terminal_rtt");
-        _windowTitleFollowSession = settings.GetBool("window_title_follow_session");
         _loading = false;
         RefreshFilteredCategories();
         _selectedCategory = Categories[0];
         _terminalSubpage = TerminalSubpageOptions[0];
         NotifyCategoryVisibility();
         RefreshVaultEntries();
-        InitializeAiCliAdapters();
-        RefreshAiProviders();
+        Ai.InitializeCliAdapters();
+        Ai.RefreshAiProviders();
         BackupSync.RefreshControls();
         Mcp.RefreshControls();
-        InitializeAiTransfer();
-        InitializeThemeEditor();
-        InitializeCommandCatalog();
+        Ai.InitializeTransfer();
+        CommandCatalog.Initialize();
         InitializeAuditSettings();
     }
 
@@ -269,7 +280,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public IReadOnlyList<ThemeOption> TabOrientationOptions { get; }
     public IReadOnlyList<ThemeOption> TabDoubleClickOptions { get; }
     public IReadOnlyList<ThemeOption> CloseOnEndOptions { get; }
-    public System.Collections.ObjectModel.ObservableCollection<TerminalSchemeOption> TerminalSchemeOptions { get; }
     public IReadOnlyList<FontSizeOption> FontSizeOptions { get; }
     public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; }
     public IReadOnlyList<ThemeOption> ClipboardPolicyOptions { get; }
@@ -351,6 +361,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             : $"匹配 {FilteredCategories.Count} 个分类 · {FilteredSettingItems.Count} 个设置项 · 当前：{SelectedCategory?.Title}";
     public bool HasFilteredSettingItems => FilteredSettingItems.Count > 0;
 
+    public CommandCatalogSettingsViewModel CommandCatalog { get; }
+    public AiSettingsViewModel Ai { get; }
+    public ThemeSettingsViewModel Theme { get; }
+    public GeneralSettingsViewModel General { get; }
+    public AboutSettingsViewModel About { get; }
+    public ManageSettingsViewModel Manage { get; }
+    public event Action? CommandCatalogUpdated;
     public BackupSyncSettingsViewModel BackupSync { get; }
     public event Action? BackupImported;
     public event Action? SyncCompleted;
@@ -405,8 +422,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private ThemeOption _selectedToastPosition;
     public IReadOnlyList<ThemeOption> ToastPositionOptions { get; }
     [ObservableProperty] private ThemeOption _selectedLanguage;
-    [ObservableProperty] private TerminalSchemeOption _selectedDarkScheme;
-    [ObservableProperty] private TerminalSchemeOption _selectedLightScheme;
     [ObservableProperty] private FontSizeOption _selectedFontSize;
     [ObservableProperty] private ScrollbackOption _selectedScrollback;
     [ObservableProperty] private bool _unlimitedScrollback;
@@ -457,27 +472,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private string _outputLogMaxMbText = "4";
     [ObservableProperty] private string _outputLogKeepFilesText = "4";
     public ObservableCollection<SidebarPageItem> SidebarPages { get; } = [];
-    public ObservableCollection<AiProviderItem> AiProviders { get; } = [];
-    public ObservableCollection<AiCliAdapterOption> AiCliAdapterOptions { get; } = [];
-    public ObservableCollection<AiCliAdapterStatusItem> DetectedCliAdapters { get; } = [];
-    public IReadOnlyList<AiProviderKindOption> AiProviderKindOptions { get; }
-    public IReadOnlyList<AiReasoningOption> AiReasoningOptions { get; }
-    [ObservableProperty] private AiProviderItem? _selectedAiProvider;
-    [ObservableProperty] private string _aiProviderName = string.Empty;
-    [ObservableProperty] private AiProviderKindOption _selectedAiProviderKind;
-    [ObservableProperty] private AiReasoningOption _selectedAiReasoningEffort;
-    [ObservableProperty] private AiCliAdapterOption? _selectedAiCliAdapter;
-    [ObservableProperty] private string _aiCliPath = string.Empty;
-    [ObservableProperty] private string _aiCliStatusMessage = string.Empty;
-    [ObservableProperty] private string _aiProviderEndpoint = "https://api.openai.com/v1";
-    [ObservableProperty] private string _aiProviderModel = string.Empty;
-    [ObservableProperty] private string _aiProviderApiKey = string.Empty;
-    [ObservableProperty] private string _aiProviderStatusMessage = string.Empty;
-    [ObservableProperty] private string _aiProviderModelsStatus = string.Empty;
-    public ObservableCollection<string> AiModels { get; } = [];
-    public bool HasAiProviderStatus => !string.IsNullOrWhiteSpace(AiProviderStatusMessage);
-    public bool HasAiProviderModelsStatus => !string.IsNullOrWhiteSpace(AiProviderModelsStatus);
-    partial void OnAiProviderModelsStatusChanged(string value) => OnPropertyChanged(nameof(HasAiProviderModelsStatus));
     public ObservableCollection<ShortcutBindingItem> EditableShortcuts { get; } = [];
     [ObservableProperty] private ShortcutBindingItem? _selectedShortcut;
     [ObservableProperty] private string _shortcutGestureInput = string.Empty;
@@ -505,6 +499,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         "settings.highlight.builtin_description",
         "内置规则 {0} 条（日志级别/URL/IPv4/MAC/UUID/日期时间），自定义规则按优先级优先匹配并保留程序自身颜色。",
         BuiltInHighlightCount);
+    [ObservableProperty] private string _locatedSettingTitle = string.Empty;
     public string LocatedSettingTitleLabel => string.IsNullOrWhiteSpace(LocatedSettingTitle)
         ? string.Empty
         : Localization.FormatCurrent("settings.located_format", "已定位：{0}", LocatedSettingTitle);
@@ -600,9 +595,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     partial void OnSelectedCategoryChanged(SettingCategory? value)
     {
         NotifyCategoryVisibility();
-        OnCategorySelectedForManagement();
+        Manage.NotifyCategoryChanged();
         OnPropertyChanged(nameof(SearchStatus));
-        OnPropertyChanged(nameof(SettingOverrideSummary));
+        About.NotifySelectionChanged();
     }
 
     partial void OnTerminalSubpageChanged(SubpageOption value)
@@ -626,7 +621,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(IsConnectionCategory));
         OnPropertyChanged(nameof(IsFilesCategory));
         OnPropertyChanged(nameof(IsGeneralCategory));
-        OnPropertyChanged(nameof(IsManagementCategory));
         OnPropertyChanged(nameof(IsSecurityCategory));
         OnPropertyChanged(nameof(IsBackupSyncCategory));
         OnPropertyChanged(nameof(IsAiCategory));
@@ -641,7 +635,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(CurrentCategoryDescription));
         OnPropertyChanged(nameof(HasCategoryDescription));
         OnPropertyChanged(nameof(HasCategoryResults));
-        OnPropertyChanged(nameof(SettingOverrideSummary));
+        About.NotifySelectionChanged();
     }
 
     /// <summary>Updates category titles when the UI language changes.</summary>
@@ -650,8 +644,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         LocalizationManager.Instance.SetLanguage(language);
         OnPropertyChanged(nameof(LocatedSettingTitleLabel));
         OnPropertyChanged(nameof(BuiltInHighlightDescription));
-        RefreshManagementShortcuts();
-        RefreshDiagnosticsAuditItems();
+        Manage.RefreshShortcuts();
+        About.RefreshDiagnosticsAuditItems();
         var selectedId = SelectedCategory?.Id;
         for (var i = 0; i < Categories.Count; i++)
         {
@@ -751,7 +745,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         LocatedSettingTitle = item.Title;
         LocatedSettingKey = item.Key ?? string.Empty;
         ResetLocatedSettingCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(SettingOverrideSummary));
+        About.NotifySelectionChanged();
         if (item.CategoryId == "terminal" && item.Subpage is not null)
         {
             var subpage = TerminalSubpageOptions.FirstOrDefault(o => o.Value == item.Subpage);
@@ -785,18 +779,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         if (_loading || value is null) return;
         SaveSetting("language", value.Value, $"已保存语言设置：{value.Label}");
         LanguageChanged?.Invoke();
-    }
-
-    partial void OnSelectedDarkSchemeChanged(TerminalSchemeOption value)
-    {
-        if (_loading || value is null) return;
-        SaveTerminalScheme("terminal_scheme_dark", value);
-    }
-
-    partial void OnSelectedLightSchemeChanged(TerminalSchemeOption value)
-    {
-        if (_loading || value is null) return;
-        SaveTerminalScheme("terminal_scheme_light", value);
     }
 
     partial void OnSelectedFontSizeChanged(FontSizeOption value)
@@ -1291,9 +1273,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         catch (Exception) { bgOpacity = 1.0; }
         TerminalBackgroundOpacityText = bgOpacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         TerminalBackgroundImage = _settings.GetString("terminal_background_image");
-        TerminalSixelAdvertise = _settings.GetBool("terminal_sixel_advertise");
-        ForceCursorStyle = _settings.GetBool("terminal_force_cursor_style");
-        TerminalWordDelimiters = _settings.GetString("terminal_word_delimiters");
         LocalShellPath = _settings.GetString("local_shell_path");
         LocalShellArgs = _settings.GetString("local_shell_args");
         LocalShellEnv = _settings.GetString("local_shell_env");
@@ -1306,8 +1285,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SelectedTheme = ThemeOptions.FirstOrDefault(t => t.Value == _settings.GetString("theme")) ?? ThemeOptions[0];
         SelectedToastPosition = ToastPositionOptions.FirstOrDefault(o => o.Value == _settings.GetString("toast_position")) ?? ToastPositionOptions[0];
         SelectedLanguage = LanguageOptions.FirstOrDefault(o => o.Value == _settings.GetString("language")) ?? LanguageOptions[0];
-        SelectedDarkScheme = FindSchemeOption(_settings.GetString("terminal_scheme_dark"));
-        SelectedLightScheme = FindSchemeOption(_settings.GetString("terminal_scheme_light"));
         _loading = false;
         SyncTerminalPreferenceControls();
         _loading = true;
@@ -1353,38 +1330,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         TabHoverSwitch = _settings.GetBool("tab_hover_switch");
         SelectedTabOrientation = TabOrientationOptions.FirstOrDefault(o => o.Value == _settings.GetString("tab_orientation")) ?? TabOrientationOptions[0];
         SelectedTabDoubleClick = TabDoubleClickOptions.FirstOrDefault(o => o.Value == _settings.GetString("tab_double_click_action")) ?? TabDoubleClickOptions[0];
-        SelectedCloseOnEnd = CloseOnEndOptions.FirstOrDefault(o => o.Value == _settings.GetString("close_on_end")) ?? CloseOnEndOptions[0];
-        AiHooksText = _settings.GetString("ai_lifecycle_hooks");
-        ShowTerminalRtt = _settings.GetBool("show_terminal_rtt");
-        WindowTitleFollowSession = _settings.GetBool("window_title_follow_session");
         _loading = false;
-        RefreshStartupHostOptions();
-    }
-
-    private void SaveTerminalScheme(string key, TerminalSchemeOption option)
-    {
-        try
-        {
-            SetSetting(key, option.Value);
-            StatusMessage = $"已保存终端配色：{option.Label}";
-            TerminalSchemeChanged?.Invoke();
-        }
-        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
-        {
-            StatusMessage = "保存终端配色失败：" + ex.Message;
-        }
-    }
-
-    private TerminalSchemeOption FindSchemeOption(string? value) =>
-        TerminalSchemeOptions.FirstOrDefault(option =>
-            string.Equals(option.Value, value ?? string.Empty, StringComparison.Ordinal)) ?? TerminalSchemeOptions[0];
-
-    private void SyncTerminalSchemes()
-    {
-        _loading = true;
-        SelectedDarkScheme = FindSchemeOption(_settings.GetString("terminal_scheme_dark"));
-        SelectedLightScheme = FindSchemeOption(_settings.GetString("terminal_scheme_light"));
-        _loading = false;
+        General.RefreshAll();
+        Theme.RefreshFromSettings();
+        Theme.SyncSchemes();
+        Ai.RefreshSettings();
     }
 
     public void SyncTheme()
@@ -1507,7 +1457,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             {
                 _settings.Reset(key);
             }
-            SyncTerminalSchemes();
+            Theme.SyncSchemes();
             SyncTerminalPreferenceControls();
             OnPropertyChanged(nameof(TerminalFontSize));
             OnPropertyChanged(nameof(Scrollback));
@@ -1698,10 +1648,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public void RefreshFromSettings()
     {
         SyncAllControls();
-        try { _loading = true; PrivacyMask = _settings.GetBool("privacy_mask"); LogRetentionDaysText = _settings.GetInt("log_retention_days").ToString(); _loading = false; OnPropertyChanged(nameof(RecentErrorsText)); OnPropertyChanged(nameof(HasRecentErrors)); } catch (Exception) { _loading = false; }
+        About.RefreshSettings();
         BackupSync.RefreshControls();
         Mcp.RefreshControls();
-        RefreshOverriddenSettings();
+        Manage.RefreshOverriddenSettings();
         RefreshHighlightRules();
         RefreshTriggerRules();
         OnPropertyChanged(nameof(LanguageValue));
@@ -1734,5 +1684,30 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(Scrollback));
         RefreshVaultState();
         StatusMessage = "已刷新本地设置摘要。";
+    }
+
+    [ObservableProperty] private string _locatedSettingKey = string.Empty;
+
+    private bool CanResetLocatedSetting => !string.IsNullOrWhiteSpace(LocatedSettingKey);
+
+    [RelayCommand(CanExecute = nameof(CanResetLocatedSetting))]
+    private void ResetLocatedSetting()
+    {
+        if (string.IsNullOrWhiteSpace(LocatedSettingKey)) return;
+        About.ResetSingleSetting(LocatedSettingKey);
+        LocatedSettingTitle = string.Empty;
+        LocatedSettingKey = string.Empty;
+        ResetLocatedSettingCommand.NotifyCanExecuteChanged();
+    }
+
+    private void InitializeAuditSettings()
+    {
+        General.RefreshAll();
+        RefreshTriggerHostOptions();
+        RefreshHighlightRules();
+        RefreshTriggerRules();
+        Manage.RefreshShortcuts();
+        About.RefreshDiagnosticsAuditItems();
+        Theme.RecomputeThemePreview();
     }
 }

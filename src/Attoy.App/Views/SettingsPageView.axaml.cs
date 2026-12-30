@@ -135,11 +135,11 @@ public partial class SettingsPageView : UserControl
         if (DataContext is not SettingsPageViewModel vm) return;
         var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入 .xresources 配色",
             filters: [AppFileDialogService.FileType("Xresources", "*.xresources", "*.Xresources", "*.txt")]);
-        if (!string.IsNullOrEmpty(path)) vm.ImportThemeFile(path);
+        if (!string.IsNullOrEmpty(path)) vm.Theme.ImportThemeFile(path);
     }
 
-    private void OnOpenDataDirectoryClick(object? sender, RoutedEventArgs e) => (DataContext as SettingsPageViewModel)?.OpenDataDirectory();
-    private void OnOpenLogDirectoryClick(object? sender, RoutedEventArgs e) => (DataContext as SettingsPageViewModel)?.OpenLogDirectory();
+    private void OnOpenDataDirectoryClick(object? sender, RoutedEventArgs e) => (DataContext as SettingsPageViewModel)?.About.OpenDataDirectory();
+    private void OnOpenLogDirectoryClick(object? sender, RoutedEventArgs e) => (DataContext as SettingsPageViewModel)?.About.OpenLogDirectory();
 
     private async void OnExportLogsClick(object? sender, RoutedEventArgs e)
     {
@@ -147,7 +147,7 @@ public partial class SettingsPageView : UserControl
         var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出日志与诊断包",
             $"attoy-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip", "zip");
         if (string.IsNullOrEmpty(path)) return;
-        vm.ExportLogBundle(path, $"Attoy {vm.Version}\nDataDirectory: {vm.DataDirectory}\nLogDirectory: {vm.LogDirectory}\n");
+        vm.About.ExportLogBundle(path, $"Attoy {vm.Version}\nDataDirectory: {vm.DataDirectory}\nLogDirectory: {vm.LogDirectory}\n");
     }
 
     private void OnRefreshVaultEntriesClick(object? sender, RoutedEventArgs e)
@@ -233,31 +233,31 @@ public partial class SettingsPageView : UserControl
     private async void OnPickLogoColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择 Logo 颜色", vm.LogoColor) is { Length: > 0 } color) vm.LogoColor = color;
+        if (await PickColorAsync("选择 Logo 颜色", vm.Theme.LogoColor) is { Length: > 0 } color) vm.Theme.LogoColor = color;
     }
 
     private async void OnPickThemeBackgroundColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择主题背景色", vm.ThemeEditorBackground) is { Length: > 0 } color) vm.ThemeEditorBackground = color;
+        if (await PickColorAsync("选择主题背景色", vm.Theme.ThemeEditorBackground) is { Length: > 0 } color) vm.Theme.ThemeEditorBackground = color;
     }
 
     private async void OnPickThemeForegroundColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择主题前景色", vm.ThemeEditorForeground) is { Length: > 0 } color) vm.ThemeEditorForeground = color;
+        if (await PickColorAsync("选择主题前景色", vm.Theme.ThemeEditorForeground) is { Length: > 0 } color) vm.Theme.ThemeEditorForeground = color;
     }
 
     private async void OnPickThemeCursorColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择终端光标色", vm.ThemeEditorCursor) is { Length: > 0 } color) vm.ThemeEditorCursor = color;
+        if (await PickColorAsync("选择终端光标色", vm.Theme.ThemeEditorCursor) is { Length: > 0 } color) vm.Theme.ThemeEditorCursor = color;
     }
 
     private async void OnPickThemeSelectionColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择终端选区色", string.IsNullOrWhiteSpace(vm.ThemeEditorSelection) ? "#264F78" : vm.ThemeEditorSelection) is { Length: > 0 } color) vm.ThemeEditorSelection = color;
+        if (await PickColorAsync("选择终端选区色", string.IsNullOrWhiteSpace(vm.Theme.ThemeEditorSelection) ? "#264F78" : vm.Theme.ThemeEditorSelection) is { Length: > 0 } color) vm.Theme.ThemeEditorSelection = color;
     }
 
     private async void OnPickHighlightColor(object? sender, RoutedEventArgs e)

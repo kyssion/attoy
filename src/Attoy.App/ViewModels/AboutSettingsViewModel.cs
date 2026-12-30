@@ -5,14 +5,82 @@ using Attoy.Core.Settings;
 
 namespace Attoy.App.ViewModels;
 
-public sealed partial class SettingsPageViewModel
+/// <summary>Dedicated settings category view-model for diagnostics, logs, release notes and overridden-setting recovery.</summary>
+public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
 {
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _locatedSettingTitle = string.Empty;
+    private readonly Attoy.Core.Settings.SettingsService _settings;
+    private readonly Attoy.Infrastructure.Storage.ConfigStore? _store;
+    private readonly Func<string> _dataDirectoryProvider;
+    private readonly Func<string> _logDirectoryProvider;
+    private readonly Action<string, object> _setSetting;
+    private readonly Action _syncAllControls;
+    private readonly Action<string> _applyTheme;
+    private readonly Func<string, IReadOnlyList<string>> _keysForCategory;
+    private readonly Func<string?> _selectedCategoryId;
+    private readonly Action<string> _setStatus;
+    private bool _loading;
+
+    public AboutSettingsViewModel(
+        Attoy.Core.Settings.SettingsService settings,
+        Attoy.Infrastructure.Storage.ConfigStore? store,
+        Func<string> dataDirectoryProvider,
+        Func<string> logDirectoryProvider,
+        Action<string, object> setSetting,
+        Action syncAllControls,
+        Action<string> applyTheme,
+        Func<string, IReadOnlyList<string>> keysForCategory,
+        Func<string?> selectedCategoryId,
+        Action<string> setStatus)
+    {
+        _settings = settings;
+        _store = store;
+        _dataDirectoryProvider = dataDirectoryProvider;
+        _logDirectoryProvider = logDirectoryProvider;
+        _setSetting = setSetting;
+        _syncAllControls = syncAllControls;
+        _applyTheme = applyTheme;
+        _keysForCategory = keysForCategory;
+        _selectedCategoryId = selectedCategoryId;
+        _setStatus = setStatus;
+        Initialize();
+    }
+
+    private string DataDirectory => _dataDirectoryProvider();
+    private string LogDirectory => _logDirectoryProvider();
+    public event Action? SettingsResetAll;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _privacyMask;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _logRetentionDaysText = "30";
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _diagnosticsPreviewText = string.Empty;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _diagnosticsCopyStatus = string.Empty;
     public ObservableCollection<string> DiagnosticsAuditItems { get; } = [];
+    public void Initialize()
+    {
+        _loading = true;
+        try
+        {
+            PrivacyMask = _settings.GetBool("privacy_mask");
+            LogRetentionDaysText = _settings.GetInt("log_retention_days").ToString();
+        }
+        catch (Exception) { }
+        finally { _loading = false; }
+    }
+
+    public void RefreshSettings()
+    {
+        try
+        {
+            _loading = true;
+            PrivacyMask = _settings.GetBool("privacy_mask");
+            LogRetentionDaysText = _settings.GetInt("log_retention_days").ToString();
+            _loading = false;
+            OnPropertyChanged(nameof(RecentErrorsText));
+            OnPropertyChanged(nameof(HasRecentErrors));
+        }
+        catch (Exception) { _loading = false; }
+    }
+
+    public void NotifySelectionChanged() => OnPropertyChanged(nameof(SettingOverrideSummary));
+
     public void RefreshDiagnosticsAuditItems()
     {
         DiagnosticsAuditItems.Clear();
@@ -48,21 +116,21 @@ public sealed partial class SettingsPageViewModel
     partial void OnPrivacyMaskChanged(bool value)
     {
         if (_loading) return;
-        try { SetSetting("privacy_mask", value); SettingsResetAll?.Invoke(); StatusMessage = value ? "已开启主机隐私掩码。" : "已关闭主机隐私掩码。"; }
-        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException) { StatusMessage = "保存隐私掩码失败：" + ex.Message; }
+        try { _setSetting("privacy_mask", value); SettingsResetAll?.Invoke(); _setStatus(value ? "已开启主机隐私掩码。" : "已关闭主机隐私掩码。"); }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException) { _setStatus("保存隐私掩码失败：" + ex.Message); }
     }
 
     partial void OnLogRetentionDaysTextChanged(string value)
     {
         if (_loading) return;
-        if (!int.TryParse(value, out var days) || days is < 0 or > 3650) { StatusMessage = "日志保留天数必须在 0–3650 之间（0 表示不清理）。"; return; }
+        if (!int.TryParse(value, out var days) || days is < 0 or > 3650) { _setStatus("日志保留天数必须在 0–3650 之间（0 表示不清理）。"); return; }
         try
         {
-            SetSetting("log_retention_days", days);
+            _setSetting("log_retention_days", days);
             var pruned = LogRetentionService.Prune(LogDirectory, days);
-            StatusMessage = days == 0 ? "应用日志不自动清理。" : $"应用日志保留 {days} 天，已立即清理 {pruned} 个过期日志文件。";
+            _setStatus(days == 0 ? "应用日志不自动清理。" : $"应用日志保留 {days} 天，已立即清理 {pruned} 个过期日志文件。");
         }
-        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException) { StatusMessage = "保存日志保留天数失败：" + ex.Message; }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException) { _setStatus("保存日志保留天数失败：" + ex.Message); }
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
@@ -95,7 +163,7 @@ public sealed partial class SettingsPageViewModel
     {
         var removed = LogRetentionService.Clear(LogDirectory);
         DiagnosticsCopyStatus = $"已清理 {removed} 个应用日志文件（当前会话仍可继续记录）。";
-        StatusMessage = DiagnosticsCopyStatus;
+        _setStatus(DiagnosticsCopyStatus);
     }
 
     public string ReleaseNotes
@@ -104,7 +172,7 @@ public sealed partial class SettingsPageViewModel
         {
             try
             {
-                using var stream = typeof(SettingsPageViewModel).Assembly.GetManifestResourceStream("Attoy.App.Resources.changelog.md");
+                using var stream = typeof(AboutSettingsViewModel).Assembly.GetManifestResourceStream("Attoy.App.Resources.changelog.md");
                 if (stream is not null)
                 {
                     using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
@@ -121,7 +189,7 @@ public sealed partial class SettingsPageViewModel
     {
         get
         {
-            var id = SelectedCategory?.Id ?? string.Empty;
+            var id = _selectedCategoryId() ?? string.Empty;
             var keys = OverriddenSettingKeys(id);
             return keys.Count == 0
                 ? "当前分类全部为默认值。"
@@ -132,7 +200,7 @@ public sealed partial class SettingsPageViewModel
     public IReadOnlyList<string> OverriddenSettingKeys(string categoryId)
     {
         var result = new List<string>();
-        foreach (var key in KeysForCategory(categoryId))
+        foreach (var key in _keysForCategory(categoryId))
         {
             if (!_settings.Registry.TryGet(key, out var definition)) continue;
             var kind = SettingsService.RecordKind(definition.Scope);
@@ -154,16 +222,16 @@ public sealed partial class SettingsPageViewModel
         try
         {
             _settings.Reset(key);
-            SyncAllControls();
+            _syncAllControls();
             if (key == "theme") _applyTheme(_settings.GetString("theme"));
             OnPropertyChanged(nameof(SettingOverrideSummary));
-            StatusMessage = $"已恢复单项默认值：{key}";
+            _setStatus($"已恢复单项默认值：{key}");
             SettingsResetAll?.Invoke();
             return true;
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            StatusMessage = "恢复单项默认值失败：" + ex.Message;
+            _setStatus("恢复单项默认值失败：" + ex.Message);
             return false;
         }
     }
@@ -184,7 +252,7 @@ public sealed partial class SettingsPageViewModel
     public string ExportLogBundle(string destinationPath, string diagnosticsText)
     {
         var path = LogBundleService.ExportZip(LogDirectory, diagnosticsText, destinationPath);
-        StatusMessage = "已导出日志包：" + path;
+        _setStatus("已导出日志包：" + path);
         return path;
     }
 

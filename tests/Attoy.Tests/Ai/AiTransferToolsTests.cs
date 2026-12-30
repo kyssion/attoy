@@ -33,7 +33,7 @@ public sealed class AiTransferToolsTests
             Assert.AreEqual("upload me", File.ReadAllText(remotePath));
 
             var context = new SettingsPageViewModel(settings, _ => { });
-            context.AiTransferRoot = root;
+            context.Ai.AiTransferRoot = root;
             Assert.AreEqual(root, settings.GetString("ai_transfer_root"));
 
             var download = new SftpDownloadTool();

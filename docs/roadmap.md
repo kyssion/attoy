@@ -29,11 +29,11 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 | 指标 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | `dotnet test Attoy.slnx --no-build`：**621 通过 + 32 跳过 = 653**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| 夹具测试 | 652 通过 + 1 跳过（Windows DPAPI）= 653；`go test ./...` 通过；见 [`testing.md`](testing.md) |
-| 代码规模 | `src` 73,608 行 + `tests` 26,958 行 = **100,566 行**（C# + AXAML，456 个文件，不含 bin/obj；`spikes/rdp-poc` 不计入） |
-| 工程规模 | 13 个源码项目（含 `Attoy.Notes`）+ 1 个测试项目；111 个测试源码文件（含 AssemblyInfo）；653 个 `[TestMethod]` |
-| 界面与设置 | 13 个可见真实页面（含笔记，无隐藏占位）；131 项设置（33 共享 / 98 设备级）；13 个设置分类；1,046 个三语 key |
+| 默认测试 | `dotnet test Attoy.slnx --no-build`：**624 通过 + 32 跳过 = 656**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| 夹具测试 | 655 通过 + 1 跳过（Windows DPAPI）= 656；`go test ./...` 通过；见 [`testing.md`](testing.md) |
+| 代码规模 | `src` 74,075 行 + `tests` 27,051 行 = **101,126 行**（C# + AXAML，458 个文件，不含 bin/obj；`spikes/rdp-poc` 不计入） |
+| 工程规模 | 13 个源码项目（含 `Attoy.Notes`）+ 1 个测试项目；112 个测试源码文件（含 AssemblyInfo）；656 个 `[TestMethod]` |
+| 界面与设置 | 13 个可见真实页面（含笔记，无隐藏占位）；131 项设置（33 共享 / 98 设备级）；13 个设置分类；1,050 个三语 key |
 | Motty 对照规模 | 86 个 `internal` 包；`workbench` 1,130 个 Go 文件（782 个非测试）；`internal` 非测试 Go 约 53.4 万行、测试约 22.5 万行；`go test` 约 5,511 个测试函数 |
 | Motty 基线提交 | `283281b3`（版本 `0.5.5`，v0.5.5 后 2 个修复提交） |
 
@@ -78,7 +78,7 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 
 ## 1. 当前系统现状
 
-### 1.1 验证基线（2026-12-30 批次 16，本机 macOS arm64）
+### 1.1 验证基线（2026-12-30 批次 17，本机 macOS arm64）
 
 ```sh
 export PATH="$HOME/.dotnet:$PATH"
@@ -86,16 +86,16 @@ dotnet build Attoy.slnx --nologo
 # -> 成功，0 个警告，0 个错误
 
 dotnet test Attoy.slnx --no-build --nologo
-# -> 通过: 621，跳过: 32，总计: 653，约 20s
+# -> 通过: 624，跳过: 32，总计: 656，约 20s
 ```
 
-e2esshd 夹具本轮已复验：`652 通过 + 1 跳过 = 653`（仅 Windows DPAPI 跳过）；Go 夹具 `go test ./...` 通过；RDP spike PoC `./spikes/rdp-poc/run-poc.sh` 输出 `POC_OK`。详细命令与边界见 [`testing.md`](testing.md) 与 ADR-007。
+e2esshd 夹具本轮已复验：`655 通过 + 1 跳过 = 656`（仅 Windows DPAPI 跳过）；Go 夹具 `go test ./...` 通过；RDP spike PoC `./spikes/rdp-poc/run-poc.sh` 输出 `POC_OK`。详细命令与边界见 [`testing.md`](testing.md) 与 ADR-007。
 
 ### 1.2 架构与模块职责
 
 | 项目 | 当前行数（C# + AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 50,274 | Avalonia 12 桌面应用：13 页面（含真实笔记）、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/hooks/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
+| `src/Attoy.App` | 50,741 | Avalonia 12 桌面应用：13 页面（含真实笔记）、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/hooks/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
 | `src/Attoy.Notes` | 159 | 记录型笔记域模型/校验/仓库（`Note`/`NoteFolder`/`NoteValidator`/`NoteRepository`，1MiB 上限、标签/置顶、`Notes` 同步范围） |
 | `src/Attoy.Core` | 4,741 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
 | `src/Attoy.Protocols.Ssh` | 2,814 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、四类转发、ProxyCommand、代理隧道、exec、Shell 集成启动器、流量统计 |
@@ -108,9 +108,9 @@ e2esshd 夹具本轮已复验：`652 通过 + 1 跳过 = 653`（仅 Windows DPAP
 | `src/Attoy.Remote` | 880 | 远程资源固定脚本采样与有界解码、进程固定命令/解析 |
 | `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
 | `src/Attoy.Protocols.Local` | 356 | Porta.Pty/ConPTY 本地 Shell、Shell 探测、本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 26,958 | MSTest 4 单元/VM/Headless UI/PNG 视觉基线/性能/吞吐/夹具 gated 测试 |
+| `tests/Attoy.Tests` | 27,051 | MSTest 4 单元/VM/Headless UI/PNG 视觉基线/性能/吞吐/夹具 gated 测试 |
 
-当前合计：`src` 73,608 行 + `tests` 26,958 行 = **100,566 行**（456 个 C#/AXAML 文件，不含 `bin`/`obj`；`spikes/rdp-poc` Go/C PoC 不计入）。
+当前合计：`src` 74,075 行 + `tests` 27,051 行 = **101,126 行**（458 个 C#/AXAML 文件，不含 `bin`/`obj`；`spikes/rdp-poc` Go/C PoC 不计入）。
 
 ### 1.3 已打通的端到端能力（按域，✅ 已完成）
 
@@ -335,9 +335,9 @@ e2esshd 夹具本轮已复验：`652 通过 + 1 跳过 = 653`（仅 Windows DPAP
 
 #### S4-0 工程与安全基线（W1–W2，约 3–4 人周，与功能批并行）
 - [x] ✅ **已完成前置（PLAT-04 部分）**：`MainWindowViewModel` 已拆 `Theme`/Toast partial 与 `SessionLogCoordinator`；`SettingsPageViewModel` 已拆 `Ai`/`Automation`/`BackupSync`/`Mcp` partial；`Localization` 三语资源键框架与 key 一致性测试已落地。
-- [ ] ⬜ **PLAT-04（首批）/架构拆分（剩余）**：部分完成——新增 `Attoy.Notes` 域项目、`AppServiceFactory` 组合根、`SettingsOptionCatalog`、`SettingsSearchService`、`McpSettingsViewModel`、`BackupSyncSettingsViewModel`、`FileBrowserCatalogService`、`FileBrowserOperationService`、`WorkspaceTemplateService`、`WorkspaceSessionStateService`、`AutofillResolver`；`SettingsPageViewModel` partial 从 10 降至 8（主文件 1,738 行，剩余 Ai/Automation/Theme/Audit/Manage/Features/CommandCatalog+主文件），`MainWindowViewModel*.cs` 合计约 2,973 行，`FileBrowserViewModel` 1,035 行、`TerminalWorkspaceViewModel` 1,032 行；未闭环：剩余设置分类子 VM 化、MainWindow/TerminalWorkspace 进一步拆分与子模块边界。
+- [ ] ⬜ **PLAT-04（首批）/架构拆分（剩余）**：部分完成——已拆出 8 个设置分类子 VM（`Mcp`/`BackupSync`/`CommandCatalog`/`Manage`/`About`/`General`/`Theme`/`Ai`）并移除 8 个 partial 文件；`SettingsPageViewModel` 只剩主文件（1,713 行）+ `Automation` partial（504 行）= 2,217 行；`AppServiceFactory.CreateCore` 集中构造全部 Catalog/服务图；`MainWindowViewModel*.cs` 约 2,981 行，`FileBrowserViewModel` 1,035 行、`TerminalWorkspaceViewModel` 1,032 行；未闭环：仅剩 `Automation` 分类 partial 尚未子 VM 化，MainWindow/TerminalWorkspace 需继续拆分。
 - [x] ✅ **已完成前置（事件/后台任务基础）**：`ConfigStore.Changed` 事件、`AiBackgroundTasks` 与 `SessionLogCoordinator` 已存在。
-- [x] ✅ **组合根/后台任务/事件**：`AppServiceFactory` 统一创建/打开服务（`AppServices` 委托），`AppEventBus` 发布设置/数据/会话 opened·closed/任务状态事件，`AppBackgroundTasks` 提供有界历史/耗时/状态/错误与取消，监控台新增后台任务摘要/最近记录/取消全部 UI，AS 服务构造时发布 `AppTaskChangedEvent`；更新检查/自动同步/会话恢复经 `BackgroundTasks.RunAsync`，设置页 `SettingChanged` 发布 `AppSettingChangedEvent`；批次 15 增补工厂/事件/任务 UI 测试（真实后台任务调度与取消）。
+- [x] ✅ **组合根/后台任务/事件**：`AppServiceFactory.CreateCore` 统一组装全部 Catalog/服务图（`AppServices` 仅持有，兼容构造函数委托工厂，`OpenDirectory` 失败释放 store）；`AppEventBus` 发布设置/数据/会话 opened·closed/任务事件；`AppBackgroundTasks` 有界历史/耗时/错误/取消/ActiveTaskName；监控台与主窗口状态栏提供全局后台任务摘要/最近历史/打开/取消全部 UI（`BackgroundTaskCenterViewModel`）；更新/同步/会话恢复经 `RunAsync`，测试覆盖启动 running→completed/canceled 事件序列与取消。仍无 DI 容器（边界）。
 - [x] ✅ **已完成前置（i18n 框架）**：嵌入式 `en`/`zh-CN`/`zh-TW` 资源文件与三语 key 一致性测试已建立，新文案已接入框架。
 - [x] ✅ **i18n 清扫（XAML 视图/对话框）**：仓库共 45 个 AXAML，其中 40 个含界面文案的视图/对话框（995 处 `{loc:Loc}` 绑定）已资源化为 **932 个三语 key**（批次 15 新增笔记/取色器/工作区草稿/工具栏/面板/监控任务/编码/SSH 状态等 97 个 key），`LocalizationManager` 实时切换；三语一致/资源规模/无缺失 key 校验通过，批次 15 新增 Headless 语言切换后 XAML 按钮/菜单/页面标题刷新断言；`docs/i18n-inventory.md` 已更新。
 - [ ] ⬜ **i18n 清扫（C# 动态文案剩余）**：批次 15 已将本批新增笔记状态/取色器/草稿/面板工具条/监控任务/编码切换/hooks 状态等 UI 文案接入资源键；脚本统计 `src/Attoy.App` 仍有约 **2,304 个唯一含中文字面量**（全部 `src` 约 2,918 个；状态/错误/日志 fallback 与部分 C# 构建 UI）未迁移；机器翻译 en/zh-TW 需人工校对。
@@ -771,3 +771,12 @@ e2esshd 夹具本轮已复验：`652 通过 + 1 跳过 = 653`（仅 Windows DPAP
 - 文档：路线图 0.1/0.2、1.1–1.5 当前状态与 2.2 差距矩阵同步到批次 16 实测，第 6 节历史记录加阅读说明（早期批次描述仅代表当时快照）；`README.md`/`features.md`/`testing.md`/`i18n-inventory.md`/`architecture.md` 同步更新。
 - 验证：`dotnet build Attoy.slnx --nologo` **0 警告 0 错误**；默认测试 **621 通过 + 32 跳过 = 653**；e2esshd 夹具 **652 通过 + 1 跳过 = 653**（`go test ./...` 通过）；13 个源码项目；131 项设置（33 共享/98 设备）；三语资源各 **1,046 key**；`src` 73,608 + `tests` 26,958 = **100,566 行**（456 个 C#/AXAML 文件；345 源码文件 + 111 测试文件；653 个 `[TestMethod]`）。
 - 仍保留边界（不伪造完成）：PLAT-04 剩余设置 partial 子 VM 化与主窗口/工作区压缩；C# 动态中文字面量约 2,304（App）/2,918（全部 src）未全量迁移与机器翻译校对；Windows/WSL/PowerShell/ConPTY/IME 真机未验证；真实第三方 CLI（除本机 opencode 外未安装）互调与 Windows 脚本化进程未验证；真实平台通知中心点击、三平台无障碍/高对比/缩放真机、全应用逐控件焦点/快捷键穷举、Windows CI e2esshd 夹具与视觉签名 CI 稳定性未完成；SQL 仍为轻量格式化器；Kitty 更大扩展/语料未扩展；NOTE-01/02 完整笔记产品、CONN-02 完整连接管理器、TERM-04 ZMODEM 等 S5/S6/S7/S8 项未实现。
+
+
+### 2026-12-30 开发批次 17（剩余架构/组合根/任务 UI 继续收口）
+
+- 架构：新增设置分类子 VM `CommandCatalogSettingsViewModel`、`ManageSettingsViewModel`、`AboutSettingsViewModel`、`GeneralSettingsViewModel`、`ThemeSettingsViewModel`、`AiSettingsViewModel`；`SettingsPageViewModel` 从 8 个 partial 降至 2 个文件（主文件 1,713 行 + Automation partial 504 行 = 2,217 行），设置 XAML/测试迁移到子 VM；仅剩 `Automation` 分类未子 VM 化。
+- 组合根/任务 UI：`AppServices` 内部 Catalog 创建全部移入 `AppServiceFactory.CreateCore`（返回 `AppServicesCore`），公开构造函数委托工厂；新增 `BackgroundTaskCenterViewModel`，主窗口状态栏展示全局后台任务摘要/任务入口/取消全部，`AppBackgroundTasks.ActiveTaskName`/`running→completed/canceled` 事件与监控台任务面板保留；三语新增 tasks.* 4 key（1,050）。
+- 测试：新增 `S4Batch17ClosureTests`（8 个设置子 VM 装配、全局后台任务中心状态/取消/打开监控、`AppServiceFactory` 完整服务图与任务事件）；更新 Theme/AI/General/About/Manage/CommandCatalog 相关测试到子 VM。
+- 验证：构建 0 警告 0 错误；默认 624 通过 + 32 跳过 = 656；e2esshd 夹具 655 通过 + 1 跳过 = 656（Go 测试通过）；13 项目；131 设置（33/98）；1,050 三语 key；`src` 74,075 + `tests` 27,051 = 101,126 行（458 文件；112 测试文件；656 个 `[TestMethod]`）。
+- 仍保留边界：仅剩 Automation 设置分类未子 VM 化；MainWindowViewModel/TerminalWorkspace 仍需拆分；C# 动态 i18n 约 2,304/2,918 未迁移；Windows/WSL/真实第三方 CLI/真机通知/无障碍/Windows CI 等外部验证边界同批次 16。

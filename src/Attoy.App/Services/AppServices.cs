@@ -13,59 +13,67 @@ using Attoy.Core.Workspaces;
 using Attoy.Import;
 using Attoy.Notes;
 using Attoy.Mcp;
-using Attoy.Infrastructure.Logging;
 using Attoy.Infrastructure.Storage;
+using Attoy.Infrastructure.Logging;
 using Attoy.Security;
 
 namespace Attoy.App.Services;
 
-/// <summary>Owns the application's local data store, settings, host catalog and vault.</summary>
+/// <summary>Owns the application's local data store, settings, host catalog and runtime services.</summary>
 public sealed class AppServices : IDisposable
 {
+    /// <summary>Compatibility constructor; delegates all service graph construction to AppServiceFactory.</summary>
     public AppServices(ConfigStore store, SettingsService settings, HostCatalog hosts, string dataDirectory,
         VaultStore? vault = null, string? vaultError = null)
+        : this(AppServiceFactory.CreateCore(store, settings, hosts, dataDirectory, vault, vaultError))
     {
-        Store = store;
-        Settings = settings;
-        Hosts = hosts;
-        Forwards = new ForwardCatalog(store);
-        JumpRoutes = new JumpRouteCatalog(store);
-        ProxyProfiles = new ProxyProfileCatalog(store);
-        Keychain = new KeychainCatalog(store);
-        Highlights = new HighlightCatalog(store);
-        Triggers = new TriggerCatalog(store);
-        Identities = new IdentityCatalog(store);
-        AutofillRules = new AutofillCatalog(store);
-        AiProviders = new AiProviderCatalog(store);
-        AiClient = new HttpAiProviderClient(cliWorkspaceRoot: Path.Combine(dataDirectory, "ai-cli"));
-        Notes = new NoteRepository(store);
-        Snippets = new SnippetCatalog(store);
-        Workspaces = new WorkspaceCatalog(store);
-        Imports = new HostImportService(hosts);
-        SshConfigSync = new SshConfigSyncService(hosts, store);
-        SessionState = new SessionStateStore(store);
-        FileBookmarks = new FileBookmarkStore(store);
-        TransferHistory = new TransferHistoryStore(store);
-        SessionLogs = new SessionLogStore(Path.Combine(dataDirectory, "session-log.db"));
-        McpTokens = new McpTokenStore(Path.Combine(dataDirectory, "mcp-tokens.json"));
-        CommandHistory = new CommandHistoryStore(Path.Combine(dataDirectory, "command-history.json"));
-        Lock = AppLockService.Open(dataDirectory);
-        BackgroundTasks = new AppBackgroundTasks();
-        Events = new AppEventBus();
-        BackgroundTasks.Changed += () =>
-        {
-            var last = BackgroundTasks.LastTask;
-            var active = BackgroundTasks.ActiveCount > 0;
-            Events.Publish(new AppTaskChangedEvent(
-                active && BackgroundTasks.ActiveTaskName.Length > 0 ? BackgroundTasks.ActiveTaskName : last?.Name ?? "task",
-                active ? "running" : last?.Status ?? "idle",
-                BackgroundTasks.ActiveCount,
-                BackgroundTasks.CompletedCount,
-                BackgroundTasks.FailedCount));
-        };
-        DataDirectory = dataDirectory;
-        Vault = vault;
-        VaultError = vaultError;
+    }
+
+    internal AppServices(AppServicesCore core)
+    {
+        Store = core.Store;
+        Settings = core.Settings;
+        Hosts = core.Hosts;
+        Forwards = core.Forwards;
+        JumpRoutes = core.JumpRoutes;
+        ProxyProfiles = core.ProxyProfiles;
+        Keychain = core.Keychain;
+        Highlights = core.Highlights;
+        Triggers = core.Triggers;
+        Identities = core.Identities;
+        AutofillRules = core.AutofillRules;
+        AiProviders = core.AiProviders;
+        AiClient = core.AiClient;
+        Notes = core.Notes;
+        Snippets = core.Snippets;
+        Workspaces = core.Workspaces;
+        Imports = core.Imports;
+        SshConfigSync = core.SshConfigSync;
+        SessionState = core.SessionState;
+        FileBookmarks = core.FileBookmarks;
+        TransferHistory = core.TransferHistory;
+        SessionLogs = core.SessionLogs;
+        McpTokens = core.McpTokens;
+        CommandHistory = core.CommandHistory;
+        Lock = core.Lock;
+        BackgroundTasks = core.BackgroundTasks;
+        Events = core.Events;
+        DataDirectory = core.DataDirectory;
+        Vault = core.Vault;
+        VaultError = core.VaultError;
+        BackgroundTasks.Changed += PublishTaskChanged;
+    }
+
+    private void PublishTaskChanged()
+    {
+        var last = BackgroundTasks.LastTask;
+        var active = BackgroundTasks.ActiveCount > 0;
+        Events.Publish(new AppTaskChangedEvent(
+            active && BackgroundTasks.ActiveTaskName.Length > 0 ? BackgroundTasks.ActiveTaskName : last?.Name ?? "task",
+            active ? "running" : last?.Status ?? "idle",
+            BackgroundTasks.ActiveCount,
+            BackgroundTasks.CompletedCount,
+            BackgroundTasks.FailedCount));
     }
 
     public ConfigStore Store { get; }
@@ -111,6 +119,7 @@ public sealed class AppServices : IDisposable
 
     public void Dispose()
     {
+        BackgroundTasks.Changed -= PublishTaskChanged;
         try { BackgroundTasks.Dispose(); } catch (Exception) { }
         try { SessionLogs.Dispose(); } catch (Exception) { }
         Store.Dispose();

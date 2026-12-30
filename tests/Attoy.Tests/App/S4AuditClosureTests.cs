@@ -113,12 +113,12 @@ public sealed class S4AuditClosureTests
         CollectionAssert.AreEqual(new[] { "ls -la", "git status" }, CommandCatalogStore.Load(path).ToList());
 
         var vm = new SettingsPageViewModel(_settings, _ => { }) { DataDirectory = _dir };
-        vm.CommandCatalogUrl = "https://example.test/commands.txt";
+        vm.CommandCatalog.CommandCatalogUrl = "https://example.test/commands.txt";
         Assert.AreEqual("https://example.test/commands.txt", _settings.GetString("command_catalog_url"));
-        vm.CommandCatalogUrl = "http://insecure.test/commands.txt";
-        vm.UpdateCommandCatalogCommand.Execute(null);
-        StringAssert.Contains(vm.CommandCatalogStatusMessage, "失败");
-        StringAssert.Contains(vm.CommandCatalogStatusMessage, "HTTPS");
+        vm.CommandCatalog.CommandCatalogUrl = "http://insecure.test/commands.txt";
+        vm.CommandCatalog.UpdateCommandCatalogCommand.Execute(null);
+        StringAssert.Contains(vm.CommandCatalog.CommandCatalogStatusMessage, "失败");
+        StringAssert.Contains(vm.CommandCatalog.CommandCatalogStatusMessage, "HTTPS");
     }
 
     [TestMethod]

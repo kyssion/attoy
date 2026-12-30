@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Attoy.Ai;
 using Attoy.App.Services;
 using Attoy.Core.Settings;
@@ -5,9 +6,62 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
 
-public sealed partial class SettingsPageViewModel
+/// <summary>Dedicated settings category view-model for AI providers, local CLI adapters and lifecycle hooks.</summary>
+public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
 {
+    private readonly Attoy.Core.Settings.SettingsService _settings;
+    private readonly Attoy.Security.VaultStore? _vault;
+    private readonly AiProviderCatalog? _aiProviders;
+    private readonly IAiProviderClient? _aiClient;
+    private readonly Action<string, object> _setSetting;
+    private readonly Action<string> _setStatus;
+    private bool _loading;
     private readonly Dictionary<string, AiCliAuthResult> _aiCliAuthResults = new(StringComparer.Ordinal);
+
+    public AiSettingsViewModel(
+        Attoy.Core.Settings.SettingsService settings,
+        Attoy.Security.VaultStore? vault,
+        AiProviderCatalog? aiProviders,
+        IAiProviderClient? aiClient,
+        IReadOnlyList<AiProviderKindOption> providerKindOptions,
+        IReadOnlyList<AiReasoningOption> reasoningOptions,
+        Action<string, object> setSetting,
+        Action<string> setStatus)
+    {
+        _settings = settings;
+        _vault = vault;
+        _aiProviders = aiProviders;
+        _aiClient = aiClient;
+        AiProviderKindOptions = providerKindOptions;
+        AiReasoningOptions = reasoningOptions;
+        _setSetting = setSetting;
+        _setStatus = setStatus;
+        _selectedAiProviderKind = AiProviderKindOptions[0];
+        _selectedAiReasoningEffort = AiReasoningOptions[0];
+    }
+
+    public ObservableCollection<AiProviderItem> AiProviders { get; } = [];
+    public ObservableCollection<AiCliAdapterOption> AiCliAdapterOptions { get; } = [];
+    public ObservableCollection<AiCliAdapterStatusItem> DetectedCliAdapters { get; } = [];
+    public IReadOnlyList<AiProviderKindOption> AiProviderKindOptions { get; }
+    public IReadOnlyList<AiReasoningOption> AiReasoningOptions { get; }
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiProviderItem? _selectedAiProvider;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiProviderName = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiProviderKindOption _selectedAiProviderKind = null!;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiReasoningOption _selectedAiReasoningEffort = null!;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiCliAdapterOption? _selectedAiCliAdapter;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiCliPath = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiCliStatusMessage = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiProviderEndpoint = "https://api.openai.com/v1";
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiProviderModel = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiProviderApiKey = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiProviderStatusMessage = string.Empty;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiProviderModelsStatus = string.Empty;
+    public ObservableCollection<string> AiModels { get; } = [];
+    public bool HasAiProviderStatus => !string.IsNullOrWhiteSpace(AiProviderStatusMessage);
+    public bool HasAiProviderModelsStatus => !string.IsNullOrWhiteSpace(AiProviderModelsStatus);
+    partial void OnAiProviderModelsStatusChanged(string value) => OnPropertyChanged(nameof(HasAiProviderModelsStatus));
+    public event Action<string, string>? OpenCliLoginRequested;
 
     public IReadOnlyList<AiProviderPreset> AiProviderPresets => Attoy.Ai.AiProviderPresets.All;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiProviderPreset? _selectedAiPreset;
@@ -32,7 +86,7 @@ public sealed partial class SettingsPageViewModel
         try
         {
             var normalized = AiHookDispatcher.Format(parsed);
-            SetSetting("ai_lifecycle_hooks", normalized);
+            _setSetting("ai_lifecycle_hooks", normalized);
             AiHooksText = normalized;
             AiHooksStatusMessage = parsed.Count == 0 ? Localization.TCurrent("settings.ai_hooks_cleared", "已清空 AI lifecycle hooks。") : Localization.FormatCurrent("settings.ai_hooks_saved_count_format", "已保存 {0} 个 AI lifecycle hooks（仅本机）。", parsed.Count);
         }
@@ -55,7 +109,7 @@ public sealed partial class SettingsPageViewModel
         }
         try
         {
-            SetSetting("ai_max_hosts", count);
+            _setSetting("ai_max_hosts", count);
             AiInstructionsStatusMessage = $"已保存 AI 主机/终端上下文上限：{count}。";
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
@@ -64,7 +118,7 @@ public sealed partial class SettingsPageViewModel
         }
     }
 
-    private void InitializeAiTransfer()
+    public void InitializeTransfer()
     {
         _loading = true;
         try
@@ -82,10 +136,29 @@ public sealed partial class SettingsPageViewModel
         finally { _loading = false; }
     }
 
+    public void RefreshSettings()
+    {
+        _loading = true;
+        try
+        {
+            AiTransferRoot = _settings.GetString("ai_transfer_root");
+            AiCustomInstructions = _settings.GetString("ai_custom_instructions");
+            AiMaxHostsText = _settings.GetInt("ai_max_hosts").ToString();
+            AiHooksText = _settings.GetString("ai_lifecycle_hooks");
+        }
+        catch (Exception)
+        {
+            AiTransferRoot = string.Empty;
+            AiCustomInstructions = string.Empty;
+            AiHooksText = "[]";
+        }
+        finally { _loading = false; }
+    }
+
     partial void OnAiTransferRootChanged(string value)
     {
         if (_loading) return;
-        SaveSetting("ai_transfer_root", (value ?? string.Empty).Trim(), "已保存 AI 本机传输根目录。");
+        _setSetting("ai_transfer_root", (value ?? string.Empty).Trim()); _setStatus("已保存 AI 本机传输根目录。");
     }
 
     partial void OnAiCustomInstructionsChanged(string value)
@@ -105,7 +178,7 @@ public sealed partial class SettingsPageViewModel
         try
         {
             var trimmed = raw.Trim();
-            SetSetting("ai_custom_instructions", trimmed);
+            _setSetting("ai_custom_instructions", trimmed);
             AiInstructionsStatusMessage = trimmed.Length == 0 ? "已清空 AI 自定义指令。" : "已保存 AI 自定义指令（仅本机保存）。";
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
@@ -114,7 +187,7 @@ public sealed partial class SettingsPageViewModel
         }
     }
 
-    private void InitializeAiCliAdapters()
+    public void InitializeCliAdapters()
     {
         _loading = true;
         try

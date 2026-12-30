@@ -84,19 +84,19 @@ public sealed class S4Batch14ClosureTests
         var vm = new SettingsPageViewModel(_settings, _ => { }, store: _store, hosts: hosts) { DataDirectory = _dir };
         var changed = new List<string>();
         vm.SettingChanged += changed.Add;
-        Assert.IsTrue(vm.StartupHostOptions.Any(o => o.Id == host.Id));
-        vm.StartupHostOptions.First(o => o.Id == host.Id).IsSelected = true;
+        Assert.IsTrue(vm.General.StartupHostOptions.Any(o => o.Id == host.Id));
+        vm.General.StartupHostOptions.First(o => o.Id == host.Id).IsSelected = true;
         CollectionAssert.Contains(_settings.Get<List<string>>("startup_hosts")!, host.Id);
 
-        vm.SelectedCloseOnEnd = vm.CloseOnEndOptions.First(o => o.Value == "always");
+        vm.General.SelectedCloseOnEnd = vm.CloseOnEndOptions.First(o => o.Value == "always");
         Assert.AreEqual("always", _settings.GetString("close_on_end"));
-        vm.ShowTerminalRtt = true;
+        vm.General.ShowTerminalRtt = true;
         Assert.IsTrue(_settings.GetBool("show_terminal_rtt"));
-        vm.WindowTitleFollowSession = false;
+        vm.General.WindowTitleFollowSession = false;
         Assert.IsFalse(_settings.GetBool("window_title_follow_session"));
-        vm.TerminalSixelAdvertise = false;
-        vm.ForceCursorStyle = true;
-        vm.TerminalWordDelimiters = "ab";
+        vm.General.TerminalSixelAdvertise = false;
+        vm.General.ForceCursorStyle = true;
+        vm.General.TerminalWordDelimiters = "ab";
         var prefs = TerminalPreferences.FromSettings(_settings);
         Assert.IsFalse(prefs.SixelAdvertise);
         Assert.IsTrue(prefs.ForceCursorStyle);
@@ -113,31 +113,31 @@ public sealed class S4Batch14ClosureTests
         Assert.AreEqual(string.Empty, vm.LocatedSettingKey);
 
         // Management hub surfaces navigation and per-setting reset.
-        Assert.IsTrue(vm.NavigateManagementTarget("terminal:shell"));
+        Assert.IsTrue(vm.Manage.NavigateManagementTarget("terminal:shell"));
         Assert.AreEqual("terminal", vm.SelectedCategory!.Id);
         Assert.AreEqual("shell", vm.TerminalSubpage.Value);
-        Assert.IsTrue(vm.NavigateManagementTarget("files"));
+        Assert.IsTrue(vm.Manage.NavigateManagementTarget("files"));
         Assert.AreEqual("files", vm.SelectedCategory!.Id);
         _settings.Set("terminal_font_size", 17);
-        Assert.IsTrue(vm.NavigateManagementTarget("management"));
-        Assert.HasCount(1, vm.ManagementShortcuts.Where(item => item.Target == "files"));
-        vm.RefreshManagementCommand.Execute(null);
-        var overridden = vm.OverriddenSettings.First(item => item.Key == "terminal_font_size");
-        StringAssert.Contains(vm.OverriddenSettingsSummary, "项设置已覆盖");
-        vm.ResetOverriddenSettingCommand.Execute(overridden);
+        Assert.IsTrue(vm.Manage.NavigateManagementTarget("management"));
+        Assert.HasCount(1, vm.Manage.ManagementShortcuts.Where(item => item.Target == "files"));
+        vm.Manage.RefreshManagementCommand.Execute(null);
+        var overridden = vm.Manage.OverriddenSettings.First(item => item.Key == "terminal_font_size");
+        StringAssert.Contains(vm.Manage.OverriddenSettingsSummary, "项设置已覆盖");
+        vm.Manage.ResetOverriddenSettingCommand.Execute(overridden);
         Assert.AreEqual(13, _settings.GetInt("terminal_font_size"));
 
         // Diagnostics audit preview and application log cleanup.
-        Assert.IsNotEmpty(vm.DiagnosticsAuditItems);
+        Assert.IsNotEmpty(vm.About.DiagnosticsAuditItems);
         var previewRequested = 0;
-        vm.DiagnosticsPreviewRequested += () => previewRequested++;
-        vm.PreviewDiagnosticsCommand.Execute(null);
+        vm.About.DiagnosticsPreviewRequested += () => previewRequested++;
+        vm.About.PreviewDiagnosticsCommand.Execute(null);
         Assert.AreEqual(1, previewRequested);
-        vm.SetDiagnosticsPreview("Attoy Diagnostics Report\npassword=***");
-        Assert.IsTrue(vm.HasDiagnosticsPreview);
-        Assert.IsTrue(vm.DiagnosticsCopyStatus.Contains("脱敏", StringComparison.Ordinal));
-        vm.CloseDiagnosticsPreviewCommand.Execute(null);
-        Assert.IsFalse(vm.HasDiagnosticsPreview);
+        vm.About.SetDiagnosticsPreview("Attoy Diagnostics Report\npassword=***");
+        Assert.IsTrue(vm.About.HasDiagnosticsPreview);
+        Assert.IsTrue(vm.About.DiagnosticsCopyStatus.Contains("脱敏", StringComparison.Ordinal));
+        vm.About.CloseDiagnosticsPreviewCommand.Execute(null);
+        Assert.IsFalse(vm.About.HasDiagnosticsPreview);
 
         var logsDir = Path.Combine(_dir, "logs");
         Directory.CreateDirectory(logsDir);
@@ -145,25 +145,25 @@ public sealed class S4Batch14ClosureTests
         await File.WriteAllTextAsync(Path.Combine(logsDir, "attoy.1.log"), "rotated");
         await File.WriteAllTextAsync(Path.Combine(logsDir, "crash-1.log"), "crash");
         await File.WriteAllTextAsync(Path.Combine(logsDir, "keep.txt"), "keep");
-        vm.ClearApplicationLogsCommand.Execute(null);
+        vm.About.ClearApplicationLogsCommand.Execute(null);
         Assert.IsFalse(File.Exists(Path.Combine(logsDir, "attoy.log")));
         Assert.IsFalse(File.Exists(Path.Combine(logsDir, "attoy.1.log")));
         Assert.IsFalse(File.Exists(Path.Combine(logsDir, "crash-1.log")));
         Assert.IsTrue(File.Exists(Path.Combine(logsDir, "keep.txt")));
-        Assert.IsTrue(vm.DiagnosticsCopyStatus.Contains("3", StringComparison.Ordinal));
+        Assert.IsTrue(vm.About.DiagnosticsCopyStatus.Contains("3", StringComparison.Ordinal));
 
         var oldLog = Path.Combine(logsDir, "old.log");
         await File.WriteAllTextAsync(oldLog, "old");
         File.SetLastWriteTimeUtc(oldLog, DateTime.UtcNow.AddDays(-60));
-        vm.LogRetentionDaysText = "29";
+        vm.About.LogRetentionDaysText = "29";
         Assert.IsFalse(File.Exists(oldLog));
         StringAssert.Contains(vm.StatusMessage, "立即清理");
 
         AppLog.ClearRecentErrors();
-        Assert.IsFalse(vm.HasRecentErrors);
-        StringAssert.Contains(vm.ReleaseNotes, "Attoy");
-        StringAssert.Contains(vm.ReleaseNotes, AppVersion.Value);
-        StringAssert.Contains(vm.ReleaseNotes, "批次 14");
+        Assert.IsFalse(vm.About.HasRecentErrors);
+        StringAssert.Contains(vm.About.ReleaseNotes, "Attoy");
+        StringAssert.Contains(vm.About.ReleaseNotes, AppVersion.Value);
+        StringAssert.Contains(vm.About.ReleaseNotes, "批次 14");
         Assert.IsTrue(PinyinSearch.Matches("管理面板", "glmb"));
         Assert.AreEqual("guanli", PinyinSearch.Full("管理"));
         Assert.IsTrue(PinyinSearch.Full("密钥").StartsWith("miyao", StringComparison.Ordinal));
@@ -228,9 +228,9 @@ public sealed class S4Batch14ClosureTests
         using var settingSub = services.Events.Subscribe<AppSettingChangedEvent>(ev => settingEvents.Add(ev.Key));
         main.SelectCommand.Execute("settings");
         var settingsPage = (SettingsPageViewModel)main.CurrentPage;
-        settingsPage.ShowTerminalRtt = true;
+        settingsPage.General.ShowTerminalRtt = true;
         CollectionAssert.Contains(settingEvents, "show_terminal_rtt");
-        settingsPage.PrivacyMask = false;
+        settingsPage.About.PrivacyMask = false;
         Assert.IsFalse(hostsPage.PrivacyMaskEnabled);
         Assert.IsTrue(hostsPage.Hosts.All(h => !h.PrivacyMask));
 

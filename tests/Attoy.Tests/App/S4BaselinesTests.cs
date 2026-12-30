@@ -211,9 +211,9 @@ public sealed class S4HeadlessAndPerformanceBaselines
 
                 vm.SelectCommand.Execute("settings");
                 var settingsPage = (SettingsPageViewModel)vm.CurrentPage;
-                settingsPage.PreviewDiagnosticsCommand.Execute(null);
-                StringAssert.Contains(settingsPage.DiagnosticsPreviewText, "Attoy Diagnostics Report");
-                StringAssert.Contains(settingsPage.DiagnosticsCopyStatus, "脱敏");
+                settingsPage.About.PreviewDiagnosticsCommand.Execute(null);
+                StringAssert.Contains(settingsPage.About.DiagnosticsPreviewText, "Attoy Diagnostics Report");
+                StringAssert.Contains(settingsPage.About.DiagnosticsCopyStatus, "脱敏");
 
                 var view = window.GetVisualDescendants().OfType<SettingsPageView>().FirstOrDefault();
                 Assert.IsNotNull(view);

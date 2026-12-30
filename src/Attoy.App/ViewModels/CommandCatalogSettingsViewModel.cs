@@ -4,15 +4,30 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
 
-public sealed partial class SettingsPageViewModel
+/// <summary>Dedicated settings category view-model for the online command catalog endpoint.</summary>
+public sealed partial class CommandCatalogSettingsViewModel : ObservableObject
 {
+    private readonly Attoy.Core.Settings.SettingsService _settings;
+    private readonly Action<string, object> _setSetting;
+    private readonly Func<string> _dataDirectoryProvider;
+    private bool _loading;
+    private string DataDirectory => _dataDirectoryProvider();
+
+    public CommandCatalogSettingsViewModel(Attoy.Core.Settings.SettingsService settings, Action<string, object> setSetting, Func<string> dataDirectoryProvider)
+    {
+        _settings = settings;
+        _setSetting = setSetting;
+        _dataDirectoryProvider = dataDirectoryProvider;
+        Initialize();
+    }
+
     [ObservableProperty] private string _commandCatalogUrl = string.Empty;
     [ObservableProperty] private string _commandCatalogStatusMessage = string.Empty;
     [ObservableProperty] private bool _isUpdatingCommandCatalog;
 
     public bool HasCommandCatalogStatus => !string.IsNullOrWhiteSpace(CommandCatalogStatusMessage);
     partial void OnCommandCatalogStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasCommandCatalogStatus));
-    public event Action? CommandCatalogUpdated;
+    public event Action? Updated;
 
     partial void OnCommandCatalogUrlChanged(string value)
     {
@@ -25,7 +40,7 @@ public sealed partial class SettingsPageViewModel
         }
         try
         {
-            SetSetting("command_catalog_url", clean);
+            _setSetting("command_catalog_url", clean);
             CommandCatalogStatusMessage = string.IsNullOrEmpty(clean) ? "已清空在线命令库地址。" : "已保存在线命令库地址（支持 HTTPS 多镜像，以逗号/空白分隔）。";
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
@@ -34,7 +49,7 @@ public sealed partial class SettingsPageViewModel
         }
     }
 
-    private void InitializeCommandCatalog()
+    public void Initialize()
     {
         _loading = true;
         try
@@ -74,7 +89,7 @@ public sealed partial class SettingsPageViewModel
             }
             CommandCatalogStore.Save(CommandCatalogStore.PathFor(DataDirectory), result.Commands);
             CommandCatalogStatusMessage = $"已更新命令库：{result.Commands.Count} 条（{string.Join("；", result.Attempts)}）";
-            CommandCatalogUpdated?.Invoke();
+            Updated?.Invoke();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {

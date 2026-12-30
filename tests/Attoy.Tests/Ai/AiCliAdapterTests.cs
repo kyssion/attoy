@@ -86,20 +86,20 @@ public sealed class AiCliAdapterTests
         var vm = new SettingsPageViewModel(new SettingsService(store), _ => { }, vault, aiProviders: catalog);
         try
         {
-            Assert.HasCount(7, vm.AiCliAdapterOptions);
-            Assert.HasCount(7, vm.DetectedCliAdapters);
-            Assert.IsFalse(vm.IsAiCliKindSelected);
+            Assert.HasCount(7, vm.Ai.AiCliAdapterOptions);
+            Assert.HasCount(7, vm.Ai.DetectedCliAdapters);
+            Assert.IsFalse(vm.Ai.IsAiCliKindSelected);
 
-            vm.AiProviderName = "Claude Local";
-            vm.SelectedAiProviderKind = vm.AiProviderKindOptions.Single(o => o.Value == AiProviderKind.LocalCli);
-            Assert.IsTrue(vm.IsAiCliKindSelected);
-            vm.SelectedAiCliAdapter = vm.AiCliAdapterOptions.Single(o => o.Id == "claude-code");
-            vm.AiCliPath = fake;
-            vm.AiProviderModel = "";
-            vm.AiProviderApiKey = "must-not-be-stored";
-            Assert.IsTrue(vm.HasAiCliStatus);
-            StringAssert.Contains(vm.AiCliStatusMessage, "已发现");
-            vm.AddAiProviderCommand.Execute(null);
+            vm.Ai.AiProviderName = "Claude Local";
+            vm.Ai.SelectedAiProviderKind = vm.Ai.AiProviderKindOptions.Single(o => o.Value == AiProviderKind.LocalCli);
+            Assert.IsTrue(vm.Ai.IsAiCliKindSelected);
+            vm.Ai.SelectedAiCliAdapter = vm.Ai.AiCliAdapterOptions.Single(o => o.Id == "claude-code");
+            vm.Ai.AiCliPath = fake;
+            vm.Ai.AiProviderModel = "";
+            vm.Ai.AiProviderApiKey = "must-not-be-stored";
+            Assert.IsTrue(vm.Ai.HasAiCliStatus);
+            StringAssert.Contains(vm.Ai.AiCliStatusMessage, "已发现");
+            vm.Ai.AddAiProviderCommand.Execute(null);
 
             var provider = catalog.List().Single();
             Assert.AreEqual(AiProviderKind.LocalCli, provider.Kind);
@@ -109,16 +109,16 @@ public sealed class AiCliAdapterTests
             Assert.AreEqual(string.Empty, provider.Endpoint);
             Assert.IsFalse(vault.HasSecret(provider.ApiKeyVaultName));
 
-            vm.SelectedAiProvider = vm.AiProviders[0];
-            Assert.AreEqual("claude-code", vm.SelectedAiCliAdapter!.Id);
-            Assert.AreEqual(fake, vm.AiCliPath);
-            vm.AiProviderModel = "sonnet";
-            vm.UpdateAiProviderCommand.Execute(null);
+            vm.Ai.SelectedAiProvider = vm.Ai.AiProviders[0];
+            Assert.AreEqual("claude-code", vm.Ai.SelectedAiCliAdapter!.Id);
+            Assert.AreEqual(fake, vm.Ai.AiCliPath);
+            vm.Ai.AiProviderModel = "sonnet";
+            vm.Ai.UpdateAiProviderCommand.Execute(null);
             Assert.AreEqual("sonnet", catalog.Get(provider.Id)!.Model);
 
-            vm.DeleteAiProviderCommand.Execute(null);
+            vm.Ai.DeleteAiProviderCommand.Execute(null);
             Assert.IsEmpty(catalog.List());
-            Assert.IsEmpty(vm.AiProviders);
+            Assert.IsEmpty(vm.Ai.AiProviders);
         }
         finally
         {

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Attoy.App.Services;
 using Attoy.Core.Settings;
+using Attoy.Infrastructure.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -10,12 +11,57 @@ public sealed record SettingOverrideItem(string Key, string Title);
 
 public sealed record ManagementShortcut(string Title, string Subtitle, string Target);
 
-public sealed partial class SettingsPageViewModel
+/// <summary>Dedicated settings category view-model for the management hub and overridden-setting recovery.</summary>
+public sealed partial class ManageSettingsViewModel : ObservableObject
 {
+    private readonly SettingsService _settings;
+    private readonly ConfigStore? _store;
+    private readonly Func<IEnumerable<SettingCategory>> _categories;
+    private readonly Func<string?> _selectedCategoryId;
+    private readonly Action<string?> _selectCategory;
+    private readonly Action _clearSearch;
+    private readonly Func<string, SubpageOption?> _findSubpage;
+    private readonly Action<SubpageOption> _selectSubpage;
+    private readonly Func<string, string?> _settingTitle;
+    private readonly Action<string> _setStatus;
+    private readonly Action<string> _resetSingleSetting;
+
+    public ManageSettingsViewModel(
+        SettingsService settings, ConfigStore? store,
+        Func<IEnumerable<SettingCategory>> categories,
+        Func<string?> selectedCategoryId,
+        Action<string?> selectCategory,
+        Action clearSearch,
+        Func<string, SubpageOption?> findSubpage,
+        Action<SubpageOption> selectSubpage,
+        Func<string, string?> settingTitle,
+        Action<string> setStatus,
+        Action<string> resetSingleSetting)
+    {
+        _settings = settings;
+        _store = store;
+        _categories = categories;
+        _selectedCategoryId = selectedCategoryId;
+        _selectCategory = selectCategory;
+        _clearSearch = clearSearch;
+        _findSubpage = findSubpage;
+        _selectSubpage = selectSubpage;
+        _settingTitle = settingTitle;
+        _setStatus = setStatus;
+        _resetSingleSetting = resetSingleSetting;
+        RefreshShortcuts();
+    }
+
     public ObservableCollection<SettingOverrideItem> OverriddenSettings { get; } = [];
     public ObservableCollection<ManagementShortcut> ManagementShortcuts { get; } = [];
 
-    private void RefreshManagementShortcuts()
+    public bool IsManagementCategory => _selectedCategoryId() == "management";
+    public bool HasOverriddenSettings => OverriddenSettings.Count > 0;
+    public string OverriddenSettingsSummary => OverriddenSettings.Count == 0
+        ? "当前没有覆盖默认值的设置项。"
+        : $"共有 {OverriddenSettings.Count} 项设置已覆盖默认值，可在下方逐项恢复。";
+
+    public void RefreshShortcuts()
     {
         ManagementShortcuts.Clear();
         void Add(string titleKey, string titleFallback, string subtitleKey, string subtitleFallback, string target) =>
@@ -30,14 +76,9 @@ public sealed partial class SettingsPageViewModel
         Add("settings.management.backup_title", "备份与同步", "settings.management.backup_subtitle", "加密备份、WebDAV/S3/Git 同步与恢复", "backup-sync");
     }
 
-    public bool IsManagementCategory => SelectedCategory?.Id == "management";
-    public bool HasOverriddenSettings => OverriddenSettings.Count > 0;
-    public string OverriddenSettingsSummary => OverriddenSettings.Count == 0
-        ? "当前没有覆盖默认值的设置项。"
-        : $"共有 {OverriddenSettings.Count} 项设置已覆盖默认值，可在下方逐项恢复。";
-
-    private void OnCategorySelectedForManagement()
+    public void NotifyCategoryChanged()
     {
+        OnPropertyChanged(nameof(IsManagementCategory));
         if (IsManagementCategory) RefreshOverriddenSettings();
     }
 
@@ -49,8 +90,7 @@ public sealed partial class SettingsPageViewModel
             var kind = SettingsService.RecordKind(definition.Scope);
             var record = _store?.GetRecord(kind, definition.Key);
             if (record is not { Deleted: false }) continue;
-            var title = SettingEntries.FirstOrDefault(entry => string.Equals(entry.Key, definition.Key, StringComparison.Ordinal))?.Title
-                ?? definition.Key;
+            var title = _settingTitle(definition.Key) ?? definition.Key;
             OverriddenSettings.Add(new SettingOverrideItem(definition.Key, title));
         }
         OnPropertyChanged(nameof(HasOverriddenSettings));
@@ -70,16 +110,16 @@ public sealed partial class SettingsPageViewModel
     public bool NavigateManagementTarget(string target)
     {
         var parts = (target ?? string.Empty).Split(':', 2);
-        var category = Categories.FirstOrDefault(item => item.Id == parts[0]);
+        var category = _categories().FirstOrDefault(item => item.Id == parts[0]);
         if (category is null) return false;
-        SearchQuery = string.Empty;
-        SelectedCategory = category;
+        _clearSearch();
+        _selectCategory(category.Id);
         if (parts.Length == 2)
         {
-            var subpage = TerminalSubpageOptions.FirstOrDefault(option => option.Value == parts[1]);
-            if (subpage is not null) TerminalSubpage = subpage;
+            var subpage = _findSubpage(parts[1]);
+            if (subpage is not null) _selectSubpage(subpage);
         }
-        StatusMessage = $"已打开管理入口：{category.Title}";
+        _setStatus($"已打开管理入口：{category.Title}");
         return true;
     }
 
@@ -87,7 +127,7 @@ public sealed partial class SettingsPageViewModel
     private void ResetOverriddenSetting(SettingOverrideItem? item)
     {
         if (item is null) return;
-        ResetSingleSetting(item.Key);
+        _resetSingleSetting(item.Key);
         RefreshOverriddenSettings();
     }
 }

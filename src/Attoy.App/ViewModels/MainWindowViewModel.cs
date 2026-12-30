@@ -95,6 +95,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _services = services;
         _launch = launch;
+        TaskCenter = new BackgroundTaskCenterViewModel(services.BackgroundTasks, () => Select("monitor"), action =>
+        {
+            if (Application.Current is null || Dispatcher.UIThread.CheckAccess()) action();
+            else Dispatcher.UIThread.Post(action);
+        });
         _dialogs = new AvaloniaDialogService(() => _window);
         _notifier = notifier ?? new SystemNotifier();
         _time = time ?? TimeProvider.System;
@@ -157,7 +162,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.OpenCliLoginRequested += (adapterId, executablePath) => _ = OpenCliLoginTerminalAsync(adapterId, executablePath);
         _settingsPage.SettingChanged += OnSettingChanged;
         _settingsPage.ExportDiagnosticsRequested += ExportDiagnostics;
-        _settingsPage.DiagnosticsPreviewRequested += () => _settingsPage.SetDiagnosticsPreview(DiagnosticsService.CreateReport(_services, maxLogLines: 80));
+        _settingsPage.About.DiagnosticsPreviewRequested += () => _settingsPage.About.SetDiagnosticsPreview(DiagnosticsService.CreateReport(_services, maxLogLines: 80));
         _settingsPage.ClearCommandHistoryRequested += ClearCommandHistory;
         _settingsPage.ClearSessionLogsRequested += ClearSessionLogs;
         _settingsPage.ClearFinishedTransfersRequested += ClearFinishedTransfers;
@@ -322,6 +327,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     public string AppTitle => "Attoy";
+    public BackgroundTaskCenterViewModel TaskCenter { get; }
     public CommandRegistry Commands { get; } = new();
     public TerminalWorkspaceViewModel Workspace => _terminalWorkspace;
     public SidePanelController SidePanels => _terminalWorkspace.SidePanels;
@@ -1521,7 +1527,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private async Task RefreshCliAuthAfterLoginAsync(string adapterId, string executablePath)
     {
-        var result = await _settingsPage.RefreshCliAuthAsync(adapterId, executablePath);
+        var result = await _settingsPage.Ai.RefreshCliAuthAsync(adapterId, executablePath);
         var name = AiCliAdapters.Find(adapterId)?.Name ?? adapterId;
         ShowToast($"{name} 登录状态", result.Message);
     }
@@ -1531,14 +1537,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var adapter = AiCliAdapters.Find(adapterId);
         if (adapter is null || string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
         {
-            _settingsPage.AiCliStatusMessage = "无法打开 CLI 登录终端：适配器或可执行文件不可用。";
+            _settingsPage.Ai.AiCliStatusMessage = "无法打开 CLI 登录终端：适配器或可执行文件不可用。";
             return;
         }
         if (adapter.LoginClearsCredentials &&
             !await _dialogs.ConfirmAsync("CLI 登录会清除已有凭据",
                 $"{adapter.Name} 的登录流程会先删除现有凭据并尝试撤销令牌；确定要打开敏感登录终端吗？", "继续登录", "取消"))
         {
-            _settingsPage.AiCliStatusMessage = $"已取消 {adapter.Name} 登录。";
+            _settingsPage.Ai.AiCliStatusMessage = $"已取消 {adapter.Name} 登录。";
             return;
         }
         if (!_terminalWorkspace.CanAddTab)
@@ -1555,7 +1561,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         };
         _terminalWorkspace.AddLocalTabWithOptions(launch, takePendingLaunch: false);
         FocusTerminalWorkspace();
-        _settingsPage.AiCliStatusMessage = $"{adapter.Name}：已打开敏感登录终端（不记录日志/AI上下文/录制/会话恢复）。";
+        _settingsPage.Ai.AiCliStatusMessage = $"{adapter.Name}：已打开敏感登录终端（不记录日志/AI上下文/录制/会话恢复）。";
         ShowToast("CLI 登录终端", $"{adapter.Name} 登录终端不会进入日志、AI 上下文、录制或会话恢复。");
     }
 
@@ -2102,6 +2108,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_ownsSessionState && _sessionPersistenceEnabled) PersistSessionState();
         _sessionPersistenceEnabled = false;
         _services.Store.Changed -= OnStoreChanged;
+        TaskCenter.Dispose();
         _terminalWorkspace.FilePanel.TransferQueue.ItemFailed -= OnTransferFailed;
         _mcpServerHost?.Dispose();
         _webService.Dispose();

@@ -109,46 +109,46 @@ public sealed class S411ThemeEditorTests
         var changed = 0;
         var vm = new SettingsPageViewModel(_settings, _ => { });
         vm.ThemeChanged += () => changed++;
-        Assert.IsGreaterThanOrEqualTo(200, vm.TerminalSchemeOptions.Count);
-        Assert.IsGreaterThanOrEqualTo(200, vm.ThemeEditorItems.Count);
+        Assert.IsGreaterThanOrEqualTo(200, vm.Theme.TerminalSchemeOptions.Count);
+        Assert.IsGreaterThanOrEqualTo(200, vm.Theme.ThemeEditorItems.Count);
 
-        var dracula = vm.ThemeEditorItems.First(item => item.Id == "dracula");
-        vm.SelectedThemeEditorItem = dracula;
-        Assert.AreEqual("Dracula", vm.ThemeEditorName);
-        Assert.AreEqual("Dracula", vm.ThemeEditorStatus == string.Empty ? "Dracula" : vm.ThemeEditorStatus);
+        var dracula = vm.Theme.ThemeEditorItems.First(item => item.Id == "dracula");
+        vm.Theme.SelectedThemeEditorItem = dracula;
+        Assert.AreEqual("Dracula", vm.Theme.ThemeEditorName);
+        Assert.AreEqual("Dracula", vm.Theme.ThemeEditorStatus == string.Empty ? "Dracula" : vm.Theme.ThemeEditorStatus);
 
-        vm.DuplicateThemeCommand.Execute(null);
-        vm.SelectedThemeEditorItem = dracula;
-        vm.ThemeEditorName = "My Dracula";
-        vm.SaveThemeCommand.Execute(null);
-        StringAssert.Contains(vm.ThemeEditorStatus, "已保存自定义主题");
+        vm.Theme.DuplicateThemeCommand.Execute(null);
+        vm.Theme.SelectedThemeEditorItem = dracula;
+        vm.Theme.ThemeEditorName = "My Dracula";
+        vm.Theme.SaveThemeCommand.Execute(null);
+        StringAssert.Contains(vm.Theme.ThemeEditorStatus, "已保存自定义主题");
         var custom = ThemeCatalog.LoadCustomThemes(_settings);
         Assert.HasCount(1, custom);
         Assert.AreEqual("My Dracula", custom[0].Name);
 
-        vm.SelectedThemeEditorItem = vm.ThemeEditorItems.First(item => item.Id == custom[0].Id);
-        vm.ApplyThemeEditorCommand.Execute(null);
+        vm.Theme.SelectedThemeEditorItem = vm.Theme.ThemeEditorItems.First(item => item.Id == custom[0].Id);
+        vm.Theme.ApplyThemeEditorCommand.Execute(null);
         Assert.AreEqual(custom[0].Id, _settings.GetString("custom_theme_active"));
         Assert.AreEqual("custom", _settings.GetString("theme"));
         Assert.AreEqual(custom[0].Id, _settings.GetString("terminal_scheme_dark"));
         Assert.AreEqual(1, changed);
 
-        vm.UiFontFamily = "Inter";
+        vm.Theme.UiFontFamily = "Inter";
         Assert.AreEqual(2, changed);
         Assert.AreEqual("Inter", _settings.GetString("ui_font_family"));
-        vm.LogoColor = "#112233";
+        vm.Theme.LogoColor = "#112233";
         Assert.AreEqual("#112233", _settings.GetString("logo_color"));
-        vm.FollowTerminalScheme = true;
+        vm.Theme.FollowTerminalScheme = true;
         Assert.IsTrue(_settings.GetBool("follow_terminal_scheme"));
-        vm.TerminalBackgroundBlurText = "7";
+        vm.Theme.TerminalBackgroundBlurText = "7";
         Assert.AreEqual(7, _settings.GetInt("terminal_background_blur"));
         Assert.AreEqual(7, (int)TerminalPreferences.FromSettings(_settings).BackgroundBlur);
 
-        vm.LogoColor = "bad";
-        StringAssert.Contains(vm.ThemeEditorStatus, "Logo 颜色");
+        vm.Theme.LogoColor = "bad";
+        StringAssert.Contains(vm.Theme.ThemeEditorStatus, "Logo 颜色");
 
-        vm.SelectedThemeEditorItem = vm.ThemeEditorItems.First(item => item.Id == custom[0].Id);
-        vm.DeleteThemeCommand.Execute(null);
+        vm.Theme.SelectedThemeEditorItem = vm.Theme.ThemeEditorItems.First(item => item.Id == custom[0].Id);
+        vm.Theme.DeleteThemeCommand.Execute(null);
         Assert.IsEmpty(ThemeCatalog.LoadCustomThemes(_settings));
         Assert.AreEqual(string.Empty, _settings.GetString("custom_theme_active"));
 
@@ -159,31 +159,31 @@ public sealed class S411ThemeEditorTests
             "*.color4: #0000AA", "*.color5: #AA00AA", "*.color6: #00AAAA", "*.color7: #AAAAAA",
             "*.color8: #555555", "*.color9: #FF5555", "*.color10: #55FF55", "*.color11: #FFFF55",
             "*.color12: #5555FF", "*.color13: #FF55FF", "*.color14: #55FFFF", "*.color15: #FFFFFF"));
-        Assert.IsTrue(vm.ImportThemeFile(xresPath));
-        Assert.AreEqual("palette", vm.ThemeEditorName);
-        Assert.HasCount(16, vm.ThemeEditorAnsiText.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.IsTrue(vm.Theme.ImportThemeFile(xresPath));
+        Assert.AreEqual("palette", vm.Theme.ThemeEditorName);
+        Assert.HasCount(16, vm.Theme.ThemeEditorAnsiText.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     [TestMethod]
     public void Theme_preview_updates_ui_palette_maximize_and_box_blur_works()
     {
         var vm = new SettingsPageViewModel(_settings, _ => { });
-        vm.ThemeEditorBackground = "#102030";
-        vm.ThemeEditorForeground = "#F0F0F0";
-        vm.ThemeEditorUiText = string.Join("\n",
+        vm.Theme.ThemeEditorBackground = "#102030";
+        vm.Theme.ThemeEditorForeground = "#F0F0F0";
+        vm.Theme.ThemeEditorUiText = string.Join("\n",
             "background=#101010", "foreground=#EEEEEE", "panel=#202020", "accent=#FF0000",
             "border=#303030", "hover=#404040", "pressed=#505050", "tab_active=#606060", "tab_inactive=#707070");
-        Assert.AreEqual(Color.Parse("#101010"), ((SolidColorBrush)vm.ThemePreviewBackground).Color);
-        Assert.AreEqual(Color.Parse("#EEEEEE"), ((SolidColorBrush)vm.ThemePreviewForeground).Color);
-        Assert.AreEqual(Color.Parse("#202020"), ((SolidColorBrush)vm.ThemePreviewPanel).Color);
-        Assert.AreEqual(Color.Parse("#FF0000"), ((SolidColorBrush)vm.ThemePreviewAccent).Color);
-        Assert.AreEqual(Color.Parse("#404040"), ((SolidColorBrush)vm.ThemePreviewHover).Color);
-        Assert.AreEqual(Color.Parse("#606060"), ((SolidColorBrush)vm.ThemePreviewTabActive).Color);
-        Assert.AreEqual(150, vm.ThemePreviewHeight);
-        vm.ToggleThemeEditorMaximizedCommand.Execute(null);
-        Assert.AreEqual(280, vm.ThemePreviewHeight);
-        vm.ToggleThemeEditorMaximizedCommand.Execute(null);
-        Assert.AreEqual(150, vm.ThemePreviewHeight);
+        Assert.AreEqual(Color.Parse("#101010"), ((SolidColorBrush)vm.Theme.ThemePreviewBackground).Color);
+        Assert.AreEqual(Color.Parse("#EEEEEE"), ((SolidColorBrush)vm.Theme.ThemePreviewForeground).Color);
+        Assert.AreEqual(Color.Parse("#202020"), ((SolidColorBrush)vm.Theme.ThemePreviewPanel).Color);
+        Assert.AreEqual(Color.Parse("#FF0000"), ((SolidColorBrush)vm.Theme.ThemePreviewAccent).Color);
+        Assert.AreEqual(Color.Parse("#404040"), ((SolidColorBrush)vm.Theme.ThemePreviewHover).Color);
+        Assert.AreEqual(Color.Parse("#606060"), ((SolidColorBrush)vm.Theme.ThemePreviewTabActive).Color);
+        Assert.AreEqual(150, vm.Theme.ThemePreviewHeight);
+        vm.Theme.ToggleThemeEditorMaximizedCommand.Execute(null);
+        Assert.AreEqual(280, vm.Theme.ThemePreviewHeight);
+        vm.Theme.ToggleThemeEditorMaximizedCommand.Execute(null);
+        Assert.AreEqual(150, vm.Theme.ThemePreviewHeight);
 
         var pixels = new byte[3 * 4];
         // B G R A: black, white, black (stride 12, width 3, height 1).

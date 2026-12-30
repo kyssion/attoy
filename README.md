@@ -4,16 +4,16 @@ Attoy 是一个 .NET 10 / Avalonia 12 的跨平台桌面 SSH 终端工作区（m
 
 当前实现状态与完整边界以 [`docs/features.md`](docs/features.md) 为准。
 
-## 当前快照（2026-12-30，批次 16）
+## 当前快照（2026-12-30，批次 17）
 
 | 指标 | 当前值 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：0 警告 0 错误（`TreatWarningsAsErrors=true`） |
-| 默认测试 | 621 通过 + 32 跳过 = **653**（跳过项为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | 652 通过 + 1 跳过（Windows DPAPI）= **653**；`go test ./...` 通过 |
-| 代码规模 | `src` 73,608 行 + `tests` 26,958 行 = **100,566 行**（C# + AXAML，不含 bin/obj） |
-| 工程规模 | 13 个源码项目 + 1 个测试项目（111 个测试源码文件、653 个 `[TestMethod]`） |
-| 界面与设置 | 13 个可见真实页面（含笔记）；131 项设置（33 共享 / 98 设备级）、13 个设置分类；三语资源 1,046 key |
+| 默认测试 | 624 通过 + 32 跳过 = **656**（跳过项为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | 655 通过 + 1 跳过（Windows DPAPI）= **656**；`go test ./...` 通过 |
+| 代码规模 | `src` 74,075 行 + `tests` 27,051 行 = **101,126 行**（C# + AXAML，不含 bin/obj） |
+| 工程规模 | 13 个源码项目 + 1 个测试项目（112 个测试源码文件、656 个 `[TestMethod]`） |
+| 界面与设置 | 13 个可见真实页面（含笔记）；131 项设置（33 共享 / 98 设备级）、13 个设置分类；三语资源 1,050 key |
 
 ## 快速开始
 
@@ -51,14 +51,14 @@ cd tools/e2esshd && go test ./...
 - **安全、备份与同步**：AES-256-GCM + Argon2id 保险库、三平台系统密钥库、应用锁、密钥链/OTP/身份自动填充；隐私掩码、诊断内容审核预览、日志清理与保留即时生效；`.attoybak` 加密备份；14 类记录级同步（WebDAV、S3、GitHub Gist、Gitee、Gitea/Forgejo、GitLab）。
 - **AI 与 MCP**：11 个 AI 服务商预设、7 个本机 CLI 适配器（模型探测/隔离运行/推理档位/登录生命周期/保留手动模型）、内置 AI 助手与 20 个工具（审批门/风险分级/脱敏审计、RunState/Inbox/插话/撤销审批 UI、推理档位/思考过程、整条消息复制、输入队列、`@` 终端与 `@note` 笔记提及、SSH 主机上传确认、本机 AI lifecycle hooks 设置与事件派发）；应用内 HTTP MCP、`mcp-serve`/`mcp-bridge` 与 15 个客户端配置预设。
 - **监控与互操作**：Linux SSH 资源监控、后台任务面板（摘要/最近历史/取消全部）与远程进程工具、17 个主机导入器（含选择器/自动识别/旧编码回退/WindTerm 主密码/UniTerm 加密导出/Netcatty 明文密码确认/Electerm 识别修复）与 SSH Config 同步、`attoy://`/`.xsh`/CLI、托盘/全局热键/单实例多窗口/系统通知点击聚焦回调、GitHub Releases 更新检查、三平台自包含打包与 CI/Release 流程。
-- **笔记与工作台**：真实笔记导航页与侧边面板（记录型存储/新建编辑删除/标签/置顶/搜索/脏关闭确认）、窗口/终端/SFTP 三作用域工具栏停靠、侧边面板拖拽独立/回收、窗格内多标签、统一颜色选择器与文件选择器、主题/布局共享持久化；`McpSettingsViewModel`/`BackupSyncSettingsViewModel` 分类子 VM 与 `SettingsOptionCatalog` 已抽出。
+- **笔记与工作台**：真实笔记导航页与侧边面板（记录型存储/新建编辑删除/标签/置顶/搜索/脏关闭确认）、窗口/终端/SFTP 三作用域工具栏停靠、侧边面板拖拽独立/回收、窗格内多标签、统一颜色选择器与文件选择器、主题/布局共享持久化；`McpSettingsViewModel`/`BackupSyncSettingsViewModel`/`CommandCatalogSettingsViewModel`/`ManageSettingsViewModel`/`AboutSettingsViewModel`/`GeneralSettingsViewModel`/`ThemeSettingsViewModel`/`AiSettingsViewModel` 分类子 VM 与 `SettingsOptionCatalog` 已抽出；`AppServices` 服务图统一由 `AppServiceFactory.CreateCore` 组装；主窗口状态栏新增全局后台任务摘要/任务入口/取消全部。
 
 ## 当前边界
 
 - 远程连接后端目前只有 SSH（以及本地 PTY）；Telnet、串口、ADB、FTP、Mosh、ET、RDP、VNC、SPICE、X11 转发通道等未实现。
 - 远程桌面运行时、容器管理、完整笔记产品（NOTE-01/02：文件夹树/版本合并/冲突副本/Markdown 编辑器/文件同步/MCP 工具）、CNB 同步后端、Web/relay 浏览器版与真实三平台签名/公证未实现或未验证；RDP 仅有 `spikes/rdp-poc/` 的真实 FreeRDP TLS+NLA+位图/输入本机 PoC 与 ADR-007，未接入应用。
 - 批次 14–16 已闭环大部分 S4 审计缺口（隐私掩码、主题、终端、编辑器、AI hooks/UI、导入器、窗口/SFTP 工具栏、侧边面板笔记/拖拽、窗格多标签、字符集切换、隐藏行搜索/选区、全语言折叠、连接复用/真实 RTT、SFTP/转发吞吐基准、C# 构建对话框/菜单资源化、Kitty 分块/fuzz、Headless 快捷键/焦点/语言刷新断言、部分设置分类子 VM 等）；仍未完成/未验证的边界以 [`docs/roadmap.md`](docs/roadmap.md) 批次 16 为准（剩余设置分类子 VM 化/主窗口压缩、C# 动态 i18n 全迁移与翻译校对、Windows/WSL/ConPTY/IME 真机、真实第三方 CLI 互调、三平台无障碍真机、Windows CI 夹具、ZMODEM 等）。
-- i18n：全部 XAML 视图/对话框与 C# 构建对话框/菜单/工具条文案已资源化（1,046 个三语 key，实时切换，机器翻译待人工校对），ViewModel/Service 动态状态/错误消息仍有约 2,300 个（App 范围）中文 fallback（详见 `docs/i18n-inventory.md`）。
+- i18n：全部 XAML 视图/对话框与 C# 构建对话框/菜单/工具条文案已资源化（1,050 个三语 key，实时切换，机器翻译待人工校对），ViewModel/Service 动态状态/错误消息仍有约 2,300 个（App 范围）中文 fallback（详见 `docs/i18n-inventory.md`）。
 - 其余长尾限制见 [`docs/features.md`](docs/features.md) 的「未实现 / 边界」章节。
 
 ## 文档

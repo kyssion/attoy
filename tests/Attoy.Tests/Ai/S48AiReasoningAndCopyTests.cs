@@ -182,22 +182,22 @@ public sealed class S48AiReasoningAndCopyTests
                 ReasoningEffort = "low",
             });
             var vm = new SettingsPageViewModel(new SettingsService(store), _ => { }, vault, aiProviders: catalog);
-            vm.SelectedAiProvider = vm.AiProviders.Single(p => p.Id == existing.Id);
-            Assert.AreEqual("low", vm.SelectedAiReasoningEffort.Value);
-            StringAssert.Contains(vm.AiProviders.Single().Summary, "推理 low");
+            vm.Ai.SelectedAiProvider = vm.Ai.AiProviders.Single(p => p.Id == existing.Id);
+            Assert.AreEqual("low", vm.Ai.SelectedAiReasoningEffort.Value);
+            StringAssert.Contains(vm.Ai.AiProviders.Single().Summary, "推理 low");
 
-            vm.SelectedAiReasoningEffort = vm.AiReasoningOptions.First(o => o.Value == "xhigh");
-            vm.UpdateAiProviderCommand.Execute(null);
+            vm.Ai.SelectedAiReasoningEffort = vm.Ai.AiReasoningOptions.First(o => o.Value == "xhigh");
+            vm.Ai.UpdateAiProviderCommand.Execute(null);
             Assert.AreEqual("xhigh", catalog.Get(existing.Id)!.ReasoningEffort);
-            Assert.IsFalse(vm.HasAiProviderStatus && vm.AiProviderStatusMessage.Contains("失败"), vm.AiProviderStatusMessage);
+            Assert.IsFalse(vm.Ai.HasAiProviderStatus && vm.Ai.AiProviderStatusMessage.Contains("失败"), vm.Ai.AiProviderStatusMessage);
 
-            vm.NewAiProviderCommand.Execute(null);
-            Assert.AreEqual(string.Empty, vm.SelectedAiReasoningEffort.Value);
-            vm.AiProviderName = "new";
-            vm.AiProviderEndpoint = "https://new.example/v1";
-            vm.AiProviderModel = "m2";
-            vm.SelectedAiReasoningEffort = vm.AiReasoningOptions.First(o => o.Value == "high");
-            vm.AddAiProviderCommand.Execute(null);
+            vm.Ai.NewAiProviderCommand.Execute(null);
+            Assert.AreEqual(string.Empty, vm.Ai.SelectedAiReasoningEffort.Value);
+            vm.Ai.AiProviderName = "new";
+            vm.Ai.AiProviderEndpoint = "https://new.example/v1";
+            vm.Ai.AiProviderModel = "m2";
+            vm.Ai.SelectedAiReasoningEffort = vm.Ai.AiReasoningOptions.First(o => o.Value == "high");
+            vm.Ai.AddAiProviderCommand.Execute(null);
             var added = catalog.List().Single(p => p.Name == "new");
             Assert.AreEqual("high", added.ReasoningEffort);
         }

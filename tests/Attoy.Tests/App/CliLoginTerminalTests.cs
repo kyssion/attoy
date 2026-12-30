@@ -130,8 +130,8 @@ public sealed class CliLoginTerminalTests
 
             var fakeCli = CreateExecutable(Path.Combine(temp, "codex"));
             var settingsVm = new SettingsPageViewModel(settings, _ => { }, aiProviders: services.AiProviders);
-            settingsVm.SelectedAiCliAdapter = settingsVm.AiCliAdapterOptions.Single(option => option.Id == "codex");
-            settingsVm.AiCliPath = fakeCli;
+            settingsVm.Ai.SelectedAiCliAdapter = settingsVm.Ai.AiCliAdapterOptions.Single(option => option.Id == "codex");
+            settingsVm.Ai.AiCliPath = fakeCli;
             string? requestedId = null;
             string? requestedPath = null;
             settingsVm.OpenCliLoginRequested += (id, path) =>
@@ -139,10 +139,10 @@ public sealed class CliLoginTerminalTests
                 requestedId = id;
                 requestedPath = path;
             };
-            settingsVm.OpenAiCliLoginTerminalCommand.Execute(null);
+            settingsVm.Ai.OpenAiCliLoginTerminalCommand.Execute(null);
             Assert.AreEqual("codex", requestedId);
             Assert.AreEqual(fakeCli, requestedPath);
-            StringAssert.Contains(settingsVm.AiCliStatusMessage, "登录终端");
+            StringAssert.Contains(settingsVm.Ai.AiCliStatusMessage, "登录终端");
         }
         finally
         {
