@@ -1061,10 +1061,20 @@ public static class EditorTextOperations
                 var open = stack.Pop();
                 if (i > open.Line) ranges.Add(new EditorFoldRange(open.Line, i));
             }
-            if (line.TrimEnd().EndsWith(':'))
+            var content = line.TrimEnd();
+            if (content.EndsWith(':') || content.EndsWith('[') || content.EndsWith('(') || content.EndsWith('{'))
                 stack.Push((indent, i + 1));
         }
         return ranges;
+    }
+
+    /// <summary>Combines brace/region/comment folds with indentation-based folds for all languages.</summary>
+    public static IReadOnlyList<EditorFoldRange> FindAllFoldRanges(string text, string? languageId = null)
+    {
+        var ranges = FindExtendedFoldRanges(text).ToList();
+        if (string.IsNullOrEmpty(text)) return ranges;
+        ranges.AddRange(FindIndentFoldRanges(text, 2));
+        return ranges.Distinct().OrderBy(r => r.StartLine).ThenBy(r => r.EndLine).ToList();
     }
 
     public static bool TryFormatYaml(string text, out string formatted, out string error)

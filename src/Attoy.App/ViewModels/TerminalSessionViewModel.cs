@@ -310,11 +310,27 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     partial void OnCustomTitleChanged(string? value) => OnPropertyChanged(nameof(Title));
 
     public virtual bool IsSensitive => false;
+    public virtual string EncodingName => "utf-8";
+    public virtual IReadOnlyList<string> SupportedEncodings => ShellEncoding.SupportedNames;
+    public virtual bool SetOutputEncoding(string? name) => false;
     public virtual bool IsDisconnected => false;
     public bool HasReceivedOutput => _hasReceivedOutput;
     public bool IsWaitingForOutput => !_hasReceivedOutput;
+    private int? _networkRttMs;
     public int? LatencyMs => _latencyMs;
-    public string LatencyText => ShowLatency && _latencyMs is { } ms ? $"{ms} ms" : string.Empty;
+    public int? NetworkRttMs => _networkRttMs;
+    public string LatencyText => !ShowLatency
+        ? string.Empty
+        : _networkRttMs is { } rtt ? $"RTT {rtt} ms"
+        : _latencyMs is { } ms ? $"响应 {ms} ms"
+        : string.Empty;
+    protected void SetNetworkRtt(int? milliseconds)
+    {
+        if (_networkRttMs == milliseconds) return;
+        _networkRttMs = milliseconds;
+        OnPropertyChanged(nameof(NetworkRttMs));
+        OnPropertyChanged(nameof(LatencyText));
+    }
     public IBrush StatusLightBrush => IsDisconnected ? Brushes.Crimson : _hasReceivedOutput ? Brushes.ForestGreen : Brushes.Goldenrod;
     public string StatusLightTooltip => IsDisconnected ? "连接已断开" : _hasReceivedOutput ? "已收到输出" : "等待首输出";
 

@@ -11,7 +11,10 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
 {
     private readonly Host _host;
     private SshConnectOptions _options;
-    private readonly ShellEncoding _encoding;
+    private ShellEncoding _encoding;
+    private static readonly object SessionRefSync = new();
+    private static readonly Dictionary<ISshSession, int> SessionRefs = new();
+    private bool _reuseSession;
     private readonly List<string> _connectionLog = [];
     private readonly List<string> _stageTimings = [];
     private readonly string? _loginPassword;
@@ -19,7 +22,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     private LoginStepRunner? _loginSteps;
     private Stopwatch? _connectStopwatch;
     private DateTimeOffset _connectedAt;
-    private TmdsSshSession _session;
+    private ISshSession _session;
     private SshShell? _shell;
     private SshSftpClient? _sftp;
     private IFileBackend? _fileBackend;
@@ -28,21 +31,38 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public string ShellIntegrationProbeResult { get; private set; } = string.Empty;
     private CancellationTokenSource? _cts;
     private Task? _readLoop;
+    private Task? _rttLoop;
     private bool _isConnecting;
     private bool _closed;
     private bool _isConnected;
     private bool _hasConnectedOnce;
 
-    public SshTerminalViewModel(Host host, SshConnectOptions options, TerminalPreferences? preferences = null, string? loginPassword = null) : base(preferences)
+    public SshTerminalViewModel(Host host, SshConnectOptions options, TerminalPreferences? preferences = null, string? loginPassword = null, ISshSession? sharedSession = null) : base(preferences)
     {
         _host = host;
         _options = options;
         _loginPassword = loginPassword;
-        _session = new TmdsSshSession(options);
+        _session = sharedSession ?? new TmdsSshSession(options);
+        _reuseSession = sharedSession is not null;
+        AddSessionRef(_session);
         _encoding = ShellEncoding.ForName(host.Encoding);
         if (host.AutoLinksOverride is { } autoLinks) Preferences = Preferences with { AutoDetectLinks = autoLinks };
         if (host.SixelEnabledOverride is { } sixel) Preferences = Preferences with { SixelAdvertise = sixel };
         StatusText = $"正在准备连接 {host.Address}:{host.Port}…";
+    }
+
+    public override string EncodingName => _encoding.Name;
+    public override IReadOnlyList<string> SupportedEncodings => ShellEncoding.SupportedNames;
+
+    public override bool SetOutputEncoding(string? name)
+    {
+        if (!ShellEncoding.TryForName(name, out var encoding)) return false;
+        if (string.Equals(_encoding.Name, encoding.Name, StringComparison.OrdinalIgnoreCase)) return true;
+        _encoding = encoding;
+        OnPropertyChanged(nameof(EncodingName));
+        OnPropertyChanged(nameof(Subtitle));
+        ReportStage(Localization.FormatCurrent("terminal.encoding_log", "输出字符集已切换为 {0}（新输出生效）", encoding.Name));
+        return true;
     }
 
     public string HostId => _host.Id;
@@ -58,10 +78,13 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public int HostPort => _host.Port;
     public HostProtocol HostProtocol => _host.Protocol;
     public ISshSession Session => _session;
+    /// <summary>Optional test hook for RTT probing (defaults to a real SSH exec round-trip).</summary>
+    public Func<CancellationToken, Task<int?>>? RttProbe { get; set; }
     protected override bool SupportsPredictiveEcho => true;
 
     public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? $"SSH · {_host.Label}" : CustomTitle!;
     public override string Subtitle => $"{_host.User}@{_host.Address}:{_host.Port}" +
+        (_reuseSession ? " · " + Localization.TCurrent("ssh.reuse_subtitle", "复用连接") : string.Empty) +
         (_encoding.IsUtf8 ? string.Empty : $" · {_encoding.Name}");
 
     /// <summary>True after the SSH transport and interactive shell were opened successfully.</summary>
@@ -93,9 +116,37 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     {
         SshTerminalViewModel? clone = null;
         var cloneOptions = _options.Copy(stage => clone?.ReportStage(stage));
-        clone = new SshTerminalViewModel(_host, cloneOptions, Preferences, _loginPassword);
+        var shared = IsConnected && _session.IsConnected ? _session : null;
+        clone = new SshTerminalViewModel(_host, cloneOptions, Preferences, _loginPassword, shared);
         return clone;
     }
+
+    private static void AddSessionRef(ISshSession session)
+    {
+        lock (SessionRefSync)
+            SessionRefs[session] = SessionRefs.TryGetValue(session, out var count) ? count + 1 : 1;
+    }
+
+    private static async Task ReleaseSessionAsync(ISshSession session, bool dispose)
+    {
+        var last = false;
+        lock (SessionRefSync)
+        {
+            if (SessionRefs.TryGetValue(session, out var count))
+            {
+                count--;
+                if (count <= 0) { SessionRefs.Remove(session); last = true; }
+                else SessionRefs[session] = count;
+            }
+            else last = true;
+        }
+        if (last && dispose)
+        {
+            try { await session.DisposeAsync(); } catch (Exception) { }
+        }
+    }
+
+    public bool IsReusingConnection => _reuseSession;
 
     public override string ConnectionLog
     {
@@ -148,7 +199,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public override async Task StartAsync()
     {
         if (_shell is not null || _isConnecting) return;
-        if (_session.IsConnected)
+        if (!_reuseSession && _session.IsConnected)
             await ResetSessionAsync();
         _isConnecting = true;
         _loginPromptAnswered = false;
@@ -163,8 +214,11 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         var token = _cts.Token;
         try
         {
-            ReportStage($"正在准备连接 {_host.Address}:{_host.Port}…");
-            await _session.ConnectAsync(token);
+            ReportStage(_reuseSession && _session.IsConnected
+                ? Localization.FormatCurrent("ssh.reusing_stage_format", "复用现有 SSH 连接 {0}:{1}…", _host.Address, _host.Port)
+                : Localization.FormatCurrent("ssh.prepare_stage_format", "正在准备连接 {0}:{1}…", _host.Address, _host.Port));
+            if (!_reuseSession || !_session.IsConnected)
+                await _session.ConnectAsync(token);
             if (token.IsCancellationRequested) return;
             ReportStage("正在打开 Shell…");
             var request = new SshShellRequest
@@ -206,8 +260,9 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             _connectedAt = DateTimeOffset.Now;
             ConnectionDuration = _connectStopwatch?.Elapsed;
             ReportStage($"已连接 {_host.User}@{_host.Address}:{_host.Port}（{ConnectionDuration?.TotalMilliseconds:0} ms）");
-            await SendStartupCommandsAsync(shell, token);
+            if (!_reuseSession) await SendStartupCommandsAsync(shell, token);
             _readLoop = Task.Run(() => ReadLoopAsync(shell, token), CancellationToken.None);
+            _rttLoop = Task.Run(() => RttLoopAsync(token), CancellationToken.None);
         }
         catch (SshHostKeyRejectedException)
         {
@@ -240,7 +295,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public override void CancelConnect()
     {
         try { _cts?.Cancel(); } catch (Exception) { }
-        _ = _session.DisposeAsync().AsTask();
+        _ = ReleaseSessionAsync(_session, dispose: true);
     }
 
     public override async Task ReconnectAsync()
@@ -390,8 +445,10 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         {
             try { shell.Dispose(); } catch (Exception) { }
         }
-        try { await _session.DisposeAsync(); } catch (Exception) { }
+        await ReleaseSessionAsync(_session, dispose: true);
         _session = new TmdsSshSession(_options);
+        _reuseSession = false;
+        AddSessionRef(_session);
         try { _cts?.Dispose(); } catch (Exception) { }
         _cts = null;
         _readLoop = null;
@@ -539,6 +596,57 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         }
     }
 
+    private async Task RttLoopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(2000, cancellationToken);
+            while (!cancellationToken.IsCancellationRequested && IsConnected)
+            {
+                await ProbeNetworkRttAsync(cancellationToken);
+                await Task.Delay(15000, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            AppLog.Info("ssh", $"RTT probe loop stopped: {ex.GetType().Name}");
+        }
+    }
+
+    public async Task<int?> ProbeNetworkRttAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsDisposedOrClosed()) return null;
+        try
+        {
+            int? measured;
+            if (RttProbe is { } probe)
+            {
+                measured = await probe(cancellationToken);
+            }
+            else
+            {
+                if (!IsConnected) return null;
+                var stopwatch = Stopwatch.StartNew();
+                using var process = await _session.OpenExecAsync("true", cancellationToken);
+                process.WriteEof();
+                var reader = new StreamReader(process.StandardOutput, Encoding.UTF8);
+                _ = await reader.ReadToEndAsync(cancellationToken);
+                var exit = await process.WaitForExitAsync(cancellationToken);
+                measured = exit == 0 ? (int)stopwatch.ElapsedMilliseconds : null;
+            }
+            if (measured is { } value) Post(() => SetNetworkRtt(value));
+            return measured;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private bool IsDisposedOrClosed() => _closed;
+
     public override async Task SendInputAsync(byte[] data)
     {
         var shell = _shell;
@@ -572,7 +680,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         _fileBackend = null;
         IsUsingScp = false;
         IsShellIntegrationActive = false;
-        try { _ = _session.DisposeAsync().AsTask(); } catch (Exception) { }
+        _ = ReleaseSessionAsync(_session, dispose: true);
         try { _cts?.Dispose(); } catch (Exception) { }
         NotifyConnectionControls();
     }

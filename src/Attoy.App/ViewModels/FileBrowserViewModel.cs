@@ -408,7 +408,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     {
         var previousBookmarkId = SelectedPlace?.BookmarkId;
         Places.Clear();
-        foreach (var place in BuiltInPlaces()) Places.Add(place);
+        foreach (var place in FileBrowserCatalogService.BuiltInPlaces(Backend)) Places.Add(place);
         foreach (var bookmark in _bookmarks.List())
         {
             var path = IsRemote ? bookmark.RemotePath : bookmark.LocalPath;
@@ -421,33 +421,6 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         SelectedPlace =
             (previousBookmarkId is null ? null : Places.FirstOrDefault(place => place.BookmarkId == previousBookmarkId))
             ?? Places.FirstOrDefault(place => string.Equals(place.Path, CurrentPath, StringComparison.Ordinal));
-    }
-
-    private IEnumerable<FilePlaceItem> BuiltInPlaces()
-    {
-        if (IsRemote)
-        {
-            yield return new FilePlaceItem("家目录 (~)", ".", false);
-            yield return new FilePlaceItem("根目录 (/)", "/", false);
-            yield break;
-        }
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var places = new List<FilePlaceItem>();
-        void AddLocal(string label, string path)
-        {
-            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
-                places.Add(new FilePlaceItem(label, Backend.Normalize(path), false));
-        }
-        AddLocal("主目录", home);
-        AddLocal("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        AddLocal("下载", string.IsNullOrWhiteSpace(home) ? string.Empty : Path.Combine(home, "Downloads"));
-        AddLocal("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        AddLocal("图片", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
-        AddLocal("音乐", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
-        AddLocal("视频", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));
-        var root = string.IsNullOrWhiteSpace(home) ? string.Empty : Path.GetPathRoot(home) ?? string.Empty;
-        AddLocal(string.IsNullOrEmpty(root) ? "根目录" : "根目录 (" + root + ")", root);
-        foreach (var place in places) yield return place;
     }
 
     [RelayCommand]
@@ -523,57 +496,9 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     private void RebuildBreadcrumbs()
     {
         Breadcrumbs.Clear();
-        var path = CurrentPath;
-        if (string.IsNullOrEmpty(path)) return;
-        if (IsRemote)
-        {
-            if (path == ".")
-            {
-                Breadcrumbs.Add(new FileBreadcrumb("~", "."));
-                return;
-            }
-            if (path == "/")
-            {
-                Breadcrumbs.Add(new FileBreadcrumb("/", "/"));
-                return;
-            }
-            var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (!path.StartsWith('/'))
-            {
-                Breadcrumbs.Add(new FileBreadcrumb("~", "."));
-                var relative = string.Empty;
-                foreach (var part in parts)
-                {
-                    relative = relative.Length == 0 ? part : relative + "/" + part;
-                    Breadcrumbs.Add(new FileBreadcrumb(part, relative));
-                }
-                return;
-            }
-            Breadcrumbs.Add(new FileBreadcrumb("/", "/"));
-            var absolute = string.Empty;
-            foreach (var part in parts)
-            {
-                absolute += "/" + part;
-                Breadcrumbs.Add(new FileBreadcrumb(part, absolute));
-            }
-            return;
-        }
-        var root = Path.GetPathRoot(path) ?? string.Empty;
-        if (root.Length == 0)
-        {
-            Breadcrumbs.Add(new FileBreadcrumb(path, path));
-            return;
-        }
-        Breadcrumbs.Add(new FileBreadcrumb(root, root));
-        var rest = path[root.Length..];
-        var local = root;
-        foreach (var part in rest.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
-        {
-            local = Path.Combine(local, part);
-            Breadcrumbs.Add(new FileBreadcrumb(part, local));
-        }
+        foreach (var breadcrumb in FileBrowserCatalogService.BuildBreadcrumbs(CurrentPath, IsRemote))
+            Breadcrumbs.Add(breadcrumb);
     }
-
     [RelayCommand]
     private async Task GoBackAsync()
     {
@@ -698,28 +623,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     private void ApplyEntries(IReadOnlyList<FileEntry> entries)
     {
         _all.Clear();
-        var candidates = entries
-            .Where(entry => entry.Kind != FileEntryKind.Directory || entry.Name is not ("." or ".."))
-            .ToList();
-        IOrderedEnumerable<FileEntry> Order(IEnumerable<FileEntry> source, bool descending)
-        {
-            return SortMode switch
-            {
-                FileSortMode.Size => descending
-                    ? source.OrderByDescending(entry => entry.Size).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-                    : source.OrderBy(entry => entry.Size).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
-                FileSortMode.Modified => descending
-                    ? source.OrderByDescending(entry => entry.Modified ?? DateTimeOffset.MinValue).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-                    : source.OrderBy(entry => entry.Modified ?? DateTimeOffset.MinValue).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
-                _ => descending
-                    ? source.OrderByDescending(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-                    : source.OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
-            };
-        }
-        var ordered = Order(candidates.Where(e => e.Kind == FileEntryKind.Directory), SortDescending)
-            .Concat(Order(candidates.Where(e => e.Kind != FileEntryKind.Directory), SortDescending))
-            .Select(entry => new FileEntryItem(entry));
-        _all.AddRange(ordered);
+        foreach (var entry in FileBrowserCatalogService.Organize(entries, SortMode, SortDescending))
+            _all.Add(new FileEntryItem(entry));
         ApplyFilter();
     }
 
@@ -730,10 +635,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         var source = _showingRecursive ? _recursiveResults : _all;
         foreach (var item in source)
         {
-            if (!ShowHidden && item.Name.StartsWith('.')) continue;
-            if (query.Length > 0 &&
-                !item.Name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
-                !item.Permissions.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!FileBrowserCatalogService.IsVisible(item, query, ShowHidden)) continue;
             FilteredEntries.Add(item);
         }
         if (_selected.Any(item => !FilteredEntries.Contains(item)))

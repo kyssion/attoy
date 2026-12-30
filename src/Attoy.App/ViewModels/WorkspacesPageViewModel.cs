@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Attoy.App.Services;
 using Attoy.Core.Hosts;
 using Attoy.Core.Workspaces;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -75,6 +76,12 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     [ObservableProperty] private WorkspaceTerminalItem? _selectedEditorTerminal;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private string _draftTitle = "临时工作区";
+    [ObservableProperty] private bool _isDraftOptionsExpanded = true;
+    public string DraftToggleLabel => IsDraftOptionsExpanded ? Localization.TCurrent("workspaces.draft_collapse", "折叠草稿信息") : Localization.TCurrent("workspaces.draft_expand", "展开草稿信息");
+    partial void OnIsDraftOptionsExpandedChanged(bool value) => OnPropertyChanged(nameof(DraftToggleLabel));
+    [RelayCommand]
+    private void ToggleDraftOptions() => IsDraftOptionsExpanded = !IsDraftOptionsExpanded;
     [ObservableProperty] private bool _isDeleteConfirming;
     [ObservableProperty] private string _deleteConfirmText = string.Empty;
 
@@ -272,11 +279,13 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
             ErrorMessage = error;
             return;
         }
+        var draftName = string.IsNullOrWhiteSpace(Name) ? (string.IsNullOrWhiteSpace(DraftTitle) ? "临时工作区" : DraftTitle.Trim()) : template.Name;
         template = template with
         {
             Id = string.Empty, SortOrder = 0,
-            Name = string.IsNullOrWhiteSpace(template.Name) ? "临时工作区" : template.Name,
+            Name = draftName,
         };
+        DraftTitle = draftName;
         OpenDraftRequested?.Invoke(template);
         StatusMessage = $"已临时打开工作区「{template.Name}」（未保存为模板）。";
     }

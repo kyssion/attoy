@@ -1,0 +1,7 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\SimonTatham\PuTTY\Sessions\prod%20web]
+"HostName"="alice@web.example.com"
+"PortNumber"=dword:000008ae
+"Protocol"="ssh"
+"PublicKeyFile"="C:\\keys\\web.ppk"

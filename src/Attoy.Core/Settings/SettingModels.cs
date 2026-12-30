@@ -106,6 +106,11 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
+            Key = "ai_lifecycle_hooks", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"[]\"",
+            Description = "Local AI lifecycle hooks JSON (event/command list; device-only, never synced)",
+        });
+        registry.Register(new SettingDefinition
+        {
             Key = "ai_custom_instructions", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"\"",
             Description = "Custom AI assistant instructions saved on this device (max 256 characters)",
         });

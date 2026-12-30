@@ -4,7 +4,7 @@ using Attoy.Core.Settings;
 
 namespace Attoy.App.Services;
 
-public sealed record ToolbarItemDefinition(string Id, string Title, string Tooltip, string DefaultZone);
+public sealed record ToolbarItemDefinition(string Id, string Title, string Tooltip, string DefaultZone, string Scope = "terminal", string? TitleKey = null, string? TooltipKey = null);
 
 public sealed class ToolbarItemState : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
 {
@@ -18,8 +18,15 @@ public sealed class ToolbarItemState : CommunityToolkit.Mvvm.ComponentModel.Obse
     }
     public ToolbarItemDefinition Definition { get; }
     public string Id => Definition.Id;
-    public string Title => Definition.Title;
-    public string Tooltip => Definition.Tooltip;
+    public string Title => string.IsNullOrEmpty(Definition.TitleKey) ? Definition.Title : Localization.TCurrent(Definition.TitleKey, Definition.Title);
+    public string Tooltip => string.IsNullOrEmpty(Definition.TooltipKey) ? Definition.Tooltip : Localization.TCurrent(Definition.TooltipKey, Definition.Tooltip);
+    public string Scope => Definition.Scope;
+    public string ScopeLabel => Scope switch
+    {
+        "window" => Localization.TCurrent("toolbar.scope_window", "窗口"),
+        "sftp" => Localization.TCurrent("toolbar.scope_sftp", "SFTP"),
+        _ => Localization.TCurrent("toolbar.scope_terminal", "终端"),
+    };
     public string Zone { get => _zone; set => SetProperty(ref _zone, value); }
     public bool IsVisible { get => _isVisible; set => SetProperty(ref _isVisible, value); }
 }
@@ -47,6 +54,17 @@ public sealed class ToolbarDockController
         new("monitor", "监控", "打开或关闭当前 SSH 会话监控面板", "right-top"),
         new("processes", "进程", "打开远程进程管理窗口", "right-top"),
         new("dual-pane", "双栏", "打开本地/远程双栏文件窗口", "bottom-left"),
+        new("window.new-tab", "新建标签", "打开新标签选择器", "top-left", "window", "toolbar.window.new-tab.title", "toolbar.window.new-tab.tip"),
+        new("window.new-local", "本地终端", "新建本地终端", "top-left", "window", "toolbar.window.new-local.title", "toolbar.window.new-local.tip"),
+        new("window.new-window", "新窗口", "打开新窗口", "top-right", "window", "toolbar.window.new-window.title", "toolbar.window.new-window.tip"),
+        new("window.settings", "设置", "打开设置中心", "top-right", "window", "toolbar.window.settings.title", "toolbar.window.settings.tip"),
+        new("window.toggle-theme", "切换主题", "切换深浅色主题", "top-right", "window", "toolbar.window.toggle-theme.title", "toolbar.window.toggle-theme.tip"),
+        new("sftp.refresh", "刷新", "刷新本地与远程文件列表", "top-left", "sftp", "toolbar.sftp.refresh.title", "toolbar.sftp.refresh.tip"),
+        new("sftp.upload", "上传", "上传所选本地文件", "top-left", "sftp", "toolbar.sftp.upload.title", "toolbar.sftp.upload.tip"),
+        new("sftp.download", "下载", "下载所选远程文件", "top-left", "sftp", "toolbar.sftp.download.title", "toolbar.sftp.download.tip"),
+        new("sftp.sudo", "sudo", "受限 sudo 提权", "top-right", "sftp", "toolbar.sftp.sudo.title", "toolbar.sftp.sudo.tip"),
+        new("sftp.local", "本地", "显示本地文件面板", "top-right", "sftp", "toolbar.sftp.local.title", "toolbar.sftp.local.tip"),
+        new("sftp.remote", "远程", "显示远程文件面板", "top-right", "sftp", "toolbar.sftp.remote.title", "toolbar.sftp.remote.tip"),
     ];
 
     private readonly SettingsService? _settings;
@@ -79,6 +97,8 @@ public sealed class ToolbarDockController
     public ObservableCollection<ToolbarItemState> LeftBottomItems { get; } = [];
     public ObservableCollection<ToolbarItemState> RightTopItems { get; } = [];
     public ObservableCollection<ToolbarItemState> RightBottomItems { get; } = [];
+    public ObservableCollection<ToolbarItemState> WindowToolbarItems { get; } = [];
+    public ObservableCollection<ToolbarItemState> SftpToolbarItems { get; } = [];
     public string IconSize { get; private set; } = "medium";
     public string TerminalToolbarPosition { get; private set; } = "right";
     public string LastError { get; private set; } = string.Empty;
@@ -89,8 +109,8 @@ public sealed class ToolbarDockController
 
     public bool Move(string id, string zone)
     {
-        if (!Zones.Contains(zone)) { LastError = "无效的停靠区域。"; return false; }
-        if (Find(id) is not { } item) return false;
+        if (!Zones.Contains(zone)) { LastError = Localization.TCurrent("toolbar.invalid_zone", "无效的停靠区域。"); return false; }
+        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item", "无效的工具栏项目。"); return false; }
         item.Zone = zone;
         item.IsVisible = true;
         PersistAndRefresh();
@@ -99,7 +119,7 @@ public sealed class ToolbarDockController
 
     public bool Hide(string id)
     {
-        if (Find(id) is not { } item) return false;
+        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item", "无效的工具栏项目。"); return false; }
         item.IsVisible = false;
         PersistAndRefresh();
         return true;
@@ -107,7 +127,7 @@ public sealed class ToolbarDockController
 
     public bool Show(string id)
     {
-        if (Find(id) is not { } item) return false;
+        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item", "无效的工具栏项目。"); return false; }
         item.IsVisible = true;
         PersistAndRefresh();
         return true;
@@ -175,7 +195,7 @@ public sealed class ToolbarDockController
         }
         catch (Exception)
         {
-            LastError = "工具栏布局配置损坏，已恢复默认。";
+            LastError = Localization.TCurrent("toolbar.corrupt_restored", "工具栏布局配置损坏，已恢复默认。");
             foreach (var item in Items)
             {
                 item.Zone = item.Definition.DefaultZone;
@@ -198,7 +218,7 @@ public sealed class ToolbarDockController
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            LastError = "保存工具栏布局失败：" + ex.Message;
+            LastError = Localization.FormatCurrent("toolbar.save_failed_format", "保存工具栏布局失败：{0}", ex.Message);
         }
     }
 
@@ -207,7 +227,7 @@ public sealed class ToolbarDockController
         void Fill(ObservableCollection<ToolbarItemState> target, string zone)
         {
             target.Clear();
-            foreach (var item in Items.Where(item => item.IsVisible && item.Zone == zone)) target.Add(item);
+            foreach (var item in Items.Where(item => item.Scope == "terminal" && item.IsVisible && item.Zone == zone)) target.Add(item);
         }
         Fill(TopLeftItems, "top-left");
         Fill(TopRightItems, "top-right");
@@ -217,5 +237,14 @@ public sealed class ToolbarDockController
         Fill(LeftBottomItems, "left-bottom");
         Fill(RightTopItems, "right-top");
         Fill(RightBottomItems, "right-bottom");
+        void FillScope(ObservableCollection<ToolbarItemState> target, string scope)
+        {
+            target.Clear();
+            foreach (var zone in Zones)
+            foreach (var item in Items.Where(item => item.Scope == scope && item.IsVisible && item.Zone == zone))
+                target.Add(item);
+        }
+        FillScope(WindowToolbarItems, "window");
+        FillScope(SftpToolbarItems, "sftp");
     }
 }

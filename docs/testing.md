@@ -1,24 +1,24 @@
 # 构建、测试与性能基线
 
-> 快照日期：2026-12-30（批次 14 后实测）。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
+> 快照日期：2026-12-30（批次 15 后实测）。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
 
 ## 1. 当前验证结果
 
 | 项 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | **594 通过 + 29 跳过 = 623**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | **622 通过 + 1 跳过 = 623**（仅 Windows DPAPI 测试跳过） |
-| 测试源码 | 107 个 `.cs` 文件（含 AssemblyInfo），623 个 `[TestMethod]` |
-| 代码规模 | `src` 71,553 行 + `tests` 25,610 行 = **97,163 行**（C# + AXAML，不含 bin/obj；`spikes/rdp-poc` 不计入） |
-| 源码文件 | `src` 329 个 C#/AXAML 文件 + 107 个测试 `.cs` = 436 文件；12 个源码项目 |
-| 设置/资源 | 130 项设置（33 共享 / 97 设备）；三语资源 835 key；13 个设置分类 |
+| 默认测试 | **616 通过 + 32 跳过 = 648**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | **647 通过 + 1 跳过 = 648**（仅 Windows DPAPI 测试跳过）；`go test ./...` 通过 |
+| 测试源码 | 110 个 `.cs` 文件（含 AssemblyInfo），648 个 `[TestMethod]` |
+| 代码规模 | `src` 73,451 行 + `tests` 26,744 行 = **100,195 行**（C# + AXAML，不含 bin/obj；`spikes/rdp-poc` 不计入） |
+| 源码文件 | `src` 343 个 C#/AXAML 文件 + 110 个测试 `.cs` = 453 文件；13 个源码项目（含 `Attoy.Notes`） |
+| 设置/资源 | 131 项设置（33 共享 / 98 设备）；三语资源 932 key；13 个设置分类 |
 
-默认跳过的 29 项 = 28 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
+默认跳过的 32 项 = 31 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行，含批次 15 SFTP 上传/下载吞吐、转发吞吐与连接复用）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
 
-> 测试覆盖边界（批次 14 更新）：本批新增测试覆盖隐私掩码真实列表刷新、主机三态覆盖、SIXEL 广告/关闭、内联图片 RGB/RGBA 解码与缩放/删除/回滚清理、DECSCUSR 强制样式、命令块范围平移/清理、触发器 Instant/行缓冲/VaultParameter/高亮事件、高亮排序/内置开关/颜色与触发器 UI 字段、Remembered Directory/严格空闲提示、命令历史分页、`.mottyrec` 写入/回放往返、后台快捷命令完成事件基础、语法增量缓存/Markdown 高亮/CSS 词法格式化、实时防抖 diff/三方合并/替换预览/保存错误分类/原子上传、Markdown 块锚点与 HTML section、AI UI 绑定状态/模型保留/Codex 档位/Unix 脚本化 CLI 进程、导入器识别/GB18030、隐私/设置/主题资源等。
+> 测试覆盖边界（批次 15 更新）：批次 14 覆盖隐私掩码、主机三态、内联图片、DECSCUSR、触发器/高亮、Remembered Directory、命令历史、`.mottyrec`、语法缓存、实时 diff/三方合并/原子上传、Markdown 锚点、AI UI/模型保留、导入器识别/GB18030 等；批次 15 新增 `S4Batch15ClosureTests`（14 项）+ `S4Batch15HeadlessTests`（6 项）+ `S4Batch15FixtureTests`（3 项 gated）：Notes CRUD/校验/搜索/脏关闭确认/同步映射、三作用域工具栏持久化/执行/错误、窗格多标签/嵌套会话状态恢复、折叠隐藏行搜索/选区/复制、字符集工厂/运行时切换/网络 RTT、拼音 Ext-A/多音词、全语言缩进折叠、AI hooks 校验/保存/真实子进程/助手事件、工作区草稿、取色器/文件选择器辅助、组合根/后台任务事件/监控任务 UI、8 类导入 fixture 与识别、7 适配器脚本化真实子进程探测；Headless 覆盖笔记语言切换刷新、AI 面板真实鼠标点击发送、取色器/文件面板工具栏/独立窗口回收、导入 UI 列表刷新、系统通知点击回调聚焦、焦点循环/菜单助记/Automation 名称；e2esshd 覆盖 SFTP 512KiB 上传/下载吞吐、本地转发吞吐与复制会话连接复用。
 >
-> 仍未自动化覆盖/未验证边界：真实第三方 CLI（claude/codex/opencode 等）互调、真实 Windows/WSL/PowerShell 与 ConPTY/IME、真实第三方云端点与签名公证、SFTP/转发吞吐基准、所有新对话框/快捷键/焦点的逐一 Headless 交互回归、AI lifecycle hooks、原生系统通知点击聚焦；Windows CI 仅跑默认套件，不启动 e2esshd 夹具（见 `docs/windows-validation.md`）。
+> 仍未自动化覆盖/未验证边界：真实第三方 CLI（除本机 opencode 外未安装）互调、真实 Windows/WSL/PowerShell 与 ConPTY/IME（手工清单未执行）、真实第三方云端点与签名公证、三平台无障碍/高对比/缩放真机、全应用逐控件快捷键/焦点穷举、真实平台通知中心点击（依赖外部通知工具）；Windows CI 仅跑默认套件，不启动 e2esshd 夹具（见 `docs/windows-validation.md`）。
 
 ## 2. 常用命令
 
@@ -53,7 +53,7 @@ e2esshd 夹具由 `scripts/ssh-fixture.sh` 构建并启动 5 个 loopback 实例
 - `Terminal/`、`Ssh/`、`Sync/`、`Storage/`、`Records/`、`Security/`、`Mcp/`、`Ai/`、`Remote/`、`Import/`、`Hosts/`、`Local/`、`Platform/`、`Settings/`。
 - Headless UI 使用 `Avalonia.Headless` + Skia（`UseHeadlessDrawing=false`）真实渲染 `MainWindow`、导航、设置、命令面板、文件编辑器行号/高亮；`S4BaselinesTests` 覆盖三页帧抓取、主题调色板/圆角资源、设置搜索定位（分类/子页/卡片）、诊断预览与首窗口渲染/内存日志。
 - 视觉基线：`tests/Attoy.Tests/VisualBaselines/{hosts,settings,terminal}.png` 为真实渲染 PNG 基线，同名 `.txt` 记录分辨率与 16×10 灰度粗粒度签名；测试断言非空白、分辨率匹配、PNG 存在与签名平均差 ≤24（`ATTOY_WRITE_BASELINES=1` 可重写基线）。跨平台字体/抗锯齿差异可能影响签名，需在 CI 上观察；这是粗粒度视觉回归，不是逐像素黄金图。
-- 性能/基线：`S4BaselinesTests.Performance_baseline_startup_edit_small_transfer_and_stream_throughput` 记录 MainWindow VM 构造、大文件替换、本地小文件原子传输与终端吞吐；Headless 测试额外输出首窗口渲染耗时与托管内存，断言 <10s 与 <768 MiB；`PerformanceBaselineTests` 与 `S30PerformanceBaselineTests` 保持原三条基线。SFTP/转发吞吐尚未纳入自动化基准。
+- 性能/基线：`S4BaselinesTests.Performance_baseline_startup_edit_small_transfer_and_stream_throughput` 记录 MainWindow VM 构造、大文件替换、本地小文件原子传输与终端吞吐；Headless 测试额外输出首窗口渲染耗时与托管内存，断言 <10s 与 <768 MiB；`PerformanceBaselineTests` 与 `S30PerformanceBaselineTests` 保持原三条基线；`S4Batch15FixtureTests` 在 e2esshd 夹具下测量并输出 SFTP 512KiB 上传/下载与本地转发吞吐（阈值 0.1/0.05 MiB/s，默认套件跳过）。
 - RDP spike PoC（非 .NET 套件）：`./spikes/rdp-poc/run-poc.sh` 输出 `POC_OK`（macOS arm64 已复验）。
 
 ## 4. 性能回归基线
@@ -69,9 +69,10 @@ dotnet test Attoy.slnx --no-build --nologo \
 | `PerformanceBaselineTests.Terminal_feed_throughput_and_scrollback_stay_bounded` | 120×40 终端、5000 行回滚，约 0.89 MiB 带 SGR 日志 | 回滚 ≤ 5000；耗时 < 20,000 ms | 原有基线 |
 | `PerformanceBaselineTests.Config_store_commit_baseline_is_sane` | 100 次带乐观并发校验的主机记录提交 | 耗时 < 15,000 ms | 原有基线 |
 | `S30PerformanceBaselineTests.Main_window_view_model_construction_stays_bounded` | 构造 `AppServices` + `MainWindowViewModel` | 耗时 < 10,000 ms | 原有基线 |
-| `S4BaselinesTests`（headless/perf） | 主窗口首帧渲染、托管内存、大文件替换、本地 256 KiB 原子传输、8×终端流吞吐 | 首帧 <10s、内存 <768 MiB、替换/传输/吞吐各有阈值 | 新增首窗口/内存与本地传输；SFTP/转发吞吐仍待补 |
+| `S4BaselinesTests`（headless/perf） | 主窗口首帧渲染、托管内存、大文件替换、本地 256 KiB 原子传输、8×终端流吞吐 | 首帧 <10s、内存 <768 MiB、替换/传输/吞吐各有阈值 | 新窗口/内存与本地传输 |
+| `S4Batch15FixtureTests`（e2esshd） | SFTP 512KiB 上传/下载、本地转发 32KiB 回显往返 | 上传/下载 >0.1 MiB/s、转发 >0.05 MiB/s | gated；控制台输出 `s4_sftp_*` / `s4_forward_*` 指标 |
 
-当前仍缺自动化：帧时间分布、SFTP 小文件吞吐、端口转发吞吐、真实网络 RTT 测量、Windows/Linux 运行性能；这些只在手测/外部验证范围。
+当前仍缺自动化：帧时间分布、真实网络 RTT 分布（仅有 exec 探测与可注入探测测试）、Windows/Linux 真机运行性能；这些只在手测/外部验证范围。
 
 ## 5. CI 与发布验证
 

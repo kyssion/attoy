@@ -35,6 +35,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     }
 
     public SshTerminalViewModel? AttachedSession => _attached;
+    [ObservableProperty] private ToolbarDockController? _toolbar;
     public FileBrowserViewModel LocalBrowser { get; }
     public FileBookmarkStore BookmarkStore { get; }
     public TransferQueueViewModel TransferQueue { get; }
@@ -164,6 +165,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             PreserveTimes = PreserveTimes,
             ShowLocal = ShowLocal,
             EditorMaxFileBytes = EditorMaxFileBytes,
+            Toolbar = Toolbar,
         };
         clone.ApplyConflictPolicy(ConflictPolicyValue);
         return clone;

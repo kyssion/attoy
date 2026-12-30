@@ -103,7 +103,7 @@ public sealed partial class SettingsPageViewModel
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Keychain, Label = "密钥链（仅元数据/公钥）" });
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Identities, Label = "身份与自动填充规则" });
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.AiProviders, Label = "AI 服务商配置" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Notes, Label = "笔记（尚未实现）" });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Notes, Label = "笔记" });
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.FileBookmarks, Label = "文件书签" });
         RefreshBackupSyncControls();
     }

@@ -53,20 +53,10 @@ public partial class TransferCenterView : UserControl
     private async void OnExportHistory(object? sender, RoutedEventArgs e)
     {
         if (ViewModel is not { } vm) return;
-        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
-        if (storage is null) return;
-        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "导出传输历史",
-            SuggestedFileName = $"attoy-transfer-history-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
-            DefaultExtension = "csv",
-            FileTypeChoices =
-            [
-                new FilePickerFileType("CSV 表格") { Patterns = ["*.csv"] },
-                new FilePickerFileType("JSON 数据") { Patterns = ["*.json"] },
-            ],
-        });
-        var path = file?.TryGetLocalPath();
+        var path = await Attoy.App.Services.AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this),
+            "导出传输历史", $"attoy-transfer-history-{DateTime.Now:yyyyMMdd-HHmmss}.csv", "csv",
+            [Attoy.App.Services.AppFileDialogService.FileType("CSV 表格", "*.csv"),
+             Attoy.App.Services.AppFileDialogService.FileType("JSON 数据", "*.json")]);
         if (!string.IsNullOrWhiteSpace(path)) await vm.ExportVisibleHistoryAsync(path);
     }
 }

@@ -1,6 +1,6 @@
 # Attoy 当前功能清单
 
-> 快照日期：2026-12-30（批次 14：S4 审计缺口修复）。只列当前源码已实现的能力与明确未实现边界；批次 13 修正了夸大的 S4 状态，批次 14 补齐了其中可验证的代码/UI/测试缺口，仍未闭环项在各节边界与 `docs/roadmap.md` 中如实保留。
+> 快照日期：2026-12-30（批次 15：S4 审计剩余部分项继续收口）。只列当前源码已实现的能力与明确未实现边界；批次 13 修正了夸大的 S4 状态，批次 14/15 补齐了可验证的代码/UI/测试缺口，仍未闭环项在各节边界与 `docs/roadmap.md` 中如实保留。
 
 ## 1. 主机、连接与协议
 
@@ -9,16 +9,16 @@
 - **校验与存储**：`HostValidator` 校验长度/控制字符/端口/环境变量/登录步骤等；稳定 `host_` ID；乐观并发更新；`HostCatalog` 持久化到 `config.db`。
 - **SSH 连接**（当前唯一远程连接后端）：Tmds.Ssh 0.91.0；密码/加密私钥/SSH agent/Kerberos GSSAPI 标志/多问题 keyboard-interactive/PPK v2/v3/用户证书自动发现/FIDO2（系统 agent）；主机密钥验证与 OpenSSH known_hosts；连接阶段日志/耗时/取消/超时/保活/自动重连；多级 ProxyJump、SOCKS5/HTTP CONNECT 代理、ProxyCommand；登录后多步自动应答；四类端口转发（本地/远程/SOCKS5/HTTP CONNECT）与真实流量统计。
 - **本地终端**：Porta.Pty/ConPTY 本地 Shell；自定义 Shell 路径/参数/环境变量；本地 Bash/Zsh 私有 Shell 集成（OSC 133/OSC 7、bash<4.4 DEBUG trap 回退）与本地 PowerShell 提示符/目录集成；Remembered Directory（本地终端与 SSH 会话创建/目录变化时记忆并恢复上次目录）；新标签选择器显示主机/本地 Shell/快速连接图标；`ShellPromptIdleValidator` 用于文件面板“在终端中打开文件夹”的严格空闲提示符校验。
-- **导入主机**：17 个解析器：OpenSSH config、PuTTY、Xshell（含 `.xts`）、MobaXterm、WinSCP、WindTerm、Electerm、Tabby、Excel、SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、Remote Desktop Manager、mRemoteNG；SSH Config 托管区块双向同步；Excel 主机目录导出；WindTerm/UniTerm 主密码解锁、Netcatty CSV；明文/解锁密码仅在用户确认且保险库已解锁时写入保险库（主机仅保存引用），否则只导入主机并丢弃密码。**导入 UI**：主机页提供导入器选择下拉（默认自动识别，也可强制指定 17 个内置导入器）；`DetectImporter` 覆盖 SecureCRT/FinalShell/Xterminal/XPipe/RDM/mRemoteNG 的 XML/YAML/INI/JSON/目录识别；解锁弹窗按实际导入器显示名称；`ImportUtil.ReadAllText` 支持 BOM、严格 UTF-8 与 GB18030 旧编码回退。**边界**：测试基于合成样本与直接解析调用，尚未用各客户端真实导出文件逐一复验；文件选择器以选择文件为主。
+- **导入主机**：17 个解析器：OpenSSH config、PuTTY、Xshell（含 `.xts`）、MobaXterm、WinSCP、WindTerm、Electerm、Tabby、Excel、SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、Remote Desktop Manager、mRemoteNG；SSH Config 托管区块双向同步；Excel 主机目录导出；WindTerm/UniTerm 主密码解锁、Netcatty CSV；明文/解锁密码仅在用户确认且保险库已解锁时写入保险库（主机仅保存引用），否则只导入主机并丢弃密码。**导入 UI**：主机页提供导入器选择下拉（默认自动识别，也可强制指定 17 个内置导入器）；`DetectImporter` 覆盖 SecureCRT/FinalShell/Xterminal/XPipe/RDM/mRemoteNG 的 XML/YAML/INI/JSON/目录识别；解锁弹窗按实际导入器显示名称；`ImportUtil.ReadAllText` 支持 BOM、严格 UTF-8 与 GB18030 旧编码回退。**边界**：批次 15 新增 8 类客户端格式 fixture 与 Headless 导入 UI 流程测试并修复 Electerm 识别顺序；真实客户端导出文件全量仍未逐一复验。
 - **其他协议**：`HostProtocol` 枚举含 Telnet/串口/ADB/Mosh/ET/FTP/RDP/VNC/SPICE，但没有连接后端；尝试连接会提示「协议 ... 的连接后端尚未接入，目前仅支持 SSH」。RDP 仅有 `spikes/rdp-poc/` 的真实 FreeRDP PoC，未接入运行时。
 
 ## 2. 终端与工作区
 
 ### 已实现
 - **终端引擎**：UTF-8 流式解码；SGR 16/256/真彩与属性；光标/清屏/滚动区/备用屏/自动换行/resize 重排/宽字符与组合字符/括号粘贴/应用光标键/鼠标 X10·SGR·urxvt/焦点上报/DECSCUSR/同步输出延迟/Kitty 键盘基础·CSI-u/OSC 0/2/7/8/52/DA1·DSR/有界或无限回滚；DA1 与 DCS SIXEL 受 `SixelAdvertise` 开关控制（默认广告 `\x1b[?1;2;4c`，关闭为 `\x1b[?1;2c` 并不解码 SIXEL）。
-- **渲染与交互**：Avalonia 自绘 `TerminalControl`；拖选/双击选词/跨回滚复制/宽字符复制/行尾裁剪；输入自动回底；复制粘贴与多行粘贴审查；右键菜单（含所属命令块折叠/复制命令与输出、Shift+右键、打开链接/在文件面板定位/下载远程文件）；滚轮回看；查找高亮；OSC 8/HTTP/文件路径/`vscode://` 链接与自动识别开关；字号缩放；11 套内置配色；字体/字号/内边距/行高/光标形状与闪烁/亮色加粗/背景图与透明度/**背景图软件模糊**（`terminal_background_blur` 0–30，加载时盒式模糊）/滚动条/单词分隔符；连字 `liga/calt`、光标拖尾、预测式 SSH 回显、win32-input-mode；**DECSCUSR 光标形状/闪烁渲染**（1–6 映射 block/underline/bar 与闪烁）及 `terminal_force_cursor_style` 强制使用配置形状；**内联建议 Right 键接受**；基础无障碍节点与输入法客户端。
+- **渲染与交互**：Avalonia 自绘 `TerminalControl`；拖选/双击选词/跨回滚复制/宽字符复制/行尾裁剪；输入自动回底；复制粘贴与多行粘贴审查；右键菜单（含所属命令块折叠/复制命令与输出、**输出字符集实时切换**、Shift+右键、打开链接/在文件面板定位/下载远程文件）；滚轮回看；查找高亮（跳过折叠隐藏行）；OSC 8/HTTP/文件路径/`vscode://` 链接与自动识别开关；字号缩放；11 套内置配色；字体/字号/内边距/行高/光标形状与闪烁/亮色加粗/背景图与透明度/**背景图软件模糊**（`terminal_background_blur` 0–30，加载时盒式模糊）/滚动条/单词分隔符；连字 `liga/calt`、光标拖尾、预测式 SSH 回显、win32-input-mode；**DECSCUSR 光标形状/闪烁渲染**（1–6 映射 block/underline/bar 与闪烁）及 `terminal_force_cursor_style` 强制使用配置形状；**内联建议 Right 键接受**；基础无障碍节点与输入法客户端。
 - **内联图片**：Kitty 图形协议（PNG/JPEG/raw RGB/raw RGBA，分块传输，按 `i`/`d`/大写 `D` 删除，32 张/4 MiB/2000 维/16MP 上限）、iTerm2 OSC 1337（inline、width/height cells、PNG/JPEG 识别）、SIXEL 解码；渲染将 raw RGBA/PNG/JPEG/SIXEL 按单元格或视口等比缩放绘制；图片 Row 随回滚裁剪平移并清理离屏旧图；ED3/清屏/Reset 与 scrollback 裁剪联动。
-- **标签与工作区**：多标签、新标签选择器、命令面板、标签重命名/颜色/图标/锁定/关闭其他/关闭右侧/拖拽重排/跨窗口移动、最大化窗格、左右/上下分屏、广播输入与目标选择、垂直标签栏（同连接目标分组仅显示不合并、分组键包含协议/主机 ID/用户@地址:端口/主机分组/环境变量签名、自动收起 36px 悬停展开、有效宽度不挤压终端）、最大标签数、悬停切换、双击行为、会话恢复（本地+SSH 与草稿）、退出确认、bell 标签提醒/系统通知、后台状态圆点；工具栏停靠（8 区域拖拽/右键移动隐藏恢复重置/图标字号/共享持久化/恢复默认；终端工具栏左右位置偏好实际决定垂直标签栏停靠左/右侧）；通用侧边面板（主机/文件/AI/监控/笔记占位/传输中心/会话日志）左右停靠/调宽/独立窗口/回收/Store 变化重载；工作区缺失主机继续/取消/移除/保留确认；会话恢复后调用 `ValidatePaneStates` 清理无效窗格。
+- **标签与工作区**：多标签、新标签选择器、命令面板、标签重命名/颜色/图标/锁定/关闭其他/关闭右侧/拖拽重排/跨窗口移动、最大化窗格、左右/上下分屏、**窗格内多标签与窗格工具条**（新建/分屏/最大化/重命名/关闭，嵌套 `Tabs/ActiveTabIndex` 会话恢复）、广播输入与目标选择、垂直标签栏（同连接目标分组仅显示不合并、分组键包含协议/主机 ID/用户@地址:端口/主机分组/环境变量签名、自动收起 36px 悬停展开、有效宽度不挤压终端）、最大标签数、悬停切换、双击行为、会话恢复（本地+SSH 与草稿、窗格多标签）、退出确认、bell 标签提醒/系统通知、后台状态圆点、**复制标签/窗格共享 SSH 连接**（引用计数/跳过登录命令/最后引用释放）、**工作区草稿标题/折叠**；**窗口/终端/SFTP 三作用域工具栏停靠**（8 区域拖拽/右键移动隐藏恢复重置/图标字号/共享持久化/恢复默认；终端工具栏左右位置偏好实际决定垂直标签栏停靠左/右侧；拖拽失败 Toast/面板状态提示）；通用侧边面板（主机/文件/AI/监控/**笔记**/传输中心/会话日志）真实内容、左右停靠/调宽/独立窗口/**标题拖拽 detach 与回收拖拽**/Store 变化重载、**笔记脏关闭确认**；工作区缺失主机继续/取消/移除/保留确认；会话恢复后调用 `ValidatePaneStates` 清理无效窗格。
 - **Shell 生产力**：
   - 命令块侧栏（OSC 133）与终端行内命令块（交替底色、行内折叠保留命令行+行数徽标、右键复制/折叠）；无 OSC 133 时 fallback 命令块既进入侧栏也登记引擎行内范围（`Begin/EndFallbackCommandBlock`），备用屏不生成；回滚裁剪/`SetScrollbackLimit`/ED3 平移或清理命令块范围，`ClearCommandBlocks` 同步清引擎范围；回滚后长输出块不再漂移。
   - 高亮规则（10 条内置 + 自定义正则/颜色/优先级、JSON/旧管道文本导入导出、预设颜色下拉+hex 输入+预览色块、内置规则开关写入 `highlight_disabled_builtins`、规则列表拖拽排序并重排优先级、`HighlightText`/`HighlightLine` 触发器运行时高亮）。
@@ -27,10 +27,10 @@
   - 输出日志手动/自动轮转；会话日志 SQLite（输入开关、筛选、搜索、JSON/CSV 导出、保留天数、退出原因细分、`SessionLogRedactor` 脱敏）；密码提示候选/审批/自动填充、用户名过滤、全局配置的自动填充规则；**后台密码提示通知**（窗口未激活时通过系统通知提醒，不泄露提示文本）；输入兼容性审查；纯本地终端模式。
 
 ### 未实现 / 边界
-- 终端流传输 ZMODEM/TRZSZ/XMODEM/YMODEM 未实现；终端字符集仍依赖主机 `Encoding`，无实时切换 UI；完整无障碍（Automation 全角色/高对比/缩放/键盘导航）留 S8；Kitty 扩展/fuzz 语料仍有限。
-- 折叠命令行仍参与选区/搜索坐标计算（未做隐藏行映射）；fallback 命令块依赖后续命令提交/下一块开始才完成，后台快捷命令在无 Shell 集成时只能等完成事件或 10 分钟超时提示；Windows PowerShell/WSL 真机尚未验证（`docs/windows-validation.md` 仅为手工清单）。
-- 工具栏停靠仅终端工作区（窗口与 SFTP 工具栏未纳入停靠模型）；拖拽失败仍主要依赖 controller `LastError`；侧边面板独立窗口回收仍为按钮，无关闭确认/拖出拖拽手势；笔记面板仍为 S5 占位；窗格内多标签/窗格工具条与草稿临时工作区折叠未实现。
-- 系统原生通知点击聚焦未实现（仅应用内 Toast 点击聚焦）；`show_terminal_rtt` 实际显示输入→输出响应延迟而非网络 RTT（UI/文档已明确）；连接复用入口属 S6。
+- 终端流传输 ZMODEM/TRZSZ/XMODEM/YMODEM 未实现；输出字符集支持主机编码与右键实时切换但 Kitty 扩展/更大 fuzz 语料仍有限；完整无障碍（Automation 全角色/高对比/缩放/键盘导航逐控件）留 S8。
+- 折叠隐藏行已从搜索/选区绘制/复制文本排除；fallback 命令块依赖后续命令提交/下一块开始才完成，后台快捷命令在无 Shell 集成时只能等完成事件或 10 分钟超时提示；Windows PowerShell/WSL/ConPTY 真机尚未验证（`docs/windows-validation.md` 仅为手工清单）。
+- 笔记面板当前为基础记录型 CRUD/标签/置顶/搜索/关闭确认，完整 NOTE-01/02 产品（文件夹树/版本合并/冲突副本/Markdown 编辑器/文件同步/MCP 工具）未实现；外部 DnD 拖出独立窗口与跨平台无障碍真机验证仍为边界。
+- 系统通知点击聚焦回调已接入 macOS `terminal-notifier`/Linux `notify-send --wait`/Windows 气泡，缺工具时回退普通通知，真实平台通知中心点击仍需真机验证；`show_terminal_rtt` 现在优先显示真实 SSH exec RTT，失败时回退输入→输出响应延迟；连接复用覆盖复制标签/窗格共享连接，完整连接管理器/单通道回退/tmux·zellij 识别仍属 CONN-02。
 
 ## 3. 安全与凭据
 
@@ -58,27 +58,27 @@
 
 ### 已实现
 - **工作区与模型**：多标签编辑窗口、重复聚焦、脏关闭确认、多选打开；本地/远程加载保存；可配置文件预览上限（0–10240 MB，0 不限）；二进制/超大只读；15 编码检测/手动重解码/严格往返校验/BOM/换行保留；缩进风格检测（Tab/1–8 空格）；本地保存保留 Unix 权限；符号链接保存写入目标并保留链接/目标权限；保存前哈希冲突检测与强制覆盖；远程保存失败草稿保留、`CanRetrySave`/`SaveRecoveryHint`/「重试保存」及错误分类（权限/空间/连接）；**替换预览面板**（匹配数 + 预览文本 + 关闭）；**实时防抖磁盘 diff**（文本编辑后 600ms 防抖检测磁盘变更并显示 +/− 行差异状态）与**三方基线自动合并**（非重叠修改自动合并，重叠修改插入标准冲突标记并保留左/右/双解决按钮）。
-- **编辑与语法**：查找替换（大小写/整词/正则/捕获/全部/预览）；行操作/注释切换/跳转/自动换行/缩进/括号配对/智能 Enter；行列与括号匹配；行号与当前行高亮；代码折叠（花括号/region/块注释/YAML/TOML，gutter 点击）；JSON/XML（保留注释/命名空间/实体/CDATA/`xml:space`/非 UTF-8 声明）+ 花括号语言 + TOML/YAML + **CSS 词法格式化**（保护字符串与块注释、校验注释/字符串/花括号闭合、声明冒号与分号）+ SQL 格式化；Ctrl/Cmd+Shift+F；**增量语法缓存**（按首个变更行重算并保留跨行块注释/标签状态）、**Markdown 语法 profile/行内 Markdown 高亮**（`.md` 映射 markdown）、编辑器高亮自动化测试。
+- **编辑与语法**：查找替换（大小写/整词/正则/捕获/全部/预览）；行操作/注释切换/跳转/自动换行/缩进/括号配对/智能 Enter；行列与括号匹配；行号与当前行高亮；代码折叠（花括号/region/块注释 + 全语言缩进折叠 `:`/`[`/`(`/`{`，gutter 点击）；JSON/XML（保留注释/命名空间/实体/CDATA/`xml:space`/非 UTF-8 声明）+ 花括号语言 + TOML/YAML + **CSS 词法格式化**（保护字符串与块注释、校验注释/字符串/花括号闭合、声明冒号与分号）+ SQL 轻量格式化；Ctrl/Cmd+Shift+F；**增量语法缓存**（按首个变更行重算并保留跨行块注释/标签状态）、**Markdown 语法 profile/行内 Markdown 高亮**（`.md` 映射 markdown）、编辑器高亮自动化测试。
 - **预览与外部编辑**：与磁盘 Myers 行级 diff（手动比较与跳转）；外部编辑器（system/VSCode/Zed/自定义，临时副本/监视/哈希校验写回）；Markdown 分栏预览（标题/段落/列表/任务/引用/代码块/分隔线/行内样式/链接/脚注/表格与对齐/独立与行内图片/受限安全 HTML/围栏代码高亮/选择复制/查找替换写回）；**逐块滚动锚点映射**（基于源行号与预览块位置的分段线性映射，近似源行高）与 **HTML 块布局 section**（h1–h6/p/div/li/blockquote/pre/hr 的标题、段落、引用、代码、列表样式；不支持的复杂 HTML 回退行内安全文本）；只读图片预览（PNG/JPEG/GIF/BMP，16MP/32MiB）支持按钮缩放、Ctrl/Cmd+滚轮缩放与**拖拽平移**。
 
 ### 未实现 / 边界
-- SQL/CSS 仍为轻量格式化器而非完整语法解析器；缩进折叠仍仅 YAML/TOML；Markdown 滚动锚点的源侧行高为估算值而非逐像素测量；HTML 块仅支持常见块级标签子集，同一行嵌套多标签/表格/有序列表编号未完整布局；Markdown 预览替换仍在关闭时写回编辑器而非直接写盘；15 编码更深自动检测有限；缩进风格无法手动强制覆盖。
+- SQL/CSS 仍为轻量格式化器而非完整语法解析器；缩进折叠已覆盖全部语言（非完整语言 AST 折叠）；Markdown 滚动锚点的源侧行高为估算值而非逐像素测量；HTML 块仅支持常见块级标签子集，同一行嵌套多标签/表格/有序列表编号未完整布局；Markdown 预览替换仍在关闭时写回编辑器而非直接写盘；15 编码更深自动检测有限；缩进风格无法手动强制覆盖。
 
 ## 6. AI 助手与 MCP
 
 ### 已实现
-- **服务商**：OpenAI 兼容/Anthropic HTTP 客户端、多模态附件、11 个预设、API Key 入保险库；推理档位（默认/关闭/最低/低/中/高/超高/最高）映射 OpenAI `reasoning_effort`、Anthropic thinking 预算、Claude Code/CodeBuddy `--effort`、**Codex `-c model_reasoning_effort`（none/minimal 等全部档位可达）**；模型刷新（HTTP 与 7 个 CLI 动态探测）**保留当前手动模型并加入模型下拉**（不再被首个模型覆盖）；7 个 CLIs（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）自动发现/隔离目录/认证检查/登录终端/短期回环 MCP 工具桥；Unix 下新增真实子进程脚本化模型探测测试（通过/失败回退），失败回退推荐列表。
-- **助手**：Ask/Agent、审批门/风险分级/按会话撤销审批、上下文脱敏/预算/取消/超时；会话历史持久化/重命名/复制/删除/搜索/单条分支；思考折叠展示/持久化；整条消息复制；Office Open XML 附件提取；`@` 多终端提及 + **`@note:<标题>` 笔记提及目标**（笔记列表进入提及目标与提示，上下文构造跳过笔记目标避免重复）；本机自定义指令；联网搜索/网页读取审批；AI 审计；附件上传到 SSH 主机确认/临时 ID/默认不覆盖/清理；**AI 面板 UI** 包含运行状态、Inbox 计数、撤销会话审批按钮、Inbox 列表（点击取回输入）与插话按钮；`RunStateChanged` 可观察状态。
+- **服务商**：OpenAI 兼容/Anthropic HTTP 客户端、多模态附件、11 个预设、API Key 入保险库；推理档位（默认/关闭/最低/低/中/高/超高/最高）映射 OpenAI `reasoning_effort`、Anthropic thinking 预算、Claude Code/CodeBuddy `--effort`、**Codex `-c model_reasoning_effort`（none/minimal 等全部档位可达）**；模型刷新（HTTP 与 7 个 CLI 动态探测）**保留当前手动模型并加入模型下拉**；7 个 CLIs（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）自动发现/隔离目录/认证检查/登录终端/短期回环 MCP 工具桥；Unix 下 7 适配器全部有脚本化真实子进程模型探测测试（按真实参数/stdin 分支），失败回退推荐列表。
+- **助手**：Ask/Agent、审批门/风险分级/按会话撤销审批、上下文脱敏/预算/取消/超时；会话历史持久化/重命名/复制/删除/搜索/单条分支；思考折叠展示/持久化；整条消息复制；Office Open XML 附件提取；`@` 多终端提及 + **`@note:<标题>` 笔记提及目标**；本机自定义指令；联网搜索/网页读取审批；AI 审计；附件上传到 SSH 主机确认/临时 ID/默认不覆盖/清理；**AI 面板 UI** 包含运行状态、Inbox 计数、撤销会话审批按钮、Inbox 列表（点击取回输入）与插话按钮；`RunStateChanged` 可观察状态；**AI lifecycle hooks**（设备设置 `ai_lifecycle_hooks`，事件校验/16 上限/5s 超时/stdin 事件 JSON/脱敏 detail/`ATTOY_AI_HOOK_*` 环境变量，Ask/Agent/工具事件派发，仅本机不同步）与 Headless 真实鼠标点击发送回归。
 - **MCP**：应用内 HTTP MCP（默认关闭/回环/bearer/命名令牌/observe·ask·all/审计/15 客户端预设）、stdio `attoy mcp-serve`、`attoy mcp-bridge`；20 个内置工具（外部 MCP 暴露 18 个，过滤 web 工具）。
 
 ### 未实现 / 边界
-- **AI lifecycle hooks 未实现**；真实第三方 CLI 可执行文件（claude/codex/opencode 等）未在本机/CI 互调验证（仅有解析/Planner/fake runner 与 Unix 脚本化进程测试）；Inbox/审批等 UI 交互未做 Headless 点击级回归；网络服务商真实 API 未在自动化中调用。
+- 真实第三方 CLI 可执行文件（claude/codex/pi/qoder/codebuddy/antigravity 未安装，本机仅 opencode）未在本机/CI 互调验证（有 7 适配器脚本化真实子进程/协议解析测试）；网络服务商真实 API 未在自动化中调用；hooks 在本机 shell 执行，用户需自行审计命令内容（5s 超时、仅本机不同步）。
 - 笔记/桌面/本地代理/容器/传输状态等 MCP 工具未注册；MCP stdio 的 `--host`/按工具限制/`--transfer-root` 等长尾参数未补齐；Office 附件仅文本提取；第三方 CLI 认证变化由 CLI 自身决定。
 
 ## 7. 备份与同步
 
 - 已实现：`.attoybak` AES-256-GCM + Argon2id 导出/导入/预览/`.before-restore`；14 类记录级同步（设置共享、主机、快捷命令、高亮、触发器、跳板路由、转发、代理配置、工作区、密钥链元数据、身份/自动填充、AI 服务商、笔记同步映射、文件书签）；六后端（WebDAV/S3/GitHub Gist/Gitee/Gitea/Forgejo/GitLab）；加密同步包/条件写/HTTPS 不降级/跨进程锁/失败分类/启动与防抖同步；设置页备份同步 UI；Motty `config.db` 只读导入 host/snippet/highlight/known_hosts/schemes；**共享/设备设置同步策略测试**覆盖新增 `terminal_sixel_advertise`/`terminal_force_cursor_style`（同步）与 `window_title_follow_session`（不同步）。
-- 边界：CNB 后端未实现；`known_hosts` 记录级同步未加入；Motty `.mottybak`/其余记录类型未导入；笔记产品 UI 未实现；同步为记录级 HLC 合并无字段级自动合并。
+- 边界：CNB 后端未实现；`known_hosts` 记录级同步未加入；Motty `.mottybak`/其余记录类型未导入；笔记基础 CRUD/侧边栏/导航页已可用并映射 `Notes` 同步范围，但完整 NOTE-01/02 产品未实现；同步为记录级 HLC 合并无字段级自动合并。
 
 ## 8. 监控与远程进程
 
@@ -92,7 +92,7 @@
 
 ## 10. 页面、设置与运行环境
 
-- **导航页**：12 个真实页面（主机、终端、工作区、监控台、会话日志、密钥链、跳板路由、代理配置、端口转发、已知主机、快捷命令、设置）；笔记为隐藏占位。
-- **设置中心**：**13 个分类**（新增“管理面板”：集中跳转编辑器/文件、自定义 Shell、高亮/触发器规则、快捷键、备份同步，并列出所有已覆盖默认值的设置项并支持逐项恢复）；注册设置 **130 项（33 共享 / 97 设备级）**；新增/修复设置：`terminal_sixel_advertise`、`terminal_force_cursor_style`、`terminal_background_blur`、`terminal_word_delimiters`、`startup_hosts`、`close_on_end`、`show_terminal_rtt`、`window_title_follow_session` 均有设置页 UI 与运行路径；删除无语义死设置 `theme_animations`、`theme_background_blur`；设置搜索使用嵌入式完整 CJK 拼音音节表（20,924 条，首字母/全拼）、定位后滚动到对应分类卡片并聚焦首个可交互控件、支持恢复单项默认值；管理面板与内嵌 `changelog.md` 真实更新日志入口；诊断预览/清理入口；设置变更通过 `SettingChanged` 发布 `AppSettingChangedEvent`。
-- **主题与语言**：跟随系统/浅色/深色；终端深浅配色；200+ 主题与自定义主题编辑器（新建/复制/保存/应用/删除/重置/`.xresources` 导入、实时预览色块、最大化/还原预览、10 色界面调色板映射到 12 个 Avalonia 资源键并应用全局 `ControlCornerRadius`/`OverlayCornerRadius`）；终端背景图透明度/模糊；中文/繁体/English 资源 **835 个 key**（44 个 AXAML；新增管理面板/诊断/预览/设置等界面文案全部加入三语 JSON，三语 key 一致性测试通过；en/zh-TW 机器翻译仍待人工校对）；C# 动态状态/错误消息仍有约 2,800 个唯一中文字面量 fallback（`docs/i18n-inventory.md`）。
+- **导航页**：13 个真实页面（主机、终端、工作区、监控台、会话日志、密钥链、跳板路由、代理配置、端口转发、已知主机、快捷命令、笔记、设置）；无隐藏占位页。
+- **设置中心**：**13 个分类**（新增“管理面板”：集中跳转编辑器/文件、自定义 Shell、高亮/触发器规则、快捷键、备份同步，并列出所有已覆盖默认值的设置项并支持逐项恢复）；注册设置 **131 项（33 共享 / 98 设备级）**；新增/修复设置：`terminal_sixel_advertise`、`terminal_force_cursor_style`、`terminal_background_blur`、`terminal_word_delimiters`、`startup_hosts`、`close_on_end`、`show_terminal_rtt`、`window_title_follow_session`、`ai_lifecycle_hooks`（设备级）均有设置页 UI 与运行路径；删除无语义死设置 `theme_animations`、`theme_background_blur`；设置搜索使用嵌入式 CJK 拼音表（20,924 + Ext-A 5,787 = 26,711 条与多音词短语，首字母/全拼）、定位后滚动到对应分类卡片并聚焦首个可交互控件、支持恢复单项默认值；管理面板与内嵌 `changelog.md` 真实更新日志入口；诊断预览/清理入口；设置变更通过 `SettingChanged` 发布 `AppSettingChangedEvent`。
+- **主题与语言**：跟随系统/浅色/深色；终端深浅配色；200+ 主题与自定义主题编辑器（新建/复制/保存/应用/删除/重置/`.xresources` 导入、实时预览色块、最大化/还原预览、10 色界面调色板映射到 12 个 Avalonia 资源键并应用全局 `ControlCornerRadius`/`OverlayCornerRadius`）；终端背景图透明度/模糊；**统一颜色选择器与文件/目录/保存选择器**；中文/繁体/English 资源 **932 个 key**（45 个 AXAML；新增笔记/取色器/草稿/工具栏/面板/监控任务/编码/SSH 状态等文案全部加入三语 JSON，三语 key 一致性测试通过；en/zh-TW 机器翻译仍待人工校对）；C# 动态状态/错误消息仍有约 2,304 个（App 范围）唯一中文字面量 fallback（`docs/i18n-inventory.md`）。
 - **数据目录**：`ATTOY_DATA_DIR` → 可写便携目录 `attoy-data/` → 平台默认目录。

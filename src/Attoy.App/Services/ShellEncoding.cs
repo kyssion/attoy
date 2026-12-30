@@ -17,23 +17,41 @@ public sealed class ShellEncoding
 
     private ShellEncoding(Encoding encoding) => _encoding = encoding;
 
-    public string Name => _encoding.WebName;
+    public static IReadOnlyList<string> SupportedNames { get; } =
+    [
+        "utf-8", "utf-16", "gbk", "gb18030", "big5", "shift_jis", "euc-jp", "euc-kr",
+        "windows-1252", "iso-8859-1", "koi8-r", "ibm866",
+    ];
+
+    public string Name => _encoding.CodePage switch
+    {
+        936 => "gbk",
+        _ => _encoding.WebName,
+    };
     public bool IsUtf8 => _encoding.CodePage == Encoding.UTF8.CodePage;
 
-    public static ShellEncoding ForName(string? name)
+    public static bool TryForName(string? name, out ShellEncoding encoding)
     {
-        if (string.IsNullOrWhiteSpace(name)) return new ShellEncoding(Encoding.UTF8);
+        encoding = new ShellEncoding(Encoding.UTF8);
+        if (string.IsNullOrWhiteSpace(name)) return true;
         try
         {
-            var normalized = name.Trim();
-            if (normalized.Equals("utf8", StringComparison.OrdinalIgnoreCase)) normalized = "utf-8";
-            var encoding = Encoding.GetEncoding(normalized, EncoderFallback.ReplacementFallback, DecoderFallback.ReplacementFallback);
-            return new ShellEncoding(encoding);
+            var normalized = name.Trim().ToLowerInvariant();
+            if (normalized is "utf8" or "utf-8") normalized = "utf-8";
+            var candidate = Encoding.GetEncoding(normalized, EncoderFallback.ReplacementFallback, DecoderFallback.ReplacementFallback);
+            encoding = new ShellEncoding(candidate);
+            return true;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
         {
-            return new ShellEncoding(Encoding.UTF8);
+            return false;
         }
+    }
+
+    public static ShellEncoding ForName(string? name)
+    {
+        TryForName(name, out var encoding);
+        return encoding;
     }
 
     /// <summary>Converts bytes received from the shell into UTF-8 bytes for the terminal emulator.</summary>

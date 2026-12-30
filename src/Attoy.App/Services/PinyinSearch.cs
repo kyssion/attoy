@@ -55,12 +55,46 @@ public static class PinyinSearch
         return false;
     }
 
+    private static readonly IReadOnlyDictionary<string, string> Phrases = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["重庆"] = "chong|qing", ["银行"] = "yin|hang", ["行业"] = "hang|ye", ["行长"] = "hang|zhang",
+        ["音乐"] = "yin|yue", ["乐器"] = "yue|qi", ["快乐"] = "kuai|le", ["成长"] = "cheng|zhang",
+        ["长城"] = "chang|cheng", ["长度"] = "chang|du", ["重量"] = "zhong|liang", ["重新"] = "chong|xin",
+        ["重复"] = "chong|fu", ["重要"] = "zhong|yao", ["行为"] = "xing|wei", ["行走"] = "xing|zou",
+        ["觉得"] = "jue|de", ["了解"] = "liao|jie", ["为了"] = "wei|le", ["还是"] = "hai|shi",
+        ["归还"] = "gui|huan", ["参与"] = "can|yu", ["角度"] = "jiao|du", ["角色"] = "jue|se",
+        ["便宜"] = "pian|yi", ["方便"] = "fang|bian", ["背包"] = "bei|bao", ["曾经"] = "ceng|jing",
+    };
+
+    private static int LongestPhraseAt(string text, int index, out string phrase)
+    {
+        foreach (var candidate in Phrases.Keys.OrderByDescending(key => key.Length))
+        {
+            if (index + candidate.Length <= text.Length && string.CompareOrdinal(text, index, candidate, 0, candidate.Length) == 0)
+            {
+                phrase = candidate;
+                return candidate.Length;
+            }
+        }
+        phrase = string.Empty;
+        return 0;
+    }
+
     public static string Initials(string? text)
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
         var builder = new StringBuilder();
-        foreach (var ch in text)
+        var value = text;
+        for (var i = 0; i < value.Length;)
         {
+            var phraseLength = LongestPhraseAt(value, i, out var phrase);
+            if (phraseLength > 0)
+            {
+                foreach (var part in Phrases[phrase].Split('|')) builder.Append(part[0]);
+                i += phraseLength;
+                continue;
+            }
+            var ch = value[i++];
             if (TrySyllable(ch, out var syllable)) builder.Append(syllable[0]);
             else if (char.IsAsciiLetterOrDigit(ch)) builder.Append(char.ToLowerInvariant(ch));
         }
@@ -71,8 +105,17 @@ public static class PinyinSearch
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
         var builder = new StringBuilder();
-        foreach (var ch in text)
+        var value = text;
+        for (var i = 0; i < value.Length;)
         {
+            var phraseLength = LongestPhraseAt(value, i, out var phrase);
+            if (phraseLength > 0)
+            {
+                builder.Append(Phrases[phrase].Replace("|", string.Empty));
+                i += phraseLength;
+                continue;
+            }
+            var ch = value[i++];
             if (TrySyllable(ch, out var syllable)) builder.Append(syllable);
             else if (char.IsAsciiLetterOrDigit(ch)) builder.Append(char.ToLowerInvariant(ch));
         }

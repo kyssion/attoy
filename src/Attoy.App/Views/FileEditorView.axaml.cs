@@ -99,8 +99,7 @@ public partial class FileEditorView : UserControl
             block.Text = (first + i).ToString();
             Canvas.SetTop(block, EditorViewportMath.LineTop(origin.Value.Y, first + i, EditorLineHeight));
         }
-        var foldRanges = EditorTextOperations.FindExtendedFoldRanges(text);
-        if (vm.IsYaml || vm.IsToml) foldRanges = foldRanges.Concat(EditorTextOperations.FindIndentFoldRanges(text, 2)).Distinct().ToList();
+        var foldRanges = EditorTextOperations.FindAllFoldRanges(text, vm.LanguageId);
         _cachedFoldRanges = foldRanges.ToList();
         var foldStarts = foldRanges.Select(range => range.StartLine).ToHashSet();
         while (_foldMarkers.Count < visibleCount)

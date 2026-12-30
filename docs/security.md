@@ -1,6 +1,6 @@
 # Attoy 安全与隐私边界（SEC-03）
 
-> 更新日期：2026-12-30（批次 14）。描述当前实现的威胁模型、信任边界与已落实控制；批次 13 审计发现的问题已在批次 14 修复或继续如实标注边界。
+> 更新日期：2026-12-30（批次 15）。描述当前实现的威胁模型、信任边界与已落实控制；批次 13 审计发现的问题已在批次 14/15 修复或继续如实标注边界。
 
 ## 1. 信任边界
 
@@ -29,8 +29,10 @@
 - 高风险 Web 读取/搜索每请求首次审批；AI 工具审计写入本地 `ai-audit.jsonl`（30 天、2000 条、脱敏导出）。
 - MCP HTTP 默认关闭、默认仅回环；Bearer token、命名令牌（SHA-256 哈希保存）、`observe/ask/all` 访问级别；非回环需显式允许；外部 MCP 不暴露 `web_*`。
 - 上传到 SSH 主机使用临时文件 ID，模型仅见文件名/大小；需用户确认，不默认覆盖，取消即停止。
+- 系统通知点击聚焦回调（macOS `terminal-notifier`/Linux `notify-send --wait`/Windows 气泡）仅重新聚焦对应 Attoy 终端标签，不携带凭据或终端内容；缺少平台通知工具时回退普通通知。
+- 复制标签/窗格复用底层 `ISshSession` 时只共享已认证连接并跳过启动/登录命令，引用计数确保最后一个会话关闭才释放；不绕过主机密钥/认证流程。
 - 本机 CLI 在每运行隔离目录中执行，敏感认证凭据不进入提示词；第三方插件/外部 MCP 探测采用 fail-closed；Unix 上以脚本化真实子进程测试验证模型探测成功/失败回退，真实第三方 CLI 互调仍为外部验证边界。
-- AI lifecycle hooks 尚未实现，不存在通过 hooks 绕过审批的路径。
+- AI lifecycle hooks（批次 15）：仅本机设备设置 `ai_lifecycle_hooks`（不参与同步），用户显式配置本地 shell 命令并在 `run_started/completed/failed/cancelled` 与工具审批事件上执行；命令长度 ≤2000、禁止控制字符、最多 16 条、5 秒超时并杀进程树；stdin 仅传事件 JSON，`detail` 经 `AiContextSanitizer` 脱敏，同时提供 `ATTOY_AI_HOOK_EVENT/TOOL` 环境变量；hooks 不进入模型上下文、不自动执行远程操作，用户需自行审计本机命令。
 
 ## 5. 同步、备份、日志与诊断
 
@@ -51,7 +53,8 @@
 | --- | --- |
 | AI Ask/Agent 工具风险分级、编辑参数/仅本次/会话允许/全部允许、Critical 确认文字、取消/超时、会话审批撤销 | `tests/Attoy.Tests/Ai/AiAgentAndApprovalTests.cs`、`AiS25ClosureTests.cs`、`AiTests.cs` |
 | AI 上下文脱敏/预算、附件上传确认、笔记 `@` 提及脱敏 | `tests/Attoy.Tests/Ai/AiAttachmentAndMentionTests.cs`、`S4AuditClosureTests.cs`、`S4Batch14ClosureTests.cs` |
-| 本机 CLI 隔离/探测/认证/模型保留边界 | `tests/Attoy.Tests/Ai/AiCliAdapterTests.cs`、`S4AuditClosureTests.cs`、`S4Batch14ClosureTests.cs`（Unix 脚本化进程） |
+| 本机 CLI 隔离/探测/认证/模型保留边界 | `tests/Attoy.Tests/Ai/AiCliAdapterTests.cs`、`S4AuditClosureTests.cs`、`S4Batch14ClosureTests.cs`、`S4Batch15ClosureTests.cs`（7 适配器 Unix 脚本化进程） |
+| AI lifecycle hooks 校验/脱敏/超时/仅本机 | `tests/Attoy.Tests/App/S4Batch15ClosureTests.cs`（Parse/Save/真实子进程/助手事件） |
 | MCP 访问级别 observe/ask/all、命名令牌、非回环拒绝、审计脱敏导出 | `tests/Attoy.Tests/Mcp/*`（含 HTTP 会话、stdio、令牌与访问级别测试） |
 | 隐私掩码列表与设置即时刷新、密码提示后台通知不泄露文本、日志清理/保留/诊断预览 | `tests/Attoy.Tests/App/S4Batch14ClosureTests.cs`、`S4CompletionTests.cs` |
 | 远程工具固定命令/参数校验/注入尝试/超时/取消 | `tests/Attoy.Tests/Remote/*`、`tests/Attoy.Tests/Ssh/*`、`tests/Attoy.Tests/App/S4CompletionTests.cs` |

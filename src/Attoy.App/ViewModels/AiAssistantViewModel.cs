@@ -58,6 +58,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     private readonly Func<IReadOnlyList<AiMentionTarget>>? _mentionTargets;
     private readonly Func<string, string?>? _mentionContext;
     private readonly AiNoteContextProviderNoteStore? _noteStore;
+    private readonly AiHookDispatcher _hooks;
     private readonly List<string> _inbox = [];
     private readonly TimeSpan _requestTimeout;
     private readonly List<AiChatMessage> _history = [];
@@ -80,7 +81,8 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         AiConversationStore? conversations = null,
         AiCliAgentRunner? cliAgentRunner = null,
         Func<IReadOnlyList<AiMentionTarget>>? mentionTargets = null,
-        Func<string, string?>? mentionContext = null, Attoy.Core.Records.IRecordStore? recordStore = null)
+        Func<string, string?>? mentionContext = null, Attoy.Core.Records.IRecordStore? recordStore = null,
+        AiHookDispatcher? hooks = null)
     {
         _providers = providers;
         _vault = vault;
@@ -93,6 +95,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         _mentionTargets = mentionTargets;
         _mentionContext = mentionContext;
         _noteStore = recordStore is null ? null : new AiNoteContextProviderNoteStore(recordStore);
+        _hooks = hooks ?? new AiHookDispatcher(settings);
         _requestTimeout = requestTimeout is { } timeout && timeout > TimeSpan.Zero ? timeout : TimeSpan.FromMinutes(30);
         if (_settings is not null)
         {
@@ -408,6 +411,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var attachmentsLabel = FormatAttachmentsLabel(attachments);
         IsBusy = true;
         SetRunState("运行中");
+        _ = _hooks.RunAsync("run_started", detail: input);
         StatusMessage = "正在请求 AI…";
         InputText = string.Empty;
         Messages.Add(new AiChatMessageView("user", input, true, attachmentsLabel));
@@ -427,16 +431,19 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             StatusMessage = response.PromptTokens is not null || response.CompletionTokens is not null
                 ? $"完成 · tokens {response.PromptTokens ?? 0} / {response.CompletionTokens ?? 0}"
                 : "完成";
+            _ = _hooks.RunAsync("run_completed", success: true, detail: input);
         }
         catch (OperationCanceledException)
         {
             StatusMessage = timeoutCts.IsCancellationRequested ? "请求超时。" : "请求已取消。";
+            _ = _hooks.RunAsync(timeoutCts.IsCancellationRequested ? "run_failed" : "run_cancelled", success: false, detail: StatusMessage);
         }
         catch (Exception ex) when (ex is AiProviderException or HttpRequestException or TaskCanceledException or IOException)
         {
             var message = ex is TaskCanceledException ? "请求超时" : ex.Message;
             Messages.Add(new AiChatMessageView("error", message, false));
             StatusMessage = "请求失败：" + message;
+            _ = _hooks.RunAsync("run_failed", success: false, detail: message);
         }
         finally
         {
@@ -466,6 +473,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var attachmentsLabel = FormatAttachmentsLabel(attachments);
         IsBusy = true;
         SetRunState("运行中");
+        _ = _hooks.RunAsync("run_started", detail: input);
         StatusMessage = "Agent 正在处理…";
         InputText = string.Empty;
         Messages.Add(new AiChatMessageView("user", input, true, attachmentsLabel));
@@ -492,16 +500,19 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(outcome.FinalText))
                 Messages.Add(new AiChatMessageView("assistant", outcome.FinalText, false, Reasoning: outcome.Reasoning));
             StatusMessage = $"Agent 完成 · 工具调用 {outcome.ToolCalls.Count} 次" + (outcome.Stopped ? " · 已达到步数上限" : string.Empty);
+            _ = _hooks.RunAsync("run_completed", success: true, detail: input);
         }
         catch (OperationCanceledException)
         {
             StatusMessage = timeoutCts.IsCancellationRequested ? "请求超时。" : "请求已取消。";
+            _ = _hooks.RunAsync(timeoutCts.IsCancellationRequested ? "run_failed" : "run_cancelled", success: false, detail: StatusMessage);
         }
         catch (Exception ex) when (ex is AiProviderException or HttpRequestException or TaskCanceledException or IOException)
         {
             var message = ex is TaskCanceledException ? "请求超时" : ex.Message;
             Messages.Add(new AiChatMessageView("error", message, false));
             StatusMessage = "请求失败：" + message;
+            _ = _hooks.RunAsync("run_failed", success: false, detail: message);
         }
         finally
         {
@@ -516,6 +527,18 @@ public sealed partial class AiAssistantViewModel : ObservableObject
 
     private void HandleAgentEvent(AiAgentEvent ev)
     {
+        var hookEvent = ev.Kind switch
+        {
+            AiAgentEventKind.ToolRequested => "tool_requested",
+            AiAgentEventKind.ToolApproved => "tool_approved",
+            AiAgentEventKind.ToolDenied => "tool_denied",
+            AiAgentEventKind.ToolCompleted => "tool_completed",
+            AiAgentEventKind.ToolFailed => "tool_failed",
+            _ => null,
+        };
+        if (hookEvent is not null)
+            _ = _hooks.RunAsync(hookEvent, ev.ToolName,
+                ev.Kind is AiAgentEventKind.ToolApproved or AiAgentEventKind.ToolCompleted, ev.Text);
         if (ev.Kind is AiAgentEventKind.ToolDenied or AiAgentEventKind.ToolFailed or AiAgentEventKind.ToolCompleted)
         {
             Messages.Add(new AiChatMessageView("tool", ev.Text, false));

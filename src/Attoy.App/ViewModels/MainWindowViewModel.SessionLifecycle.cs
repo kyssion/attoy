@@ -18,7 +18,7 @@ public sealed partial class MainWindowViewModel
         if (_lastNotifiedSession is { } session)
         {
             var tab = _terminalWorkspace.Tabs.FirstOrDefault(candidate =>
-                candidate.Panes.Any(pane => ReferenceEquals(pane.Session, session)));
+                candidate.Panes.Any(pane => pane.Sessions.Contains(session)));
             if (tab is not null)
             {
                 Select("terminal");
@@ -37,7 +37,7 @@ public sealed partial class MainWindowViewModel
         if (!shouldClose) return;
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (_terminalWorkspace.Tabs.Any(tab => tab.Panes.Any(pane => ReferenceEquals(pane.Session, session))))
+            if (_terminalWorkspace.Tabs.Any(tab => tab.Panes.Any(pane => pane.Sessions.Contains(session))))
                 _terminalWorkspace.CloseTabBySession(session);
         });
     }
@@ -94,8 +94,8 @@ public sealed partial class MainWindowViewModel
     {
         "hosts" => _sideHostsPage,
         "session-logs" => _sideSessionLogsPage ??= new SessionLogsPageViewModel(_services.SessionLogs),
-        "monitor" => _sideMonitorPage ??= new MonitorPageViewModel(() => _terminalWorkspace.AllSessions),
-        "notes" => _sideNotesPage ??= new PlaceholderPageViewModel("笔记", "笔记完整功能将在 S5 提供；侧边面板已可承载并共享状态。"),
+        "monitor" => _sideMonitorPage ??= new MonitorPageViewModel(() => _terminalWorkspace.AllSessions, tasks: _services.BackgroundTasks),
+        "notes" => _sideNotesPage ??= _notesPage ??= new NotesPanelViewModel(_services.Notes),
         "files" => EnsureSideFilePanel(),
         "ai" => EnsureSideAiViewModel(),
         "transfer" => EnsureSideTransferViewModel(),
@@ -131,7 +131,21 @@ public sealed partial class MainWindowViewModel
     private void ToggleSidePanel(string id) => _terminalWorkspace.SidePanels.Toggle(id);
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private void CloseSidePanel() => _terminalWorkspace.SidePanels.CloseActive();
+    private async Task CloseSidePanel()
+    {
+        if (string.IsNullOrEmpty(ActiveSidePanelId)) return;
+        if (SidePanelContent is NotesPanelViewModel { IsDirty: true } notes)
+        {
+            var proceed = await _dialogs.ConfirmAsync(
+                Localization.TCurrent("notes.close_title", "关闭笔记面板"),
+                Localization.TCurrent("notes.close_message", "笔记有未保存更改，关闭将放弃这些更改。确定继续？"),
+                Localization.TCurrent("notes.close_discard", "放弃并关闭"),
+                Localization.TCurrent("notes.close_cancel", "取消"));
+            if (!proceed) return;
+            notes.DiscardChanges();
+        }
+        _terminalWorkspace.SidePanels.CloseActive();
+    }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void SwapSidePanelSide()

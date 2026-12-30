@@ -27,6 +27,9 @@ public partial class TerminalPageView : UserControl
         Terminal.LinkHandler = OnLinkHandler;
         Terminal.RemoteFileLocator = OnRemoteFileLocator;
         Terminal.DownloadLinkHandler = OnDownloadLink;
+        Terminal.EncodingOptionsProvider = () => _viewModel?.SupportedEncodings ?? [];
+        Terminal.EncodingNameProvider = () => _viewModel?.EncodingName ?? string.Empty;
+        Terminal.EncodingSetter = name => _viewModel?.SetOutputEncoding(name);
         Terminal.CompatibilityResolver = ResolveInputCompatibilityAsync;
         TerminalScrollBar.ValueChanged += OnScrollBarValueChanged;
         AddHandler(KeyDownEvent, OnTunnelKeyDown, RoutingStrategies.Tunnel);
@@ -352,16 +355,8 @@ public partial class TerminalPageView : UserControl
         if (_viewModel is not { CanExportDiagnostics: true } vm) return;
         try
         {
-            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
-            if (storage is null) return;
-            var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "导出 SSH 连接诊断",
-                SuggestedFileName = $"attoy-diagnostic-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
-                DefaultExtension = "txt",
-            });
-            if (file is null) return;
-            var path = file.TryGetLocalPath();
+            var path = await Attoy.App.Services.AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this),
+                "导出 SSH 连接诊断", $"attoy-diagnostic-{DateTime.Now:yyyyMMdd-HHmmss}.txt", "txt");
             if (!string.IsNullOrEmpty(path)) await vm.ExportDiagnosticsAsync(path);
         }
         catch (Exception) { }

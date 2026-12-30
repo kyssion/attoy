@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 
 namespace Attoy.App.Views;
@@ -18,12 +19,8 @@ public partial class KeychainPageView : UserControl
     private async void OnImportFile(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm || TopLevel.GetTopLevel(this) is not { } top) return;
-        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "选择私钥文件",
-            AllowMultiple = false,
-        });
-        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
+        var path = await AppFileDialogService.PickOpenFileAsync(top, "选择私钥文件");
+        if (!string.IsNullOrEmpty(path))
             await vm.ImportFileAsync(path);
     }
 
@@ -40,12 +37,8 @@ public partial class KeychainPageView : UserControl
     {
         if (Vm?.SelectedEntry is not { } entry || Vm.GetPrivateKey(entry) is not { } privateKey ||
             TopLevel.GetTopLevel(this) is not { } top) return;
-        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "导出私钥",
-            SuggestedFileName = entry.Name + ".key",
-        });
-        if (file?.TryGetLocalPath() is not { } path) return;
+        var path = await AppFileDialogService.PickSaveFileAsync(top, "导出私钥", entry.Name + ".key");
+        if (string.IsNullOrEmpty(path)) return;
         try
         {
             await File.WriteAllTextAsync(path, privateKey);
@@ -69,12 +62,8 @@ public partial class KeychainPageView : UserControl
     private async void OnImportCertificate(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { SelectedEntry: not null } vm || TopLevel.GetTopLevel(this) is not { } top) return;
-        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "选择 OpenSSH 用户证书（*-cert.pub）",
-            AllowMultiple = false,
-        });
-        if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+        var path = await AppFileDialogService.PickOpenFileAsync(top, "选择 OpenSSH 用户证书（*-cert.pub）");
+        if (string.IsNullOrEmpty(path)) return;
         try { vm.SetCertificateForSelected(await File.ReadAllTextAsync(path)); }
         catch (Exception ex) { vm.ErrorMessage = "读取证书失败：" + ex.Message; }
     }

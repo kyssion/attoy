@@ -1,0 +1,7 @@
+Host web-prod
+  HostName 10.0.0.10
+  User deploy
+  Port 2222
+  IdentityFile ~/.ssh/id_web
+Host *
+  ServerAliveInterval 30

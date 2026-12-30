@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Attoy.Ai/Attoy.Ai.csproj" />
+    <Project Path="src/Attoy.Notes/Attoy.Notes.csproj" />
     <Project Path="src/Attoy.Remote/Attoy.Remote.csproj" />
     <Project Path="src/Attoy.Sync/Attoy.Sync.csproj" />
     <Project Path="src/Attoy.Mcp/Attoy.Mcp.csproj" />

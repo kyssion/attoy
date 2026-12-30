@@ -11,7 +11,9 @@ public sealed record SessionPaneState(
     string? HostId = null,
     string? ShellId = null,
     string? Directory = null,
-    string? Title = null);
+    string? Title = null,
+    IReadOnlyList<SessionPaneState>? Tabs = null,
+    int ActiveTabIndex = 0);
 
 /// <summary>Serializable state of one workspace tab (panes, styling and lock flag).</summary>
 public sealed record SessionTabState(

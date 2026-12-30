@@ -239,8 +239,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public bool ToggleFoldAtLine(int lineNumber)
     {
-        var ranges = EditorTextOperations.FindExtendedFoldRanges(Text);
-        if (IsYaml || IsToml) ranges = ranges.Concat(EditorTextOperations.FindIndentFoldRanges(Text, 2)).Distinct().OrderBy(r => r.StartLine).ThenBy(r => r.EndLine).ToList();
+        var ranges = EditorTextOperations.FindAllFoldRanges(Text, LanguageId);
         var range = ranges.FirstOrDefault(r => r.StartLine == lineNumber);
         if (range is null) return false;
         var existing = _foldedRanges.FindIndex(r => r.StartLine == range.StartLine && r.EndLine == range.EndLine);
@@ -264,8 +263,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
             StatusMessage = "已展开全部折叠区域。";
             return;
         }
-        var ranges = EditorTextOperations.FindExtendedFoldRanges(Text);
-        if (IsYaml || IsToml) ranges = ranges.Concat(EditorTextOperations.FindIndentFoldRanges(Text, 2)).Distinct().OrderBy(r => r.StartLine).ThenBy(r => r.EndLine).ToList();
+        var ranges = EditorTextOperations.FindAllFoldRanges(Text, LanguageId);
         if (ranges.Count == 0)
         {
             StatusMessage = "当前文档没有可折叠的代码块。";
@@ -290,11 +288,10 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private void FoldAll()
     {
         ErrorMessage = string.Empty;
-        var ranges = EditorTextOperations.FindExtendedFoldRanges(Text);
-        if (IsYaml || IsToml) ranges = ranges.Concat(EditorTextOperations.FindIndentFoldRanges(Text, 2)).Distinct().OrderBy(r => r.StartLine).ThenBy(r => r.EndLine).ToList();
+        var ranges = EditorTextOperations.FindAllFoldRanges(Text, LanguageId);
         if (ranges.Count == 0)
         {
-            StatusMessage = "当前文档没有可折叠的代码块。";
+            StatusMessage = "当前文档没有可折叠代码块。";
             return;
         }
         var outer = ranges

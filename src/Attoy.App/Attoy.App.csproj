@@ -27,6 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Attoy.Core\Attoy.Core.csproj" />
     <ProjectReference Include="..\Attoy.Ai\Attoy.Ai.csproj" />
+    <ProjectReference Include="..\Attoy.Notes\Attoy.Notes.csproj" />
     <ProjectReference Include="..\Attoy.Remote\Attoy.Remote.csproj" />
     <ProjectReference Include="..\Attoy.Sync\Attoy.Sync.csproj" />
     <ProjectReference Include="..\Attoy.Mcp\Attoy.Mcp.csproj" />

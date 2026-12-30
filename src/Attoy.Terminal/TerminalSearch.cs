@@ -12,7 +12,8 @@ public readonly record struct TerminalMatch(int Row, int StartColumn, int EndCol
 public static class TerminalSearch
 {
     public static IReadOnlyList<TerminalMatch> FindMatches(
-        TerminalEmulator term, string query, bool caseSensitive = false, bool regex = false, bool wholeWord = false)
+        TerminalEmulator term, string query, bool caseSensitive = false, bool regex = false, bool wholeWord = false,
+        Func<int, bool>? rowHidden = null)
     {
         var result = new List<TerminalMatch>();
         if (string.IsNullOrEmpty(query)) return result;
@@ -27,7 +28,7 @@ public static class TerminalSearch
             catch (ArgumentException) { return result; }
         }
         var comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        foreach (var paragraph in BuildParagraphs(term))
+        foreach (var paragraph in BuildParagraphs(term, rowHidden))
         {
             var text = paragraph.Text;
             if (text.Length == 0 || paragraph.CharRows.Count == 0) continue;
@@ -84,14 +85,20 @@ public static class TerminalSearch
 
     private sealed record TextParagraph(string Text, List<int> CharRows, List<int> CharColumns);
 
-    private static List<TextParagraph> BuildParagraphs(TerminalEmulator term)
+    private static List<TextParagraph> BuildParagraphs(TerminalEmulator term, Func<int, bool>? rowHidden)
     {
         var paragraphs = new List<TextParagraph>();
         var text = new StringBuilder();
         var rows = new List<int>();
         var columns = new List<int>();
+        void FlushParagraph()
+        {
+            if (text.Length > 0) paragraphs.Add(new TextParagraph(text.ToString().TrimEnd(' '), rows.ToList(), columns.ToList()));
+            text.Clear(); rows.Clear(); columns.Clear();
+        }
         for (var row = 0; row < term.TotalLines; row++)
         {
+            if (rowHidden?.Invoke(row) == true) { FlushParagraph(); continue; }
             var line = term.GetLogicalLine(row);
             for (var col = 0; col < line.Count; col++)
             {
@@ -107,13 +114,10 @@ public static class TerminalSearch
             }
             if (!term.IsRowWrapped(row))
             {
-                paragraphs.Add(new TextParagraph(text.ToString().TrimEnd(' '), rows, columns));
-                text.Clear();
-                rows = [];
-                columns = [];
+                FlushParagraph();
             }
         }
-        if (text.Length > 0) paragraphs.Add(new TextParagraph(text.ToString().TrimEnd(' '), rows, columns));
+        FlushParagraph();
         return paragraphs;
     }
 
@@ -139,7 +143,7 @@ public static class TerminalSearch
             if (!string.IsNullOrEmpty(link)) return link;
         }
         if (!autoDetectLinks) return null;
-        var paragraphs = BuildParagraphs(term);
+        var paragraphs = BuildParagraphs(term, null);
         foreach (var paragraph in paragraphs)
         {
             var charIndex = -1;
@@ -198,7 +202,7 @@ public static class TerminalSearch
     public static IReadOnlyList<string> FindUrls(TerminalEmulator term)
     {
         var urls = new List<string>();
-        foreach (var paragraph in BuildParagraphs(term))
+        foreach (var paragraph in BuildParagraphs(term, null))
         {
             foreach (Match match in HttpUrlRegex().Matches(paragraph.Text)) urls.Add(TrimUrl(match.Value));
         }

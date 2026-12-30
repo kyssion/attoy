@@ -228,7 +228,9 @@ public sealed class WorkspacesFeatureTests
         Assert.IsTrue(vm.NavItems.First(i => i.Id == "monitor").IsVisibleInNav);
         Assert.IsTrue(vm.FilteredNavItems.Any(i => i.Id == "session-logs"));
         Assert.IsTrue(vm.FilteredNavItems.Any(i => i.Id == "monitor"));
-        Assert.IsFalse(vm.FilteredNavItems.Any(i => i.Id == "notes"));
+        Assert.IsTrue(vm.FilteredNavItems.Any(i => i.Id == "notes"));
+        vm.SelectCommand.Execute("notes");
+        Assert.IsInstanceOfType<NotesPanelViewModel>(vm.CurrentPage);
         vm.OpenCommandPalette();
         Assert.IsTrue(vm.FilteredPaletteItems.Any(i => i.Title.Contains("本地") || i.Kind == "页面" && i.Title == "前往：工作区"));
         Assert.IsTrue(vm.FilteredPaletteItems.Any(i => i.Title.Contains("发送快捷命令：disk")));

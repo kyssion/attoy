@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
@@ -49,18 +50,8 @@ public partial class AiAssistantView : UserControl
         if (DataContext is not AiAssistantViewModel vm) return;
         try
         {
-            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
-            if (storage is null) return;
-            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "选择 AI 附件（文本或图片）",
-                AllowMultiple = true,
-            });
-            foreach (var file in files)
-            {
-                var path = file.TryGetLocalPath();
-                if (!string.IsNullOrWhiteSpace(path)) vm.AddAttachment(path);
-            }
+            var files = await AppFileDialogService.PickOpenFilesAsync(TopLevel.GetTopLevel(this), "选择 AI 附件（文本或图片）");
+            foreach (var path in files) vm.AddAttachment(path);
         }
         catch (Exception ex)
         {

@@ -807,6 +807,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
                 {
                     if (head.Contains("SimonTatham", StringComparison.OrdinalIgnoreCase)) return "putty";
                     if (head.Contains("\"securecrt\"", StringComparison.OrdinalIgnoreCase)) return "securecrt";
+                    if (head.Contains("\"bookmarkGroups\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"bookmarks\"", StringComparison.OrdinalIgnoreCase)) return "electerm";
                     if (head.Contains("\"finalshell\"", StringComparison.OrdinalIgnoreCase)) return "finalshell";
                     if (head.Contains("\"xterminal\"", StringComparison.OrdinalIgnoreCase)) return "xterminal";
                     if (head.Contains("\"hosts\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"encrypted\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"groups\"", StringComparison.OrdinalIgnoreCase)) return "xterminal";

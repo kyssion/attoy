@@ -11,6 +11,7 @@
       <DataTemplate DataType="vm:MonitorPageViewModel"><views:MonitorPageView /></DataTemplate>
       <DataTemplate DataType="vm:FilePanelViewModel"><views:FilePanelView /></DataTemplate>
       <DataTemplate DataType="vm:PlaceholderPageViewModel"><views:PlaceholderPageView /></DataTemplate>
+      <DataTemplate DataType="vm:NotesPanelViewModel"><views:NotesPanelView /></DataTemplate>
       <DataTemplate DataType="vm:AiAssistantViewModel"><views:AiAssistantView /></DataTemplate>
       <DataTemplate DataType="vm:TransferCenterViewModel"><views:TransferCenterView /></DataTemplate>
     </ContentControl.DataTemplates>

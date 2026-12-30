@@ -1,0 +1,8 @@
+{
+  "bookmarkGroups": [
+    {"id":"g1","title":"Work","bookmarkIds":["b1"],"bookmarkGroupIds":[]}
+  ],
+  "bookmarks": [
+    {"id":"b1","title":"App","host":"app.example","port":"2200","username":"me","type":"ssh"}
+  ]
+}

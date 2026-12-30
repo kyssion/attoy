@@ -98,7 +98,7 @@ public partial class TerminalWorkspaceView : UserControl
             data.Add(DataTransferItem.Create(ToolbarDragFormat, _toolbarDragItem.Id));
             await DragDrop.DoDragDropAsync(_toolbarPressArgs, data, DragDropEffects.Move);
         }
-        catch (Exception) { }
+        catch (Exception ex) { if (Workspace is { } failedWorkspace) failedWorkspace.ReportToolbarError("工具栏拖拽失败：" + ex.Message); }
         _toolbarDragItem = null;
         _toolbarDragStarted = false;
         _toolbarPressArgs = null;
@@ -115,7 +115,11 @@ public partial class TerminalWorkspaceView : UserControl
         if (e.DataTransfer.TryGetValue(ToolbarDragFormat) is not { Length: > 0 } id || Workspace is not { } workspace) return;
         var zone = (sender as Control)?.Tag as string ?? (e.Source as Control)?.Tag as string;
         if (zone is not null && Attoy.App.Services.ToolbarDockController.Zones.Contains(zone))
-            workspace.Toolbar.Move(id, zone);
+        {
+            if (!workspace.Toolbar.Move(id, zone) && !string.IsNullOrWhiteSpace(workspace.Toolbar.LastError))
+                workspace.ReportToolbarError(workspace.Toolbar.LastError);
+        }
+        else workspace.ReportToolbarError("无效的停靠区域。");
         e.Handled = true;
     }
 

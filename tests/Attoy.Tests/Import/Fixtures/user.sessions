@@ -1,0 +1,3 @@
+[
+  {"session.label":"Web","session.group":"Prod","session.protocol":"SSH","session.target":"deploy@web.example","session.port":2222,"session.identityFile":"C:\\k"}
+]

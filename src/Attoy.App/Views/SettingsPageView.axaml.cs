@@ -4,6 +4,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Attoy.App.ViewModels;
+using Attoy.App.Services;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using System.ComponentModel;
@@ -125,25 +126,15 @@ public partial class SettingsPageView : UserControl
     private async void OnImportHighlightsClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "导入高亮规则", AllowMultiple = false });
-        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入高亮规则");
         if (!string.IsNullOrEmpty(path)) vm.ImportHighlightRules(path);
     }
 
     private async void OnImportThemeClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "导入 .xresources 配色",
-            AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Xresources") { Patterns = ["*.xresources", "*.Xresources", "*.txt"] }],
-        });
-        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入 .xresources 配色",
+            filters: [AppFileDialogService.FileType("Xresources", "*.xresources", "*.Xresources", "*.txt")]);
         if (!string.IsNullOrEmpty(path)) vm.ImportThemeFile(path);
     }
 
@@ -153,15 +144,8 @@ public partial class SettingsPageView : UserControl
     private async void OnExportLogsClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "导出日志与诊断包",
-            SuggestedFileName = $"attoy-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
-            DefaultExtension = "zip",
-        });
-        var path = file?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出日志与诊断包",
+            $"attoy-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip", "zip");
         if (string.IsNullOrEmpty(path)) return;
         vm.ExportLogBundle(path, $"Attoy {vm.Version}\nDataDirectory: {vm.DataDirectory}\nLogDirectory: {vm.LogDirectory}\n");
     }
@@ -174,54 +158,28 @@ public partial class SettingsPageView : UserControl
     private async void OnPickDownloadDirectoryClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = "选择固定下载目录",
-            AllowMultiple = false,
-        });
-        var path = folders.FirstOrDefault()?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickFolderAsync(TopLevel.GetTopLevel(this), "选择固定下载目录");
         if (!string.IsNullOrEmpty(path)) vm.SftpDownloadDirectory = path;
     }
 
     private async void OnImportTriggersClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "导入输出触发器", AllowMultiple = false });
-        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入输出触发器");
         if (!string.IsNullOrEmpty(path)) vm.ImportTriggerRules(path);
     }
 
     private async void OnExportTriggersClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "导出输出触发器",
-            SuggestedFileName = "attoy-triggers.json",
-            DefaultExtension = "json",
-        });
-        var path = file?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出输出触发器", "attoy-triggers.json", "json");
         if (!string.IsNullOrEmpty(path)) vm.ExportTriggerRules(path);
     }
 
     private async void OnExportHighlightsClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "导出高亮规则",
-            SuggestedFileName = "attoy-highlights.json",
-            DefaultExtension = "json",
-        });
-        var path = file?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出高亮规则", "attoy-highlights.json", "json");
         if (!string.IsNullOrEmpty(path)) vm.ExportHighlightRules(path);
     }
 
@@ -229,14 +187,8 @@ public partial class SettingsPageView : UserControl
     {
         if (DataContext is not SettingsPageViewModel vm) return;
         var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "导出加密备份",
-            SuggestedFileName = $"attoy-backup-{DateTime.Now:yyyyMMdd-HHmmss}.attoybak",
-            DefaultExtension = "attoybak",
-        });
-        var path = file?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickSaveFileAsync(top, "导出加密备份",
+            $"attoy-backup-{DateTime.Now:yyyyMMdd-HHmmss}.attoybak", "attoybak");
         if (string.IsNullOrEmpty(path)) return;
         if (top is not Window owner) return;
         var dialog = new BackupPasswordDialog(BackupPasswordMode.Export);
@@ -248,14 +200,8 @@ public partial class SettingsPageView : UserControl
     {
         if (DataContext is not SettingsPageViewModel vm) return;
         var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "导入加密备份",
-            AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Attoy 加密备份") { Patterns = ["*.attoybak"] }],
-        });
-        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickOpenFileAsync(top, "导入加密备份",
+            filters: [AppFileDialogService.FileType("Attoy 加密备份", "*.attoybak")]);
         if (string.IsNullOrEmpty(path)) return;
         if (top is not Window owner) return;
         var dialog = new BackupPasswordDialog(BackupPasswordMode.Import);
@@ -272,15 +218,53 @@ public partial class SettingsPageView : UserControl
     private async void OnImportMottyClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
-        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = "选择 Motty 数据目录（包含 config.db）",
-            AllowMultiple = false,
-        });
-        var path = folders.FirstOrDefault()?.TryGetLocalPath();
+        var path = await AppFileDialogService.PickFolderAsync(TopLevel.GetTopLevel(this), "选择 Motty 数据目录（包含 config.db）");
         if (string.IsNullOrEmpty(path)) return;
         vm.ImportMottyData(path);
+    }
+
+    private async Task<string?> PickColorAsync(string title, string initial)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return null;
+        var dialog = new ColorPickerDialog(title, initial);
+        return await dialog.ShowDialog<string?>(owner);
+    }
+
+    private async void OnPickLogoColor(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        if (await PickColorAsync("选择 Logo 颜色", vm.LogoColor) is { Length: > 0 } color) vm.LogoColor = color;
+    }
+
+    private async void OnPickThemeBackgroundColor(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        if (await PickColorAsync("选择主题背景色", vm.ThemeEditorBackground) is { Length: > 0 } color) vm.ThemeEditorBackground = color;
+    }
+
+    private async void OnPickThemeForegroundColor(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        if (await PickColorAsync("选择主题前景色", vm.ThemeEditorForeground) is { Length: > 0 } color) vm.ThemeEditorForeground = color;
+    }
+
+    private async void OnPickThemeCursorColor(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        if (await PickColorAsync("选择终端光标色", vm.ThemeEditorCursor) is { Length: > 0 } color) vm.ThemeEditorCursor = color;
+    }
+
+    private async void OnPickThemeSelectionColor(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        if (await PickColorAsync("选择终端选区色", string.IsNullOrWhiteSpace(vm.ThemeEditorSelection) ? "#264F78" : vm.ThemeEditorSelection) is { Length: > 0 } color) vm.ThemeEditorSelection = color;
+    }
+
+    private async void OnPickHighlightColor(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsPageViewModel vm) return;
+        if (await PickColorAsync("选择高亮颜色", vm.HighlightColor.StartsWith('#') ? vm.HighlightColor : ColorPickerDialog.Normalize(
+                Attoy.Core.Highlights.HighlightColor.Parse(vm.HighlightColor) is var rgb ? $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}" : "#FFFF00")) is { Length: > 0 } color)
+            vm.HighlightColor = color;
     }
 }

@@ -47,7 +47,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private SessionLogsPageViewModel? _sideSessionLogsPage;
     private MonitorPageViewModel? _sideMonitorPage;
     private FilePanelViewModel? _sideFilePanel;
-    private PlaceholderPageViewModel? _sideNotesPage;
+    private NotesPanelViewModel? _sideNotesPage;
+    private NotesPanelViewModel? _notesPage;
     private readonly KnownHostsPageViewModel _knownHostsPage;
     private readonly ForwardManager _forwardManager;
     private readonly RememberedDirectoryStore _rememberedDirectories;
@@ -113,7 +114,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new NavItem { Id = "forwards", Title = "端口转发", Glyph = "🔀" },
             new NavItem { Id = "known-hosts", Title = "已知主机", Glyph = "🛡" },
             new NavItem { Id = "snippets", Title = "快捷命令", Glyph = "⚡" },
-            new NavItem { Id = "notes", Title = "笔记", Glyph = "📝", IsFeatureHidden = true, IsVisibleInNav = false },
+            new NavItem { Id = "notes", Title = "笔记", Glyph = "📝" },
             new NavItem { Id = "settings", Title = "设置", Glyph = "⚙" },
         ];
         _navigation = new NavigationController(NavItems,
@@ -204,6 +205,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TriggerEngine = TriggerRuleService.Create(services.Triggers.List()),
         };
         _terminalWorkspace.SidePanels.PropertyChanged += (_, _) => SyncSidePanelState();
+        _terminalWorkspace.ToolbarError += message => ShowToast("工具栏布局", message);
         _mcpServerHost = new McpServerHost(services, CreateAiToolHost, () => new UiThreadApprovalPrompt(() => _window));
         _mcpServerHost.StatusChanged += message => _settingsPage.SetMcpStatus(message, _mcpServerHost.IsRunning);
         try { _terminalWorkspace.FilePanel.PanelWidth = Math.Clamp(services.Settings.GetInt("sftp_panel_width"), 260, 900); }
@@ -273,7 +275,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.LocalOnlyModeChanged += ApplyNavigationPreferences;
         ApplyWorkspaceTabSettings();
         _terminalWorkspace.SessionStateChanged += OnWorkspaceSessionStateChanged;
-        _monitorPage = new MonitorPageViewModel(() => _terminalWorkspace.AllSessions);
+        _monitorPage = new MonitorPageViewModel(() => _terminalWorkspace.AllSessions, tasks: services.BackgroundTasks);
         _pages = new Dictionary<string, PageViewModel>
         {
             ["hosts"] = _hostsPage,
@@ -288,7 +290,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ["forwards"] = _forwardsPage,
             ["known-hosts"] = _knownHostsPage,
             ["snippets"] = _snippetsPage,
-            ["notes"] = new PlaceholderPageViewModel("笔记", "笔记功能尚未实现。"),
+            ["notes"] = _notesPage = new NotesPanelViewModel(services.Notes),
         };
         _currentPage = _hostsPage;
         _currentPageTitle = _hostsPage.Title;
@@ -459,7 +461,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 {
                     var host = _services.Hosts.Get(hostId);
                     if (host is null || host.Protocol != HostProtocol.Ssh) continue;
-                    if (_terminalWorkspace.Tabs.Any(tab => tab.Panes.Any(pane => pane.Session is SshTerminalViewModel ssh && ssh.HostId == host.Id)))
+                    if (_terminalWorkspace.Tabs.Any(tab => tab.Panes.Any(pane => pane.Sessions.OfType<SshTerminalViewModel>().Any(ssh => ssh.HostId == host.Id))))
                         continue;
                     await ConnectToHostAsync(host);
                 }
@@ -505,6 +507,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ApplyPrivacyMask();
         _hostsPage.RefreshFromStore();
         _snippetsPage.RefreshFromStore();
+        _sideNotesPage?.RefreshFromStore();
         _workspacesPage.RefreshFromStore();
         _keychainPage.RefreshFromStore();
         _settingsPage.RefreshFromSettings();
@@ -564,26 +567,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var tabState in state.Tabs)
         {
             if (tabState.Panes.Count == 0) continue;
-            var sessions = new List<TerminalSessionViewModel>();
+            var paneLists = new List<IReadOnlyList<TerminalSessionViewModel>>();
+            var activeTabIndexes = new List<int>();
+            var created = new List<TerminalSessionViewModel>();
             foreach (var pane in tabState.Panes)
             {
-                var session = (factory ?? CreateRestoredSession)(pane);
-                if (session is null) continue;
-                if (!string.IsNullOrWhiteSpace(pane.Title)) session.Rename(pane.Title);
-                sessions.Add(session);
+                var paneTabStates = pane.Tabs is { Count: > 0 } ? pane.Tabs : [pane];
+                var paneSessions = new List<TerminalSessionViewModel>();
+                foreach (var paneTab in paneTabStates)
+                {
+                    var session = (factory ?? CreateRestoredSession)(paneTab with { Tabs = null, ActiveTabIndex = 0 });
+                    if (session is null) continue;
+                    if (!string.IsNullOrWhiteSpace(paneTab.Title)) session.Rename(paneTab.Title);
+                    paneSessions.Add(session);
+                    created.Add(session);
+                }
+                if (paneSessions.Count == 0) continue;
+                paneLists.Add(paneSessions);
+                activeTabIndexes.Add(Math.Clamp(pane.ActiveTabIndex, 0, paneSessions.Count - 1));
             }
-            if (sessions.Count == 0) continue;
+            if (paneLists.Count == 0) continue;
             var orientation = string.Equals(tabState.SplitOrientation, nameof(SplitOrientation.Rows), StringComparison.OrdinalIgnoreCase)
                 ? SplitOrientation.Rows
                 : SplitOrientation.Columns;
-            var activeIndex = Math.Clamp(tabState.ActivePaneIndex, 0, sessions.Count - 1);
+            var activeIndex = Math.Clamp(tabState.ActivePaneIndex, 0, paneLists.Count - 1);
             var layout = Enum.TryParse<TerminalPaneLayout>(tabState.Layout, ignoreCase: true, out var parsedLayout)
                 ? parsedLayout
                 : TerminalPaneLayout.Automatic;
-            _terminalWorkspace.RestoreTab(sessions, activeIndex, orientation, tabState.IsMaximized,
+            _terminalWorkspace.RestoreTab(paneLists, activeTabIndexes, activeIndex, orientation, tabState.IsMaximized,
                 tabState.ColorTag, tabState.IsLocked, select: false, tabState.ColumnRatio, tabState.RowRatio,
                 layout, tabState.GridColumns);
-            foreach (var session in sessions)
+            foreach (var session in created)
                 _ = session.StartAsync();
             restored++;
         }
@@ -703,7 +717,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 else
                     ShowToast("输出提醒 · " + rule.Name, firing.Text);
                 if (ReadSettingBool("notifications_enabled", true))
-                    _notifier.Notify("Attoy · 输出触发器", body);
+                    NotifyWithFocus("Attoy · 输出触发器", body, session);
                 break;
             case TriggerActionKind.RingBell:
                 ShowToast("输出触发器 · " + rule.Name, string.IsNullOrEmpty(firing.Text) ? "响铃" : firing.Text);
@@ -711,7 +725,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             case TriggerActionKind.SetTitle:
                 session.Rename(firing.Text);
                 foreach (var tab in _terminalWorkspace.Tabs)
-                    if (tab.Panes.Any(p => ReferenceEquals(p.Session, session))) tab.RefreshTitle();
+                    if (tab.Panes.Any(p => p.Sessions.Contains(session))) tab.RefreshTitle();
                 break;
             case TriggerActionKind.RunCommand:
             case TriggerActionKind.InjectData:
@@ -796,7 +810,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         LastNotificationText = body;
         ShowToast("传输失败", body);
         if (ReadSettingBool("notifications_enabled", true))
-            _notifier.Notify("Attoy · 传输失败", body);
+            NotifyWithFocus("Attoy · 传输失败", body, null);
     }
 
     private void OpenFileDualPane()
@@ -875,12 +889,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (_terminalWorkspace.SelectedTab is { } selected)
         {
-            var active = selected.Panes.Select(pane => pane.Session).OfType<SshTerminalViewModel>()
+            var active = selected.Panes.SelectMany(pane => pane.Sessions).OfType<SshTerminalViewModel>()
                 .FirstOrDefault(ssh => ssh.HostId == hostId && ssh.IsConnected);
             if (active is not null) return active;
         }
         return _terminalWorkspace.Tabs
-            .SelectMany(tab => tab.Panes.Select(pane => pane.Session))
+            .SelectMany(tab => tab.Panes.SelectMany(pane => pane.Sessions))
             .OfType<SshTerminalViewModel>()
             .FirstOrDefault(ssh => ssh.HostId == hostId && ssh.IsConnected);
     }
@@ -1213,7 +1227,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_lastBell.TryGetValue(session, out var last) && now - last < TimeSpan.FromSeconds(2)) return;
         _lastBell[session] = now;
         var tab = _terminalWorkspace.Tabs.FirstOrDefault(candidate =>
-            candidate.Panes.Any(pane => ReferenceEquals(pane.Session, session)));
+            candidate.Panes.Any(pane => pane.Sessions.Contains(session)));
         var title = tab?.TabTitle ?? "终端";
         _lastNotifiedSession = session;
         if (!ReadSettingBool("bell_notifications", true))
@@ -1225,7 +1239,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         LastNotificationText = body;
         ShowToast("终端响铃", body);
         if (ReadSettingBool("notifications_enabled", true))
-            _notifier.Notify("Attoy · " + title, body);
+            NotifyWithFocus("Attoy · " + title, body, session);
+    }
+
+    private void NotifyWithFocus(string title, string body, TerminalSessionViewModel? session)
+    {
+        _lastNotifiedSession = session;
+        _notifier.Notify(title, body, () => Avalonia.Threading.Dispatcher.UIThread.Post(FocusNotificationTarget));
     }
 
     private bool ReadSettingBool(string key, bool fallback)
@@ -1419,12 +1439,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             prepared.Add(ssh);
         }
 
-        var groups = BuildWorkspaceLayoutGroups(template, prepared);
+        var groups = WorkspaceTemplateService.BuildWorkspaceLayoutGroups(template, prepared);
         var opened = 0;
         foreach (var group in groups)
         {
             _terminalWorkspace.RestoreTab(group, 0, SplitOrientation.Columns, isMaximized: false,
-                colorTag: null, isLocked: false, select: opened == 0, layout: WorkspacePaneLayout(template.Layout), gridColumns: template.Columns);
+                colorTag: null, isLocked: false, select: opened == 0, layout: WorkspaceTemplateService.WorkspacePaneLayout(template.Layout), gridColumns: template.Columns);
             foreach (var session in group)
             {
                 if (session is LocalTerminalViewModel local) _ = local.StartAsync();
@@ -1438,78 +1458,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ShowStatus(text + "。");
     }
 
-    private static TerminalPaneLayout WorkspacePaneLayout(WorkspaceLayout layout) => layout switch
-    {
-        WorkspaceLayout.Grid => TerminalPaneLayout.Grid,
-        WorkspaceLayout.SingleColumn => TerminalPaneLayout.SingleColumn,
-        WorkspaceLayout.MainRight => TerminalPaneLayout.MainRight,
-        WorkspaceLayout.MainBottom => TerminalPaneLayout.MainBottom,
-        _ => TerminalPaneLayout.Automatic,
-    };
-
-    private static IReadOnlyList<IReadOnlyList<TerminalSessionViewModel>> BuildWorkspaceLayoutGroups(
-        WorkspaceTemplate template, IReadOnlyList<TerminalSessionViewModel> sessions)
-    {
-        if (sessions.Count == 0) return [];
-        if (template.Layout == WorkspaceLayout.Tabs)
-            return sessions.Select(session => (IReadOnlyList<TerminalSessionViewModel>)[session]).ToList();
-        return [sessions];
-    }
-
     /// <summary>Builds a template from the current non-sensitive tabs/panes without saving it.</summary>
-    public WorkspaceTemplate? CaptureCurrentWorkspaceTemplate(string name, out string error)
-    {
-        error = string.Empty;
-        var visibleTabs = _terminalWorkspace.Tabs
-            .Select(tab => tab.Panes.Where(pane => !pane.Session.IsSensitive).ToList())
-            .Where(panes => panes.Count > 0)
-            .ToList();
-        if (visibleTabs.Count == 0)
-        {
-            error = "没有可保存的终端（敏感登录终端不会写入模板）。";
-            return null;
-        }
-        var terminals = new List<WorkspaceTerminal>();
-        WorkspaceLayout layout;
-        int columns;
-        if (visibleTabs.Count > 1)
-        {
-            if (visibleTabs.Any(panes => panes.Count > 1))
-            {
-                error = "当前存在多个标签且包含分屏窗格，无法映射为单一工作区模板；请在单个标签内分屏或只保留单窗格标签。";
-                return null;
-            }
-            layout = WorkspaceLayout.Tabs;
-            columns = 1;
-            foreach (var panes in visibleTabs)
-            {
-                var terminal = CaptureWorkspaceTerminal(panes[0].Session);
-                if (terminal is not null) terminals.Add(terminal);
-            }
-        }
-        else
-        {
-            var tab = _terminalWorkspace.Tabs.First(candidate => candidate.Panes.Any(pane => !pane.Session.IsSensitive));
-            (layout, columns) = MapTabLayout(tab, visibleTabs[0].Count);
-            foreach (var pane in visibleTabs[0])
-            {
-                var terminal = CaptureWorkspaceTerminal(pane.Session);
-                if (terminal is not null) terminals.Add(terminal);
-            }
-        }
-        if (terminals.Count == 0)
-        {
-            error = "当前终端类型不支持保存为工作区模板。";
-            return null;
-        }
-        return new WorkspaceTemplate
-        {
-            Name = name,
-            Layout = layout,
-            Columns = columns,
-            Terminals = terminals,
-        };
-    }
+    public WorkspaceTemplate? CaptureCurrentWorkspaceTemplate(string name, out string error) =>
+        WorkspaceTemplateService.Capture(_terminalWorkspace.Tabs, name, out error);
 
     public WorkspaceTemplate? SaveCurrentWorkspaceTemplate(string name, out string error)
     {
@@ -1527,44 +1478,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             error = ex.Message;
             return null;
         }
-    }
-
-    private static (WorkspaceLayout Layout, int Columns) MapTabLayout(TerminalTabViewModel tab, int paneCount)
-    {
-        return tab.Layout switch
-        {
-            TerminalPaneLayout.Grid => (WorkspaceLayout.Grid, Math.Clamp(tab.GridColumns, 1, 4)),
-            TerminalPaneLayout.SingleColumn => (WorkspaceLayout.SingleColumn, 1),
-            TerminalPaneLayout.MainRight => (WorkspaceLayout.MainRight, Math.Clamp(tab.GridColumns, 1, 4)),
-            TerminalPaneLayout.MainBottom => (WorkspaceLayout.MainBottom, Math.Clamp(tab.GridColumns, 1, 4)),
-            _ => tab.SplitOrientation == SplitOrientation.Rows
-                ? (WorkspaceLayout.SingleColumn, 1)
-                : paneCount <= 1 ? (WorkspaceLayout.Grid, 1) : (WorkspaceLayout.Grid, Math.Min(2, paneCount)),
-        };
-    }
-
-    private static WorkspaceTerminal? CaptureWorkspaceTerminal(TerminalSessionViewModel session)
-    {
-        if (session.IsSensitive) return null;
-        if (session is SshTerminalViewModel ssh)
-        {
-            return new WorkspaceTerminal
-            {
-                HostId = ssh.HostId,
-                Title = string.IsNullOrWhiteSpace(ssh.CustomTitle) ? null : ssh.CustomTitle.Trim(),
-            };
-        }
-        if (session is LocalTerminalViewModel local)
-        {
-            var launch = local.LaunchOptions;
-            return new WorkspaceTerminal
-            {
-                LocalShell = string.IsNullOrWhiteSpace(launch?.LocalShell) ? null : launch!.LocalShell!.Trim(),
-                Title = string.IsNullOrWhiteSpace(local.CustomTitle) ? null : local.CustomTitle!.Trim(),
-                Command = string.IsNullOrWhiteSpace(launch?.Command) ? null : launch!.Command!.Trim(),
-            };
-        }
-        return null;
     }
 
     private async Task CaptureCurrentWorkspaceAsync()
@@ -1589,12 +1502,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public IReadOnlyList<AiMentionTarget> GetAiMentionTargets()
     {
         var list = _terminalWorkspace.Tabs
-            .SelectMany(tab => tab.Panes)
-            .Where(pane => !pane.Session.IsSensitive)
-            .Select(pane => new AiMentionTarget(
-                pane.Session.SessionKey,
-                pane.Title,
-                pane.Session is SshTerminalViewModel ? "SSH" : "本地"))
+            .SelectMany(tab => tab.Panes.SelectMany(pane => pane.Sessions.Select(session => (pane, session))))
+            .Where(item => !item.session.IsSensitive)
+            .Select(item => new AiMentionTarget(
+                item.session.SessionKey,
+                item.session.Title,
+                item.session is SshTerminalViewModel ? "SSH" : "本地"))
             .ToList();
         foreach (var title in AiNoteContextProvider.ListNoteTitles(_services.Store))
             list.Add(new AiMentionTarget("note:" + title, "note:" + title, "笔记"));
@@ -1700,56 +1613,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<AutofillCandidate> ResolveAutofillCandidates(TerminalSessionViewModel session, string promptText)
     {
-        var candidates = new List<AutofillCandidate>();
         var input = new AutofillMatchInput(promptText, session.HostLabelForAutofill, session.HostGroupForAutofill, session.HostUserForAutofill);
-        var rules = _services.AutofillRules.List();
-        var matched = AutofillEngine.MatchRules(rules, input);
-        var vault = _services.Vault;
-        var identityList = _services.Identities.List();
-        string? ResolveIdentityValue(Identity? identity, AutofillActionKind action, out string? label)
-        {
-            label = null;
-            if (identity is null || vault is null || !vault.IsUnlocked) return null;
-            var secret = IdentitySecret.TryParse(vault.GetSecret(identity.VaultName));
-            if (secret is null) return null;
-            if (action == AutofillActionKind.Totp)
-            {
-                if (string.IsNullOrWhiteSpace(secret.OtpSecret)) return null;
-                return OtpPromptHelper.TryCompute(secret.OtpSecret, DateTimeOffset.UtcNow, out var code) ? code : null;
-            }
-            return string.IsNullOrEmpty(secret.Password) ? null : secret.Password;
-        }
-        foreach (var rule in matched)
-        {
-            Identity? identity = null;
-            if (!string.IsNullOrEmpty(rule.IdentityId)) identity = identityList.FirstOrDefault(i => i.Id == rule.IdentityId);
-            string? value;
-            if (rule.Action == AutofillActionKind.Text)
-            {
-                value = string.IsNullOrEmpty(rule.Text) ? null : rule.Text;
-            }
-            else
-            {
-                value = ResolveIdentityValue(identity, rule.Action, out _);
-            }
-            if (string.IsNullOrEmpty(value)) continue;
-            var label = rule.Action == AutofillActionKind.Text
-                ? rule.Name
-                : $"{rule.Name} · {identity?.Name ?? "未知身份"}" + (rule.Action == AutofillActionKind.Totp ? " (TOTP)" : string.Empty);
-            candidates.Add(new AutofillCandidate("自动填充规则", label, value, rule, identity));
-        }
-        foreach (var identity in identityList)
-        {
-            if (!string.IsNullOrWhiteSpace(session.HostUserForAutofill) && !string.IsNullOrWhiteSpace(identity.Username) &&
-                !string.Equals(session.HostUserForAutofill, identity.Username, StringComparison.OrdinalIgnoreCase))
-                continue;
-            var value = ResolveIdentityValue(identity, AutofillActionKind.Password, out _);
-            if (string.IsNullOrEmpty(value)) continue;
-            if (candidates.Any(c => c.Value == value && c.Identity?.Id == identity.Id)) continue;
-            var label = string.IsNullOrEmpty(identity.Username) ? identity.Name : $"{identity.Name} ({identity.Username})";
-            candidates.Add(new AutofillCandidate("密码身份", label, value, null, identity));
-        }
-        return candidates;
+        return AutofillResolver.Resolve(_services.AutofillRules, _services.Identities, _services.Vault, input);
     }
 
     public async Task OnPasswordPromptDetectedAsync(TerminalSessionViewModel session, string promptText)
@@ -1762,7 +1627,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (!windowActive && ReadSettingBool("notifications_enabled", true))
             {
                 LastNotificationText = "终端等待密码输入";
-                _notifier.Notify("Attoy · 等待输入密码", "终端会话正在等待密码输入，请返回应用窗口继续。");
+                NotifyWithFocus("Attoy · 等待输入密码", "终端会话正在等待密码输入，请返回应用窗口继续。", session);
             }
             var candidates = ResolveAutofillCandidates(session, promptText);
             if (candidates.Count == 0) return;
@@ -1944,12 +1809,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_window is null) return;
         try
         {
-            var files = await _window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "打开终端录制文件（.cast / .mottyrec）",
-                AllowMultiple = false,
-            });
-            var path = files.FirstOrDefault()?.TryGetLocalPath();
+            var path = await AppFileDialogService.PickOpenFileAsync(_window,
+                "打开终端录制文件（.cast / .mottyrec）",
+                filters: [AppFileDialogService.FileType("终端录制", "*.cast", "*.mottyrec")]);
             if (!string.IsNullOrEmpty(path)) await ReplayRecordingFileAsync(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

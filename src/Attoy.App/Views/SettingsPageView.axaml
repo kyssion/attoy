@@ -4,7 +4,8 @@
              xmlns:ai="using:Attoy.Ai"
              xmlns:mcp="using:Attoy.Mcp"
              x:Class="Attoy.App.Views.SettingsPageView"
-             x:DataType="vm:SettingsPageViewModel">
+             x:DataType="vm:SettingsPageViewModel"
+             KeyboardNavigation.TabNavigation="Cycle">
   <Grid ColumnDefinitions="200,*">
     <!-- Category rail + search -->
     <Border Grid.Column="0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,1,0"
@@ -204,6 +205,7 @@
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.629ddbd39b}" Width="180" VerticalAlignment="Center" />
               <TextBox Width="100" Text="{Binding LogoColor, Mode=TwoWay}" />
+              <Button Content="🎨" Padding="6,2" Click="OnPickLogoColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
               <TextBox Width="60" Text="{Binding LogoSizeText, Mode=TwoWay}" />
               <TextBlock Text="{loc:Loc settings.terminal_bg_blur}" VerticalAlignment="Center" />
               <TextBox Width="60" Text="{Binding TerminalBackgroundBlurText, Mode=TwoWay}" />
@@ -259,9 +261,13 @@
               <TextBox Width="200" Text="{Binding ThemeEditorName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.b2376708dd}" />
               <CheckBox Content="{loc:Loc ui.9ec33097dd}" IsChecked="{Binding ThemeEditorIsDark, Mode=TwoWay}" />
               <TextBox Width="90" Text="{Binding ThemeEditorBackground, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.89e1be2a92}" />
+              <Button Content="🎨" Padding="5,1" Click="OnPickThemeBackgroundColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
               <TextBox Width="90" Text="{Binding ThemeEditorForeground, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.5d69bc5582}" />
+              <Button Content="🎨" Padding="5,1" Click="OnPickThemeForegroundColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
               <TextBox Width="90" Text="{Binding ThemeEditorCursor, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7bca8cb6f1}" />
+              <Button Content="🎨" Padding="5,1" Click="OnPickThemeCursorColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
               <TextBox Width="90" Text="{Binding ThemeEditorSelection, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.ce27becc3f}" />
+              <Button Content="🎨" Padding="5,1" Click="OnPickThemeSelectionColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
             </StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Grid.Column="0" Spacing="2">
@@ -435,7 +441,7 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" ColumnSpacing="6">
+              <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
                 <TextBox Grid.Column="0" Text="{Binding HighlightName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1937bcb105}" />
                 <TextBox Grid.Column="1" Text="{Binding HighlightPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.940190ecb3}" />
                 <ComboBox Grid.Column="2" Width="100" ItemsSource="{Binding HighlightColorOptions}" SelectedItem="{Binding SelectedHighlightColorOption, Mode=TwoWay}">
@@ -444,6 +450,7 @@
                 <Border Grid.Column="3" Width="28" Height="28" CornerRadius="4" Background="{Binding HighlightColorBrush}"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1" />
                 <TextBox Grid.Column="4" Width="90" Text="{Binding HighlightColor, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.8ef4886033}" />
+                <Button Grid.Column="5" Content="🎨" Padding="5,1" Click="OnPickHighlightColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="12">
                 <CheckBox Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding HighlightRegex, Mode=TwoWay}" />
@@ -901,6 +908,16 @@
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
                        Text="{loc:Loc ui.38dc068b5b}" />
+            <Separator Margin="0,6" />
+            <TextBlock Text="{loc:Loc settings.ai_hooks_title}" FontSize="14" FontWeight="SemiBold" />
+            <TextBlock Text="{loc:Loc settings.ai_hooks_hint}" FontSize="11" Opacity="0.6" TextWrapping="Wrap" />
+            <TextBox Text="{Binding AiHooksText, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="90" MaxHeight="160" FontFamily="monospace" FontSize="11" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="{loc:Loc settings.ai_hooks_save}" Command="{Binding SaveAiHooksCommand}" />
+              <TextBlock Text="{Binding AiHooksStatusMessage}" IsVisible="{Binding HasAiHooksStatus}"
+                         FontSize="11" Opacity="0.75" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
           </StackPanel>
         </Border>
         <Border x:Name="McpCard" IsVisible="{Binding IsMcpCategory}" CornerRadius="10" Padding="18"

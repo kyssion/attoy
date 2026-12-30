@@ -1,5 +1,6 @@
 using Attoy.Ai;
 using Attoy.App.Services;
+using Attoy.Core.Settings;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
@@ -18,6 +19,28 @@ public sealed partial class SettingsPageViewModel
     public bool IsHttpAiProviderSelected => !IsAiCliKindSelected;
     public bool HasAiCliStatus => !string.IsNullOrWhiteSpace(AiCliStatusMessage);
     public bool HasAiInstructionsStatus => !string.IsNullOrWhiteSpace(AiInstructionsStatusMessage);
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiHooksText = "[]";
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiHooksStatusMessage = string.Empty;
+    public bool HasAiHooksStatus => !string.IsNullOrWhiteSpace(AiHooksStatusMessage);
+    partial void OnAiHooksStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasAiHooksStatus));
+
+    [RelayCommand]
+    public void SaveAiHooks()
+    {
+        var parsed = AiHookDispatcher.Parse(AiHooksText, out var error);
+        if (error.Length > 0) { AiHooksStatusMessage = error; return; }
+        try
+        {
+            var normalized = AiHookDispatcher.Format(parsed);
+            SetSetting("ai_lifecycle_hooks", normalized);
+            AiHooksText = normalized;
+            AiHooksStatusMessage = parsed.Count == 0 ? Localization.TCurrent("settings.ai_hooks_cleared", "已清空 AI lifecycle hooks。") : Localization.FormatCurrent("settings.ai_hooks_saved_count_format", "已保存 {0} 个 AI lifecycle hooks（仅本机）。", parsed.Count);
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            AiHooksStatusMessage = Localization.FormatCurrent("settings.ai_hooks_save_failed_format", "保存 hooks 失败：{0}", ex.Message);
+        }
+    }
 
     partial void OnAiCliStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasAiCliStatus));
     partial void OnAiInstructionsStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasAiInstructionsStatus));

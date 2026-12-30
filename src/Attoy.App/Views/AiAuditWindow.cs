@@ -77,13 +77,8 @@ public sealed class AiAuditWindow : Window
 
     private async Task ExportAsync()
     {
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "导出 AI 工具审计",
-            SuggestedFileName = $"attoy-ai-audit-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl",
-            DefaultExtension = "jsonl",
-        });
-        var path = file?.TryGetLocalPath();
+        var path = await Attoy.App.Services.AppFileDialogService.PickSaveFileAsync(this,
+            "导出 AI 工具审计", $"attoy-ai-audit-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl", "jsonl");
         if (string.IsNullOrEmpty(path)) return;
         try
         {

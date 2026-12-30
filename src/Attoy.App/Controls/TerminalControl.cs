@@ -97,6 +97,7 @@ public sealed class TerminalControl : Control
     private MenuItem? _openLinkItem;
     private MenuItem? _locateLinkItem;
     private MenuItem? _downloadLinkItem;
+    private MenuItem? _encodingMenu;
     private readonly List<(string Text, int? Row)> _triggerHighlights = [];
     private TerminalHighlighter _highlighter = TerminalHighlighter.Empty;
     private bool _inputCompatibilityEnabled = true;
@@ -110,6 +111,24 @@ public sealed class TerminalControl : Control
         AutomationProperties.SetName(this, "Terminal");
         _imeClient = new TerminalTextInputClient(this);
         TextInputMethodClientRequested += (_, args) => args.Client = _imeClient;
+    }
+
+    private void RefreshEncodingMenu()
+    {
+        if (_encodingMenu is null) return;
+        var setter = EncodingSetter;
+        var options = EncodingOptionsProvider?.Invoke() ?? [];
+        _encodingMenu.IsVisible = setter is not null && options.Count > 0;
+        _encodingMenu.Items.Clear();
+        if (!_encodingMenu.IsVisible) return;
+        var current = EncodingNameProvider?.Invoke() ?? string.Empty;
+        foreach (var option in options)
+        {
+            var name = option;
+            var item = new MenuItem { Header = name, IsChecked = string.Equals(name, current, StringComparison.OrdinalIgnoreCase) };
+            item.Click += (_, _) => setter!(name);
+            _encodingMenu.Items.Add(item);
+        }
     }
 
     private void EnsureContextMenu()
@@ -129,15 +148,19 @@ public sealed class TerminalControl : Control
         _locateLinkItem.Click += (_, _) => { if (_contextLink is { } link && RemoteFileLocator is not null) _ = RemoteFileLocator(link); };
         _downloadLinkItem = new MenuItem { Header = "下载远程文件", IsVisible = false };
         _downloadLinkItem.Click += (_, _) => { if (_contextLink is { } link && DownloadLinkHandler is not null) _ = DownloadLinkHandler(link); };
+        _encodingMenu = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.encoding_menu", "输出字符集"), IsVisible = false };
         menu.Items.Add(_openLinkItem);
         menu.Items.Add(_locateLinkItem);
         menu.Items.Add(_downloadLinkItem);
+        menu.Items.Add(_encodingMenu);
         _collapseBlockItem = new MenuItem { Header = "折叠/展开所属命令块", IsVisible = false };
         _collapseBlockItem.Click += (_, _) =>
         {
             if (_terminal is null || _contextBlockIndex < 0) return;
             var collapsed = !_terminal.IsCommandBlockCollapsed(_contextBlockIndex);
             _terminal.CollapseCommandBlock(_contextBlockIndex, collapsed);
+            if (_searchQuery.Length > 0)
+                SetSearch(_searchQuery, _searchCaseSensitive, _searchRegex, _searchWholeWord);
             InvalidateVisual();
         };
         _copyBlockCommandItem = new MenuItem { Header = "复制所属命令块命令", IsVisible = false };
@@ -194,6 +217,9 @@ public sealed class TerminalControl : Control
     public Func<string, Task<bool>>? LinkHandler { get; set; }
     public Func<string, Task<bool>>? RemoteFileLocator { get; set; }
     public Func<string, Task>? DownloadLinkHandler { get; set; }
+    public Func<IReadOnlyList<string>>? EncodingOptionsProvider { get; set; }
+    public Func<string?>? EncodingNameProvider { get; set; }
+    public Action<string>? EncodingSetter { get; set; }
 
     public double FontSize
     {
@@ -661,7 +687,7 @@ public sealed class TerminalControl : Control
         _searchWholeWord = wholeWord;
         _searchMatches = _terminal is null || _searchQuery.Length == 0
             ? []
-            : TerminalSearch.FindMatches(_terminal, _searchQuery, caseSensitive, regex, wholeWord);
+            : TerminalSearch.FindMatches(_terminal, _searchQuery, caseSensitive, regex, wholeWord, IsRowHiddenByCollapsedBlock);
         _searchIndex = _searchMatches.Count > 0 ? 0 : -1;
         if (_searchIndex >= 0) ScrollToMatch(_searchMatches[_searchIndex]);
         UpdateSearchStatus();
@@ -731,9 +757,26 @@ public sealed class TerminalControl : Control
         catch (Exception) { }
     }
 
+    /// <summary>True when a logical row is hidden inside a collapsed command block.</summary>
+    public bool IsLogicalRowHidden(int logicalRow)
+    {
+        var term = _terminal;
+        if (term is null) return false;
+        for (var bi = 0; bi < term.CommandBlockRanges.Count; bi++)
+        {
+            if (!term.IsCommandBlockCollapsed(bi)) continue;
+            var range = term.CommandBlockRanges[bi];
+            if (logicalRow > range.StartRow && logicalRow <= range.EndRow) return true;
+        }
+        return false;
+    }
+
+    private bool IsRowHiddenByCollapsedBlock(int logicalRow) => IsLogicalRowHidden(logicalRow);
+
     private List<(int From, int To, bool Current)> SearchRangesForRow(int logicalRow, int columns)
     {
         var result = new List<(int, int, bool)>();
+        if (IsLogicalRowHidden(logicalRow)) return result;
         for (var i = 0; i < _searchMatches.Count; i++)
         {
             var match = _searchMatches[i];
@@ -753,7 +796,30 @@ public sealed class TerminalControl : Control
     {
         var term = _terminal;
         if (term is null || _selection is not { } selection) return string.Empty;
-        return selection.ExtractText(term);
+        if (term.CommandBlockRanges.Count == 0) return selection.ExtractText(term);
+        var total = term.TotalLines;
+        var startRow = Math.Clamp(selection.StartRow, 0, Math.Max(0, total - 1));
+        var endRow = Math.Clamp(selection.EndRow, 0, Math.Max(0, total - 1));
+        if (startRow > endRow || term.Columns == 0) return string.Empty;
+        var sb = new StringBuilder();
+        for (var row = startRow; row <= endRow; row++)
+        {
+            if (IsLogicalRowHidden(row)) continue;
+            if (sb.Length > 0) sb.Append('\n');
+            var line = term.GetLogicalLine(row);
+            var from = row == selection.StartRow ? selection.StartColumn : 0;
+            var to = row == selection.EndRow ? selection.EndColumn : int.MaxValue;
+            var lineText = new StringBuilder();
+            for (var col = 0; col < line.Count; col++)
+            {
+                var cell = line[col];
+                if (cell.IsContinuation) continue;
+                var width = Math.Max(1, cell.Width);
+                if (col <= to && col + width - 1 >= from) lineText.Append(cell.Text);
+            }
+            sb.Append(lineText.ToString().TrimEnd(' '));
+        }
+        return sb.ToString();
     }
 
     public void ClearSelection()
@@ -1206,6 +1272,7 @@ public sealed class TerminalControl : Control
     private (int From, int To)? SelectionColumnsForRow(int logicalRow, int columns)
     {
         if (_selection is not { } selection) return null;
+        if (IsLogicalRowHidden(logicalRow)) return null;
         if (logicalRow < selection.StartRow || logicalRow > selection.EndRow) return null;
         int from, to;
         if (selection.StartRow == selection.EndRow)
@@ -1320,6 +1387,7 @@ public sealed class TerminalControl : Control
                     (_contextLink.StartsWith('/') || _contextLink.StartsWith("./", StringComparison.Ordinal) || _contextLink.StartsWith("../", StringComparison.Ordinal) || _contextLink.StartsWith("~/", StringComparison.Ordinal));
             if (_downloadLinkItem is not null)
                 _downloadLinkItem.IsVisible = _contextLink is not null && DownloadLinkHandler is not null && _locateLinkItem?.IsVisible == true;
+            RefreshEncodingMenu();
             _contextBlockIndex = -1;
             for (var bi = 0; bi < term.CommandBlockRanges.Count; bi++)
             {

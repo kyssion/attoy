@@ -1,0 +1,8 @@
+version: 7
+profiles:
+  - type: ssh
+    name: TabbyBox
+    options:
+      host: tabby.example
+      port: 22
+      user: ops

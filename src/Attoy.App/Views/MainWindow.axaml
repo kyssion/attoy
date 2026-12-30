@@ -1,12 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
         xmlns:vm="using:Attoy.App.ViewModels"
-        xmlns:views="using:Attoy.App.Views"
+        xmlns:views="using:Attoy.App.Views" xmlns:services="using:Attoy.App.Services"
         x:Class="Attoy.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
         Width="1180" Height="760"
         MinWidth="880" MinHeight="560"
+        KeyboardNavigation.TabNavigation="Cycle"
         FontFamily="{Binding UiFontFamilyValue}" FontSize="{Binding UiFontSize}"
         Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
   <Grid ColumnDefinitions="Auto,220,*,Auto">
@@ -45,6 +46,7 @@
                 <DataTemplate x:DataType="vm:NavItem">
                   <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                           Padding="10,8" Margin="0,2"
+                          AutomationProperties.Name="{Binding Title}"
                           Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectCommand}"
                           CommandParameter="{Binding Id}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
@@ -62,7 +64,7 @@
 
     <!-- Main workspace -->
     <DockPanel Grid.Column="2">
-      <Menu DockPanel.Dock="Top" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <Menu x:Name="MainMenu" DockPanel.Dock="Top" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
         <MenuItem Header="{loc:Loc ui.cb63360968}">
           <MenuItem Header="{loc:Loc ui.51e93b2444}" InputGesture="Ctrl+Shift+T" Click="OnMenuNewTab" />
           <MenuItem Header="{loc:Loc ui.53ad3dfacb}" Click="OnMenuNewLocal" />
@@ -103,16 +105,33 @@
             <TextBlock Text="{Binding CurrentPageTitle}" FontSize="22" FontWeight="SemiBold" />
             <TextBlock Text="{Binding CurrentPageSubtitle}" FontSize="13" Opacity="0.65" />
           </StackPanel>
-          <ItemsControl Grid.Column="1" ItemsSource="{Binding SidePanels.Panels}" VerticalAlignment="Center">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel MaxWidth="420" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Button Content="{Binding Title}" FontSize="11" Padding="7,3" Margin="2"
-                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleSidePanelCommand}"
-                        CommandParameter="{Binding Id}" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Tag="top-left" DragDrop.AllowDrop="True" DragDrop.DragOver="OnWindowToolbarDragOver" DragDrop.Drop="OnWindowToolbarDrop">
+              <ItemsControl ItemsSource="{Binding Workspace.Toolbar.WindowToolbarItems}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="services:ToolbarItemState">
+                    <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" FontSize="11" Padding="6,3" Margin="1"
+                            AutomationProperties.Name="{Binding Title}"
+                            Click="OnWindowToolbarItemClick"
+                            PointerPressed="OnWindowToolbarItemPointerPressed" PointerMoved="OnWindowToolbarItemPointerMoved" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+            <Border Tag="top-right" DragDrop.AllowDrop="True" DragDrop.DragOver="OnWindowToolbarDragOver" DragDrop.Drop="OnWindowToolbarDrop" />
+            <ItemsControl ItemsSource="{Binding SidePanels.Panels}" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel MaxWidth="420" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Content="{Binding Title}" FontSize="11" Padding="7,3" Margin="2"
+                          AutomationProperties.Name="{Binding Title}"
+                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleSidePanelCommand}"
+                          CommandParameter="{Binding Id}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
         </Grid>
       </Border>
 
@@ -127,6 +146,9 @@
         <ContentControl.DataTemplates>
           <DataTemplate DataType="vm:HostsPageViewModel">
             <views:HostsPageView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:NotesPanelViewModel">
+            <views:NotesPanelView Margin="20" />
           </DataTemplate>
           <DataTemplate DataType="vm:SettingsPageViewModel">
             <views:SettingsPageView />
@@ -173,7 +195,8 @@
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,1,0">
       <DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,0,0,8">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,0,0,8"
+              Tag="left" PointerPressed="OnSidePanelHeaderPointerPressed" PointerMoved="OnSidePanelHeaderPointerMoved" PointerReleased="OnSidePanelHeaderPointerReleased">
           <TextBlock Text="{Binding ActiveSidePanelGlyph}" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1" Text="{Binding ActiveSidePanelTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
@@ -194,7 +217,8 @@
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1,0,0,0">
       <DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,0,0,8">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,0,0,8"
+              Tag="right" PointerPressed="OnSidePanelHeaderPointerPressed" PointerMoved="OnSidePanelHeaderPointerMoved" PointerReleased="OnSidePanelHeaderPointerReleased">
           <TextBlock Text="{Binding ActiveSidePanelGlyph}" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1" Text="{Binding ActiveSidePanelTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">

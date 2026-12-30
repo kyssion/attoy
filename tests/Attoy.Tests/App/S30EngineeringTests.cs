@@ -221,7 +221,7 @@ public sealed class BackupSyncSettingsTests
         var vm = CreateVm();
         Assert.HasCount(14, vm.SyncScopes);
         Assert.IsFalse(vm.SyncScopes.Any(s => s.Label.Contains("S3-", StringComparison.Ordinal)));
-        StringAssert.Contains(vm.SyncScopes.Single(s => s.Scope == Attoy.Sync.SyncScope.Notes).Label, "尚未实现");
+        Assert.AreEqual("笔记", vm.SyncScopes.Single(s => s.Scope == Attoy.Sync.SyncScope.Notes).Label);
         vm.SelectedSyncBackend = vm.SyncBackendOptions.Single(o => o.Value == "webdav");
         vm.SyncWebDavUrl = "https://dav.example.test/remote/";
         vm.SyncWebDavPath = "attoy-sync.bin";

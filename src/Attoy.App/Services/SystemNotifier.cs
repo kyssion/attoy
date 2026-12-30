@@ -7,17 +7,34 @@ namespace Attoy.App.Services;
 public interface ISystemNotifier
 {
     void Notify(string title, string body);
+    /// <summary>Notifies user; platforms that support notification activation should invoke onClick on click.</summary>
+    void Notify(string title, string body, Action? onClick) => Notify(title, body);
 }
 
 public sealed class SystemNotifier : ISystemNotifier
 {
-    public void Notify(string title, string body)
+    public void Notify(string title, string body) => Notify(title, body, null);
+
+    public void Notify(string title, string body, Action? onClick)
     {
         if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(body)) return;
         try
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
             {
+                var terminalNotifier = FindOnPath("terminal-notifier");
+                if (terminalNotifier is not null && onClick is not null && !string.IsNullOrWhiteSpace(Environment.ProcessPath))
+                {
+                    var psi = new ProcessStartInfo(terminalNotifier) { UseShellExecute = false, CreateNoWindow = true };
+                    psi.ArgumentList.Add("-title");
+                    psi.ArgumentList.Add(title);
+                    psi.ArgumentList.Add("-message");
+                    psi.ArgumentList.Add(body);
+                    psi.ArgumentList.Add("-execute");
+                    psi.ArgumentList.Add($"'{Environment.ProcessPath}' --reuse-window attoy://page/terminal");
+                    StartProcess(psi);
+                    return;
+                }
                 // Arguments are passed via ArgumentList; AppleScript string literals are escaped.
                 Start("/usr/bin/osascript",
                 [
@@ -29,16 +46,48 @@ public sealed class SystemNotifier : ISystemNotifier
             {
                 var notifySend = FindOnPath("notify-send");
                 if (notifySend is null) return;
-                var psi = new ProcessStartInfo(notifySend) { UseShellExecute = false, CreateNoWindow = true };
+                var psi = new ProcessStartInfo(notifySend) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = onClick is not null, RedirectStandardError = true };
                 psi.ArgumentList.Add("--app-name");
                 psi.ArgumentList.Add("Attoy");
+                if (onClick is not null)
+                {
+                    psi.ArgumentList.Add("--action=default=Focus");
+                    psi.ArgumentList.Add("--wait");
+                }
                 psi.ArgumentList.Add(title);
                 psi.ArgumentList.Add(body);
-                StartProcess(psi);
+                if (onClick is null)
+                {
+                    StartProcess(psi);
+                    return;
+                }
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var process = Process.Start(psi);
+                        if (process is null) return;
+                        var action = await process.StandardOutput.ReadToEndAsync();
+                        await process.WaitForExitAsync();
+                        if (!string.IsNullOrWhiteSpace(action)) onClick();
+                    }
+                    catch (Exception) { }
+                });
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                var script = """
+                var focusTarget = Environment.ProcessPath ?? string.Empty;
+                var clickable = onClick is not null && !string.IsNullOrWhiteSpace(focusTarget);
+                var script = clickable ? """
+                    Add-Type -AssemblyName System.Windows.Forms
+                    $n = New-Object System.Windows.Forms.NotifyIcon
+                    $n.Icon = [System.Drawing.SystemIcons]::Information
+                    $n.Visible = $true
+                    $n.add_BalloonTipClicked({ Start-Process -FilePath $env:ATTOY_FOCUS_TARGET -ArgumentList '--reuse-window','attoy://page/terminal' })
+                    $n.ShowBalloonTip(4000, $env:ATTOY_NOTIFY_TITLE, $env:ATTOY_NOTIFY_BODY, [System.Windows.Forms.ToolTipIcon]::Info)
+                    Start-Sleep -Milliseconds 4500
+                    $n.Dispose()
+                    """ : """
                     Add-Type -AssemblyName System.Windows.Forms
                     $n = New-Object System.Windows.Forms.NotifyIcon
                     $n.Icon = [System.Drawing.SystemIcons]::Information
@@ -60,6 +109,7 @@ public sealed class SystemNotifier : ISystemNotifier
                 psi.ArgumentList.Add(script);
                 psi.Environment["ATTOY_NOTIFY_TITLE"] = title;
                 psi.Environment["ATTOY_NOTIFY_BODY"] = body;
+                if (clickable) psi.Environment["ATTOY_FOCUS_TARGET"] = focusTarget;
                 StartProcess(psi);
             }
         }

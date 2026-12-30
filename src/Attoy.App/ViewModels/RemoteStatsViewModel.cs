@@ -3,6 +3,7 @@ using System.Globalization;
 using Attoy.Remote;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Attoy.App.Services;
 
 namespace Attoy.App.ViewModels;
 
@@ -236,17 +237,59 @@ public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
 {
     private readonly Func<IEnumerable<TerminalSessionViewModel>> _sessions;
     private readonly Func<TerminalSessionViewModel, IRemoteCommandRunner?> _runnerFactory;
+    private readonly AppBackgroundTasks? _tasks;
 
     public MonitorPageViewModel(
         Func<IEnumerable<TerminalSessionViewModel>> sessions,
-        Func<TerminalSessionViewModel, IRemoteCommandRunner?>? runnerFactory = null)
+        Func<TerminalSessionViewModel, IRemoteCommandRunner?>? runnerFactory = null,
+        AppBackgroundTasks? tasks = null)
     {
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _runnerFactory = runnerFactory ?? (session => session is SshTerminalViewModel { IsConnected: true } ssh
             ? new Attoy.App.Services.SshRemoteCommandRunner(ssh.Session)
             : null);
+        _tasks = tasks;
         Monitor = new RemoteStatsViewModel();
         ReloadTargets();
+        if (_tasks is not null) _tasks.Changed += OnBackgroundTasksChanged;
+        RefreshTasks();
+    }
+
+    public ObservableCollection<AppBackgroundTaskRecord> RecentTasks { get; } = [];
+    public bool HasRecentTasks => RecentTasks.Count > 0;
+    public int ActiveTaskCount => _tasks?.ActiveCount ?? 0;
+    public string BackgroundTaskSummary => _tasks is null
+        ? Localization.TCurrent("monitor.tasks_not_connected", "未接入后台任务")
+        : Localization.FormatCurrent("monitor.tasks_summary_format", "后台任务：{0} 个运行中 · 已完成 {1} · 失败 {2}",
+            _tasks.ActiveCount, _tasks.CompletedCount, _tasks.FailedCount);
+    public string BackgroundTaskError => _tasks?.LastError ?? string.Empty;
+    public bool HasBackgroundTaskError => !string.IsNullOrWhiteSpace(BackgroundTaskError);
+
+    private void OnBackgroundTasksChanged()
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) RefreshTasks();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(RefreshTasks);
+    }
+
+    public void RefreshTasks()
+    {
+        RecentTasks.Clear();
+        if (_tasks is not null)
+        {
+            foreach (var record in _tasks.History.Reverse().Take(8)) RecentTasks.Add(record);
+        }
+        OnPropertyChanged(nameof(HasRecentTasks));
+        OnPropertyChanged(nameof(ActiveTaskCount));
+        OnPropertyChanged(nameof(BackgroundTaskSummary));
+        OnPropertyChanged(nameof(BackgroundTaskError));
+        OnPropertyChanged(nameof(HasBackgroundTaskError));
+    }
+
+    [RelayCommand]
+    private void CancelAllBackgroundTasks()
+    {
+        _tasks?.CancelAll();
+        RefreshTasks();
     }
 
     public override string Title => "监控台";
@@ -312,5 +355,9 @@ public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
     [RelayCommand]
     private void RefreshTargets() => ReloadTargets();
 
-    public void Dispose() => Monitor.Dispose();
+    public void Dispose()
+    {
+        if (_tasks is not null) _tasks.Changed -= OnBackgroundTasksChanged;
+        Monitor.Dispose();
+    }
 }

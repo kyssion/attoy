@@ -85,6 +85,11 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     public event Action? NewTabPickerRequested;
     public event Action<TerminalSessionViewModel>? BellRequested;
     public event Action? SessionStateChanged;
+    public event Action<string>? ToolbarError;
+    public void ReportToolbarError(string message)
+    {
+        if (!string.IsNullOrWhiteSpace(message)) ToolbarError?.Invoke(message);
+    }
     public event Action<SessionTabState>? MoveTabToNewWindowRequested;
     public event Action? TabLimitReached;
     public bool IsVerticalTabStrip => string.Equals(TabStripOrientation, "Vertical", StringComparison.OrdinalIgnoreCase);
@@ -97,7 +102,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     }
     public bool HasBroadcastTargets => _broadcastTargets.Count > 0;
     public IReadOnlyList<TerminalSessionViewModel> AllSessions =>
-        Tabs.SelectMany(tab => tab.Panes.Select(pane => pane.Session)).ToList();
+        Tabs.SelectMany(tab => tab.Panes.SelectMany(pane => pane.Sessions)).ToList();
 
     partial void OnMonitorPanelWidthChanged(double value)
     {
@@ -153,7 +158,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     {
         _broadcastTargets.Clear();
         foreach (var target in targets.Distinct())
-            if (Tabs.Any(tab => tab.Panes.Any(pane => ReferenceEquals(pane.Session, target)))) _broadcastTargets.Add(target);
+            if (Tabs.Any(tab => tab.Panes.Any(pane => pane.Sessions.Contains(target)))) _broadcastTargets.Add(target);
         NotifyBroadcastTargetsChanged();
     }
     public void ClearBroadcastTargets()
@@ -182,8 +187,8 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     {
         _pendingLaunch = launch;
         _settings = settings;
-        FilePanel = new FilePanelViewModel(bookmarkStore: bookmarkStore, historyStore: transferHistory);
         Toolbar = new ToolbarDockController(settings);
+        FilePanel = new FilePanelViewModel(bookmarkStore: bookmarkStore, historyStore: transferHistory) { Toolbar = Toolbar };
         _loadingToolbarPreferences = true;
         SelectedToolbarIconSize = Toolbar.IconSize;
         SelectedTerminalToolbarPosition = Toolbar.TerminalToolbarPosition;
@@ -228,6 +233,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         if (SelectedTerminalToolbarPosition != Toolbar.TerminalToolbarPosition) SelectedTerminalToolbarPosition = Toolbar.TerminalToolbarPosition;
         _loadingToolbarPreferences = false;
         if (SelectedToolbarItem is null && Toolbar.Items.Count > 0) SelectedToolbarItem = Toolbar.Items[0];
+        if (!string.IsNullOrWhiteSpace(Toolbar.LastError)) ToolbarError?.Invoke(Toolbar.LastError);
     }
 
     /// <summary>Groups vertical tabs by connection target (display only; no sessions merged).</summary>
@@ -393,13 +399,13 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     partial void OnColorSchemeChanged(TerminalColorScheme value)
     {
         foreach (var tab in Tabs)
-            foreach (var pane in tab.Panes) pane.Session.ColorScheme = value;
+            foreach (var pane in tab.Panes) foreach (var session in pane.Sessions) session.ColorScheme = value;
     }
 
     partial void OnPreferencesChanged(TerminalPreferences value)
     {
         foreach (var tab in Tabs)
-            foreach (var pane in tab.Panes) pane.Session.Preferences = value;
+            foreach (var pane in tab.Panes) foreach (var session in pane.Sessions) session.Preferences = value;
     }
 
     partial void OnAutoCollapseVerticalTabsChanged(bool value)
@@ -437,13 +443,13 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     partial void OnShowLatencyChanged(bool value)
     {
         foreach (var tab in Tabs)
-            foreach (var pane in tab.Panes) pane.Session.ShowLatency = value;
+            foreach (var pane in tab.Panes) foreach (var session in pane.Sessions) session.ShowLatency = value;
     }
 
     /// <summary>Closes the tab owning a session (used by the session-end policy).</summary>
     public bool CloseTabBySession(TerminalSessionViewModel session)
     {
-        var tab = Tabs.FirstOrDefault(candidate => candidate.Panes.Any(pane => ReferenceEquals(pane.Session, session)));
+        var tab = Tabs.FirstOrDefault(candidate => candidate.Panes.Any(pane => pane.Sessions.Contains(session)));
         if (tab is null) return false;
         CloseTab(tab);
         return true;
@@ -453,34 +459,21 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     {
         var next = value ?? TriggerEngine.Empty;
         foreach (var tab in Tabs)
-            foreach (var pane in tab.Panes) pane.Session.TriggerEngine = next;
+            foreach (var pane in tab.Panes) foreach (var session in pane.Sessions) session.TriggerEngine = next;
     }
 
     partial void OnHighlighterChanged(TerminalHighlighter value)
     {
         var next = value ?? TerminalHighlighter.Empty;
         foreach (var tab in Tabs)
-            foreach (var pane in tab.Panes) pane.Session.Highlighter = next;
+            foreach (var pane in tab.Panes) foreach (var session in pane.Sessions) session.Highlighter = next;
     }
 
     public TerminalTabViewModel AddTab(TerminalSessionViewModel session, bool select = true)
     {
-        session.InputRouter = SendInputAsync;
-        session.ColorScheme = ColorScheme;
-        session.Preferences = Preferences;
-        session.Highlighter = Highlighter;
-        session.TriggerEngine = TriggerEngine;
-        session.ShowLatency = ShowLatency;
         var tab = new TerminalTabViewModel(session);
         tab.ActivePaneChanged += () => OnTabChanged(tab);
-        session.BellRequested += () => NotifyBell(session);
-        if (session is SshTerminalViewModel ssh)
-            ssh.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(SshTerminalViewModel.IsConnected)) UpdateMonitorTarget();
-            };
-        session.OutputProduced += () => tab.MarkOutput();
-        session.CommandCompleted += code => tab.MarkCommandCompleted(code);
+        PrepareSession(tab, session);
         Tabs.Add(tab);
         SessionCreated?.Invoke(session);
         if (select) SelectedTab = tab;
@@ -489,6 +482,79 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         OnPropertyChanged(nameof(SelectedSession));
         SessionStateChanged?.Invoke();
         return tab;
+    }
+
+    private void PrepareSession(TerminalTabViewModel tab, TerminalSessionViewModel session)
+    {
+        session.InputRouter = SendInputAsync;
+        session.ColorScheme = ColorScheme;
+        session.Preferences = Preferences;
+        session.Highlighter = Highlighter;
+        session.TriggerEngine = TriggerEngine;
+        session.ShowLatency = ShowLatency;
+        session.BellRequested += () => NotifyBell(session);
+        if (session is SshTerminalViewModel ssh)
+            ssh.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(SshTerminalViewModel.IsConnected)) UpdateMonitorTarget();
+            };
+        session.OutputProduced += () => tab.MarkOutput();
+        session.CommandCompleted += code => tab.MarkCommandCompleted(code);
+    }
+
+    /// <summary>Duplicates the active session inside a pane as a new pane-level tab.</summary>
+    public TerminalSessionViewModel? DuplicatePaneSession(TerminalTabViewModel tab, TerminalPaneViewModel pane)
+    {
+        if (!Tabs.Contains(tab) || !tab.Panes.Contains(pane)) return null;
+        var duplicate = pane.Session.DuplicateSession();
+        if (duplicate is null) return null;
+        PrepareSession(tab, duplicate);
+        pane.AddSession(duplicate, activate: true);
+        tab.ActivePane = pane;
+        SessionCreated?.Invoke(duplicate);
+        _ = duplicate.StartAsync();
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(SelectedSession));
+        SessionStateChanged?.Invoke();
+        return duplicate;
+    }
+
+    public bool ClosePaneSession(TerminalTabViewModel tab, TerminalPaneViewModel pane)
+    {
+        if (!Tabs.Contains(tab) || !tab.Panes.Contains(pane)) return false;
+        if (pane.Sessions.Count <= 1)
+        {
+            ClosePane(tab, pane);
+            return true;
+        }
+        var closing = pane.Session;
+        _broadcastTargets.Remove(closing);
+        NotifyBroadcastTargetsChanged();
+        pane.RemoveSession(closing);
+        try { closing.Close(); } catch (Exception) { }
+        SessionClosed?.Invoke(closing);
+        tab.RefreshTitle();
+        if (ReferenceEquals(tab, SelectedTab))
+        {
+            OnPropertyChanged(nameof(SelectedSession));
+            OnPropertyChanged(nameof(Subtitle));
+        }
+        SessionStateChanged?.Invoke();
+        return true;
+    }
+
+    public void SelectPaneSession(TerminalTabViewModel tab, TerminalPaneViewModel pane, TerminalSessionViewModel session)
+    {
+        if (!Tabs.Contains(tab) || !tab.Panes.Contains(pane) || !pane.Sessions.Contains(session)) return;
+        pane.ActiveSession = session;
+        tab.ActivePane = pane;
+        if (ReferenceEquals(tab, SelectedTab))
+        {
+            OnPropertyChanged(nameof(SelectedSession));
+            _ = FilePanel.AttachAsync(SelectedSession);
+            UpdateMonitorTarget();
+        }
+        SessionStateChanged?.Invoke();
     }
 
     /// <summary>Restores a tab with several panes, styling and active pane index.</summary>
@@ -503,18 +569,37 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         double columnRatio = 0.5,
         double rowRatio = 0.5,
         TerminalPaneLayout layout = TerminalPaneLayout.Automatic,
+        int gridColumns = 2) =>
+        RestoreTab(sessions.Select(session => (IReadOnlyList<TerminalSessionViewModel>)[session]).ToList(),
+            sessions.Select(_ => 0).ToList(), activePaneIndex, orientation, isMaximized, colorTag, isLocked,
+            select, columnRatio, rowRatio, layout, gridColumns);
+
+    /// <summary>Restores a tab whose panes may each contain multiple pane-level session tabs.</summary>
+    public TerminalTabViewModel RestoreTab(
+        IReadOnlyList<IReadOnlyList<TerminalSessionViewModel>> paneSessions,
+        IReadOnlyList<int> activeTabIndexes,
+        int activePaneIndex,
+        SplitOrientation orientation,
+        bool isMaximized,
+        string? colorTag,
+        bool isLocked,
+        bool select,
+        double columnRatio = 0.5,
+        double rowRatio = 0.5,
+        TerminalPaneLayout layout = TerminalPaneLayout.Automatic,
         int gridColumns = 2)
     {
-        if (sessions.Count == 0) throw new ArgumentException("At least one session is required", nameof(sessions));
-        foreach (var session in sessions)
+        if (paneSessions.Count == 0 || paneSessions[0].Count == 0) throw new ArgumentException("At least one session is required", nameof(paneSessions));
+        var firstSessions = paneSessions[0];
+        var tab = new TerminalTabViewModel(firstSessions[0]);
+        tab.ActivePaneChanged += () => OnTabChanged(tab);
+        PrepareSession(tab, firstSessions[0]);
+        for (var i = 1; i < firstSessions.Count; i++)
         {
-            session.InputRouter = SendInputAsync;
-            session.ColorScheme = ColorScheme;
-            session.Preferences = Preferences;
-            session.Highlighter = Highlighter;
-            session.TriggerEngine = TriggerEngine;
+            PrepareSession(tab, firstSessions[i]);
+            tab.Panes[0].AddSession(firstSessions[i], activate: false);
         }
-        var tab = new TerminalTabViewModel(sessions[0]);
+        tab.Panes[0].ActiveSession = firstSessions[Math.Clamp(activeTabIndexes.Count > 0 ? activeTabIndexes[0] : 0, 0, firstSessions.Count - 1)];
         tab.SplitOrientation = orientation;
         tab.Layout = layout;
         tab.GridColumns = Math.Clamp(gridColumns, 1, 4);
@@ -523,23 +608,17 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         tab.IsLocked = isLocked;
         tab.ColumnRatio = columnRatio is > 0.05 and < 0.95 ? columnRatio : 0.5;
         tab.RowRatio = rowRatio is > 0.05 and < 0.95 ? rowRatio : 0.5;
-        tab.ActivePaneChanged += () => OnTabChanged(tab);
-        sessions[0].BellRequested += () => NotifyBell(sessions[0]);
-        sessions[0].OutputProduced += () => tab.MarkOutput();
-        sessions[0].CommandCompleted += code => tab.MarkCommandCompleted(code);
-        for (var i = 1; i < sessions.Count; i++)
+        for (var i = 1; i < paneSessions.Count; i++)
         {
-            var session = sessions[i];
-            var captured = session;
-            captured.BellRequested += () => NotifyBell(captured);
-            captured.OutputProduced += () => tab.MarkOutput();
-            captured.CommandCompleted += code => tab.MarkCommandCompleted(code);
-            tab.AddPane(session, activate: false);
-            SessionCreated?.Invoke(session);
+            var sessions = paneSessions[i];
+            if (sessions.Count == 0) continue;
+            foreach (var session in sessions) PrepareSession(tab, session);
+            tab.AddPane(sessions, activeTabIndexes.Count > i ? activeTabIndexes[i] : 0, activate: false);
         }
-        SessionCreated?.Invoke(sessions[0]);
+        var allSessions = tab.Panes.SelectMany(pane => pane.Sessions).ToList();
         if (activePaneIndex >= 0 && activePaneIndex < tab.Panes.Count)
             tab.ActivePane = tab.Panes[activePaneIndex];
+        foreach (var session in allSessions) SessionCreated?.Invoke(session);
         Tabs.Add(tab);
         if (select) SelectedTab = tab;
         else tab.IsActiveTab = ReferenceEquals(SelectedTab, tab);
@@ -551,7 +630,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
 
     public void NotifyBell(TerminalSessionViewModel session)
     {
-        var tab = Tabs.FirstOrDefault(candidate => candidate.Panes.Any(pane => ReferenceEquals(pane.Session, session)));
+        var tab = Tabs.FirstOrDefault(candidate => candidate.Panes.Any(pane => pane.Sessions.Contains(session)));
         if (tab is not null) tab.HasBellAlert = true;
         BellRequested?.Invoke(session);
     }
@@ -567,7 +646,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         if (_broadcastTargets.Count > 0)
         {
             var targets = _broadcastTargets
-                .Where(target => Tabs.Any(candidate => candidate.Panes.Any(pane => ReferenceEquals(pane.Session, target))))
+                .Where(target => Tabs.Any(candidate => candidate.Panes.Any(pane => pane.Sessions.Contains(target))))
                 .ToList();
             if (targets.Count > 0)
             {
@@ -575,14 +654,15 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
                 return;
             }
         }
-        var tab = Tabs.FirstOrDefault(candidate => candidate.Panes.Any(pane => ReferenceEquals(pane.Session, source)));
+        var tab = Tabs.FirstOrDefault(candidate => candidate.Panes.Any(pane => pane.Sessions.Contains(source)));
         if (tab is null)
         {
             await source.SendInputAsync(data);
             return;
         }
         foreach (var pane in tab.Panes.ToList())
-            await pane.Session.SendInputAsync(data);
+            foreach (var session in pane.Sessions.ToList())
+                await session.SendInputAsync(data);
     }
 
     private void OnTabChanged(TerminalTabViewModel tab)
@@ -636,40 +716,14 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         var selected = -1;
         foreach (var tab in Tabs)
         {
-            if (tab.Panes.All(pane => pane.Session.IsSensitive)) continue;
+            if (tab.Panes.All(pane => pane.Sessions.All(session => session.IsSensitive))) continue;
             if (ReferenceEquals(tab, SelectedTab)) selected = tabs.Count;
             tabs.Add(CaptureTabState(tab));
         }
         return new SessionState(tabs, selected);
     }
 
-    public SessionTabState CaptureTabState(TerminalTabViewModel tab)
-    {
-        var included = tab.Panes.Where(pane => !pane.Session.IsSensitive).ToList();
-        var panes = new List<SessionPaneState>();
-        foreach (var pane in included)
-        {
-            if (pane.Session is SshTerminalViewModel ssh)
-                panes.Add(new SessionPaneState("ssh", HostId: ssh.HostId, Title: ssh.CustomTitle));
-            else if (pane.Session is LocalTerminalViewModel local)
-                panes.Add(new SessionPaneState("local", ShellId: local.LaunchOptions?.LocalShell,
-                    Directory: local.LaunchOptions?.Directory, Title: local.CustomTitle));
-        }
-        var activeIndex = tab.ActivePane is null || tab.ActivePane.Session.IsSensitive
-            ? 0
-            : Math.Max(0, included.IndexOf(tab.ActivePane));
-        return new SessionTabState(
-            panes,
-            activeIndex,
-            tab.ColorTag,
-            tab.IsLocked,
-            tab.SplitOrientation.ToString(),
-            tab.IsMaximized,
-            tab.ColumnRatio,
-            tab.RowRatio,
-            tab.Layout.ToString(),
-            tab.GridColumns);
-    }
+    public SessionTabState CaptureTabState(TerminalTabViewModel tab) => WorkspaceSessionStateService.CaptureTab(tab);
 
     public void RequestMoveTabToNewWindow(TerminalTabViewModel tab)
     {
@@ -782,7 +836,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             CloseBlocked?.Invoke(tab);
             return;
         }
-        var hasConnectedSsh = tab.Panes.Any(pane => pane.Session.NeedsCloseConfirmation);
+        var hasConnectedSsh = tab.Panes.Any(pane => pane.Sessions.Any(session => session.NeedsCloseConfirmation));
         if (hasConnectedSsh)
         {
             _pendingCloseTab = tab;
@@ -824,7 +878,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         {
             SelectedTab = Tabs[Math.Min(index, Tabs.Count - 1)];
         }
-        var closedSessions = tab.Panes.Select(pane => pane.Session).ToList();
+        var closedSessions = tab.Panes.SelectMany(pane => pane.Sessions).ToList();
         foreach (var closed in closedSessions) _broadcastTargets.Remove(closed);
         NotifyBroadcastTargetsChanged();
         tab.CloseAll();
@@ -851,12 +905,12 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
             RequestCloseTab(tab);
             return;
         }
-        var paneSession = pane.Session;
-        _broadcastTargets.Remove(paneSession);
+        var paneSessions = pane.Sessions.ToList();
+        foreach (var paneSession in paneSessions) _broadcastTargets.Remove(paneSession);
         NotifyBroadcastTargetsChanged();
         tab.RemovePane(pane);
         tab.RefreshTitle();
-        SessionClosed?.Invoke(paneSession);
+        foreach (var paneSession in paneSessions) SessionClosed?.Invoke(paneSession);
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(SelectedSession));
         SessionStateChanged?.Invoke();
@@ -901,13 +955,11 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         if (tab?.ActiveSession is not { } active || tab.Panes.Count >= 4) return;
         var duplicate = active.DuplicateSession();
         if (duplicate is null) return;
-        duplicate.InputRouter = SendInputAsync;
-        duplicate.ColorScheme = ColorScheme;
-        duplicate.Preferences = Preferences;
-        duplicate.BellRequested += () => NotifyBell(duplicate);
+        PrepareSession(tab, duplicate);
         tab.SplitOrientation = orientation;
         tab.IsMaximized = false;
         tab.AddPane(duplicate, activate: true);
+        SessionCreated?.Invoke(duplicate);
         _ = duplicate.StartAsync();
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(SelectedSession));
@@ -925,8 +977,6 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         if (!CanAddTab) { TabLimitReached?.Invoke(); return; }
         var active = SelectedTab?.ActiveSession;
         if (active?.DuplicateSession() is not { } duplicate) return;
-        duplicate.ColorScheme = ColorScheme;
-        duplicate.Preferences = Preferences;
         AddTab(duplicate);
         _ = duplicate.StartAsync();
     }
@@ -963,7 +1013,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     public void CloseAll()
     {
         foreach (var tab in Tabs) tab.IsActiveTab = false;
-        var sessions = Tabs.SelectMany(tab => tab.Panes.Select(pane => pane.Session)).ToList();
+        var sessions = Tabs.SelectMany(tab => tab.Panes.SelectMany(pane => pane.Sessions)).ToList();
         foreach (var tab in Tabs.ToList())
         {
             try { tab.CloseAll(); } catch (Exception) { }

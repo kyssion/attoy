@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 
 namespace Attoy.App.Views;
@@ -31,6 +32,27 @@ public sealed class DetachedPanelWindow : Window
         };
         DockPanel.SetDock(bar, Dock.Top);
         ((Button)((StackPanel)bar.Child!).Children[1]).Click += (_, _) => redock();
+        Point dragStart = default;
+        var dragging = false;
+        bar.PointerPressed += (_, e) =>
+        {
+            dragStart = e.GetPosition(this);
+            dragging = true;
+            e.Pointer.Capture(bar);
+        };
+        bar.PointerReleased += (_, e) =>
+        {
+            if (!dragging) return;
+            dragging = false;
+            try { e.Pointer.Capture(null); } catch (Exception) { }
+            var position = e.GetPosition(this);
+            if (Attoy.App.Services.PanelDragGestures.ShouldRedock(dragStart.X, dragStart.Y, position.X, position.Y, Bounds.Width, Bounds.Height))
+            {
+                redock();
+                Close();
+            }
+        };
+        bar.PointerCaptureLost += (_, _) => dragging = false;
         var host = new SidePanelHost { DataContext = content };
         root.Children.Add(bar);
         root.Children.Add(host);

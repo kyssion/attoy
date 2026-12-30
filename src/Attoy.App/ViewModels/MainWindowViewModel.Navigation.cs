@@ -7,6 +7,18 @@ namespace Attoy.App.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    public void ExecuteWindowToolbarItem(string id)
+    {
+        switch (id)
+        {
+            case "window.new-tab": _ = ShowNewTabPickerAsync(); break;
+            case "window.new-local": NewLocalTerminalShortcut(); break;
+            case "window.new-window": RequestNewWindow(); break;
+            case "window.settings": Select("settings"); break;
+            case "window.toggle-theme": ToggleThemeCommand.Execute(null); break;
+        }
+    }
+
     [RelayCommand]
     private void Select(string id)
     {

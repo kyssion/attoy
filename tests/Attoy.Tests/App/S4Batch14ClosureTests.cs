@@ -64,9 +64,9 @@ public sealed class S4Batch14ClosureTests
     [TestMethod]
     public async Task Settings_registry_audit_controls_management_diagnostics_and_log_cleanup_work()
     {
-        Assert.HasCount(130, _settings.Registry.All);
+        Assert.HasCount(131, _settings.Registry.All);
         Assert.AreEqual(33, _settings.Registry.All.Count(d => d.Scope == SettingScope.Shared));
-        Assert.AreEqual(97, _settings.Registry.All.Count(d => d.Scope == SettingScope.Device));
+        Assert.AreEqual(98, _settings.Registry.All.Count(d => d.Scope == SettingScope.Device));
         Assert.IsFalse(_settings.Registry.TryGet("theme_animations", out _));
         Assert.IsFalse(_settings.Registry.TryGet("theme_background_blur", out _));
         Assert.IsTrue(_settings.Registry.TryGet("terminal_sixel_advertise", out var sixelDefinition));

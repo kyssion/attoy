@@ -23,14 +23,64 @@ public sealed partial class TerminalPaneViewModel : ObservableObject
 {
     public TerminalPaneViewModel(TerminalSessionViewModel session)
     {
-        Session = session;
+        Sessions.Add(session);
+        _activeSession = session;
         _title = session.Title;
     }
-    public TerminalSessionViewModel Session { get; }
+
+    public ObservableCollection<TerminalSessionViewModel> Sessions { get; } = [];
+    [ObservableProperty] private TerminalSessionViewModel? _activeSession;
+    public TerminalSessionViewModel Session => ActiveSession ?? Sessions.FirstOrDefault()!;
     [ObservableProperty] private bool _isActive;
     [ObservableProperty] private string _title;
+    public event Action? ActiveSessionChanged;
+    public int TabCount => Sessions.Count;
+
+    partial void OnActiveSessionChanged(TerminalSessionViewModel? value)
+    {
+        if (value is not null)
+        {
+            _title = value.Title;
+            OnPropertyChanged(nameof(Title));
+            OnPropertyChanged(nameof(Session));
+        }
+        OnPropertyChanged(nameof(TabCount));
+        ActiveSessionChanged?.Invoke();
+    }
+
+    public void AddSession(TerminalSessionViewModel session, bool activate = true)
+    {
+        if (Sessions.Contains(session)) return;
+        Sessions.Add(session);
+        OnPropertyChanged(nameof(TabCount));
+        if (activate || ActiveSession is null) ActiveSession = session;
+        else if (ReferenceEquals(ActiveSession, session)) ActiveSession = session;
+    }
+
+    public TerminalSessionViewModel? RemoveSession(TerminalSessionViewModel session)
+    {
+        var index = Sessions.IndexOf(session);
+        if (index < 0 || Sessions.Count <= 1) return null;
+        var wasActive = ReferenceEquals(ActiveSession, session);
+        Sessions.RemoveAt(index);
+        OnPropertyChanged(nameof(TabCount));
+        if (wasActive) ActiveSession = Sessions[Math.Min(index, Sessions.Count - 1)];
+        else OnPropertyChanged(nameof(Session));
+        return ActiveSession;
+    }
 
     public void RefreshTitle() => Title = Session.Title;
+
+    public void CloseAll()
+    {
+        foreach (var session in Sessions.ToList())
+        {
+            try { session.Close(); } catch (Exception) { }
+        }
+        Sessions.Clear();
+        ActiveSession = null;
+        OnPropertyChanged(nameof(TabCount));
+    }
 }
 
 /// <summary>One workspace tab; holds one or more split terminal panes and the active pane.</summary>
@@ -142,10 +192,52 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     public void AddPane(TerminalSessionViewModel session, bool activate = true)
     {
         var pane = new TerminalPaneViewModel(session);
+        AttachPane(pane);
         Panes.Add(pane);
         OnPropertyChanged(nameof(PaneCount));
         if (activate || ActivePane is null) ActivePane = pane;
         else pane.IsActive = ReferenceEquals(pane, ActivePane);
+    }
+
+    public TerminalPaneViewModel AddPane(IReadOnlyList<TerminalSessionViewModel> sessions, int activeTabIndex = 0, bool activate = false)
+    {
+        if (sessions.Count == 0) throw new ArgumentException("At least one session is required", nameof(sessions));
+        var pane = new TerminalPaneViewModel(sessions[0]);
+        for (var i = 1; i < sessions.Count; i++)
+        {
+            SubscribePaneSession(pane, sessions[i]);
+            pane.AddSession(sessions[i], activate: false);
+        }
+        pane.ActiveSession = sessions[Math.Clamp(activeTabIndex, 0, sessions.Count - 1)];
+        AttachPane(pane);
+        Panes.Add(pane);
+        OnPropertyChanged(nameof(PaneCount));
+        if (activate || ActivePane is null) ActivePane = pane;
+        else pane.IsActive = ReferenceEquals(pane, ActivePane);
+        return pane;
+    }
+
+    private void AttachPane(TerminalPaneViewModel pane)
+    {
+        pane.ActiveSessionChanged += () =>
+        {
+            if (!ReferenceEquals(pane, ActivePane)) return;
+            OnPropertyChanged(nameof(ActiveSession));
+            OnPropertyChanged(nameof(TabTitle));
+            OnPropertyChanged(nameof(TabSubtitle));
+            OnPropertyChanged(nameof(TabIcon));
+            OnPropertyChanged(nameof(ConnectionTargetSummary));
+            ActivePaneChanged?.Invoke();
+        };
+        foreach (var session in pane.Sessions) SubscribePaneSession(pane, session);
+        pane.Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PaneCount));
+    }
+
+    private void SubscribePaneSession(TerminalPaneViewModel pane, TerminalSessionViewModel session)
+    {
+        // Pane tab sessions are added with the pane already created; ActiveSessionChanged is raised on add.
+        _ = pane;
+        _ = session;
     }
 
     partial void OnActivePaneChanged(TerminalPaneViewModel? value)
@@ -175,7 +267,7 @@ public sealed partial class TerminalTabViewModel : ObservableObject
         var wasActive = ReferenceEquals(ActivePane, pane);
         Panes.RemoveAt(index);
         OnPropertyChanged(nameof(PaneCount));
-        try { pane.Session.Close(); } catch (Exception) { }
+        pane.CloseAll();
         if (Panes.Count == 0)
         {
             ActivePane = null;
@@ -188,10 +280,7 @@ public sealed partial class TerminalTabViewModel : ObservableObject
 
     public void CloseAll()
     {
-        foreach (var pane in Panes.ToList())
-        {
-            try { pane.Session.Close(); } catch (Exception) { }
-        }
+        foreach (var pane in Panes.ToList()) pane.CloseAll();
         Panes.Clear();
         OnPropertyChanged(nameof(PaneCount));
         ActivePane = null;

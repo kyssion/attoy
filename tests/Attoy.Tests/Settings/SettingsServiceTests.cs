@@ -126,7 +126,7 @@ public sealed class SettingsServiceTests
         var all = _settings.GetAllRaw();
         Assert.AreEqual("15", Encoding.UTF8.GetString(all["terminal_font_size"]));
         Assert.AreEqual("\"zh-CN\"", Encoding.UTF8.GetString(all["language"]));
-        Assert.HasCount(130, all);
-        Assert.HasCount(130, _settings.Registry.All);
+        Assert.HasCount(131, all);
+        Assert.HasCount(131, _settings.Registry.All);
     }
 }

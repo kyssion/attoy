@@ -1,10 +1,10 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
-             xmlns:views="using:Attoy.App.Views"
+             xmlns:views="using:Attoy.App.Views" xmlns:services="using:Attoy.App.Services"
              x:Class="Attoy.App.Views.FilePanelView"
              x:DataType="vm:FilePanelViewModel">
-  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto">
     <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,8">
       <TextBlock Text="{loc:Loc ui.49deaf7da2}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
       <Button Grid.Column="1" Content="{loc:Loc ui.7eb1341a08}" Command="{Binding NarrowerPanelCommand}" FontSize="12" Padding="6,3" ToolTip.Tip="{loc:Loc ui.26ca48d92c}" />
@@ -29,7 +29,21 @@
                  MinHeight="18" IsVisible="{Binding IsRemoteVisible}" />
     </StackPanel>
 
-    <Grid Grid.Row="2">
+    <Border Grid.Row="2" Tag="top-left" DragDrop.AllowDrop="True" DragDrop.DragOver="OnSftpToolbarDragOver" DragDrop.Drop="OnSftpToolbarDrop" Margin="0,0,0,6">
+      <ItemsControl ItemsSource="{Binding Toolbar.SftpToolbarItems}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="services:ToolbarItemState">
+            <Button Content="{Binding Title}" ToolTip.Tip="{Binding Tooltip}" FontSize="11" Padding="6,2" Margin="0,0,4,2"
+                    AutomationProperties.Name="{Binding Title}"
+                    Click="OnSftpToolbarItemClick"
+                    PointerPressed="OnSftpToolbarItemPointerPressed" PointerMoved="OnSftpToolbarItemPointerMoved" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+
+    <Grid Grid.Row="3">
       <ContentControl Content="{Binding LocalBrowser}" IsVisible="{Binding IsLocalVisible}">
         <ContentControl.DataTemplates>
           <DataTemplate DataType="vm:FileBrowserViewModel">
@@ -51,7 +65,7 @@
       </Grid>
     </Grid>
 
-    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6" Margin="0,8,0,4">
+    <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="6" Margin="0,8,0,4">
       <Button Content="{loc:Loc ui.152d1a085b}" Command="{Binding UploadCommand}" FontSize="12" Padding="8,3"
               ToolTip.Tip="{loc:Loc ui.0283e685a3}" />
       <Button Content="{loc:Loc ui.9e78670b2f}" Command="{Binding DownloadCommand}" FontSize="12" Padding="8,3" />
@@ -66,7 +80,7 @@
                  TextTrimming="CharacterEllipsis" IsVisible="{Binding HasStatus}" />
     </StackPanel>
 
-    <Grid Grid.Row="4" ColumnDefinitions="Auto,*" Margin="0,4">
+    <Grid Grid.Row="5" ColumnDefinitions="Auto,*" Margin="0,4">
       <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
         <TextBlock Text="{loc:Loc ui.1cad125a49}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
         <Button Content="{loc:Loc ui.b449c589a7}" FontSize="10" Padding="6,1" Command="{Binding ClearFinishedTransfersCommand}" />
@@ -78,7 +92,7 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
     </Grid>
-    <ListBox Grid.Row="5" ItemsSource="{Binding TransferQueue.Items}" MaxHeight="180"
+    <ListBox Grid.Row="6" ItemsSource="{Binding TransferQueue.Items}" MaxHeight="180"
              Background="Transparent" BorderThickness="0" Padding="0"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
       <ListBox.ItemTemplate>

@@ -11,6 +11,7 @@ using Attoy.Core.Snippets;
 using Attoy.Core.Triggers;
 using Attoy.Core.Workspaces;
 using Attoy.Import;
+using Attoy.Notes;
 using Attoy.Mcp;
 using Attoy.Infrastructure.Logging;
 using Attoy.Infrastructure.Storage;
@@ -37,6 +38,7 @@ public sealed class AppServices : IDisposable
         AutofillRules = new AutofillCatalog(store);
         AiProviders = new AiProviderCatalog(store);
         AiClient = new HttpAiProviderClient(cliWorkspaceRoot: Path.Combine(dataDirectory, "ai-cli"));
+        Notes = new NoteRepository(store);
         Snippets = new SnippetCatalog(store);
         Workspaces = new WorkspaceCatalog(store);
         Imports = new HostImportService(hosts);
@@ -50,6 +52,16 @@ public sealed class AppServices : IDisposable
         Lock = AppLockService.Open(dataDirectory);
         BackgroundTasks = new AppBackgroundTasks();
         Events = new AppEventBus();
+        BackgroundTasks.Changed += () =>
+        {
+            var last = BackgroundTasks.LastTask;
+            Events.Publish(new AppTaskChangedEvent(
+                last?.Name ?? "task",
+                last?.Status ?? (BackgroundTasks.ActiveCount > 0 ? "running" : "idle"),
+                BackgroundTasks.ActiveCount,
+                BackgroundTasks.CompletedCount,
+                BackgroundTasks.FailedCount));
+        };
         DataDirectory = dataDirectory;
         Vault = vault;
         VaultError = vaultError;
@@ -68,6 +80,7 @@ public sealed class AppServices : IDisposable
     public AutofillCatalog AutofillRules { get; }
     public AiProviderCatalog AiProviders { get; }
     public IAiProviderClient AiClient { get; }
+    public NoteRepository Notes { get; }
     public SnippetCatalog Snippets { get; }
     public WorkspaceCatalog Workspaces { get; }
     public HostImportService Imports { get; }
@@ -93,28 +106,7 @@ public sealed class AppServices : IDisposable
     }
 
     /// <summary>Opens services for an explicit data directory (used by headless CLI modes such as mcp-serve).</summary>
-    public static AppServices OpenDirectory(string directory)
-    {
-        var dir = Path.GetFullPath(directory);
-        Directory.CreateDirectory(dir);
-        AppLog.Initialize(dir);
-        AppLog.Info("app", $"opening data directory {dir}");
-        var store = ConfigStore.OpenShared(Path.Combine(dir, "config.db"));
-        var settings = new SettingsService(store);
-        try { LogRetentionService.Prune(Path.Combine(dir, "logs"), settings.GetInt("log_retention_days")); } catch (Exception) { }
-        var hosts = new HostCatalog(store);
-        VaultStore? vault = null;
-        string? vaultError = null;
-        try
-        {
-            vault = VaultStore.OpenOrCreate(Path.Combine(dir, "vault.json"), PlatformKeyStore.CreateDefault(dir));
-        }
-        catch (Exception ex) when (ex is VaultException or IOException or UnauthorizedAccessException)
-        {
-            vaultError = ex.Message;
-        }
-        return new AppServices(store, settings, hosts, dir, vault, vaultError);
-    }
+    public static AppServices OpenDirectory(string directory) => AppServiceFactory.OpenDirectory(directory);
 
     public void Dispose()
     {

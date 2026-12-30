@@ -66,6 +66,8 @@ public sealed record AppSettingChangedEvent(string Key);
 
 public sealed record AppDataChangedEvent(string Reason);
 
+public sealed record AppTaskChangedEvent(string Name, string Status, int ActiveCount, int CompletedCount, int FailedCount);
+
 /// <summary>Unified cancellation registry for background work owned by the app runtime.</summary>
 public sealed record AppBackgroundTaskRecord(string Name, string Status, long DurationMs, string Error, DateTimeOffset FinishedAt);
 
