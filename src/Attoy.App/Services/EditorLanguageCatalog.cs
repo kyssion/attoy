@@ -11,7 +11,7 @@ public static class EditorLanguageCatalog
         new("typescript", "TypeScript"), new("json", "JSON"), new("markup", "XML/HTML"), new("css", "CSS"),
         new("sql", "SQL"), new("shell", "Shell"), new("python", "Python"), new("go", "Go"),
         new("rust", "Rust"), new("java", "Java"), new("kotlin", "Kotlin"), new("swift", "Swift"),
-        new("yaml", "YAML"), new("toml", "TOML"),
+        new("yaml", "YAML"), new("toml", "TOML"), new("markdown", "Markdown"),
     ];
 
     public static string Detect(string? fileName)
@@ -37,7 +37,7 @@ public static class EditorLanguageCatalog
             ".swift" => "swift",
             ".yaml" or ".yml" => "yaml",
             ".toml" => "toml",
-            ".md" or ".markdown" => "plain",
+            ".md" or ".markdown" => "markdown",
             _ => name switch
             {
                 "dockerfile" => "shell",

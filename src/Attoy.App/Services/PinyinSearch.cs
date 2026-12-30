@@ -2,9 +2,10 @@ using System.Text;
 
 namespace Attoy.App.Services;
 
-/// <summary>Small deterministic pinyin initials/full-syllable matcher for Chinese UI terms and user labels.</summary>
+/// <summary>Deterministic pinyin initials/full-syllable matcher backed by the embedded CJK syllable table (with fallback for tests).</summary>
 public static class PinyinSearch
 {
+    private static readonly Lazy<IReadOnlyDictionary<char, string>> Table = new(LoadTable);
     private static readonly Dictionary<char, string> Syllables = new()
     {
         ['主'] = "zhu", ['机'] = "ji", ['终'] = "zhong", ['端'] = "duan", ['工'] = "gong", ['作'] = "zuo", ['区'] = "qu",
@@ -23,13 +24,44 @@ public static class PinyinSearch
         ['热'] = "re", ['键'] = "jian", ['隐'] = "yin", ['藏'] = "cang", ['主'] = "zhu", ['题'] = "ti", ['语'] = "yu", ['言'] = "yan",
     };
 
+    private static IReadOnlyDictionary<char, string> LoadTable()
+    {
+        var map = new Dictionary<char, string>(Syllables);
+        try
+        {
+            using var stream = typeof(PinyinSearch).Assembly.GetManifestResourceStream("Attoy.App.Resources.pinyin.txt");
+            if (stream is not null)
+            {
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                while (reader.ReadLine() is { } line)
+                {
+                    var space = line.IndexOf(' ');
+                    if (space != 1 || line.Length <= 2) continue;
+                    var ch = line[0];
+                    var syllable = line[2..].Trim();
+                    if (syllable.Length is > 0 and <= 16 && syllable.All(char.IsAsciiLetter))
+                        map[ch] = syllable;
+                }
+            }
+        }
+        catch (Exception) { }
+        return map;
+    }
+
+    private static bool TrySyllable(char ch, out string syllable)
+    {
+        if (Table.Value.TryGetValue(ch, out var found)) { syllable = found; return true; }
+        syllable = string.Empty;
+        return false;
+    }
+
     public static string Initials(string? text)
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
         var builder = new StringBuilder();
         foreach (var ch in text)
         {
-            if (Syllables.TryGetValue(ch, out var syllable)) builder.Append(syllable[0]);
+            if (TrySyllable(ch, out var syllable)) builder.Append(syllable[0]);
             else if (char.IsAsciiLetterOrDigit(ch)) builder.Append(char.ToLowerInvariant(ch));
         }
         return builder.ToString();
@@ -41,7 +73,7 @@ public static class PinyinSearch
         var builder = new StringBuilder();
         foreach (var ch in text)
         {
-            if (Syllables.TryGetValue(ch, out var syllable)) builder.Append(syllable);
+            if (TrySyllable(ch, out var syllable)) builder.Append(syllable);
             else if (char.IsAsciiLetterOrDigit(ch)) builder.Append(char.ToLowerInvariant(ch));
         }
         return builder.ToString();

@@ -28,4 +28,21 @@ public static class LogRetentionService
         }
         return removed;
     }
+
+    /// <summary>Deletes active/rotated application logs and crash logs in the directory.</summary>
+    public static int Clear(string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return 0;
+        var removed = 0;
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileName(file);
+            if (!(name.Equals("attoy.log", StringComparison.OrdinalIgnoreCase) ||
+                  (name.StartsWith("attoy.", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".log", StringComparison.OrdinalIgnoreCase)) ||
+                  name.StartsWith("crash-", StringComparison.OrdinalIgnoreCase))) continue;
+            try { File.Delete(file); removed++; }
+            catch (Exception) { }
+        }
+        return removed;
+    }
 }

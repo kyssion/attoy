@@ -140,7 +140,7 @@ public sealed class TerminalEmulatorTests
 
         Feed(term, "\x1b[3;4H\x1b[6n\x1b[c");
         var response = Encoding.ASCII.GetString(term.TakeResponses());
-        Assert.AreEqual("\x1b[3;4R\x1b[?1;2c", response);
+        Assert.AreEqual("\x1b[3;4R\x1b[?1;2;4c", response);
     }
 
     [TestMethod]

@@ -2,8 +2,32 @@ using System.Text;
 
 namespace Attoy.Import;
 
-internal static class ImportUtil
+public static class ImportUtil
 {
+    static ImportUtil()
+    {
+        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); } catch (Exception) { }
+    }
+
+    /// <summary>Reads text with BOM/UTF-8 strict detection and legacy ANSI (GB18030) fallback for client exports.</summary>
+    public static string ReadAllText(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        if (bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF)))
+            return Encoding.Unicode.GetString(bytes);
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        try
+        {
+            return new UTF8Encoding(false, true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            try { return Encoding.GetEncoding("GB18030").GetString(bytes); }
+            catch (Exception) { return Encoding.Latin1.GetString(bytes); }
+        }
+    }
+
     public static string ExpandHome(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return string.Empty;

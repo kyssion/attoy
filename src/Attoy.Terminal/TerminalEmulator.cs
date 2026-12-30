@@ -136,6 +136,8 @@ public sealed class TerminalEmulator
     public IReadOnlyList<TerminalInlineImage> InlineImages => _imageState.Images;
     public event Action? InlineImagesChanged;
     public bool Win32InputMode { get; private set; }
+    /// <summary>When true, SIXEL is advertised in DA1 and DCS sixel sequences are decoded.</summary>
+    public bool SixelAdvertise { get; set; } = true;
     public IReadOnlyList<(int StartRow, int EndRow)> CommandBlockRanges => _commandBlockRanges;
     private readonly List<(int StartRow, int EndRow)> _commandBlockRanges = [];
     private readonly HashSet<int> _collapsedBlocks = [];
@@ -184,7 +186,21 @@ public sealed class TerminalEmulator
     {
         _scrollbackLimit = Math.Max(0, limit);
         if (_scrollback.Count > _scrollbackLimit)
-            _scrollback.RemoveRange(0, _scrollback.Count - _scrollbackLimit);
+        {
+            var removed = _scrollback.Count - _scrollbackLimit;
+            _scrollback.RemoveRange(0, removed);
+            _scrollbackWrapped.RemoveRange(0, removed);
+            ShiftLogicalRows(-removed);
+        }
+    }
+
+    private void ShiftLogicalRows(int delta)
+    {
+        if (delta == 0) return;
+        for (var i = 0; i < _commandBlockRanges.Count; i++)
+            _commandBlockRanges[i] = (_commandBlockRanges[i].StartRow + delta, _commandBlockRanges[i].EndRow + delta);
+        if (_openCommandBlockRow is { } open) _openCommandBlockRow = open + delta;
+        _imageState.ShiftRows(-delta);
     }
 
     public TerminalCell GetCell(int row, int column) => _active.Lines[row][column];
@@ -650,6 +666,7 @@ public sealed class TerminalEmulator
                 {
                     _scrollback.RemoveAt(0);
                     _scrollbackWrapped.RemoveAt(0);
+                    ShiftLogicalRows(-1);
                 }
             }
             for (var r = _scrollTop; r < _scrollBottom; r++)
@@ -896,7 +913,7 @@ public sealed class TerminalEmulator
                     QueueResponse("\x1b[0n");
                 break;
             case 'c':
-                QueueResponse("\x1b[?1;2c");
+                QueueResponse(SixelAdvertise ? "\x1b[?1;2;4c" : "\x1b[?1;2c");
                 break;
             case 's':
                 if (p.Length == 0) SaveCursor();
@@ -1046,8 +1063,10 @@ public sealed class TerminalEmulator
                 break;
             case 3:
                 for (var r = 0; r < Rows; r++) _active.ClearLine(r, EraseStyle());
+                var cleared = _scrollback.Count;
                 _scrollback.Clear();
                 _scrollbackWrapped.Clear();
+                ShiftLogicalRows(-cleared);
                 break;
         }
     }
@@ -1190,7 +1209,7 @@ public sealed class TerminalEmulator
     {
         var body = _stringText.ToString();
         _stringText.Clear();
-        if (body.Contains('q') && _imageState.FeedSixel(body, TotalLineIndex(), _col))
+        if (SixelAdvertise && body.Contains('q') && _imageState.FeedSixel(body, TotalLineIndex(), _col))
             InlineImagesChanged?.Invoke();
     }
 
@@ -1206,6 +1225,32 @@ public sealed class TerminalEmulator
     {
         _imageState.Clear();
         InlineImagesChanged?.Invoke();
+    }
+
+    public void BeginFallbackCommandBlock()
+    {
+        if (_onAlt) return;
+        _openCommandBlockRow ??= TotalLineIndex();
+    }
+
+    public void EndFallbackCommandBlock()
+    {
+        if (_openCommandBlockRow is not { } startRow) return;
+        _openCommandBlockRow = null;
+        AddCommandBlockRange(startRow, TotalLineIndex());
+    }
+
+    public void ClearCommandBlocks()
+    {
+        _commandBlockRanges.Clear();
+        _collapsedBlocks.Clear();
+        _openCommandBlockRow = null;
+    }
+
+    private void AddCommandBlockRange(int startRow, int endRow)
+    {
+        _commandBlockRanges.Add((Math.Clamp(startRow, -1000000, Math.Max(0, TotalLines - 1)), Math.Clamp(endRow, 0, Math.Max(0, TotalLines - 1))));
+        if (_commandBlockRanges.Count > 100) _commandBlockRanges.RemoveAt(0);
     }
 
     private void HandleOsc133(string body)
@@ -1231,8 +1276,7 @@ public sealed class TerminalEmulator
                 AtShellPrompt = false;
                 if (_openCommandBlockRow is { } startRow)
                 {
-                    _commandBlockRanges.Add((Math.Clamp(startRow, 0, Math.Max(0, TotalLines - 1)), Math.Clamp(TotalLineIndex(), 0, Math.Max(0, TotalLines - 1))));
-                    if (_commandBlockRanges.Count > 100) _commandBlockRanges.RemoveAt(0);
+                    AddCommandBlockRange(startRow, TotalLineIndex());
                     _openCommandBlockRow = null;
                 }
                 int? exitCode = int.TryParse(argument, out var parsed) ? parsed : null;

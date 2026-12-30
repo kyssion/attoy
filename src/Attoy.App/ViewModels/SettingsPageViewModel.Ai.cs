@@ -32,7 +32,7 @@ public sealed partial class SettingsPageViewModel
         }
         try
         {
-            _settings.Set("ai_max_hosts", count);
+            SetSetting("ai_max_hosts", count);
             AiInstructionsStatusMessage = $"已保存 AI 主机/终端上下文上限：{count}。";
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
@@ -82,7 +82,7 @@ public sealed partial class SettingsPageViewModel
         try
         {
             var trimmed = raw.Trim();
-            _settings.Set("ai_custom_instructions", trimmed);
+            SetSetting("ai_custom_instructions", trimmed);
             AiInstructionsStatusMessage = trimmed.Length == 0 ? "已清空 AI 自定义指令。" : "已保存 AI 自定义指令（仅本机保存）。";
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
@@ -369,7 +369,9 @@ public sealed partial class SettingsPageViewModel
             }
             AiModels.Clear();
             foreach (var model in models) AiModels.Add(model);
-            if (AiModels.Count > 0 && (string.IsNullOrWhiteSpace(AiProviderModel) || !AiModels.Contains(AiProviderModel, StringComparer.OrdinalIgnoreCase)))
+            if (!string.IsNullOrWhiteSpace(AiProviderModel) && !AiModels.Contains(AiProviderModel, StringComparer.OrdinalIgnoreCase))
+                AiModels.Add(AiProviderModel);
+            if (string.IsNullOrWhiteSpace(AiProviderModel) && AiModels.Count > 0)
                 AiProviderModel = AiModels[0];
             AiProviderModelsStatus = $"本机 CLI：{message}";
             return;
@@ -401,9 +403,11 @@ public sealed partial class SettingsPageViewModel
             var models = await _aiClient.ListModelsAsync(provider, string.IsNullOrWhiteSpace(apiKey) ? null : apiKey);
             AiModels.Clear();
             foreach (var model in models) AiModels.Add(model);
-            if (AiModels.Count > 0 && (string.IsNullOrWhiteSpace(AiProviderModel) || !AiModels.Contains(AiProviderModel)))
+            if (!string.IsNullOrWhiteSpace(AiProviderModel) && !AiModels.Contains(AiProviderModel))
+                AiModels.Add(AiProviderModel);
+            if (string.IsNullOrWhiteSpace(AiProviderModel) && AiModels.Count > 0)
                 AiProviderModel = AiModels[0];
-            AiProviderModelsStatus = $"已获取 {AiModels.Count} 个模型。";
+            AiProviderModelsStatus = $"已获取 {models.Count} 个模型。";
         }
         catch (OperationCanceledException)
         {

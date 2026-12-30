@@ -25,7 +25,7 @@ public sealed partial class SettingsPageViewModel
         }
         try
         {
-            _settings.Set("command_catalog_url", clean);
+            SetSetting("command_catalog_url", clean);
             CommandCatalogStatusMessage = string.IsNullOrEmpty(clean) ? "已清空在线命令库地址。" : "已保存在线命令库地址（支持 HTTPS 多镜像，以逗号/空白分隔）。";
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)

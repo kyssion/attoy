@@ -34,7 +34,10 @@
       </StackPanel>
     </Border>
     <Grid>
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+      <ScrollViewer x:Name="ImageScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                    PointerPressed="OnImagePointerPressed" PointerMoved="OnImagePointerMoved"
+                    PointerReleased="OnImagePointerReleased" PointerCaptureLost="OnImagePointerCaptureLost"
+                    PointerWheelChanged="OnImagePointerWheelChanged">
         <Image Source="{Binding Image}" IsVisible="{Binding HasImage}" Stretch="Fill"
                Width="{Binding ScaledWidth}" Height="{Binding ScaledHeight}" Margin="10" />
       </ScrollViewer>

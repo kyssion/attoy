@@ -15,7 +15,14 @@ public sealed class CommandHistoryWindow : Window
     private readonly TextBox _search = new() { PlaceholderText = "搜索命令或来源" };
     private readonly ListBox _list = new();
     private readonly TextBlock _status = new() { FontSize = 12, Opacity = 0.65 };
+    private readonly TextBlock _pageLabel = new() { FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _prevPage = new() { Content = "上一页" };
+    private readonly Button _nextPage = new() { Content = "下一页" };
+    private List<CommandHistoryEntry> _allEntries = [];
     private List<CommandHistoryEntry> _entries = [];
+    private int _page;
+    private int _pageCount = 1;
+    private int _total;
 
     public CommandHistoryWindow(CommandHistoryStore store, Action<string, bool> send)
     {
@@ -31,7 +38,7 @@ public sealed class CommandHistoryWindow : Window
         DockPanel.SetDock(top, Dock.Top);
         top.Children.Add(_search);
         root.Children.Add(top);
-        _search.TextChanged += (_, _) => Refresh();
+        _search.TextChanged += (_, _) => { _page = 0; Refresh(); };
         _search.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter && _list.SelectedIndex >= 0) { Accept(false); e.Handled = true; }
@@ -56,11 +63,16 @@ public sealed class CommandHistoryWindow : Window
             Refresh();
             _status.Text = "已清空命令历史。";
         };
+        _prevPage.Click += (_, _) => { if (_page > 0) { _page--; Refresh(); } };
+        _nextPage.Click += (_, _) => { if (_page + 1 < _pageCount) { _page++; Refresh(); } };
         var close = new Button { Content = "关闭" };
         close.Click += (_, _) => Close();
         bottom.Children.Add(fill);
         bottom.Children.Add(sendButton);
         bottom.Children.Add(clear);
+        bottom.Children.Add(_prevPage);
+        bottom.Children.Add(_nextPage);
+        bottom.Children.Add(_pageLabel);
         bottom.Children.Add(close);
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
@@ -75,16 +87,24 @@ public sealed class CommandHistoryWindow : Window
 
     private void Refresh()
     {
-        _entries = _store.Search(_search.Text, 500).ToList();
+        _allEntries = _store.Search(_search.Text, 5000).ToList();
+        var sliced = CommandHistoryPaging.Slice(_allEntries, _page);
+        _entries = sliced.Items.ToList();
+        _total = sliced.Total;
+        _page = sliced.Page;
+        _pageCount = sliced.PageCount;
         _list.ItemsSource = _entries.Select(e =>
             $"{e.Command}    · {e.Source} · {e.Timestamp.ToLocalTime():MM-dd HH:mm}").ToList();
         if (_entries.Count > 0 && _list.SelectedIndex < 0) _list.SelectedIndex = 0;
+        _prevPage.IsEnabled = _page > 0;
+        _nextPage.IsEnabled = _page + 1 < _pageCount;
+        _pageLabel.Text = $"第 {_page + 1}/{_pageCount} 页";
         UpdateStatus();
     }
 
     private void UpdateStatus()
     {
-        _status.Text = $"共 {_entries.Count} 条本地历史（不参与同步/备份）" +
+        _status.Text = $"共 {_total} 条本地历史（第 {_page + 1}/{_pageCount} 页，每页 {CommandHistoryPaging.DefaultPageSize} 条；不参与同步/备份）" +
             (_list.SelectedIndex >= 0 && _list.SelectedIndex < _entries.Count ? $" · 当前：{_entries[_list.SelectedIndex].Command}" : string.Empty);
     }
 

@@ -158,6 +158,14 @@ public sealed class S34FileRenameConflictTests
             await backend.DownloadAsync(targetName, downloaded, null);
             Assert.AreEqual("new-content", await File.ReadAllTextAsync(downloaded));
 
+            await File.WriteAllTextAsync(localSource, "atomic-content");
+            await backend.UploadAtomicAsync(localSource, targetName, null);
+            await backend.DownloadAsync(targetName, downloaded, null);
+            Assert.AreEqual("atomic-content", await File.ReadAllTextAsync(downloaded));
+            var leftovers = await backend.ListAsync(".");
+            Assert.IsFalse(leftovers.Any(entry => entry.Name.Contains(tag, StringComparison.Ordinal) &&
+                (entry.Name.Contains(".attoy-part-", StringComparison.Ordinal) || entry.Name.Contains(".attoy-bak-", StringComparison.Ordinal))));
+
             if (backend is SftpFileBackend sftp)
             {
                 var stamp = new DateTimeOffset(2022, 3, 4, 5, 6, 7, TimeSpan.Zero);

@@ -233,7 +233,7 @@ public sealed class OutputTriggerTests
         using var main = new MainWindowViewModel(services);
         var session = new FakeSession();
         main.Workspace.AddTab(session);
-        session.Feed("booting... READY");
+        session.Feed("booting... READY\n");
         Assert.AreEqual("ready-title", session.CustomTitle);
         Assert.IsTrue(File.Exists(Path.Combine(_dir, "session-log.db")));
         main.Workspace.CloseAll();

@@ -44,6 +44,33 @@ public static class AiNoteContextProvider
         return notes;
     }
 
+    public static IReadOnlyList<string> ListNoteTitles(IRecordStore? store, int maxTitles = 32)
+    {
+        if (store is null) return [];
+        var titles = new List<string>();
+        try
+        {
+            foreach (var record in store.Load().Records.Where(r => !r.Deleted && r.Kind == RecordKinds.Note && r.Payload is not null))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(record.Payload!);
+                    var root = doc.RootElement;
+                    if (root.ValueKind != JsonValueKind.Object) continue;
+                    var title = root.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? string.Empty
+                        : root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? string.Empty : string.Empty;
+                    title = title.Trim();
+                    if (title.Length is > 0 and <= 200 && !titles.Contains(title, StringComparer.OrdinalIgnoreCase))
+                        titles.Add(title);
+                    if (titles.Count >= maxTitles) break;
+                }
+                catch (JsonException) { }
+            }
+        }
+        catch (Exception) { }
+        return titles;
+    }
+
     public static string BuildContext(IRecordStore? store, string? input, int maxNotes = 8)
     {
         var notes = FindReferencedNotes(store, input, maxNotes);

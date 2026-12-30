@@ -19,8 +19,17 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
         FileName = fileName;
         _imageLoader = imageLoader;
         _markdownText = markdown ?? string.Empty;
-        _blocks = MarkdownParser.Parse(_markdownText);
+        ParseBlocks(_markdownText);
     }
+
+    private void ParseBlocks(string markdown)
+    {
+        var lines = new List<int>();
+        Blocks = MarkdownParser.Parse(markdown, lines);
+        BlockSourceLines = lines;
+    }
+
+    [ObservableProperty] private IReadOnlyList<int> _blockSourceLines = [];
 
     public string FileName { get; }
     public string Title => "Markdown 预览 · " + FileName;
@@ -29,7 +38,7 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     public event Action? SearchChanged;
 
     [ObservableProperty] private string _markdownText;
-    [ObservableProperty] private IReadOnlyList<MarkdownBlock> _blocks;
+    [ObservableProperty] private IReadOnlyList<MarkdownBlock> _blocks = [];
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private bool _searchCaseSensitive;
     [ObservableProperty] private int _searchMatchCount;
@@ -143,7 +152,7 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     private void UpdateMarkdownInternal(string markdown)
     {
         MarkdownText = markdown;
-        Blocks = MarkdownParser.Parse(MarkdownText);
+        ParseBlocks(MarkdownText);
         RecomputeSearch(resetIndex: true);
         OnPropertyChanged(nameof(HasBlocks));
         OnPropertyChanged(nameof(ImageCount));
@@ -207,7 +216,7 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     {
         _imageCache.Clear();
         MarkdownText = markdown ?? string.Empty;
-        Blocks = MarkdownParser.Parse(MarkdownText);
+        ParseBlocks(MarkdownText);
         RecomputeSearch(resetIndex: true);
         OnPropertyChanged(nameof(HasBlocks));
         OnPropertyChanged(nameof(ImageCount));

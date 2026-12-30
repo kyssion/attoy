@@ -26,10 +26,10 @@ func TestScpOnlyAllowsOnlyFixtureCommands(t *testing.T) {
 	source := overwriteRoot + "/src.txt"
 	target := overwriteRoot + "/dst.txt"
 	overwriteCommand := fmt.Sprintf(
-		`if [ -e '%s' ] || [ -L '%s' ]; then if [ -d '%s' ]; then echo "rename: destination is a directory" >&2; exit 1; fi; if [ -d '%s' ] && [ ! -L '%s' ]; then echo "rename: directory overwrite not supported" >&2; exit 1; fi; rm -f -- '%s' || exit 1; fi; mv -- '%s' '%s'`,
-		target, target, target, source, source, target, source, target)
+		`if [ -e '%s' ] || [ -L '%s' ]; then if [ -d '%s' ]; then echo "rename: destination is a directory" >&2; exit 1; fi; if [ -d '%s' ] && [ ! -L '%s' ]; then echo "rename: directory overwrite not supported" >&2; exit 1; fi; fi; mv -f -- '%s' '%s'`,
+		target, target, target, source, source, source, target)
 	got, ok := scpCommand(overwriteRoot, overwriteCommand)
-	want := []string{"mv", "--", source, target}
+	want := []string{"mv", "-f", "--", source, target}
 	if !ok || !reflect.DeepEqual(got[0], want) {
 		t.Errorf("overwrite rename: got %v %v, want %v", got, ok, want)
 	}
@@ -43,8 +43,8 @@ func TestScpOnlyAllowsOnlyFixtureCommands(t *testing.T) {
 		`scp -S evil -f -- '/tmp/fixture/a'`,
 		`ls -lAn -- '/tmp/fixture' | sh`,
 		`mkdir -p -- '/tmp/fixture/a' '/etc/b'`,
-		fmt.Sprintf(`if [ -e '%s' ] || [ -L '%s' ]; then if [ -d '%s' ]; then echo "rename: destination is a directory" >&2; exit 1; fi; if [ -d '%s' ] && [ ! -L '%s' ]; then echo "rename: directory overwrite not supported" >&2; exit 1; fi; rm -f -- '%s' || exit 1; fi; mv -- '%s' '/etc/passwd'`,
-			target, target, target, source, source, target, source),
+		fmt.Sprintf(`if [ -e '%s' ] || [ -L '%s' ]; then if [ -d '%s' ]; then echo "rename: destination is a directory" >&2; exit 1; fi; if [ -d '%s' ] && [ ! -L '%s' ]; then echo "rename: directory overwrite not supported" >&2; exit 1; fi; fi; mv -f -- '%s' '/etc/passwd'`,
+			target, target, target, source, source, source),
 	} {
 		if _, ok := scpCommand(root, command); ok {
 			t.Errorf("%s was allowed", command)

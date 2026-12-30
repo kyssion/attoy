@@ -1,21 +1,24 @@
 # 构建、测试与性能基线
 
-> 快照日期：2026-12-30。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。批次 13 审计后测试数字未变；注意“测试全绿”不等于 S4 27 项端到端完成（见下文限制说明与 `docs/roadmap.md` 批次 13）。
+> 快照日期：2026-12-30（批次 14 后实测）。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
 
 ## 1. 当前验证结果
 
 | 项 | 结果 |
 | --- | --- |
-| 构建 | `dotnet build Attoy.slnx`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | **583 通过 + 29 跳过 = 612**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | **611 通过 + 1 跳过 = 612**（仅 Windows DPAPI 测试跳过；本轮已复验） |
-| 测试文件 | 105 个（不含 AssemblyInfo），612 个 `[TestMethod]` |
-| 代码规模 | `src` 68,957 行 + `tests` 24,647 行 = **93,604 行**（C# + AXAML，不含 bin/obj） |
-| 源码项目 | 12 个（见 [architecture.md](architecture.md)） |
+| 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
+| 默认测试 | **594 通过 + 29 跳过 = 623**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
+| e2esshd 夹具测试 | **622 通过 + 1 跳过 = 623**（仅 Windows DPAPI 测试跳过） |
+| 测试源码 | 107 个 `.cs` 文件（含 AssemblyInfo），623 个 `[TestMethod]` |
+| 代码规模 | `src` 71,553 行 + `tests` 25,610 行 = **97,163 行**（C# + AXAML，不含 bin/obj；`spikes/rdp-poc` 不计入） |
+| 源码文件 | `src` 329 个 C#/AXAML 文件 + 107 个测试 `.cs` = 436 文件；12 个源码项目 |
+| 设置/资源 | 130 项设置（33 共享 / 97 设备）；三语资源 835 key；13 个设置分类 |
 
 默认跳过的 29 项 = 28 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
 
-> 测试覆盖边界（2026-12-30 审计）：`S4AuditClosureTests` 及 S4 批次测试多为 ViewModel/服务/解析/Planner 级单测；未覆盖 XAML 语言绑定刷新、隐私掩码列表渲染、导入器选择/自动识别 UI、内联补全接受按键、后台快捷命令完成通知、主题模糊/动画/调色应用、触发器高亮/保险库参数/Instant 语义、DECSCUSR 渲染、内联图片回滚清理等。测试通过不代表这些用户可见闭环已完成。
+> 测试覆盖边界（批次 14 更新）：本批新增测试覆盖隐私掩码真实列表刷新、主机三态覆盖、SIXEL 广告/关闭、内联图片 RGB/RGBA 解码与缩放/删除/回滚清理、DECSCUSR 强制样式、命令块范围平移/清理、触发器 Instant/行缓冲/VaultParameter/高亮事件、高亮排序/内置开关/颜色与触发器 UI 字段、Remembered Directory/严格空闲提示、命令历史分页、`.mottyrec` 写入/回放往返、后台快捷命令完成事件基础、语法增量缓存/Markdown 高亮/CSS 词法格式化、实时防抖 diff/三方合并/替换预览/保存错误分类/原子上传、Markdown 块锚点与 HTML section、AI UI 绑定状态/模型保留/Codex 档位/Unix 脚本化 CLI 进程、导入器识别/GB18030、隐私/设置/主题资源等。
+>
+> 仍未自动化覆盖/未验证边界：真实第三方 CLI（claude/codex/opencode 等）互调、真实 Windows/WSL/PowerShell 与 ConPTY/IME、真实第三方云端点与签名公证、SFTP/转发吞吐基准、所有新对话框/快捷键/焦点的逐一 Headless 交互回归、AI lifecycle hooks、原生系统通知点击聚焦；Windows CI 仅跑默认套件，不启动 e2esshd 夹具（见 `docs/windows-validation.md`）。
 
 ## 2. 常用命令
 
@@ -23,7 +26,7 @@
 export PATH="$HOME/.dotnet:$PATH"
 
 # 构建
-dotnet build Attoy.slnx
+dotnet build Attoy.slnx --nologo
 
 # 默认测试（快速单测/VM/Headless；gated 自动跳过）
 dotnet test Attoy.slnx --no-build --nologo
@@ -36,46 +39,24 @@ dotnet test Attoy.slnx --no-build --nologo
 
 # 只跑某个测试类
 dotnet test Attoy.slnx --no-build --nologo \
-  --filter "FullyQualifiedName~S34EditorFoldTests" --logger "console;verbosity=detailed"
+  --filter "FullyQualifiedName~S4Batch14ClosureTests" --logger "console;verbosity=detailed"
 
 # Go 测试夹具自身测试
 (cd tools/e2esshd && go test ./...)
 ```
 
-e2esshd 夹具由 `scripts/ssh-fixture.sh` 用 Go 构建并启动 5 个 loopback 实例：
-
-- `main`（`ATTOY_SSH_IT_PORT`）：SSH/SFTP/密码+Ed25519/多问题 KBI/SFTP fixture/远端命令执行，允许 direct-tcpip 跳板到 jump 实例；
-- `kbi`（`ATTOY_SSH_IT_KBI_PORT`）：多问题 keyboard-interactive；
-- `jump`（`ATTOY_SSH_IT_JUMP_PORT`）与 `jump2`（`ATTOY_SSH_IT_JUMP2_PORT`）：一跳/两跳跳板；
-- `scp-only`（`ATTOY_SSH_IT_SCP_PORT`）：拒绝 SFTP 子系统，仅接受限定 SCP/列表/重命名/删除等命令，用于 SCP 回退与 SCP-only 兼容测试。
-
-夹具脚本同时把 `ATTOY_SSH_IT_ECHO_PORT`、`ATTOY_SSH_IT_IDENTITY` 写入 `artifacts/ssh-fixture.env`。夹具仅用于本地/CI 测试，不写入诊断包、截图或提交记录。
+e2esshd 夹具由 `scripts/ssh-fixture.sh` 构建并启动 5 个 loopback 实例：main（SSH/SFTP/执行）、kbi（多问题 keyboard-interactive）、jump/jump2（一跳/两跳跳板）、scp-only（拒绝 SFTP，仅允许 scp 与限定列表/重命名/删除/原子 `mv -f` 覆盖命令；批次 14 更新了 `scp_only.go` 允许列表与测试）。夹具脚本同时把 `ATTOY_SSH_IT_ECHO_PORT`、`ATTOY_SSH_IT_IDENTITY` 写入 `artifacts/ssh-fixture.env`。夹具仅用于本地/CI 测试，不写入诊断包、截图或提交记录。
 
 ## 3. 测试组织
 
-`tests/Attoy.Tests` 按域组织：
-
-- `App/`：主机/终端/工作台/文件面板/编辑器/传输中心/转发/跳板/安全/监控/AI/MCP/设置页/Headless UI/性能回归等 ViewModel 与集成测试；
-- `Terminal/`：VT 解析、输入编码、配色、选区/搜索、协议 fixture 与模糊语料；
-- `Ssh/`：known_hosts、PPK 转换、ProxyTunnelBridge、e2esshd 会话/SCP 后端集成测试（gated）；
-- `Sync/`：`.attoybak` 备份/恢复、记录级同步、6 后端契约、Motty 只读导入；
-- `Storage/`、`Records/`：ConfigStore SQLite/并发/合并/墓碑/快照/JSON 补丁/HLC；
-- `Security/`：保险库、Argon2id、密钥库（含 Windows DPAPI 平台测试）；
-- `Mcp/`：MCP 协议、HTTP 服务、stdio、令牌、访问级别与审计；
-- `Ai/`：AI 客户端、推理档位与思考解析、工具、审批、附件、CLI 适配器、审计、联网工具；
-- `Remote/`：远程资源采样/进程命令解析；
-- `Import/`：主机导入器、SSH Config 双向同步；
-- `Hosts/`、`Local/`、`Platform/`、`Settings/`：主机/本地 PTY/数据目录/设置注册表。
-
-关键特性测试示例：S4 新主题/工具栏/侧边面板/终端图片与触发器/Mottyrec/导入器/AI 上下文与上传/安全隐私/RDP spike/Headless 三页面基线/性能基线；S4 审计闭环 `S4AuditClosureTests`（XAML i18n 785 key 与运行时切换、命令块 fallback/预测回显、会话日志脱敏与命令库缓存、垂直标签自动收起/工具栏偏好/侧边面板真实内容、CLI 动态模型探测与推理档位、SSH 附件不覆盖上传、SQL/CSS 格式化与冲突合并/重试保存、WindTerm/UniTerm/Netcatty 解锁与密码仅入保险库）；编辑器（15 编码/查找替换/行操作/磁盘 diff/外部编辑器/Markdown 预览含行内图片·安全 HTML·代码高亮·查找/多标签/缩进与配对/智能 Enter/行号与当前行高亮/代码折叠/格式格式化）、文件（传输中心/文件夹传输/续传/压缩解压/属性/书签同步/重命名冲突/强制删除/文件名校验/本地拖出/固定下载目录/另存为/保留时间/sudo 后端）、安全（保险库/密钥链/OTP/自动填充/登录步骤）、AI/MCP（工具审批/CLI/联网/MCP HTTP/stdio/令牌）、终端（VT/配色/协议/IME/鼠标/查找/选区）。
-
-Headless UI 测试使用 `Avalonia.Headless` + Skia 真实渲染 `MainWindow`、导航、设置、命令面板、截图帧与 `FileEditorView` 行号/高亮显示；默认 `UseHeadlessDrawing=false`。
-
-RDP spike 真实 PoC（非 .NET 自动化套件）：`./spikes/rdp-poc/run-poc.sh` 使用 FreeRDP 3.35 原生客户端与本地 TLS+NLA 脚本化服务器，验证 NLA 凭据、GDI 位图像素、键盘/鼠标输入；本机 macOS arm64 已通过并输出 `POC_OK`（边界见 ADR-007/README）。
+- `tests/Attoy.Tests/App/`：主机/终端/工作台/文件面板/编辑器/传输/转发/跳板/安全/监控/AI/MCP/设置/Headless UI/性能；本批新增 `S4Batch14ClosureTests`。
+- `Terminal/`、`Ssh/`、`Sync/`、`Storage/`、`Records/`、`Security/`、`Mcp/`、`Ai/`、`Remote/`、`Import/`、`Hosts/`、`Local/`、`Platform/`、`Settings/`。
+- Headless UI 使用 `Avalonia.Headless` + Skia（`UseHeadlessDrawing=false`）真实渲染 `MainWindow`、导航、设置、命令面板、文件编辑器行号/高亮；`S4BaselinesTests` 覆盖三页帧抓取、主题调色板/圆角资源、设置搜索定位（分类/子页/卡片）、诊断预览与首窗口渲染/内存日志。
+- 视觉基线：`tests/Attoy.Tests/VisualBaselines/{hosts,settings,terminal}.png` 为真实渲染 PNG 基线，同名 `.txt` 记录分辨率与 16×10 灰度粗粒度签名；测试断言非空白、分辨率匹配、PNG 存在与签名平均差 ≤24（`ATTOY_WRITE_BASELINES=1` 可重写基线）。跨平台字体/抗锯齿差异可能影响签名，需在 CI 上观察；这是粗粒度视觉回归，不是逐像素黄金图。
+- 性能/基线：`S4BaselinesTests.Performance_baseline_startup_edit_small_transfer_and_stream_throughput` 记录 MainWindow VM 构造、大文件替换、本地小文件原子传输与终端吞吐；Headless 测试额外输出首窗口渲染耗时与托管内存，断言 <10s 与 <768 MiB；`PerformanceBaselineTests` 与 `S30PerformanceBaselineTests` 保持原三条基线。SFTP/转发吞吐尚未纳入自动化基准。
+- RDP spike PoC（非 .NET 套件）：`./spikes/rdp-poc/run-poc.sh` 输出 `POC_OK`（macOS arm64 已复验）。
 
 ## 4. 性能回归基线
-
-入口：
 
 ```sh
 dotnet test Attoy.slnx --no-build --nologo \
@@ -83,20 +64,17 @@ dotnet test Attoy.slnx --no-build --nologo \
   --logger "console;verbosity=detailed"
 ```
 
-回归门槛与最近本机实测（2026-12-27，macOS arm64，Debug 测试构建；仅作参考，CI 机器会波动）：
-
-| 用例 | 内容 | 断言阈值 | 最近实测 |
+| 用例 | 内容 | 断言阈值 | 说明 |
 | --- | --- | --- | --- |
-| `PerformanceBaselineTests.Terminal_feed_throughput_and_scrollback_stay_bounded` | 120×40 终端、5000 行回滚，约 0.89 MiB 带 SGR 日志 | 回滚 ≤ 5000；耗时 < 20,000 ms | 0.89 MiB / 175 ms |
-| `PerformanceBaselineTests.Config_store_commit_baseline_is_sane` | 100 次带乐观并发校验的主机记录提交 | 耗时 < 15,000 ms | 4 ms |
-| `S30PerformanceBaselineTests.Main_window_view_model_construction_stays_bounded` | 构造 `AppServices` + `MainWindowViewModel`（不启动窗口/不恢复会话） | 耗时 < 10,000 ms | 112 ms |
+| `PerformanceBaselineTests.Terminal_feed_throughput_and_scrollback_stay_bounded` | 120×40 终端、5000 行回滚，约 0.89 MiB 带 SGR 日志 | 回滚 ≤ 5000；耗时 < 20,000 ms | 原有基线 |
+| `PerformanceBaselineTests.Config_store_commit_baseline_is_sane` | 100 次带乐观并发校验的主机记录提交 | 耗时 < 15,000 ms | 原有基线 |
+| `S30PerformanceBaselineTests.Main_window_view_model_construction_stays_bounded` | 构造 `AppServices` + `MainWindowViewModel` | 耗时 < 10,000 ms | 原有基线 |
+| `S4BaselinesTests`（headless/perf） | 主窗口首帧渲染、托管内存、大文件替换、本地 256 KiB 原子传输、8×终端流吞吐 | 首帧 <10s、内存 <768 MiB、替换/传输/吞吐各有阈值 | 新增首窗口/内存与本地传输；SFTP/转发吞吐仍待补 |
 
-Headless UI 冒烟覆盖真实窗口渲染 + 导航 + 设置 + 命令面板 + 截图帧；该测试未设置独立耗时门槛，不计入上面的 3 个性能用例。`S4BaselinesTests` 的三页“视觉基线”只保存 `1180x760` 尺寸文本而非图像；性能计时为 VM 构造、大文件替换、本地文件复制和终端吞吐，不含启动到首窗口、SFTP 小文件、转发吞吐/内存；新页面/对话框/快捷键/焦点仍缺 Headless 断言。
-
-当前性能基线只覆盖终端解析/回滚、SQLite 提交与主窗口 VM 构造；尚未建立帧时间、启动到首窗口、SFTP 吞吐、转发吞吐、内存占用、加解密耗时等自动化基准。
+当前仍缺自动化：帧时间分布、SFTP 小文件吞吐、端口转发吞吐、真实网络 RTT 测量、Windows/Linux 运行性能；这些只在手测/外部验证范围。
 
 ## 5. CI 与发布验证
 
-- `.github/workflows/ci.yml`：三平台（macOS/Ubuntu/Windows）`restore → build → test → package → smoke`；macOS/Linux 启动 e2esshd 夹具跑 gated 测试，Windows 跑默认套件；上传 TRX 与打包产物；失败用例以 GitHub annotation 输出；macOS smoke 启动二进制并检查 `config.db`，Linux 优先 `xvfb-run`，无显示环境回退 `--version-probe`。
-- `.github/workflows/release.yml`：`v*` 标签或手动触发，三平台构建/测试/打包（读取可选 macOS 签名/公证与 Windows 签名 secrets），通过 `softprops/action-gh-release` 发布产物与校验和。
-- 仓库内不包含真实签名/公证/Windows 签名凭据；本地环境无凭据时 macOS 使用 ad-hoc 签名并跳过公证。
+- `.github/workflows/ci.yml`：三平台 `restore → build → test → package → smoke`；macOS/Linux 启动 e2esshd 夹具跑 gated 测试，Windows 跑默认套件；上传 TRX 与产物；macOS smoke 启动二进制并检查 `config.db`，Linux 优先 `xvfb-run`，无显示环境回退 `--version-probe`。
+- `.github/workflows/release.yml`：标签/手动触发，三平台构建/测试/打包（可用 secrets 做 macOS 签名/公证与 Windows 签名），发布产物与校验和。
+- 仓库内无真实签名/公证/Windows 签名凭据；Windows 真机验证清单见 `docs/windows-validation.md`（尚未在 CI 自动化，未执行项不得标记通过）。

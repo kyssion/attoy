@@ -54,7 +54,7 @@ public static class ShellPromptIdleValidator
             try { return Regex.IsMatch(lastLine, promptRegex, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)); }
             catch (ArgumentException) { return false; }
         }
-        return lastLine.EndsWith('$') || lastLine.EndsWith('#') || lastLine.EndsWith('%') || lastLine.EndsWith('>') || lastLine.EndsWith('➜');
+        return lastLine.EndsWith('$') || lastLine.EndsWith('#') || lastLine.EndsWith('%') || lastLine.EndsWith('>') || lastLine.EndsWith('➜') || lastLine.EndsWith('❯') || lastLine.EndsWith('λ');
     }
 }
 

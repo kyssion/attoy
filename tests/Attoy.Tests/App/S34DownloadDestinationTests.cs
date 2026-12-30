@@ -123,6 +123,39 @@ public sealed class S34DownloadDestinationTests
     }
 
     [TestMethod]
+    public async Task Download_remote_path_handles_absolute_relative_directories_and_missing_files()
+    {
+        var localDir = Path.Combine(_dir, "local-link");
+        var remoteDir = Path.Combine(_dir, "remote-link");
+        var downloadDir = Path.Combine(_dir, "download-link");
+        Directory.CreateDirectory(localDir);
+        Directory.CreateDirectory(Path.Combine(remoteDir, "folder"));
+        await File.WriteAllTextAsync(Path.Combine(remoteDir, "notes.txt"), "notes");
+        await File.WriteAllTextAsync(Path.Combine(remoteDir, "folder", "nested.txt"), "nested");
+        var panel = await CreatePanelAsync(localDir, remoteDir);
+        panel.DownloadDirectory = downloadDir;
+
+        await panel.DownloadRemotePathAsync(Path.Combine(remoteDir, "notes.txt"));
+        await panel.TransferQueue.WaitForIdleAsync();
+        Assert.AreEqual("notes", await File.ReadAllTextAsync(Path.Combine(downloadDir, "notes.txt")));
+
+        File.Delete(Path.Combine(downloadDir, "notes.txt"));
+        await panel.DownloadRemotePathAsync("notes.txt");
+        await panel.TransferQueue.WaitForIdleAsync();
+        Assert.AreEqual("notes", await File.ReadAllTextAsync(Path.Combine(downloadDir, "notes.txt")));
+
+        await panel.DownloadRemotePathAsync(Path.Combine(remoteDir, "folder"));
+        await panel.TransferQueue.WaitForIdleAsync();
+        Assert.AreEqual("nested", await File.ReadAllTextAsync(Path.Combine(downloadDir, "folder", "nested.txt")));
+
+        await panel.DownloadRemotePathAsync(Path.Combine(remoteDir, "missing.txt"));
+        StringAssert.Contains(panel.StatusMessage, "不存在");
+        var noRemote = new FilePanelViewModel(localDir);
+        await noRemote.DownloadRemotePathAsync("notes.txt");
+        StringAssert.Contains(noRemote.StatusMessage, "SSH");
+    }
+
+    [TestMethod]
     public async Task Download_directory_setting_persists_and_applies_to_file_panel()
     {
         var fixedRoot = Path.Combine(_dir, "fixed");

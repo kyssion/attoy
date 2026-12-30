@@ -163,11 +163,11 @@ public sealed partial class SettingsPageViewModel
                 throw new InvalidOperationException("启用 MCP 前请设置 MCP 令牌（写入保险库）。");
             if (McpAllowRemote && (savedToken?.Length ?? 0) < 16)
                 throw new InvalidOperationException("允许非回环监听时 MCP 令牌至少需要 16 个字符。");
-            _settings.Set("mcp_enabled", McpEnabled);
-            _settings.Set("mcp_host", McpHost.Trim());
-            _settings.Set("mcp_port", port);
-            _settings.Set("mcp_access", access);
-            _settings.Set("mcp_allow_remote", McpAllowRemote);
+            SetSetting("mcp_enabled", McpEnabled);
+            SetSetting("mcp_host", McpHost.Trim());
+            SetSetting("mcp_port", port);
+            SetSetting("mcp_access", access);
+            SetSetting("mcp_allow_remote", McpAllowRemote);
             if (!string.IsNullOrEmpty(McpToken))
             {
                 _vault!.SetSecret(McpTokenSecret, McpToken);

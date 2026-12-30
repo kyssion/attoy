@@ -20,7 +20,7 @@ public sealed record FontSizeOption(int Value, string Label);
 public sealed record ScrollbackOption(int Value, string Label);
 public sealed record CursorShapeOption(string Value, string Label);
 public sealed record SettingCategory(string Id, string Title, string Glyph, string Keywords);
-public sealed record SettingSearchItem(string Title, string CategoryId, string? Subpage, string Keywords);
+public sealed record SettingSearchItem(string Title, string CategoryId, string? Subpage, string Keywords, string? Key = null);
 public sealed partial class SidebarPageItem : ObservableObject
 {
     public string Id { get; init; } = string.Empty;
@@ -110,13 +110,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private readonly AutofillCatalog? _autofill;
     private readonly AiProviderCatalog? _aiProviders;
     private readonly IAiProviderClient? _aiClient;
+    private readonly Attoy.Core.Hosts.HostCatalog? _hosts;
     private CommandRegistry? _commands;
     private CommandShortcutStore? _shortcutStore;
     private Action? _applySidebar;
     private bool _loadingSidebar;
     private bool _loading;
 
-    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null, Attoy.Security.AppLockService? appLock = null, HighlightCatalog? highlights = null, TriggerCatalog? triggers = null, IdentityCatalog? identities = null, AutofillCatalog? autofill = null, AiProviderCatalog? aiProviders = null, IAiProviderClient? aiClient = null, ConfigStore? store = null, Attoy.Mcp.McpTokenStore? mcpTokens = null)
+    public SettingsPageViewModel(SettingsService settings, Action<string> applyTheme, Attoy.Security.VaultStore? vault = null, Attoy.Security.AppLockService? appLock = null, HighlightCatalog? highlights = null, TriggerCatalog? triggers = null, IdentityCatalog? identities = null, AutofillCatalog? autofill = null, AiProviderCatalog? aiProviders = null, IAiProviderClient? aiClient = null, ConfigStore? store = null, Attoy.Mcp.McpTokenStore? mcpTokens = null, Attoy.Core.Hosts.HostCatalog? hosts = null)
     {
         _settings = settings;
         _applyTheme = applyTheme;
@@ -130,6 +131,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _aiClient = aiClient;
         _store = store;
         _mcpTokens = mcpTokens;
+        _hosts = hosts;
         AiProviderKindOptions =
         [
             new(AiProviderKind.OpenAiCompatible, "OpenAI 兼容"),
@@ -194,6 +196,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             new ThemeOption("rename", "重命名标签"),
             new ThemeOption("none", "不操作"),
         ];
+        CloseOnEndOptions =
+        [
+            new ThemeOption("keep", "保持标签（显示退出状态）"),
+            new ThemeOption("clean", "仅正常退出（退出码 0）时自动关闭"),
+            new ThemeOption("always", "退出即自动关闭标签"),
+        ];
         TerminalSchemeOptions = [];
         RebuildTerminalSchemeOptions();
         FontSizeOptions = Enumerable.Range(9, 20).Select(value => new FontSizeOption(value, value.ToString())).ToList();
@@ -227,6 +235,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         Categories =
         [
             new SettingCategory("general", "通用", "⚙", "通用 general 通知 notifications 响铃 bell 托盘 tray 关闭 close 热键 hotkey 会话恢复 session restore 窗口 window"),
+            new SettingCategory("management", "管理面板", "🧰", "管理 manage manager 编辑器 editor 自定义 shell 规则 rules 覆盖 override 恢复 reset"),
             new SettingCategory("appearance", "外观", "🎨", "theme 主题 配色 scheme 语言 language 深色 浅色 标签栏 tab 最大标签 max_tabs 悬停 hover 双击 double click"),
             new SettingCategory("terminal", "终端", ">_", "终端 terminal 字体 font 字号 光标 cursor 回滚 scrollback 剪贴板 clipboard 自动识别链接 链接 link 输出日志 output log 会话日志保留 shell 自定义 shell 内边距 padding 行高 背景 background 透明度 opacity 补全"),
             new SettingCategory("connection", "连接", "🔌", "连接 connection 超时 timeout 保活 keepalive 重连 reconnect 代理 proxy 跳板 jump"),
@@ -335,6 +344,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _tabHoverSwitch = settings.GetBool("tab_hover_switch");
         _selectedTabOrientation = TabOrientationOptions.FirstOrDefault(o => o.Value == settings.GetString("tab_orientation")) ?? TabOrientationOptions[0];
         _selectedTabDoubleClick = TabDoubleClickOptions.FirstOrDefault(o => o.Value == settings.GetString("tab_double_click_action")) ?? TabDoubleClickOptions[0];
+        _selectedCloseOnEnd = CloseOnEndOptions.FirstOrDefault(o => o.Value == settings.GetString("close_on_end")) ?? CloseOnEndOptions[0];
+        _showTerminalRtt = settings.GetBool("show_terminal_rtt");
+        _windowTitleFollowSession = settings.GetBool("window_title_follow_session");
         _loading = false;
         RefreshFilteredCategories();
         _selectedCategory = Categories[0];
@@ -348,6 +360,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         InitializeAiTransfer();
         InitializeThemeEditor();
         InitializeCommandCatalog();
+        InitializeAuditSettings();
     }
 
     public override string Title => "设置";
@@ -358,6 +371,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public IReadOnlyList<ThemeOption> UpdateChannelOptions { get; }
     public IReadOnlyList<ThemeOption> TabOrientationOptions { get; }
     public IReadOnlyList<ThemeOption> TabDoubleClickOptions { get; }
+    public IReadOnlyList<ThemeOption> CloseOnEndOptions { get; }
     public System.Collections.ObjectModel.ObservableCollection<TerminalSchemeOption> TerminalSchemeOptions { get; }
     public IReadOnlyList<FontSizeOption> FontSizeOptions { get; }
     public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; }
@@ -372,33 +386,42 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public System.Collections.ObjectModel.ObservableCollection<SettingSearchItem> FilteredSettingItems { get; } = [];
     public IReadOnlyList<SettingSearchItem> SettingEntries { get; } =
     [
-        new("界面主题", "appearance", null, "theme 主题 深色 浅色 跟随系统"),
-        new("界面语言", "appearance", null, "language 语言 中文 英文"),
-        new("应用内提示位置", "appearance", null, "toast 提示 位置"),
-        new("纯本地终端模式", "appearance", null, "local only 本地 精简"),
-        new("终端配色", "appearance", null, "scheme 配色 dracula nord"),
-        new("标签栏方向 / 最大标签数", "appearance", null, "tab 标签 垂直 水平 数量"),
-        new("终端字号 / 字体", "terminal", "display", "font 字号 字体 回滚 光标 内边距 行高 背景"),
-        new("选中复制 / 右键粘贴 / OSC 52", "terminal", "input", "clipboard 剪贴板 粘贴 复制"),
-        new("终端自动识别链接", "terminal", "input", "link 链接 URL 路径 识别 auto detect"),
-        new("本地 Shell / 环境变量", "terminal", "shell", "shell 本地 wsl 自定义 环境变量"),
-        new("Shell 集成 / 输入兼容 / 命令历史", "terminal", "automation", "shell integration 命令块 输入 历史 自动填充 高亮 触发器"),
-        new("自动输出日志 / 目录 / 轮转", "terminal", "automation", "output log 输出日志 自动 目录 时间戳 轮转 保留"),
-        new("会话日志保留天数 / 输入时间线", "terminal", "automation", "session log 会话日志 保留 retention 输入"),
-        new("连接超时 / 保活 / 重连", "connection", null, "timeout keepalive reconnect 连接"),
-        new("出站代理 / accept-new", "connection", null, "proxy 代理 accept-new known_hosts"),
-        new("文件传输并发 / 冲突策略", "files", null, "sftp parallel conflict 冲突 并发"),
-        new("文件预览上限（编辑器大文件限制）", "files", null, "preview limit 预览 上限 编辑器 大文件 edit 20MB"),
-        new("下载归档 / 目录跟随", "files", null, "download archive 归档 跟随"),
-        new("应用锁 / 保险库", "security", null, "lock vault 应用锁 保险库 主密码"),
-        new("密码身份 / 自动填充规则", "security", null, "identity autofill 身份 自动填充"),
-        new("备份与同步", "backup-sync", null, "backup sync 备份 同步"),
-        new("AI 助手", "ai", null, "ai assistant 服务商 模型"),
-        new("AI 自定义指令", "ai", null, "instruction 自定义 指令 prompt system"),
-        new("MCP", "mcp", null, "mcp token 令牌"),
-        new("快捷键", "shortcuts", null, "shortcut 快捷键"),
-        new("更新", "updates", null, "update 更新 自动检查"),
-        new("关于 / 诊断 / 隐私清理", "about", null, "about diagnostics privacy 诊断 清理 日志"),
+        new("界面主题", "appearance", null, "theme 主题 深色 浅色 跟随系统", "theme"),
+        new("界面语言", "appearance", null, "language 语言 中文 英文", "language"),
+        new("应用内提示位置", "appearance", null, "toast 提示 位置", "toast_position"),
+        new("纯本地终端模式", "appearance", null, "local only 本地 精简", "local_only_mode"),
+        new("终端配色", "appearance", null, "scheme 配色 dracula nord", "terminal_scheme_dark"),
+        new("标签栏方向 / 最大标签数", "appearance", null, "tab 标签 垂直 水平 数量", "tab_orientation"),
+        new("界面圆角", "appearance", null, "圆角 corner radius ui", "theme_corner_radius"),
+        new("终端字号 / 字体", "terminal", "display", "font 字号 字体 回滚 光标 内边距 行高 背景", "terminal_font_size"),
+        new("终端光标样式 / 强制样式 / 闪烁", "terminal", "display", "cursor 光标 DECSCUSR 强制 闪烁", "terminal_cursor_shape"),
+        new("终端连字 / 预测回显 / 拖尾 / 滚动条", "terminal", "display", "ligature 连字 trail 拖尾 scrollbar 滚动条 predictive 预测", "terminal_ligatures"),
+        new("终端内联图片 / SIXEL 广告", "terminal", "display", "image 图片 sixel kitty iterm 广告", "terminal_sixel_advertise"),
+        new("终端背景图 / 透明度 / 模糊", "terminal", "display", "background 背景 透明度 模糊 blur", "terminal_background_image"),
+        new("选中复制 / 右键粘贴 / OSC 52", "terminal", "input", "clipboard 剪贴板 粘贴 复制", "terminal_clipboard"),
+        new("终端自动识别链接", "terminal", "input", "link 链接 URL 路径 识别 auto detect", "terminal_auto_links"),
+        new("终端单词分隔符", "terminal", "input", "word delimiter 单词 分隔符 双击 选择", "terminal_word_delimiters"),
+        new("本地 Shell / 环境变量", "terminal", "shell", "shell 本地 wsl 自定义 环境变量", "local_shell_path"),
+        new("Shell 集成 / 输入兼容 / 命令历史", "terminal", "automation", "shell integration 命令块 输入 历史 自动填充 高亮 触发器", "shell_integration"),
+        new("自动输出日志 / 目录 / 轮转", "terminal", "automation", "output log 输出日志 自动 目录 时间戳 轮转 保留", "output_log_auto"),
+        new("会话日志保留天数 / 输入时间线", "terminal", "automation", "session log 会话日志 保留 retention 输入", "session_log_retention_days"),
+        new("启动主机 / 关闭行为 / 窗口标题", "general", null, "startup hosts 启动 主机 close end 关闭 行为 title 标题 session", "startup_hosts"),
+        new("显示终端延迟 / 托盘状态", "general", null, "rtt latency 延迟 托盘 tray 状态 会话数", "show_terminal_rtt"),
+        new("连接超时 / 保活 / 重连", "connection", null, "timeout keepalive reconnect 连接", "connection_timeout_seconds"),
+        new("出站代理 / accept-new", "connection", null, "proxy 代理 accept-new known_hosts", "outbound_proxy_profile"),
+        new("文件传输并发 / 冲突策略", "files", null, "sftp parallel conflict 冲突 并发", "sftp_parallel"),
+        new("文件预览上限（编辑器大文件限制）", "files", null, "preview limit 预览 上限 编辑器 大文件 edit 20MB", "file_preview_limit_mb"),
+        new("下载归档 / 目录跟随", "files", null, "download archive 归档 跟随", "sftp_follow"),
+        new("应用锁 / 保险库", "security", null, "lock vault 应用锁 保险库 主密码", "privacy_mask"),
+        new("隐私掩码 / 日志保留", "security", null, "privacy mask 隐私掩码 日志 保留", "log_retention_days"),
+        new("密码身份 / 自动填充规则", "security", null, "identity autofill 身份 自动填充", null),
+        new("备份与同步", "backup-sync", null, "backup sync 备份 同步", null),
+        new("AI 助手", "ai", null, "ai assistant 服务商 模型", "ai_max_hosts"),
+        new("AI 自定义指令", "ai", null, "instruction 自定义 指令 prompt system", "ai_custom_instructions"),
+        new("MCP", "mcp", null, "mcp token 令牌", null),
+        new("快捷键", "shortcuts", null, "shortcut 快捷键", null),
+        new("更新", "updates", null, "update 更新 自动检查", "update_auto_check"),
+        new("关于 / 诊断 / 隐私清理", "about", null, "about diagnostics privacy 诊断 清理 日志", "log_retention_days"),
     ];
     public string DataDirectory { get; init; } = string.Empty;
     public string Version => AppVersion.Value;
@@ -491,6 +514,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public event Action? ClearCommandHistoryRequested;
     public event Action? ClearSessionLogsRequested;
     public event Action? ClearFinishedTransfersRequested;
+    public event Action<string>? SettingChanged;
+
+    private void SetSetting<T>(string key, T value)
+    {
+        _settings.Set(key, value);
+        SettingChanged?.Invoke(key);
+    }
 
     [ObservableProperty] private ThemeOption _selectedTheme;
     [ObservableProperty] private ThemeOption _selectedToastPosition;
@@ -583,6 +613,14 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private bool _highlightCaseSensitive;
     [ObservableProperty] private string _highlightStatusMessage = string.Empty;
     public bool HasHighlightStatus => !string.IsNullOrWhiteSpace(HighlightStatusMessage);
+    public ObservableCollection<BuiltInHighlightItem> HighlightBuiltins { get; } = [];
+    public IReadOnlyList<ThemeOption> HighlightColorOptions { get; } =
+    [
+        new("yellow", "黄色"), new("red", "红色"), new("green", "绿色"), new("cyan", "青色"),
+        new("blue", "蓝色"), new("magenta", "洋红"), new("orange", "橙色"), new("white", "白色"),
+    ];
+    [ObservableProperty] private ThemeOption? _selectedHighlightColorOption;
+    public Avalonia.Media.IBrush HighlightColorBrush => ParseHighlightBrush(HighlightColor);
     public int BuiltInHighlightCount => BuiltInHighlightRules.All.Count;
     public string BuiltInHighlightDescription => Localization.FormatCurrent(
         "settings.highlight.builtin_description",
@@ -603,6 +641,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private TriggerActionOption _selectedTriggerAction;
     [ObservableProperty] private string _triggerActionText = string.Empty;
     [ObservableProperty] private bool _triggerActionAppendEnter;
+    [ObservableProperty] private bool _triggerActionVaultParameter;
+    [ObservableProperty] private string _triggerActionDelayText = "0";
+    [ObservableProperty] private string _triggerHostId = string.Empty;
+    [ObservableProperty] private string _triggerHostGroup = string.Empty;
+    public ObservableCollection<HostOption> TriggerHostOptions { get; } = [];
+    [ObservableProperty] private HostOption? _selectedTriggerHost;
     [ObservableProperty] private string _triggerStatusMessage = string.Empty;
     public bool HasTriggerStatus => !string.IsNullOrWhiteSpace(TriggerStatusMessage);
     public ObservableCollection<IdentityListItem> Identities { get; } = [];
@@ -677,6 +721,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     partial void OnSelectedCategoryChanged(SettingCategory? value)
     {
         NotifyCategoryVisibility();
+        OnCategorySelectedForManagement();
         OnPropertyChanged(nameof(SearchStatus));
         OnPropertyChanged(nameof(SettingOverrideSummary));
     }
@@ -702,6 +747,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(IsConnectionCategory));
         OnPropertyChanged(nameof(IsFilesCategory));
         OnPropertyChanged(nameof(IsGeneralCategory));
+        OnPropertyChanged(nameof(IsManagementCategory));
         OnPropertyChanged(nameof(IsSecurityCategory));
         OnPropertyChanged(nameof(IsBackupSyncCategory));
         OnPropertyChanged(nameof(IsAiCategory));
@@ -725,6 +771,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         LocalizationManager.Instance.SetLanguage(language);
         OnPropertyChanged(nameof(LocatedSettingTitleLabel));
         OnPropertyChanged(nameof(BuiltInHighlightDescription));
+        RefreshManagementShortcuts();
+        RefreshDiagnosticsAuditItems();
         var selectedId = SelectedCategory?.Id;
         for (var i = 0; i < Categories.Count; i++)
         {
@@ -740,17 +788,20 @@ public sealed partial class SettingsPageViewModel : PageViewModel
 
     private static IReadOnlyList<string> KeysForCategory(string id) => id switch
     {
-        "general" => ["notifications_enabled", "bell_notifications", "session_restore", "tray_enabled", "close_to_tray", "global_hotkey_show"],
+        "general" => ["notifications_enabled", "bell_notifications", "session_restore", "tray_enabled", "close_to_tray", "global_hotkey_show",
+            "close_on_end", "show_terminal_rtt", "window_title_follow_session", "tray_show_status", "startup_hosts"],
         "appearance" => ["theme", "language", "toast_position", "local_only_mode", "terminal_scheme_dark", "terminal_scheme_light", "tab_orientation", "max_tabs", "tab_hover_switch", "tab_double_click_action",
-            "custom_themes", "custom_theme_active", "ui_font_family", "ui_font_size", "theme_corner_radius", "theme_animations", "theme_background_blur", "logo_color", "logo_size", "follow_terminal_scheme"],
+            "custom_themes", "custom_theme_active", "ui_font_family", "ui_font_size", "theme_corner_radius", "logo_color", "logo_size", "follow_terminal_scheme"],
         "security" => ["privacy_mask", "log_retention_days"],
         "terminal" => ["terminal_font_size", "terminal_font_family", "terminal_scrollback", "terminal_scrollback_unlimited",
             "terminal_copy_on_select", "terminal_right_click_paste", "terminal_clipboard", "terminal_auto_links", "terminal_padding",
             "terminal_line_height", "terminal_cursor_shape", "terminal_cursor_blink", "terminal_intense_bold",
             "terminal_background_opacity", "terminal_background_image", "local_shell_path", "local_shell_args", "local_shell_env",
             "output_log_auto", "output_log_directory", "output_log_timestamp", "output_log_max_mb", "output_log_keep_files",
+            "session_log_input", "terminal_follow_file_panel",
             "session_log_retention_days", "terminal_ligatures", "terminal_cursor_trail", "terminal_scrollbar_width",
-            "terminal_predictive_echo", "terminal_word_delimiters", "terminal_background_blur", "command_catalog_url"],
+            "terminal_predictive_echo", "terminal_word_delimiters", "terminal_background_blur", "command_catalog_url",
+            "terminal_sixel_advertise", "terminal_force_cursor_style"],
         "connection" => ["connection_timeout_seconds", "connection_keepalive_seconds", "connection_reconnect", "outbound_proxy_profile", "known_hosts_accept_new"],
         "files" => ["sftp_parallel", "sftp_keep_times", "sftp_compress_folders", "sftp_follow", "sftp_terminal_follow", "sftp_download_archive", "sftp_download_directory", "sftp_panel_width", "file_preview_limit_mb", "sftp_auto_open", "sftp_conflict_policy"],
         "updates" => ["update_channel", "update_auto_check"],
@@ -835,6 +886,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         var category = Categories.FirstOrDefault(c => c.Id == item.CategoryId);
         if (category is not null) SelectedCategory = category;
         LocatedSettingTitle = item.Title;
+        LocatedSettingKey = item.Key ?? string.Empty;
+        ResetLocatedSettingCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SettingOverrideSummary));
         if (item.CategoryId == "terminal" && item.Subpage is not null)
         {
@@ -854,7 +907,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         if (_loading || value is null) return;
         try
         {
-            _settings.Set("theme", value.Value);
+            SetSetting("theme", value.Value);
             _applyTheme(value.Value);
             StatusMessage = $"已保存主题设置：{value.Label}";
         }
@@ -1322,7 +1375,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         try
         {
-            _settings.Set(key, value);
+            SetSetting(key, value);
             StatusMessage = message;
             if (raiseTerminal) TerminalPreferencesChanged?.Invoke();
             if (key.StartsWith("sftp_", StringComparison.Ordinal) || key == "terminal_follow_file_panel" || key == "sftp_terminal_follow") SftpSettingsChanged?.Invoke();
@@ -1338,7 +1391,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         try
         {
-            _settings.Set(key, value);
+            SetSetting(key, value);
             StatusMessage = "已保存终端设置。";
             TerminalPreferencesChanged?.Invoke();
         }
@@ -1375,6 +1428,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         catch (Exception) { bgOpacity = 1.0; }
         TerminalBackgroundOpacityText = bgOpacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         TerminalBackgroundImage = _settings.GetString("terminal_background_image");
+        TerminalSixelAdvertise = _settings.GetBool("terminal_sixel_advertise");
+        ForceCursorStyle = _settings.GetBool("terminal_force_cursor_style");
+        TerminalWordDelimiters = _settings.GetString("terminal_word_delimiters");
         LocalShellPath = _settings.GetString("local_shell_path");
         LocalShellArgs = _settings.GetString("local_shell_args");
         LocalShellEnv = _settings.GetString("local_shell_env");
@@ -1434,14 +1490,18 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         TabHoverSwitch = _settings.GetBool("tab_hover_switch");
         SelectedTabOrientation = TabOrientationOptions.FirstOrDefault(o => o.Value == _settings.GetString("tab_orientation")) ?? TabOrientationOptions[0];
         SelectedTabDoubleClick = TabDoubleClickOptions.FirstOrDefault(o => o.Value == _settings.GetString("tab_double_click_action")) ?? TabDoubleClickOptions[0];
+        SelectedCloseOnEnd = CloseOnEndOptions.FirstOrDefault(o => o.Value == _settings.GetString("close_on_end")) ?? CloseOnEndOptions[0];
+        ShowTerminalRtt = _settings.GetBool("show_terminal_rtt");
+        WindowTitleFollowSession = _settings.GetBool("window_title_follow_session");
         _loading = false;
+        RefreshStartupHostOptions();
     }
 
     private void SaveTerminalScheme(string key, TerminalSchemeOption option)
     {
         try
         {
-            _settings.Set(key, option.Value);
+            SetSetting(key, option.Value);
             StatusMessage = $"已保存终端配色：{option.Label}";
             TerminalSchemeChanged?.Invoke();
         }
@@ -1578,7 +1638,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
                          "terminal_auto_links", "terminal_ligatures", "terminal_cursor_trail",
                          "terminal_scrollbar_width", "terminal_predictive_echo", "terminal_word_delimiters",
                          "terminal_background_blur", "shell_integration", "input_compatibility",
-                         "command_catalog_url",
+                         "command_catalog_url", "terminal_sixel_advertise", "terminal_force_cursor_style",
                      })
             {
                 _settings.Reset(key);
@@ -1670,7 +1730,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         try
         {
-            _settings.Set(key, values);
+            SetSetting(key, values);
             StatusMessage = message;
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
@@ -1774,9 +1834,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public void RefreshFromSettings()
     {
         SyncAllControls();
-        try { _loading = true; PrivacyMask = _settings.GetBool("privacy_mask"); LogRetentionDaysText = _settings.GetInt("log_retention_days").ToString(); _loading = false; OnPropertyChanged(nameof(RecentErrorsText)); } catch (Exception) { _loading = false; }
+        try { _loading = true; PrivacyMask = _settings.GetBool("privacy_mask"); LogRetentionDaysText = _settings.GetInt("log_retention_days").ToString(); _loading = false; OnPropertyChanged(nameof(RecentErrorsText)); OnPropertyChanged(nameof(HasRecentErrors)); } catch (Exception) { _loading = false; }
         RefreshBackupSyncControls();
         RefreshMcpControls();
+        RefreshOverriddenSettings();
+        RefreshHighlightRules();
+        RefreshTriggerRules();
         OnPropertyChanged(nameof(LanguageValue));
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));

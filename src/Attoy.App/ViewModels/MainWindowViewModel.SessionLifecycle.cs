@@ -165,6 +165,13 @@ public sealed partial class MainWindowViewModel
         if (!string.IsNullOrEmpty(ActiveSidePanelId)) _terminalWorkspace.SidePanels.Redock(ActiveSidePanelId);
     }
 
+    private void OnSettingChanged(string key)
+    {
+        _services.Events.Publish(new AppSettingChangedEvent(key));
+        if (key == "window_title_follow_session") UpdateWindowTitle();
+        else if (key == "show_terminal_rtt") ApplyTerminalPreferences();
+    }
+
     public void UpdateWindowTitle()
     {
         var follow = true;

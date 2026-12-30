@@ -129,6 +129,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     {
         if (RunState == state) return;
         RunState = state;
+        OnPropertyChanged(nameof(RunState));
         RunStateChanged?.Invoke(state);
     }
 
@@ -594,6 +595,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var perMentionBudget = Math.Clamp((AiContextSanitizer.DefaultContextChars - 4000) / mentions.Count, 1000, 4000);
         foreach (var mention in mentions)
         {
+            if (mention.Kind == "笔记") continue;
             var text = _mentionContext?.Invoke(mention.Id);
             var sanitized = AiContextSanitizer.BuildTerminalContext(text, perMentionBudget);
             if (string.IsNullOrWhiteSpace(sanitized)) continue;

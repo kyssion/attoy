@@ -26,6 +26,7 @@ public partial class TerminalPageView : UserControl
         Terminal.ScrollChanged += OnScrollChanged;
         Terminal.LinkHandler = OnLinkHandler;
         Terminal.RemoteFileLocator = OnRemoteFileLocator;
+        Terminal.DownloadLinkHandler = OnDownloadLink;
         Terminal.CompatibilityResolver = ResolveInputCompatibilityAsync;
         TerminalScrollBar.ValueChanged += OnScrollBarValueChanged;
         AddHandler(KeyDownEvent, OnTunnelKeyDown, RoutingStrategies.Tunnel);
@@ -61,6 +62,7 @@ public partial class TerminalPageView : UserControl
         {
             _viewModel.RedrawRequested -= OnRedraw;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.TriggerHighlightRequested -= OnTriggerHighlightRequested;
             _viewModel = null;
         }
         Terminal.Terminal = null;
@@ -72,11 +74,13 @@ public partial class TerminalPageView : UserControl
         {
             _viewModel.RedrawRequested -= OnRedraw;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.TriggerHighlightRequested -= OnTriggerHighlightRequested;
             _viewModel = null;
         }
         if (DataContext is not TerminalSessionViewModel vm) return;
         _viewModel = vm;
         Terminal.Terminal = vm.Engine;
+        vm.TriggerHighlightRequested += OnTriggerHighlightRequested;
         Terminal.BlockCommandProvider = index => vm.GetOscCommandBlockText(index)?.Command;
         Terminal.BlockOutputProvider = index => vm.GetOscCommandBlockText(index)?.Output;
         Terminal.ColorScheme = vm.ColorScheme;
@@ -105,6 +109,8 @@ public partial class TerminalPageView : UserControl
         Terminal.IntenseBold = preferences.IntenseBold;
         Terminal.BackgroundOpacity = preferences.BackgroundOpacity;
         Terminal.BackgroundImagePath = preferences.BackgroundImagePath;
+        Terminal.BackgroundBlur = preferences.BackgroundBlur;
+        Terminal.ForceCursorStyle = preferences.ForceCursorStyle;
         Terminal.WordDelimiterCharacters = preferences.WordDelimiters;
         Terminal.Ligatures = preferences.Ligatures;
         Terminal.CursorTrail = preferences.CursorTrail;
@@ -179,6 +185,18 @@ public partial class TerminalPageView : UserControl
             .Select(control => control.DataContext).OfType<TerminalWorkspaceViewModel>().FirstOrDefault();
         if (workspace is null) return false;
         return await workspace.FilePanel.LocateRemotePathAsync(TerminalSearch.StripLineSuffix(link));
+    }
+
+    private void OnTriggerHighlightRequested(string text, bool wholeLine) =>
+        Terminal.AddTriggerHighlight(text, wholeLine);
+
+    private async Task OnDownloadLink(string link)
+    {
+        if (_viewModel is not SshTerminalViewModel { IsConnected: true }) return;
+        var workspace = this.GetVisualAncestors().OfType<Control>()
+            .Select(control => control.DataContext).OfType<TerminalWorkspaceViewModel>().FirstOrDefault();
+        if (workspace is null) return;
+        await workspace.FilePanel.DownloadRemotePathAsync(TerminalSearch.StripLineSuffix(link));
     }
 
     private static bool IsRemotePath(string link)

@@ -13,7 +13,7 @@ public sealed record LocalShellOptions
     public int Rows { get; init; } = 24;
 }
 
-public sealed record LocalShellInfo(string Id, string Name, string Path, IReadOnlyList<string> Args);
+public sealed record LocalShellInfo(string Id, string Name, string Path, IReadOnlyList<string> Args, string Glyph = ">_");
 
 /// <summary>One local interactive shell running on a PTY (ConPTY on Windows).</summary>
 public sealed class LocalPtySession : IAsyncDisposable
@@ -99,23 +99,23 @@ public static class LocalShellDetector
         var result = new List<LocalShellInfo>();
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            Add(result, "powershell", "PowerShell", "pwsh.exe");
-            Add(result, "powershell5", "Windows PowerShell", "powershell.exe");
-            Add(result, "cmd", "CMD", "cmd.exe");
+            Add(result, "powershell", "PowerShell", "pwsh.exe", "⚡");
+            Add(result, "powershell5", "Windows PowerShell", "powershell.exe", "⚡");
+            Add(result, "cmd", "CMD", "cmd.exe", "🪟");
             var gitBash = new[]
             {
                 @"C:\Program Files\Git\bin\bash.exe",
                 @"C:\Program Files (x86)\Git\bin\bash.exe",
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Git", "bin", "bash.exe"),
             }.FirstOrDefault(File.Exists);
-            if (gitBash is not null) result.Add(new LocalShellInfo("gitbash", "Git Bash", gitBash, ["--login", "-i"]));
+            if (gitBash is not null) result.Add(new LocalShellInfo("gitbash", "Git Bash", gitBash, ["--login", "-i"], "🌿"));
             var wslExe = FindOnPath("wsl.exe");
             if (wslExe is not null)
             {
                 foreach (var distro in DetectWslDistros())
-                    result.Add(new LocalShellInfo("wsl:" + distro, "WSL · " + distro, wslExe, ["-d", distro, "--cd", "~", "--", "/bin/sh", "-l"]));
+                    result.Add(new LocalShellInfo("wsl:" + distro, "WSL · " + distro, wslExe, ["-d", distro, "--cd", "~", "--", "/bin/sh", "-l"], "🐧"));
                 if (!result.Any(shell => shell.Id.StartsWith("wsl:", StringComparison.Ordinal)))
-                    result.Add(new LocalShellInfo("wsl", "WSL", wslExe, ["--cd", "~", "--", "/bin/sh", "-l"]));
+                    result.Add(new LocalShellInfo("wsl", "WSL", wslExe, ["--cd", "~", "--", "/bin/sh", "-l"], "🐧"));
             }
             return result;
         }
@@ -131,15 +131,15 @@ public static class LocalShellDetector
             if (!File.Exists(path)) continue;
             var resolved = Resolve(path);
             if (!seen.Add(resolved)) continue;
-            result.Add(new LocalShellInfo(id, name, path, id == "default" ? ["-l"] : ["-l"]));
+            result.Add(new LocalShellInfo(id, name, path, id == "default" ? ["-l"] : ["-l"], "🐚"));
         }
         return result;
     }
 
-    private static void Add(List<LocalShellInfo> result, string id, string name, string exe)
+    private static void Add(List<LocalShellInfo> result, string id, string name, string exe, string glyph)
     {
         var path = FindOnPath(exe);
-        if (path is not null) result.Add(new LocalShellInfo(id, name, path, []));
+        if (path is not null) result.Add(new LocalShellInfo(id, name, path, [], glyph));
     }
 
     private static string? FindOnPath(string exe)

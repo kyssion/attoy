@@ -3,6 +3,7 @@ using Attoy.App.ViewModels;
 using Attoy.Core.Settings;
 using Attoy.Infrastructure.Storage;
 using Attoy.Terminal;
+using Avalonia.Media;
 
 namespace Attoy.Tests.App;
 
@@ -161,5 +162,46 @@ public sealed class S411ThemeEditorTests
         Assert.IsTrue(vm.ImportThemeFile(xresPath));
         Assert.AreEqual("palette", vm.ThemeEditorName);
         Assert.HasCount(16, vm.ThemeEditorAnsiText.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [TestMethod]
+    public void Theme_preview_updates_ui_palette_maximize_and_box_blur_works()
+    {
+        var vm = new SettingsPageViewModel(_settings, _ => { });
+        vm.ThemeEditorBackground = "#102030";
+        vm.ThemeEditorForeground = "#F0F0F0";
+        vm.ThemeEditorUiText = string.Join("\n",
+            "background=#101010", "foreground=#EEEEEE", "panel=#202020", "accent=#FF0000",
+            "border=#303030", "hover=#404040", "pressed=#505050", "tab_active=#606060", "tab_inactive=#707070");
+        Assert.AreEqual(Color.Parse("#101010"), ((SolidColorBrush)vm.ThemePreviewBackground).Color);
+        Assert.AreEqual(Color.Parse("#EEEEEE"), ((SolidColorBrush)vm.ThemePreviewForeground).Color);
+        Assert.AreEqual(Color.Parse("#202020"), ((SolidColorBrush)vm.ThemePreviewPanel).Color);
+        Assert.AreEqual(Color.Parse("#FF0000"), ((SolidColorBrush)vm.ThemePreviewAccent).Color);
+        Assert.AreEqual(Color.Parse("#404040"), ((SolidColorBrush)vm.ThemePreviewHover).Color);
+        Assert.AreEqual(Color.Parse("#606060"), ((SolidColorBrush)vm.ThemePreviewTabActive).Color);
+        Assert.AreEqual(150, vm.ThemePreviewHeight);
+        vm.ToggleThemeEditorMaximizedCommand.Execute(null);
+        Assert.AreEqual(280, vm.ThemePreviewHeight);
+        vm.ToggleThemeEditorMaximizedCommand.Execute(null);
+        Assert.AreEqual(150, vm.ThemePreviewHeight);
+
+        var pixels = new byte[3 * 4];
+        // B G R A: black, white, black (stride 12, width 3, height 1).
+        for (var pixelIndex = 0; pixelIndex < 3; pixelIndex++) pixels[pixelIndex * 4 + 3] = 255;
+        pixels[4] = pixels[5] = pixels[6] = 255;
+        ImageBlur.BoxBlurBgra(pixels, 3, 1, 12, 1);
+        Assert.IsGreaterThan(0, pixels[1 * 4 + 1]);
+        Assert.IsLessThan(255, pixels[1 * 4 + 1]);
+        Assert.AreEqual((byte)255, pixels[1 * 4 + 3]);
+        var row = new byte[5 * 4];
+        for (var x = 0; x < 5; x++)
+        {
+            var value = x == 2 ? (byte)255 : (byte)0;
+            row[x * 4] = value; row[x * 4 + 1] = value; row[x * 4 + 2] = value; row[x * 4 + 3] = 255;
+        }
+        ImageBlur.BoxBlurBgra(row, 5, 1, 20, 1);
+        Assert.IsLessThan(255, row[2 * 4 + 1]);
+        Assert.IsGreaterThan(0, row[2 * 4 + 1]);
+        Assert.AreEqual((byte)255, row[2 * 4 + 3]);
     }
 }

@@ -36,6 +36,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     private TerminalSessionViewModel? _monitorSession;
     private bool _filePanelInitialized;
     private AppLaunchOptions? _pendingLaunch;
+    private readonly Attoy.Core.Settings.SettingsService? _settings;
     [ObservableProperty] private bool _aggregateVerticalTabs = true;
     [ObservableProperty] private bool _autoCollapseVerticalTabs;
     [ObservableProperty] private bool _isVerticalTabStripCollapsed;
@@ -62,7 +63,14 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     {
         if (_loadingToolbarPreferences || string.IsNullOrEmpty(value)) return;
         Toolbar.SetTerminalToolbarPosition(value);
+        OnPropertyChanged(nameof(VerticalTabStripColumn));
+        OnPropertyChanged(nameof(VerticalTabStripBorderThickness));
     }
+
+    /// <summary>Column of the vertical tab strip: 0 for left toolbar position, 2 (right of terminal) otherwise.</summary>
+    public int VerticalTabStripColumn => SelectedTerminalToolbarPosition == "left" ? 0 : 2;
+    public Avalonia.Thickness VerticalTabStripBorderThickness =>
+        SelectedTerminalToolbarPosition == "left" ? new Avalonia.Thickness(0, 0, 1, 0) : new Avalonia.Thickness(1, 0, 0, 0);
     public SidePanelController SidePanels { get; }
     public RemoteStatsViewModel MonitorPanel { get; } = new();
     [ObservableProperty] private bool _isMonitorPanelOpen;
@@ -173,6 +181,7 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         TransferHistoryStore? transferHistory = null, Attoy.Core.Settings.SettingsService? settings = null)
     {
         _pendingLaunch = launch;
+        _settings = settings;
         FilePanel = new FilePanelViewModel(bookmarkStore: bookmarkStore, historyStore: transferHistory);
         Toolbar = new ToolbarDockController(settings);
         _loadingToolbarPreferences = true;
@@ -229,14 +238,15 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         {
             var session = tab.ActiveSession;
             var key = session is SshTerminalViewModel ssh
-                ? $"{ssh.HostProtocol}|{ssh.HostId}|{ssh.HostUser}@{ssh.HostAddress}:{ssh.HostPort}"
+                ? $"{ssh.HostProtocol}|{ssh.HostId}|{ssh.HostUser}@{ssh.HostAddress}:{ssh.HostPort}|group={ssh.HostGroupForAutofill}|env={ssh.HostEnvironmentSignature}"
                 : "local|" + tab.GetHashCode().ToString(System.Globalization.CultureInfo.InvariantCulture);
             tab.ConnectionGroupKey = key;
             if (session is SshTerminalViewModel sshTab)
             {
                 seen.TryGetValue(key, out var count);
                 tab.ShowGroupHeader = AggregateVerticalTabs && count == 0 && IsVerticalTabStrip;
-                tab.GroupHeader = $"{sshTab.HostLabel} · {sshTab.HostUser}@{sshTab.HostAddress}:{sshTab.HostPort}";
+                tab.GroupHeader = $"{sshTab.HostLabel} · {sshTab.HostUser}@{sshTab.HostAddress}:{sshTab.HostPort}" +
+                    (string.IsNullOrWhiteSpace(sshTab.HostGroupForAutofill) ? string.Empty : $" · {sshTab.HostGroupForAutofill}");
                 seen[key] = count + 1;
             }
             else
@@ -608,6 +618,12 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
     {
         if (!string.IsNullOrWhiteSpace(shellId))
             launch = (launch ?? new AppLaunchOptions()) with { LocalShell = shellId };
+        if (launch?.Sensitive != true && string.IsNullOrWhiteSpace(launch?.Directory) && _settings is not null)
+        {
+            var remembered = new RememberedDirectoryStore(_settings).Get("local");
+            if (!string.IsNullOrWhiteSpace(remembered) && Directory.Exists(remembered))
+                launch = (launch ?? new AppLaunchOptions()) with { Directory = remembered };
+        }
         return new LocalTerminalViewModel(Preferences, launch);
     }
 

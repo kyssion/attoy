@@ -25,7 +25,8 @@ public static class CodeSyntaxHighlighter
         bool Markup = false,
         bool KeyValue = false,
         bool CaseInsensitive = false,
-        bool MarkCapitalizedTypes = false);
+        bool MarkCapitalizedTypes = false,
+        bool Markdown = false);
 
     private static readonly HashSet<string> EmptySet = new(StringComparer.Ordinal);
 
@@ -86,12 +87,75 @@ public static class CodeSyntaxHighlighter
         ["toml"] = new(YamlKeywords, "#", null, null, KeyValue: true),
         ["json"] = new(JsonKeywords, null, null, null),
         ["markup"] = new(EmptySet, null, "<!--", "-->", Markup: true),
+        ["markdown"] = new(EmptySet, null, null, null, Markdown: true),
     };
 
     private sealed class ScanState
     {
         public bool InBlockComment;
         public bool InTag;
+
+        public ScanState Clone() => new() { InBlockComment = InBlockComment, InTag = InTag };
+    }
+
+    /// <summary>
+    /// Line-oriented incremental cache: retains tokens and scanner state per line so only lines
+    /// from the first edit are re-tokenized and multi-line comment/tag state stays correct across
+    /// the visible viewport.
+    /// </summary>
+    public sealed class IncrementalSyntaxCache
+    {
+        private string? _language;
+        private List<string> _lines = [];
+        private List<IReadOnlyList<CodeToken>> _tokens = [];
+        private List<ScanState> _statesAfter = [];
+
+        public void Update(string? code, string? language)
+        {
+            var text = code ?? string.Empty;
+            var normalized = NormalizeLanguage(language);
+            var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').ToList();
+            var languageChanged = !string.Equals(_language, normalized, StringComparison.Ordinal);
+            if (languageChanged)
+            {
+                _language = normalized;
+                _lines = [];
+                _tokens = [];
+                _statesAfter = [];
+            }
+            var firstChanged = 0;
+            if (!languageChanged)
+            {
+                var common = Math.Min(_lines.Count, lines.Count);
+                while (firstChanged < common && string.Equals(_lines[firstChanged], lines[firstChanged], StringComparison.Ordinal))
+                    firstChanged++;
+                if (firstChanged == common && lines.Count == _lines.Count) return;
+                if (firstChanged > _tokens.Count) firstChanged = _tokens.Count;
+            }
+            _lines = lines;
+            if (normalized is null)
+            {
+                _tokens = lines.Select(line => (IReadOnlyList<CodeToken>)[new CodeToken(line, CodeTokenKind.Plain)]).ToList();
+                _statesAfter = lines.Select(_ => new ScanState()).ToList();
+                return;
+            }
+            var profile = Profiles[normalized];
+            var state = firstChanged > 0 && firstChanged - 1 < _statesAfter.Count
+                ? _statesAfter[firstChanged - 1].Clone()
+                : new ScanState();
+            if (_tokens.Count > firstChanged) _tokens.RemoveRange(firstChanged, _tokens.Count - firstChanged);
+            if (_statesAfter.Count > firstChanged) _statesAfter.RemoveRange(firstChanged, _statesAfter.Count - firstChanged);
+            for (var i = firstChanged; i < lines.Count; i++)
+            {
+                _tokens.Add(ScanLine(lines[i], profile, state));
+                _statesAfter.Add(state.Clone());
+            }
+        }
+
+        public IReadOnlyList<CodeToken> TokensForLine(int lineIndex) =>
+            lineIndex >= 0 && lineIndex < _tokens.Count
+                ? _tokens[lineIndex]
+                : (IReadOnlyList<CodeToken>)[];
     }
 
     public static IReadOnlyList<IReadOnlyList<CodeToken>> HighlightLines(string? code, string? language)
@@ -131,6 +195,7 @@ public static class CodeSyntaxHighlighter
             "toml" => "toml",
             "json" or "jsonc" => "json",
             "xml" or "html" or "xaml" or "svg" or "htm" => "markup",
+            "md" or "markdown" => "markdown",
             _ => null,
         };
     }
@@ -139,6 +204,7 @@ public static class CodeSyntaxHighlighter
     {
         var tokens = new List<CodeToken>();
         if (line.Length == 0) return tokens;
+        if (profile.Markdown) return ScanMarkdownLine(line);
         var i = 0;
         if (state.InBlockComment)
         {
@@ -252,6 +318,63 @@ public static class CodeSyntaxHighlighter
             i++;
             while (i < line.Length && !IsSpecialStart(line, i, profile)) i++;
             Add(tokens, line[singleStart..i], CodeTokenKind.Plain);
+        }
+        return tokens;
+    }
+
+    private static IReadOnlyList<CodeToken> ScanMarkdownLine(string line)
+    {
+        var tokens = new List<CodeToken>();
+        var trimmed = line.TrimStart();
+        var leading = line[..(line.Length - trimmed.Length)];
+        if (leading.Length > 0) Add(tokens, leading, CodeTokenKind.Plain);
+        if (trimmed.StartsWith("```", StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))
+        {
+            Add(tokens, trimmed, CodeTokenKind.String);
+            return tokens;
+        }
+        if (trimmed.StartsWith('#'))
+        {
+            Add(tokens, trimmed, CodeTokenKind.Keyword);
+            return tokens;
+        }
+        if (trimmed.StartsWith('>'))
+        {
+            Add(tokens, trimmed, CodeTokenKind.Comment);
+            return tokens;
+        }
+        var i = 0;
+        while (i < trimmed.Length)
+        {
+            if (trimmed[i] == '`')
+            {
+                var end = trimmed.IndexOf('`', i + 1);
+                if (end > i)
+                {
+                    Add(tokens, trimmed[i..(end + 1)], CodeTokenKind.String);
+                    i = end + 1;
+                    continue;
+                }
+            }
+            if (trimmed[i] == '[')
+            {
+                var close = trimmed.IndexOf(']', i + 1);
+                if (close > i + 1)
+                {
+                    Add(tokens, trimmed[i..(close + 1)], CodeTokenKind.Tag);
+                    i = close + 1;
+                    continue;
+                }
+            }
+            if (trimmed[i] is '-' or '*' or '+' && i == 0 && i + 1 < trimmed.Length && trimmed[i + 1] == ' ')
+            {
+                Add(tokens, trimmed[..2], CodeTokenKind.Keyword);
+                i = 2;
+                continue;
+            }
+            var start = i++;
+            while (i < trimmed.Length && trimmed[i] is not ('`' or '[')) i++;
+            Add(tokens, trimmed[start..i], CodeTokenKind.Plain);
         }
         return tokens;
     }

@@ -201,10 +201,10 @@ public sealed partial class SettingsPageViewModel
                         throw new InvalidOperationException("WebDAV 远程路径无效。");
                     if (!string.IsNullOrEmpty(SyncWebDavPassword) && _vault is not { IsUnlocked: true })
                         throw new InvalidOperationException("请先解锁保险库再保存 WebDAV 密码。");
-                    _settings.Set("sync_webdav_url", SyncWebDavUrl.Trim());
-                    _settings.Set("sync_webdav_path", SyncWebDavPath.Trim());
-                    _settings.Set("sync_webdav_username", SyncWebDavUsername.Trim());
-                    _settings.Set("sync_webdav_allow_insecure", SyncWebDavAllowInsecure);
+                    SetSetting("sync_webdav_url", SyncWebDavUrl.Trim());
+                    SetSetting("sync_webdav_path", SyncWebDavPath.Trim());
+                    SetSetting("sync_webdav_username", SyncWebDavUsername.Trim());
+                    SetSetting("sync_webdav_allow_insecure", SyncWebDavAllowInsecure);
                     if (!string.IsNullOrEmpty(SyncWebDavPassword)) { _vault!.SetSecret(WebDavPasswordSecret, SyncWebDavPassword); SyncWebDavPassword = string.Empty; }
                     break;
                 case "s3":
@@ -215,13 +215,13 @@ public sealed partial class SettingsPageViewModel
                     if (string.IsNullOrWhiteSpace(SyncS3Bucket) || string.IsNullOrWhiteSpace(SyncS3Key) || string.IsNullOrWhiteSpace(SyncS3AccessKey))
                         throw new InvalidOperationException("请填写 S3 Bucket、Object Key 与 Access Key。");
                     RequireSecret(SyncS3SecretKey, S3SecretSecret, "S3 Secret Key");
-                    _settings.Set("sync_s3_endpoint", SyncS3Endpoint.Trim());
-                    _settings.Set("sync_s3_region", string.IsNullOrWhiteSpace(SyncS3Region) ? "us-east-1" : SyncS3Region.Trim());
-                    _settings.Set("sync_s3_bucket", SyncS3Bucket.Trim());
-                    _settings.Set("sync_s3_key", SyncS3Key.Trim());
-                    _settings.Set("sync_s3_access_key", SyncS3AccessKey.Trim());
-                    _settings.Set("sync_s3_path_style", SyncS3PathStyle);
-                    _settings.Set("sync_s3_allow_insecure", SyncS3AllowInsecure);
+                    SetSetting("sync_s3_endpoint", SyncS3Endpoint.Trim());
+                    SetSetting("sync_s3_region", string.IsNullOrWhiteSpace(SyncS3Region) ? "us-east-1" : SyncS3Region.Trim());
+                    SetSetting("sync_s3_bucket", SyncS3Bucket.Trim());
+                    SetSetting("sync_s3_key", SyncS3Key.Trim());
+                    SetSetting("sync_s3_access_key", SyncS3AccessKey.Trim());
+                    SetSetting("sync_s3_path_style", SyncS3PathStyle);
+                    SetSetting("sync_s3_allow_insecure", SyncS3AllowInsecure);
                     if (!string.IsNullOrEmpty(SyncS3SecretKey)) { _vault!.SetSecret(S3SecretSecret, SyncS3SecretKey); SyncS3SecretKey = string.Empty; }
                     break;
                 case "gist":
@@ -235,9 +235,9 @@ public sealed partial class SettingsPageViewModel
                             throw new InvalidOperationException("Gist API 地址必须是 http(s) 绝对地址。");
                     }
                     RequireSecret(SyncGistToken, TokenSecretName(backend), "Gist Token");
-                    _settings.Set("sync_gist_id", SyncGistId.Trim());
-                    _settings.Set("sync_gist_file", SyncGistFile.Trim());
-                    _settings.Set("sync_gist_api", SyncGistApi.Trim());
+                    SetSetting("sync_gist_id", SyncGistId.Trim());
+                    SetSetting("sync_gist_file", SyncGistFile.Trim());
+                    SetSetting("sync_gist_api", SyncGistApi.Trim());
                     if (!string.IsNullOrEmpty(SyncGistToken)) { _vault!.SetSecret(TokenSecretName(backend), SyncGistToken); SyncGistToken = string.Empty; }
                     break;
                 case "gitea":
@@ -251,10 +251,10 @@ public sealed partial class SettingsPageViewModel
                     if (string.IsNullOrWhiteSpace(SyncRepoBranch) || string.IsNullOrWhiteSpace(SyncRepoPath))
                         throw new InvalidOperationException("请填写分支与仓库文件路径。");
                     RequireSecret(SyncRepoToken, TokenSecretName(backend), "仓库 Token");
-                    _settings.Set("sync_repo_server", SyncRepoServer.Trim());
-                    _settings.Set("sync_repo_repository", SyncRepoRepository.Trim());
-                    _settings.Set("sync_repo_branch", SyncRepoBranch.Trim());
-                    _settings.Set("sync_repo_path", SyncRepoPath.Trim());
+                    SetSetting("sync_repo_server", SyncRepoServer.Trim());
+                    SetSetting("sync_repo_repository", SyncRepoRepository.Trim());
+                    SetSetting("sync_repo_branch", SyncRepoBranch.Trim());
+                    SetSetting("sync_repo_path", SyncRepoPath.Trim());
                     if (!string.IsNullOrEmpty(SyncRepoToken)) { _vault!.SetSecret(TokenSecretName(backend), SyncRepoToken); SyncRepoToken = string.Empty; }
                     break;
                 case "":
@@ -262,9 +262,9 @@ public sealed partial class SettingsPageViewModel
                 default:
                     throw new InvalidOperationException("该同步后端尚未实现。");
             }
-            _settings.Set("sync_backend", backend);
-            _settings.Set("sync_auto", SyncAuto);
-            _settings.Set("sync_scopes", SyncScopes.Where(item => item.IsEnabled).Select(item => item.Scope.ToString()).ToList());
+            SetSetting("sync_backend", backend);
+            SetSetting("sync_auto", SyncAuto);
+            SetSetting("sync_scopes", SyncScopes.Where(item => item.IsEnabled).Select(item => item.Scope.ToString()).ToList());
             if (!string.IsNullOrEmpty(SyncEncryptionPassword))
             {
                 _vault!.SetSecret(EncryptionPasswordSecret, SyncEncryptionPassword);

@@ -442,7 +442,7 @@ public sealed class SettingsCenterTests
     public void Categories_and_search_find_and_select_matching_settings_group()
     {
         var vm = new SettingsPageViewModel(_settings, _ => { });
-        Assert.HasCount(12, vm.Categories);
+        Assert.HasCount(13, vm.Categories);
         Assert.IsTrue(vm.IsGeneralCategory);
         Assert.HasCount(4, vm.TerminalSubpageOptions);
         vm.SelectCategoryCommand.Execute(vm.Categories.First(c => c.Id == "appearance"));
@@ -466,7 +466,7 @@ public sealed class SettingsCenterTests
         Assert.IsEmpty(vm.FilteredCategories);
         StringAssert.Contains(vm.SearchStatus, "没有匹配");
         vm.SearchQuery = string.Empty;
-        Assert.HasCount(12, vm.FilteredCategories);
+        Assert.HasCount(13, vm.FilteredCategories);
         vm.SearchQuery = "MCP";
         Assert.AreEqual("mcp", vm.SelectedCategory!.Id);
         Assert.IsTrue(vm.HasCategoryDescription);

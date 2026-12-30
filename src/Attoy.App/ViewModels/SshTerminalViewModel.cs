@@ -41,6 +41,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         _session = new TmdsSshSession(options);
         _encoding = ShellEncoding.ForName(host.Encoding);
         if (host.AutoLinksOverride is { } autoLinks) Preferences = Preferences with { AutoDetectLinks = autoLinks };
+        if (host.SixelEnabledOverride is { } sixel) Preferences = Preferences with { SixelAdvertise = sixel };
         StatusText = $"正在准备连接 {host.Address}:{host.Port}…";
     }
 
@@ -49,6 +50,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public override string? HostLabelForAutofill => _host.Label;
     public override string? HostGroupForAutofill => _host.Group;
     public override string? HostUserForAutofill => string.IsNullOrEmpty(_host.User) ? null : _host.User;
+    public string HostEnvironmentSignature => string.Join(";", _host.Environment.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+        .Select(pair => pair.Key + "=" + pair.Value));
     public string HostLabel => _host.Label;
     public string HostAddress => _host.Address;
     public string HostUser => _host.User;

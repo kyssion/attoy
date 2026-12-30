@@ -4,7 +4,7 @@ namespace Attoy.Terminal;
 
 public sealed record TerminalInlineImage(
     string Protocol, string Format, int Width, int Height, byte[] Data,
-    byte[]? Rgba = null, int Row = 0, int Column = 0, int CellsWide = 0, int CellsHigh = 0);
+    byte[]? Rgba = null, int Row = 0, int Column = 0, int CellsWide = 0, int CellsHigh = 0, int Id = 0);
 
 /// <summary>Bounded Kitty graphics / iTerm2 inline image / SIXEL decoders shared by the emulator.</summary>
 public sealed class TerminalImageState
@@ -47,7 +47,9 @@ public sealed class TerminalImageState
         var action = fields.GetValueOrDefault("a", "T");
         if (action is "d" or "D")
         {
-            _images.RemoveAll(image => image.Protocol == "kitty" && image.CellsWide == 0);
+            var requestedId = Get("i", 0);
+            _images.RemoveAll(image => image.Protocol == "kitty" &&
+                (action == "D" || requestedId == 0 || image.Id == requestedId || image.Id == 0));
             return true;
         }
         if (!_pending.TryGetValue(id, out var pending))
@@ -72,18 +74,29 @@ public sealed class TerminalImageState
             if (bytes.Length > MaxImageBytes) { LastError = "图片超过 4 MiB 上限"; return false; }
             var width = pending.Width;
             var height = pending.Height;
+            byte[]? rgba = null;
             if (format is "rgb" or "rgba")
             {
                 var channels = format == "rgba" ? 4 : 3;
                 if (width <= 0 || height <= 0 || (long)width * height * channels != bytes.Length) { LastError = "RGB 像素尺寸不匹配"; return false; }
+                rgba = new byte[(long)width * height * 4];
+                var src = 0; var dst = 0;
+                if (channels == 4) Buffer.BlockCopy(bytes, 0, rgba, 0, bytes.Length);
+                else
+                {
+                    for (var i = 0; i < width * height; i++)
+                    {
+                        rgba[dst++] = bytes[src++]; rgba[dst++] = bytes[src++]; rgba[dst++] = bytes[src++]; rgba[dst++] = 255;
+                    }
+                }
             }
             if (width > MaxDimension || height > MaxDimension || (long)Math.Max(1, width) * Math.Max(1, height) > MaxPixels)
             {
                 LastError = "图片像素超过上限";
                 return false;
             }
-            Add(new TerminalInlineImage("kitty", format, width, height, bytes, Row: row, Column: column,
-                CellsWide: pending.Columns, CellsHigh: pending.Rows));
+            Add(new TerminalInlineImage("kitty", format, width, height, bytes, Rgba: rgba, Row: row, Column: column,
+                CellsWide: pending.Columns, CellsHigh: pending.Rows, Id: id));
             return true;
         }
         catch (FormatException) { LastError = "图片 base64 无效"; return false; }
@@ -97,12 +110,26 @@ public sealed class TerminalImageState
         var args = body[5..separator].Split(';', StringSplitOptions.RemoveEmptyEntries);
         var inline = args.Any(arg => arg.Equals("inline=1", StringComparison.OrdinalIgnoreCase));
         if (!inline) return false;
+        int widthCells = 0, heightCells = 0;
+        foreach (var arg in args)
+        {
+            var eq = arg.IndexOf('=');
+            if (eq <= 0) continue;
+            var key = arg[..eq].Trim();
+            var value = arg[(eq + 1)..].Trim();
+            if (value.EndsWith("px", StringComparison.OrdinalIgnoreCase)) value = value[..^2];
+            if (!int.TryParse(value, out var number) || number <= 0) continue;
+            if (key.Equals("width", StringComparison.OrdinalIgnoreCase) && !arg.EndsWith("px", StringComparison.OrdinalIgnoreCase)) widthCells = Math.Min(number, MaxDimension);
+            if (key.Equals("height", StringComparison.OrdinalIgnoreCase) && !arg.EndsWith("px", StringComparison.OrdinalIgnoreCase)) heightCells = Math.Min(number, MaxDimension);
+        }
         var payload = body[(separator + 1)..];
         try
         {
             var bytes = Convert.FromBase64String(payload);
             if (bytes.Length > MaxImageBytes) { LastError = "图片超过 4 MiB 上限"; return false; }
-            Add(new TerminalInlineImage("iterm2", "png", 0, 0, bytes, Row: row, Column: column));
+            var format = bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF ? "jpeg" : "png";
+            Add(new TerminalInlineImage("iterm2", format, 0, 0, bytes, Row: row, Column: column,
+                CellsWide: widthCells, CellsHigh: heightCells));
             return true;
         }
         catch (FormatException) { LastError = "图片 base64 无效"; return false; }
@@ -122,6 +149,15 @@ public sealed class TerminalImageState
     {
         _images.Clear();
         _pending.Clear();
+    }
+
+    /// <summary>Shifts image rows after scrollback lines are removed from the top and prunes off-screen images.</summary>
+    public void ShiftRows(int removedLines)
+    {
+        if (removedLines <= 0 || _images.Count == 0) return;
+        for (var i = 0; i < _images.Count; i++)
+            _images[i] = _images[i] with { Row = _images[i].Row - removedLines };
+        _images.RemoveAll(image => image.Row < -Math.Max(64, image.CellsHigh));
     }
 
     private void Add(TerminalInlineImage image)

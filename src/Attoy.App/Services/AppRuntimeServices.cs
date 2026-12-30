@@ -67,11 +67,14 @@ public sealed record AppSettingChangedEvent(string Key);
 public sealed record AppDataChangedEvent(string Reason);
 
 /// <summary>Unified cancellation registry for background work owned by the app runtime.</summary>
+public sealed record AppBackgroundTaskRecord(string Name, string Status, long DurationMs, string Error, DateTimeOffset FinishedAt);
+
 public sealed class AppBackgroundTasks : IDisposable
 {
     private readonly object _sync = new();
     private readonly CancellationTokenSource _shutdown = new();
     private readonly Dictionary<Guid, Entry> _active = [];
+    private readonly List<AppBackgroundTaskRecord> _history = [];
     private int _completed;
     private int _failed;
     private bool _disposed;
@@ -81,9 +84,12 @@ public sealed class AppBackgroundTasks : IDisposable
         public string Name { get; } = name;
         public CancellationTokenSource Cts { get; } = cts;
         public Task Task { get; } = task;
+        public System.Diagnostics.Stopwatch Stopwatch { get; set; } = System.Diagnostics.Stopwatch.StartNew();
     }
 
     public event Action? Changed;
+    public IReadOnlyList<AppBackgroundTaskRecord> History { get { lock (_sync) return _history.ToList(); } }
+    public AppBackgroundTaskRecord? LastTask { get { lock (_sync) return _history.Count == 0 ? null : _history[^1]; } }
     public int ActiveCount { get { lock (_sync) return _active.Count; } }
     public int CompletedCount => Volatile.Read(ref _completed);
     public int FailedCount => Volatile.Read(ref _failed);
@@ -99,16 +105,20 @@ public sealed class AppBackgroundTasks : IDisposable
             var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
             if (timeout is { } limit && limit > TimeSpan.Zero) cts.CancelAfter(limit);
             var id = Guid.NewGuid();
-            var task = ExecuteAsync(id, name, cts, work);
-            _active[id] = new Entry(string.IsNullOrWhiteSpace(name) ? "task" : name, cts, task);
+            var displayName = string.IsNullOrWhiteSpace(name) ? "task" : name;
+            var entry = new Entry(displayName, cts, null!);
+            var task = ExecuteAsync(id, entry, cts, work);
+            _active[id] = new Entry(displayName, cts, task) { Stopwatch = entry.Stopwatch };
             Changed?.Invoke();
             return task;
         }
     }
 
-    private async Task ExecuteAsync(Guid id, string name, CancellationTokenSource cts, Func<CancellationToken, Task> work)
+    private async Task ExecuteAsync(Guid id, Entry entry, CancellationTokenSource cts, Func<CancellationToken, Task> work)
     {
         await Task.Yield();
+        var status = "completed";
+        var error = string.Empty;
         try
         {
             await work(cts.Token);
@@ -116,11 +126,14 @@ public sealed class AppBackgroundTasks : IDisposable
         }
         catch (OperationCanceledException)
         {
+            status = "canceled";
             // Cancellation is expected during shutdown/timeout.
         }
         catch (Exception ex)
         {
-            LastError = string.IsNullOrWhiteSpace(name) ? ex.Message : $"{name}: {ex.Message}";
+            status = "failed";
+            error = ex.Message;
+            LastError = string.IsNullOrWhiteSpace(entry.Name) ? ex.Message : $"{entry.Name}: {ex.Message}";
             Interlocked.Increment(ref _failed);
             AppLog.RecordException("background", ex);
         }
@@ -129,6 +142,8 @@ public sealed class AppBackgroundTasks : IDisposable
             lock (_sync)
             {
                 _active.Remove(id);
+                _history.Add(new AppBackgroundTaskRecord(entry.Name, status, entry.Stopwatch.ElapsedMilliseconds, error, DateTimeOffset.UtcNow));
+                if (_history.Count > 50) _history.RemoveAt(0);
                 cts.Dispose();
             }
             Changed?.Invoke();

@@ -13,6 +13,8 @@ namespace Attoy.App.ViewModels;
 public sealed record ProtocolOption(HostProtocol Value, string Label);
 public sealed record AuthOption(HostAuthMethod Value, string Label);
 public sealed record HostOption(string Value, string Label);
+public sealed record HostTriStateOption(string Value, string Label);
+public sealed record ImporterOption(string Id, string Label);
 public sealed record FileProtocolOption(HostFileProtocol Value, string Label);
 
 public sealed record HostSortOption(string Value, string Label);
@@ -85,6 +87,20 @@ public sealed partial class HostsPageViewModel : PageViewModel
             new FileProtocolOption(HostFileProtocol.Sftp, "仅 SFTP"),
             new FileProtocolOption(HostFileProtocol.Scp, "仅 SCP"),
         ];
+        AutoLinksOverrideOptions =
+        [
+            new HostTriStateOption(string.Empty, "跟随全局设置"),
+            new HostTriStateOption("on", "始终启用"),
+            new HostTriStateOption("off", "始终关闭"),
+        ];
+        SixelOverrideOptions =
+        [
+            new HostTriStateOption(string.Empty, "跟随全局设置"),
+            new HostTriStateOption("on", "启用（含 DA1 广告）"),
+            new HostTriStateOption("off", "关闭（不广告/不解码）"),
+        ];
+        _selectedAutoLinksOverride = AutoLinksOverrideOptions[0];
+        _selectedSixelOverride = SixelOverrideOptions[0];
         AuthOptions =
         [
             new AuthOption(HostAuthMethod.Auto, "自动"),
@@ -97,6 +113,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         _selectedAuth = AuthOptions[0];
         _selectedFileProtocol = FileProtocolOptions[0];
         _selectedSortOption = SortOptions[0];
+        _selectedImporterOption = new ImporterOption(string.Empty, "自动识别（按文件名/内容）");
         _selectedGroupFilter = new HostOption(string.Empty, "全部分组");
         _selectedTagFilter = new HostOption(string.Empty, "全部标签");
         _selectedProtocolFilter = new HostOption(string.Empty, "全部协议");
@@ -108,6 +125,8 @@ public sealed partial class HostsPageViewModel : PageViewModel
     public IReadOnlyList<ProtocolOption> ProtocolOptions { get; }
     public IReadOnlyList<AuthOption> AuthOptions { get; }
     public IReadOnlyList<FileProtocolOption> FileProtocolOptions { get; }
+    public IReadOnlyList<HostTriStateOption> AutoLinksOverrideOptions { get; }
+    public IReadOnlyList<HostTriStateOption> SixelOverrideOptions { get; }
     public IReadOnlyList<HostSortOption> SortOptions { get; } =
     [
         new HostSortOption("name", "按名称"),
@@ -157,6 +176,8 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private bool _allowMcpConnect;
     [ObservableProperty] private bool _autoReconnect;
     [ObservableProperty] private bool _identitiesOnly;
+    [ObservableProperty] private HostTriStateOption _selectedAutoLinksOverride;
+    [ObservableProperty] private HostTriStateOption _selectedSixelOverride;
     [ObservableProperty] private string _encoding = string.Empty;
     [ObservableProperty] private string _keepAliveSecondsText = string.Empty;
     [ObservableProperty] private string _keepAliveCountMaxText = string.Empty;
@@ -181,6 +202,9 @@ public sealed partial class HostsPageViewModel : PageViewModel
     public bool HasImportStatus => !string.IsNullOrWhiteSpace(ImportStatusMessage);
     partial void OnImportStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasImportStatus));
     public IReadOnlyList<IHostImporter> Importers => HostImportService.BuiltIn;
+    public IReadOnlyList<ImporterOption> ImporterOptions =>
+        [new ImporterOption(string.Empty, "自动识别（按文件名/内容）"), .. HostImportService.BuiltIn.Select(i => new ImporterOption(i.Id, i.DisplayName))];
+    [ObservableProperty] private ImporterOption _selectedImporterOption;
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasHosts => FilteredHosts.Count > 0;
@@ -347,6 +371,8 @@ public sealed partial class HostsPageViewModel : PageViewModel
         AutoReconnect = false;
         IdentitiesOnly = false;
         Encoding = string.Empty;
+        SelectedAutoLinksOverride = AutoLinksOverrideOptions[0];
+        SelectedSixelOverride = SixelOverrideOptions[0];
         KeepAliveSecondsText = string.Empty;
         KeepAliveCountMaxText = string.Empty;
         EnvironmentText = string.Empty;
@@ -439,6 +465,8 @@ public sealed partial class HostsPageViewModel : PageViewModel
             IdentitiesOnly = IdentitiesOnly ? true : null,
             MoshEnabled = MoshEnabled,
             AutoReconnect = AutoReconnect,
+            AutoLinksOverride = ParseTriState(SelectedAutoLinksOverride),
+            SixelEnabledOverride = ParseTriState(SelectedSixelOverride),
             FileProtocol = SelectedFileProtocol.Value,
         };
         try
@@ -738,31 +766,52 @@ public sealed partial class HostsPageViewModel : PageViewModel
 
     public static string DetectImporter(string path)
     {
-        var name = Path.GetFileName(path);
+        var name = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (ext is ".xlsx" or ".xlsm") return "excel";
-        if (Directory.Exists(path) || ext == ".xsh" || ext == ".xts") return "xshell";
         if (name.Equals("user.sessions", StringComparison.OrdinalIgnoreCase)) return "windterm";
+        if (Directory.Exists(path))
+        {
+            if (File.Exists(Path.Combine(path, "user.sessions"))) return "windterm";
+            return "xshell";
+        }
+        if (ext is ".xsh" or ".xts") return "xshell";
         if (ext == ".utm") return "uniterm";
+        if (ext == ".rdm") return "rdm";
         if (ext == ".csv") return "netcatty";
         if (name.Equals("WinSCP.ini", StringComparison.OrdinalIgnoreCase)) return "winscp";
+        if (name.Equals("confCons.xml", StringComparison.OrdinalIgnoreCase)) return "mremoteng";
         if (ext == ".reg" || name.StartsWith("putty", StringComparison.OrdinalIgnoreCase)) return "putty";
         if (ext == ".mxtsessions" || name.Contains("moba", StringComparison.OrdinalIgnoreCase)) return "mobaxterm";
         if (name.Equals("config", StringComparison.OrdinalIgnoreCase) || name.StartsWith(".ssh", StringComparison.OrdinalIgnoreCase)) return "openssh";
-        if (ext is ".yaml" or ".yml") return "tabby";
+        if (ext is ".ini" or ".session") return "securecrt";
         try
         {
             if (File.Exists(path))
             {
-                var head = File.ReadAllText(path);
+                var head = ImportUtil.ReadAllText(path);
                 if (head.Contains("\"format\"", StringComparison.Ordinal) && head.Contains("\"uniterm\"", StringComparison.OrdinalIgnoreCase)) return "uniterm";
                 if (head.Contains("Hostname/IP", StringComparison.OrdinalIgnoreCase)) return "netcatty";
+                if (ext is ".yaml" or ".yml")
+                {
+                    if (head.Contains("profiles:", StringComparison.OrdinalIgnoreCase)) return "tabby";
+                    if (head.Contains("connections:", StringComparison.OrdinalIgnoreCase) || head.Contains("host:", StringComparison.OrdinalIgnoreCase)) return "xpipe";
+                    return "tabby";
+                }
+                if (ext == ".xml")
+                {
+                    if (head.Contains("confCons", StringComparison.OrdinalIgnoreCase) || head.Contains("<Node", StringComparison.OrdinalIgnoreCase)) return "mremoteng";
+                    if (head.Contains("<Connections", StringComparison.OrdinalIgnoreCase) || head.Contains("ConnectionType", StringComparison.OrdinalIgnoreCase)) return "rdm";
+                }
                 if (ext == ".json")
                 {
                     if (head.Contains("SimonTatham", StringComparison.OrdinalIgnoreCase)) return "putty";
                     if (head.Contains("\"securecrt\"", StringComparison.OrdinalIgnoreCase)) return "securecrt";
-                    if (head.Contains("\"finalshell\"", StringComparison.OrdinalIgnoreCase) || head.Contains("\"conn\"", StringComparison.OrdinalIgnoreCase)) return "finalshell";
+                    if (head.Contains("\"finalshell\"", StringComparison.OrdinalIgnoreCase)) return "finalshell";
+                    if (head.Contains("\"xterminal\"", StringComparison.OrdinalIgnoreCase)) return "xterminal";
                     if (head.Contains("\"hosts\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"encrypted\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"groups\"", StringComparison.OrdinalIgnoreCase)) return "xterminal";
+                    if (head.Contains("\"ssh\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"host\"", StringComparison.OrdinalIgnoreCase)) return "finalshell";
+                    if (head.Contains("\"connections\"", StringComparison.OrdinalIgnoreCase) && head.Contains("\"rdpDomain\"", StringComparison.OrdinalIgnoreCase)) return "rdm";
                     return "electerm";
                 }
                 if (head.Contains("[Bookmarks", StringComparison.OrdinalIgnoreCase)) return "mobaxterm";
@@ -770,11 +819,15 @@ public sealed partial class HostsPageViewModel : PageViewModel
                 if (head.Contains("[Sessions\\", StringComparison.OrdinalIgnoreCase)) return "winscp";
                 if (head.Contains("[CONNECTION]", StringComparison.OrdinalIgnoreCase)) return "xshell";
                 if (head.TrimStart().StartsWith("profiles:", StringComparison.Ordinal)) return "tabby";
+                if (head.Contains("Hostname=", StringComparison.OrdinalIgnoreCase) || head.Contains("Protocol Name=", StringComparison.OrdinalIgnoreCase)) return "securecrt";
             }
         }
-        catch (IOException) { }
+        catch (Exception) { }
         return "openssh";
     }
+
+    private static string TriStateValue(bool? value) => value is true ? "on" : value is false ? "off" : string.Empty;
+    private static bool? ParseTriState(HostTriStateOption? option) => option?.Value switch { "on" => true, "off" => false, _ => null };
 
     private void Reload()
     {
@@ -789,7 +842,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
             ErrorMessage = ex.Message;
         }
         Hosts.Clear();
-        foreach (var host in hosts) Hosts.Add(new HostListItem(host));
+        foreach (var host in hosts) Hosts.Add(new HostListItem(host, PrivacyMaskEnabled));
         RefreshFilterOptions();
         _loadingEditor = true;
         ApplyFilter();
@@ -909,6 +962,8 @@ public sealed partial class HostsPageViewModel : PageViewModel
         AutoReconnect = host.AutoReconnect;
         IdentitiesOnly = host.IdentitiesOnly == true;
         Encoding = host.Encoding ?? string.Empty;
+        SelectedAutoLinksOverride = AutoLinksOverrideOptions.FirstOrDefault(o => o.Value == TriStateValue(host.AutoLinksOverride)) ?? AutoLinksOverrideOptions[0];
+        SelectedSixelOverride = SixelOverrideOptions.FirstOrDefault(o => o.Value == TriStateValue(host.SixelEnabledOverride)) ?? SixelOverrideOptions[0];
         KeepAliveSecondsText = host.KeepAliveSeconds?.ToString() ?? string.Empty;
         KeepAliveCountMaxText = host.KeepAliveCountMax?.ToString() ?? string.Empty;
         EnvironmentText = string.Join(Environment.NewLine, host.Environment.Select(pair => $"{pair.Key}={pair.Value}"));

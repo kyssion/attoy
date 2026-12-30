@@ -34,6 +34,7 @@ public partial class MarkdownPreviewWindow : Window
     private int _searchCurrentIndex;
     private int _searchSerial;
     private Control? _currentMatchTarget;
+    private readonly List<(int SourceLine, Control Control)> _blockAnchors = [];
 
     public MarkdownPreviewWindow()
     {
@@ -70,9 +71,15 @@ public partial class MarkdownPreviewWindow : Window
         _syncingScroll = true;
         try
         {
-            var y = MarkdownScrollSync.MapOffset(
-                _sourceScroll.Offset.Y, _sourceScroll.Extent.Height, _sourceScroll.Viewport.Height,
-                PreviewScroll.Extent.Height, PreviewScroll.Viewport.Height);
+            var sourceRange = Math.Max(0, _sourceScroll.Extent.Height - _sourceScroll.Viewport.Height);
+            var targetRange = Math.Max(0, PreviewScroll.Extent.Height - PreviewScroll.Viewport.Height);
+            var anchors = new List<(double Source, double Target)>();
+            foreach (var (line, control) in _blockAnchors)
+            {
+                var targetY = control.TranslatePoint(new Point(0, 0), PreviewPanel)?.Y ?? control.Bounds.Y;
+                anchors.Add((Math.Min(sourceRange, line * 18.0), Math.Clamp(targetY, 0, targetRange)));
+            }
+            var y = MarkdownScrollSync.MapByAnchors(_sourceScroll.Offset.Y, anchors, sourceRange, targetRange);
             PreviewScroll.Offset = new Vector(PreviewScroll.Offset.X, y);
         }
         finally { _syncingScroll = false; }
@@ -84,9 +91,15 @@ public partial class MarkdownPreviewWindow : Window
         _syncingScroll = true;
         try
         {
-            var y = MarkdownScrollSync.MapOffset(
-                PreviewScroll.Offset.Y, PreviewScroll.Extent.Height, PreviewScroll.Viewport.Height,
-                _sourceScroll.Extent.Height, _sourceScroll.Viewport.Height);
+            var sourceRange = Math.Max(0, PreviewScroll.Extent.Height - PreviewScroll.Viewport.Height);
+            var targetRange = Math.Max(0, _sourceScroll.Extent.Height - _sourceScroll.Viewport.Height);
+            var anchors = new List<(double Source, double Target)>();
+            foreach (var (line, control) in _blockAnchors)
+            {
+                var targetY = control.TranslatePoint(new Point(0, 0), PreviewPanel)?.Y ?? control.Bounds.Y;
+                anchors.Add((Math.Clamp(targetY, 0, sourceRange), Math.Min(targetRange, line * 18.0)));
+            }
+            var y = MarkdownScrollSync.MapByAnchors(PreviewScroll.Offset.Y, anchors, sourceRange, targetRange);
             _sourceScroll.Offset = new Vector(_sourceScroll.Offset.X, y);
         }
         finally { _syncingScroll = false; }
@@ -109,6 +122,7 @@ public partial class MarkdownPreviewWindow : Window
     private void Render()
     {
         PreviewPanel.Children.Clear();
+        _blockAnchors.Clear();
         if (_viewModel is null) return;
         _searchQuery = (_viewModel.SearchQuery ?? string.Empty).Trim();
         _searchCaseSensitive = _viewModel.SearchCaseSensitive;
@@ -125,8 +139,10 @@ public partial class MarkdownPreviewWindow : Window
             });
             return;
         }
-        foreach (var block in _viewModel.Blocks)
+        for (var blockIndex = 0; blockIndex < _viewModel.Blocks.Count; blockIndex++)
         {
+            var block = _viewModel.Blocks[blockIndex];
+            var childrenBefore = PreviewPanel.Children.Count;
             switch (block)
             {
                 case MarkdownHeading heading:
@@ -140,7 +156,13 @@ public partial class MarkdownPreviewWindow : Window
                     PreviewPanel.Children.Add(CreateImageBlock(image));
                     break;
                 case MarkdownHtmlBlock html:
-                    PreviewPanel.Children.Add(CreateInlineText(html.Text, 14, preParsed: html.Inlines));
+                    if (html.Sections is { Count: > 0 } sections)
+                    {
+                        foreach (var section in sections)
+                            PreviewPanel.Children.Add(CreateHtmlSection(section));
+                    }
+                    else
+                        PreviewPanel.Children.Add(CreateInlineText(html.Text, 14, preParsed: html.Inlines));
                     break;
                 case MarkdownTable table:
                     PreviewPanel.Children.Add(CreateTable(table));
@@ -215,6 +237,11 @@ public partial class MarkdownPreviewWindow : Window
                     PreviewPanel.Children.Add(footnotePanel);
                     break;
             }
+            if (PreviewPanel.Children.Count > childrenBefore &&
+                blockIndex < _viewModel.BlockSourceLines.Count)
+            {
+                _blockAnchors.Add((_viewModel.BlockSourceLines[blockIndex], PreviewPanel.Children[childrenBefore]));
+            }
         }
         if (_currentMatchTarget is { } target)
         {
@@ -255,6 +282,56 @@ public partial class MarkdownPreviewWindow : Window
             AppendRun(block, inline.Text, inline.Bold || bold, inline.Italic, inline.Code, foreground, underline);
         }
         return block;
+    }
+
+    private Control CreateHtmlSection(MarkdownHtmlSection section)
+    {
+        if (section.Tag == "hr")
+            return new Border
+            {
+                Height = 1,
+                Background = new SolidColorBrush(Color.Parse("#55888888")),
+                Margin = new Thickness(0, 4),
+            };
+        if (section.Tag == "pre")
+        {
+            var pre = CreateInlineText(string.Join("", section.Inlines.Select(run => run.Text)), 12, preParsed: section.Inlines);
+            pre.FontFamily = new FontFamily("monospace");
+            return new Border
+            {
+                Background = new SolidColorBrush(Color.Parse("#14808080")),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(10, 8),
+                Child = new ScrollViewer
+                {
+                    HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                    VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                    Content = pre,
+                },
+            };
+        }
+        if (section.Tag == "blockquote")
+        {
+            return new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.Parse("#66888888")),
+                BorderThickness = new Thickness(3, 0, 0, 0),
+                Padding = new Thickness(10, 2, 0, 2),
+                Child = CreateInlineText(string.Empty, 13, 0.75, preParsed: section.Inlines),
+            };
+        }
+        if (section.Tag == "li")
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(12, 0, 0, 0) };
+            var marker = new TextBlock { Text = section.Ordered ? "• " : "• ", FontSize = 14, Margin = new Thickness(0, 0, 6, 0) };
+            var content = CreateInlineText(string.Empty, 14, preParsed: section.Inlines);
+            Grid.SetColumn(content, 1);
+            row.Children.Add(marker);
+            row.Children.Add(content);
+            return row;
+        }
+        var fontSize = section.HeadingLevel switch { 1 => 24, 2 => 20, 3 => 17, 4 => 15, 5 => 14, 6 => 13, _ => 14 };
+        return CreateInlineText(string.Empty, fontSize, bold: section.HeadingLevel > 0, preParsed: section.Inlines);
     }
 
     private Control CreateInlineImage(string url, string alt, double maxHeight)

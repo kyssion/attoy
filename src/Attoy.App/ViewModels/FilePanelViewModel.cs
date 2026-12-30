@@ -411,7 +411,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         if (e.PropertyName != nameof(FileBrowserViewModel.CurrentPath)) return;
         if (!TerminalFollowsFilePanel || _navigatingFromTerminal) return;
         if (_attached is not { IsConnected: true } ssh || RemoteBrowser is null) return;
-        if (!ssh.Engine.AtShellPrompt) return;
+        if (!IsStrictIdlePrompt(ssh)) return;
         var path = RemoteBrowser.CurrentPath;
         if (string.IsNullOrWhiteSpace(path) || !path.StartsWith('/')) return;
         var escaped = path.Replace("'", "'\''");
@@ -630,6 +630,88 @@ public sealed partial class FilePanelViewModel : ObservableObject
         }
     }
 
+    public async Task DownloadRemotePathAsync(string linkPath)
+    {
+        if (!HasRemote || RemoteBrowser is not { } remote)
+        {
+            StatusMessage = "请先连接 SSH 会话后再下载。";
+            return;
+        }
+        var raw = (linkPath ?? string.Empty).Trim();
+        if (raw.Length == 0) { StatusMessage = "链接路径为空。"; return; }
+        try
+        {
+            if (raw.StartsWith("~/", StringComparison.Ordinal))
+            {
+                var home = await ResolveRemoteHomeAsync();
+                if (string.IsNullOrWhiteSpace(home))
+                {
+                    StatusMessage = "无法解析远程家目录（~），请改用绝对路径或相对路径。";
+                    return;
+                }
+                raw = RemotePath.Combine(home, raw[2..]);
+            }
+            if (raw.StartsWith("./", StringComparison.Ordinal) || raw.StartsWith("../", StringComparison.Ordinal) ||
+                !raw.StartsWith('/'))
+            {
+                var baseDir = _attached?.Engine.CurrentDirectory ?? remote.CurrentPath;
+                raw = RemotePath.Combine(baseDir, raw);
+            }
+            var normalized = remote.Backend.Normalize(raw);
+            var parent = remote.Backend.Parent(normalized);
+            var name = RemotePath.FileName(normalized);
+            var entries = await remote.Backend.ListAsync(parent);
+            var entry = entries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.Ordinal));
+            if (entry is null)
+            {
+                StatusMessage = "远程文件不存在：" + normalized;
+                return;
+            }
+            var downloadBase = ResolveDownloadBasePath();
+            Directory.CreateDirectory(downloadBase);
+            if (entry.Kind == FileEntryKind.Directory)
+            {
+                var scan = await FolderTransferScanner.ScanAsync(remote.Backend, entry);
+                if (scan.LimitReached)
+                {
+                    StatusMessage = "无法下载目录：" + scan.LimitReason;
+                    return;
+                }
+                TransferQueue.EnqueueFolder(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
+                    scan, LocalBrowser.Backend.Combine(downloadBase, entry.Name));
+            }
+            else
+            {
+                TransferQueue.Enqueue(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
+                    entry.FullPath, LocalBrowser.Backend.Combine(downloadBase, entry.Name), entry.Size);
+            }
+            StatusMessage = "已加入下载任务：" + normalized + " → " + downloadBase;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "下载远程文件失败：" + ex.Message;
+        }
+    }
+
+    private async Task<string?> ResolveRemoteHomeAsync()
+    {
+        if (_attached is not { } ssh) return null;
+        try
+        {
+            using var process = await ssh.Session.OpenExecAsync("printf %s \"$HOME\"");
+            process.WriteEof();
+            var reader = new StreamReader(process.StandardOutput, new UTF8Encoding(false));
+            var stdout = await reader.ReadToEndAsync();
+            var exit = await process.WaitForExitAsync();
+            var home = stdout.Trim();
+            return exit == 0 && home.StartsWith('/') && !home.Any(char.IsControl) ? home : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     public async Task DownloadSelectedAsync()
     {
         if (!HasRemote || RemoteBrowser is not { } remote)
@@ -741,6 +823,9 @@ public sealed partial class FilePanelViewModel : ObservableObject
         }
     }
 
+    private static bool IsStrictIdlePrompt(SshTerminalViewModel ssh) =>
+        ssh.Engine.AtShellPrompt && ShellPromptIdleValidator.IsStrictIdlePrompt(ssh.Engine.GetScreenText(), false);
+
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private async Task OpenRemoteInTerminalAsync()
     {
@@ -749,9 +834,9 @@ public sealed partial class FilePanelViewModel : ObservableObject
             StatusMessage = "请先连接 SSH 会话并打开远程文件面板。";
             return;
         }
-        if (!ssh.Engine.AtShellPrompt)
+        if (!IsStrictIdlePrompt(ssh))
         {
-            StatusMessage = "终端当前不空闲（需要 Shell 集成提示符），无法发送 cd。";
+            StatusMessage = "终端当前不空闲（需要严格空闲提示符校验），无法发送 cd。";
             return;
         }
         var command = TerminalCdCommand.Build(browser.CurrentPath);

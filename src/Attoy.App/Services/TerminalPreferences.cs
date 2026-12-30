@@ -28,7 +28,9 @@ public sealed record TerminalPreferences(
     bool Ligatures = true,
     string CursorTrail = "off",
     double ScrollBarWidth = 12,
-    bool PredictiveEcho = false)
+    bool PredictiveEcho = false,
+    bool SixelAdvertise = true,
+    bool ForceCursorStyle = false)
 {
     public const int UnlimitedScrollback = int.MaxValue;
 
@@ -78,7 +80,9 @@ public sealed record TerminalPreferences(
                 settings.GetBool("terminal_ligatures"),
                 settings.GetString("terminal_cursor_trail") ?? "off",
                 Math.Clamp(settings.GetInt("terminal_scrollbar_width"), 4, 24),
-                settings.GetBool("terminal_predictive_echo"));
+                settings.GetBool("terminal_predictive_echo"),
+                settings.GetBool("terminal_sixel_advertise"),
+                settings.GetBool("terminal_force_cursor_style"));
         }
         catch (SettingException)
         {

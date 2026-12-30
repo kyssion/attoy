@@ -64,7 +64,7 @@ public sealed class SecureCrtImporter : IHostImporter
         if (File.Exists(path)) files = [new FileInfo(path)];
         foreach (var file in files)
         {
-            var values = S4ImportUtil.ParseKeyValues(File.ReadAllText(file.FullName));
+            var values = S4ImportUtil.ParseKeyValues(ImportUtil.ReadAllText(file.FullName));
             string Get(params string[] names)
             {
                 foreach (var (key, value) in values)
@@ -99,7 +99,7 @@ public sealed class FinalShellImporter : IHostImporter
         {
             try
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                using var doc = JsonDocument.Parse(ImportUtil.ReadAllText(file.FullName), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
                 var root = doc.RootElement;
                 JsonElement array = default;
                 if (root.ValueKind == JsonValueKind.Array) array = root;
@@ -151,7 +151,7 @@ public sealed class XpipeImporter : IHostImporter
     {
         if (File.Exists(path) && Path.GetExtension(path).Equals(".yml", StringComparison.OrdinalIgnoreCase) ||
             File.Exists(path) && Path.GetExtension(path).Equals(".yaml", StringComparison.OrdinalIgnoreCase))
-            return ParseYaml(File.ReadAllText(path), Path.GetFileName(path));
+            return ParseYaml(ImportUtil.ReadAllText(path), Path.GetFileName(path));
         var entries = new List<ImportedHostEntry>();
         var warnings = new List<string>();
         foreach (var file in ImportUtil.EnumerateFiles(path, ".yml", ".yaml", ".json"))
@@ -166,7 +166,7 @@ public sealed class XpipeImporter : IHostImporter
                 }
                 else
                 {
-                    var parsed = ParseYaml(File.ReadAllText(file.FullName), file.Name);
+                    var parsed = ParseYaml(ImportUtil.ReadAllText(file.FullName), file.Name);
                     entries.AddRange(parsed.Entries);
                     warnings.AddRange(parsed.Warnings);
                 }
@@ -229,7 +229,7 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
         if (file is null) return false;
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName), Lenient);
+            using var doc = JsonDocument.Parse(ImportUtil.ReadAllText(file.FullName), Lenient);
             return doc.RootElement.ValueKind == JsonValueKind.Object &&
                    doc.RootElement.TryGetProperty("encrypted", out var encrypted) && encrypted.ValueKind == JsonValueKind.True;
         }
@@ -263,7 +263,7 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
         JsonDocument doc;
         try
         {
-            doc = JsonDocument.Parse(File.ReadAllText(file.FullName), Lenient);
+            doc = JsonDocument.Parse(ImportUtil.ReadAllText(file.FullName), Lenient);
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
@@ -443,14 +443,14 @@ public sealed class NetcattyImporter : IHostImporter
         if (File.Exists(path)) files = [new FileInfo(path)];
         if (File.Exists(path) && Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
         {
-            return JsonHostCollectionImporter.ParseText(File.ReadAllText(path), Path.GetFileName(path), "Netcatty", "Imported from Netcatty", inspectPasswords: true, warnings);
+            return JsonHostCollectionImporter.ParseText(ImportUtil.ReadAllText(path), Path.GetFileName(path), "Netcatty", "Imported from Netcatty", inspectPasswords: true, warnings);
         }
         if (files.Count == 0) return new HostImportParseResult([], ["未找到 Netcatty 导出 CSV 文件。"], 1);
         foreach (var file in files)
         {
             try
             {
-                var rows = ParseCsv(File.ReadAllText(file.FullName));
+                var rows = ParseCsv(ImportUtil.ReadAllText(file.FullName));
                 if (rows.Count == 0) { warnings.Add($"{file.Name}: 文件为空"); skipped++; continue; }
                 var header = rows[0].Select(cell => cell.Trim().TrimStart('\uFEFF').ToLowerInvariant()).ToList();
                 int Column(params string[] names)
@@ -573,7 +573,7 @@ public sealed class RemoteDesktopManagerImporter : IHostImporter
         if (File.Exists(path)) files = [new FileInfo(path)];
         foreach (var file in files)
         {
-            var text = File.ReadAllText(file.FullName);
+            var text = ImportUtil.ReadAllText(file.FullName);
             if (text.TrimStart().StartsWith('{') || text.TrimStart().StartsWith('['))
             {
                 try
@@ -620,7 +620,7 @@ public sealed class MRemoteNgImporter : IHostImporter
         {
             try
             {
-                var doc = XDocument.Parse(File.ReadAllText(file.FullName), LoadOptions.None);
+                var doc = XDocument.Parse(ImportUtil.ReadAllText(file.FullName), LoadOptions.None);
                 foreach (var node in doc.Descendants().Where(e => e.Name.LocalName.Equals("Node", StringComparison.OrdinalIgnoreCase)))
                 {
                     var hostname = node.Attribute("Hostname")?.Value ?? string.Empty;
@@ -656,7 +656,7 @@ internal static class JsonHostCollectionImporter
         {
             try
             {
-                var parsed = ParseText(File.ReadAllText(file.FullName), file.Name, label, note, inspectPasswords, warnings);
+                var parsed = ParseText(ImportUtil.ReadAllText(file.FullName), file.Name, label, note, inspectPasswords, warnings);
                 entries.AddRange(parsed.Entries);
                 warnings.AddRange(parsed.Warnings);
                 skipped += parsed.Skipped;

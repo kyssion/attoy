@@ -28,6 +28,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private bool _suppressDisplaySync;
     private ExternalEditorSession? _externalSession;
     private CancellationTokenSource? _externalCts;
+    private CancellationTokenSource? _autoDiffCts;
+    private readonly SynchronizationContext? _uiContext = SynchronizationContext.Current;
+    public const int AutoDiffDebounceMs = 600;
 
     public FileEditorViewModel(IFileBackend backend, FileEntry entry, long maxBytes = DefaultMaxBytes)
     {
@@ -65,6 +68,14 @@ public sealed partial class FileEditorViewModel : ObservableObject
     [ObservableProperty] private bool _syntaxHighlightEnabled = true;
     [ObservableProperty] private bool _largeFileSyntaxDegraded;
     [ObservableProperty] private bool _canRetrySave;
+    [ObservableProperty] private bool _showReplacePreview;
+    [ObservableProperty] private string _replacePreviewText = string.Empty;
+    [ObservableProperty] private int _replacePreviewCount;
+    [ObservableProperty] private bool _hasDiskChanges;
+    [ObservableProperty] private string _autoDiffStatus = string.Empty;
+    [ObservableProperty] private bool _isAutoDiffChecking;
+    public bool HasAutoDiffStatus => !string.IsNullOrWhiteSpace(AutoDiffStatus);
+    partial void OnAutoDiffStatusChanged(string value) => OnPropertyChanged(nameof(HasAutoDiffStatus));
     [ObservableProperty] private string _saveRecoveryHint = string.Empty;
     [ObservableProperty] private string _jumpLineText = string.Empty;
     [ObservableProperty] private int _caretIndex;
@@ -138,7 +149,10 @@ public sealed partial class FileEditorViewModel : ObservableObject
         SyncDisplayText();
         UpdateCaretStatus();
         OnPropertyChanged(nameof(HasConflictMarkers));
+        ShowReplacePreview = false;
         _findCursor = 0;
+        if (!_loading && !_detected.IsBinary && _originalHash.Length > 0)
+            ScheduleAutoDiffCheck();
     }
 
     partial void OnLanguageIdChanged(string value)
@@ -525,6 +539,8 @@ public sealed partial class FileEditorViewModel : ObservableObject
             HasConflict = false;
             CanRetrySave = false;
             SaveRecoveryHint = string.Empty;
+            HasDiskChanges = false;
+            AutoDiffStatus = string.Empty;
             StatusMessage = $"已保存 {bytes.Length} 字节（{EncodingName}，{NewLineLabel}）。";
         }
         catch (EncoderFallbackException ex)
@@ -537,10 +553,29 @@ public sealed partial class FileEditorViewModel : ObservableObject
             if (_backend.IsRemote)
             {
                 CanRetrySave = true;
-                SaveRecoveryHint = "远程连接可能已断开：草稿仍保留在编辑器中，可重新连接后点击「重试保存」，或使用「另存为」。";
+                SaveRecoveryHint = ClassifyRemoteSaveError(ex.Message);
             }
         }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
+    }
+
+    public static string ClassifyRemoteSaveError(string? message)
+    {
+        var text = message ?? string.Empty;
+        if (text.Contains("permission", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("denied", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("read-only", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("readonly", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("只读", StringComparison.Ordinal) ||
+            text.Contains("权限", StringComparison.Ordinal) ||
+            text.Contains("拒绝", StringComparison.Ordinal))
+            return "远程拒绝写入（权限不足或文件只读）：草稿仍保留在编辑器中，请调整权限、使用「另存为」或重新加载磁盘版本。";
+        if (text.Contains("space", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("No space", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("空间", StringComparison.Ordinal))
+            return "远程磁盘空间不足：草稿仍保留在编辑器中，清理空间后可点击「重试保存」，或使用「另存为」。";
+        return "远程连接可能已断开：草稿仍保留在编辑器中，可重新连接后点击「重试保存」，或使用「另存为」。";
     }
 
     [RelayCommand]
@@ -686,7 +721,25 @@ public sealed partial class FileEditorViewModel : ObservableObject
     private void FindNext() => FindNextMatch();
 
     [RelayCommand]
-    private void ReplaceAll() => ReplaceAllMatches();
+    private void PreviewReplace()
+    {
+        ErrorMessage = string.Empty;
+        var preview = BuildReplaceAllPreview();
+        ReplacePreviewCount = preview.Count;
+        ReplacePreviewText = preview.Count == 0 ? "没有匹配项。" : preview.Preview;
+        ShowReplacePreview = true;
+        StatusMessage = preview.Count == 0 ? "没有匹配项。" : $"替换预览：{preview.Count} 处匹配。";
+    }
+
+    [RelayCommand]
+    private void CloseReplacePreview() => ShowReplacePreview = false;
+
+    [RelayCommand]
+    private void ReplaceAll()
+    {
+        var count = ReplaceAllMatches();
+        if (count > 0) ShowReplacePreview = false;
+    }
 
     [RelayCommand]
     private void ResolveConflictsLeft() => ResolveConflicts(ConflictMergeChoice.KeepLeft);
@@ -1066,6 +1119,98 @@ public sealed partial class FileEditorViewModel : ObservableObject
     }
 
     public void Dispose() => StopExternalEdit();
+
+    private void ScheduleAutoDiffCheck()
+    {
+        try { _autoDiffCts?.Cancel(); _autoDiffCts?.Dispose(); } catch (Exception) { }
+        var cts = new CancellationTokenSource();
+        _autoDiffCts = cts;
+        var context = _uiContext;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(AutoDiffDebounceMs, cts.Token);
+                if (cts.Token.IsCancellationRequested) return;
+                if (context is not null)
+                    context.Post(_ => _ = CheckDiskDiffAsync(cts.Token), null);
+                else
+                    await CheckDiskDiffAsync(cts.Token);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception) { }
+        });
+    }
+
+    /// <summary>Compares the current draft with the file on disk (used by debounced auto diff and tests).</summary>
+    public async Task CheckDiskDiffAsync(CancellationToken cancellationToken = default)
+    {
+        if (_detected.IsBinary || string.IsNullOrEmpty(_originalHash)) return;
+        IsAutoDiffChecking = true;
+        var temp = Path.Combine(Path.GetTempPath(), "attoy-editor-autodiff-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await _backend.DownloadAsync(_entry.FullPath, temp, null, cancellationToken);
+            var bytes = await File.ReadAllBytesAsync(temp, cancellationToken);
+            var detected = TextFileCodec.Detect(bytes);
+            if (detected.IsBinary) return;
+            var diskText = TextFileCodec.DecodeText(bytes, detected);
+            if (string.Equals(diskText, _savedText, StringComparison.Ordinal))
+            {
+                HasDiskChanges = false;
+                AutoDiffStatus = string.Empty;
+                return;
+            }
+            var diff = TextDiffService.Compute(Text, diskText);
+            HasDiskChanges = true;
+            AutoDiffStatus = diff.Error is not null
+                ? "磁盘文件已变更：" + diff.Error
+                : $"磁盘已变更：本地草稿与磁盘 +{diff.Added}/-{diff.Removed} 行差异（自动检测）";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            HasDiskChanges = false;
+            AutoDiffStatus = "自动检测磁盘变更失败：" + ex.Message;
+        }
+        finally
+        {
+            IsAutoDiffChecking = false;
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
+        }
+    }
+
+    [RelayCommand]
+    public async Task AutoMergeFromDiskAsync()
+    {
+        ErrorMessage = string.Empty;
+        if (_detected.IsBinary) { ErrorMessage = "二进制文件不支持自动合并。"; return; }
+        if (IsReadOnly) { ErrorMessage = "当前文件为只读，无法合并。"; return; }
+        var temp = Path.Combine(Path.GetTempPath(), "attoy-editor-merge-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await _backend.DownloadAsync(_entry.FullPath, temp, null);
+            var bytes = await File.ReadAllBytesAsync(temp);
+            var detected = TextFileCodec.Detect(bytes);
+            if (detected.IsBinary) { ErrorMessage = "磁盘文件是二进制内容，不支持合并。"; return; }
+            var diskText = TextFileCodec.DecodeText(bytes, detected);
+            var baseline = _savedText;
+            var merge = ConflictMergeService.ThreeWayMerge(baseline, Text, diskText);
+            _originalHash = Convert.ToHexString(SHA256.HashData(bytes));
+            _savedText = diskText;
+            Text = merge.Merged;
+            HasDiskChanges = false;
+            AutoDiffStatus = string.Empty;
+            StatusMessage = merge.Conflicts > 0
+                ? $"自动合并发现 {merge.Conflicts} 处冲突，已插入冲突标记，请使用左/右/双合并按钮处理。"
+                : "已自动合并磁盘更改（无冲突）。";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            ErrorMessage = "自动合并失败：" + ex.Message;
+        }
+        finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
+    }
 
     [RelayCommand]
     public async Task CompareWithDiskAsync()

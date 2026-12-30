@@ -1164,32 +1164,128 @@ public static class EditorTextOperations
     public static bool TryFormatCss(string text, out string formatted, out string error)
     {
         error = string.Empty;
-        if (string.IsNullOrWhiteSpace(text)) { formatted = text; return true; }
-        if (text.Count(ch => ch == '{') != text.Count(ch => ch == '}'))
-        {
-            formatted = text;
-            error = "CSS 花括号不匹配。";
-            return false;
-        }
-        var expanded = text.Replace("\r\n", "\n").Replace('\r', '\n')
-            .Replace("{", " {\n").Replace(";", ";\n").Replace("}", "\n}\n");
-        var indented = FormatIndentation(expanded, 2);
+        formatted = text;
+        if (string.IsNullOrWhiteSpace(text)) return true;
         var newLine = DetectNewLine(text);
-        var lines = indented.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').Select(line =>
+        var output = new List<string>();
+        var line = new StringBuilder();
+        var depth = 0;
+        var i = 0;
+        var length = text.Length;
+        void AppendLine(string content)
         {
-            var trimmed = line.TrimEnd();
-            var colon = trimmed.IndexOf(':');
-            if (colon > 0 && !trimmed.TrimStart().StartsWith("//") && !trimmed.TrimStart().StartsWith("/*") &&
-                trimmed.TrimEnd().EndsWith(';'))
+            var trimmed = content.Trim();
+            if (trimmed.Length > 0) output.Add(new string(' ', Math.Max(0, depth) * 2) + trimmed);
+        }
+        void FlushDeclaration()
+        {
+            var raw = line.ToString();
+            line.Clear();
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            AppendLine(FormatCssDeclaration(raw.Trim()));
+        }
+        // Declarations are always terminated with ';' in formatted output.
+        while (i < length)
+        {
+            var ch = text[i];
+            if (ch == '/' && i + 1 < length && text[i + 1] == '*')
             {
-                var leading = trimmed[..colon];
-                var value = trimmed[(colon + 1)..].Trim();
-                return leading + ": " + value;
+                var endComment = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                if (endComment < 0) { error = "CSS 块注释未闭合。"; return false; }
+                line.Append(text, i, endComment + 2 - i);
+                i = endComment + 2;
+                continue;
             }
-            return trimmed;
-        }).Where(line => line.Length > 0);
-        formatted = string.Join(newLine, lines) + (text.EndsWith('\n') ? newLine : string.Empty);
+            if (ch is '"' or '\'')
+            {
+                var quote = ch;
+                line.Append(ch);
+                i++;
+                var closed = false;
+                while (i < length)
+                {
+                    var c = text[i++];
+                    line.Append(c);
+                    if (c == '\\' && i < length) { line.Append(text[i++]); continue; }
+                    if (c == quote) { closed = true; break; }
+                }
+                if (!closed) { error = "CSS 字符串未闭合。"; return false; }
+                continue;
+            }
+            if (ch == '{')
+            {
+                var selector = line.ToString().Trim();
+                line.Clear();
+                if (selector.Length > 0) output.Add(new string(' ', depth * 2) + selector + " {");
+                else output.Add(new string(' ', depth * 2) + "{");
+                depth++;
+                i++;
+                continue;
+            }
+            if (ch == '}')
+            {
+                FlushDeclaration();
+                if (depth == 0) { error = "CSS 花括号不匹配。"; return false; }
+                depth--;
+                output.Add(new string(' ', depth * 2) + "}");
+                i++;
+                continue;
+            }
+            if (ch == ';')
+            {
+                FlushDeclaration();
+                i++;
+                continue;
+            }
+            if (ch is '\r' or '\n' or '\t')
+            {
+                if (line.Length > 0 && !char.IsWhiteSpace(line[^1])) line.Append(' ');
+                i++;
+                continue;
+            }
+            if (char.IsWhiteSpace(ch))
+            {
+                if (line.Length > 0 && !char.IsWhiteSpace(line[^1])) line.Append(' ');
+                i++;
+                continue;
+            }
+            line.Append(ch);
+            i++;
+        }
+        FlushDeclaration();
+        if (depth != 0) { error = "CSS 花括号不匹配。"; return false; }
+        formatted = string.Join(newLine, output) + (text.EndsWith('\n') ? newLine : string.Empty);
         return true;
+    }
+
+    private static string FormatCssDeclaration(string raw)
+    {
+        var colon = -1;
+        var inQuote = '\0';
+        var inComment = false;
+        for (var i = 0; i < raw.Length; i++)
+        {
+            var c = raw[i];
+            if (inComment)
+            {
+                if (c == '*' && i + 1 < raw.Length && raw[i + 1] == '/') { inComment = false; i++; }
+                continue;
+            }
+            if (inQuote != '\0')
+            {
+                if (c == '\\') { i++; continue; }
+                if (c == inQuote) inQuote = '\0';
+                continue;
+            }
+            if (c is '"' or '\'') { inQuote = c; continue; }
+            if (c == '/' && i + 1 < raw.Length && raw[i + 1] == '*') { inComment = true; i++; continue; }
+            if (c == ':') { colon = i; break; }
+        }
+        if (colon <= 0) return raw;
+        var name = raw[..colon].TrimEnd();
+        var value = raw[(colon + 1)..].TrimStart();
+        if (!value.EndsWith(';')) value += ";";
+        return name + ": " + value;
     }
 
     private enum SqlTokenKind { Word, Number, String, Symbol, LineComment, BlockComment }

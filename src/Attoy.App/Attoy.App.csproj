@@ -12,6 +12,8 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />
     <EmbeddedResource Include="Resources/Localization/*.json" />
+    <EmbeddedResource Include="Resources/pinyin.txt" />
+    <EmbeddedResource Include="Resources/changelog.md" />
   </ItemGroup>
 
   <ItemGroup>

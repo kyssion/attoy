@@ -1,4 +1,5 @@
 using Attoy.App.ViewModels;
+using Attoy.Import;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -24,12 +25,13 @@ public partial class HostsPageView : UserControl
         });
         var path = files.FirstOrDefault()?.TryGetLocalPath();
         if (string.IsNullOrEmpty(path)) return;
-        var importerId = HostsPageViewModel.DetectImporter(path);
+        var importerId = string.IsNullOrEmpty(vm.SelectedImporterOption?.Id) ? HostsPageViewModel.DetectImporter(path) : vm.SelectedImporterOption.Id;
         string? masterPassword = null;
         if (vm.ImporterRequiresPassword(importerId, path))
         {
             if (top is not Window owner) return;
-            var dialog = new TextInputDialog("输入 WindTerm 主密码以解锁保存的登录信息（仅用于本次导入，不保存）", string.Empty);
+            var importerName = HostImportService.BuiltIn.FirstOrDefault(i => i.Id.Equals(importerId, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? "导入器";
+            var dialog = new TextInputDialog($"输入 {importerName} 主密码/导出密码以解锁保存的登录信息（仅用于本次导入，不保存）", string.Empty);
             masterPassword = await dialog.ShowDialog<string?>(owner);
             if (masterPassword is null) return;
         }

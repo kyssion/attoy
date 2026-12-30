@@ -145,3 +145,19 @@ public static class CommandCompletionService
         return index < 0 ? normalized : normalized[(index + 1)..];
     }
 }
+
+public static class CommandHistoryPaging
+{
+    public const int DefaultPageSize = 100;
+
+    public static (IReadOnlyList<T> Items, int Total, int Page, int PageCount) Slice<T>(IReadOnlyList<T> source, int page, int pageSize = DefaultPageSize)
+    {
+        pageSize = Math.Max(1, pageSize);
+        var total = source?.Count ?? 0;
+        var pageCount = total == 0 ? 1 : (total + pageSize - 1) / pageSize;
+        var normalized = Math.Clamp(page, 0, pageCount - 1);
+        if (source is null || total == 0) return ([], 0, 0, 1);
+        var skip = normalized * pageSize;
+        return (source.Skip(skip).Take(pageSize).ToList(), total, normalized, pageCount);
+    }
+}

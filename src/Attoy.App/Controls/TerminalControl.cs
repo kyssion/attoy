@@ -15,6 +15,7 @@ using Avalonia.Platform;
 using System.Runtime.InteropServices;
 using Avalonia.Threading;
 using Attoy.App.Views;
+using Attoy.App.Services;
 using Attoy.Terminal;
 using TerminalEmulator = Attoy.Terminal.TerminalEmulator;
 
@@ -88,11 +89,15 @@ public sealed class TerminalControl : Control
     private bool _cursorOn = true;
     private DispatcherTimer? _blinkTimer;
     private double _backgroundOpacity = 1.0;
+    private double _backgroundBlur;
     private string _backgroundImagePath = string.Empty;
     private Bitmap? _backgroundImage;
+    private bool _forceCursorStyle;
     private string? _contextLink;
     private MenuItem? _openLinkItem;
     private MenuItem? _locateLinkItem;
+    private MenuItem? _downloadLinkItem;
+    private readonly List<(string Text, int? Row)> _triggerHighlights = [];
     private TerminalHighlighter _highlighter = TerminalHighlighter.Empty;
     private bool _inputCompatibilityEnabled = true;
     private bool _autoDetectLinks = true;
@@ -105,6 +110,10 @@ public sealed class TerminalControl : Control
         AutomationProperties.SetName(this, "Terminal");
         _imeClient = new TerminalTextInputClient(this);
         TextInputMethodClientRequested += (_, args) => args.Client = _imeClient;
+    }
+
+    private void EnsureContextMenu()
+    {
         var menu = new ContextMenu();
         var copyItem = new MenuItem { Header = "复制" };
         copyItem.Click += (_, _) => _ = CopySelectionAsync();
@@ -118,8 +127,11 @@ public sealed class TerminalControl : Control
         _openLinkItem.Click += (_, _) => { if (_contextLink is { } link) _ = OpenLinkAsync(link); };
         _locateLinkItem = new MenuItem { Header = "在文件面板定位", IsVisible = false };
         _locateLinkItem.Click += (_, _) => { if (_contextLink is { } link && RemoteFileLocator is not null) _ = RemoteFileLocator(link); };
+        _downloadLinkItem = new MenuItem { Header = "下载远程文件", IsVisible = false };
+        _downloadLinkItem.Click += (_, _) => { if (_contextLink is { } link && DownloadLinkHandler is not null) _ = DownloadLinkHandler(link); };
         menu.Items.Add(_openLinkItem);
         menu.Items.Add(_locateLinkItem);
+        menu.Items.Add(_downloadLinkItem);
         _collapseBlockItem = new MenuItem { Header = "折叠/展开所属命令块", IsVisible = false };
         _collapseBlockItem.Click += (_, _) =>
         {
@@ -181,6 +193,7 @@ public sealed class TerminalControl : Control
     /// <summary>Optional workspace hook: returns true when the link was handled (e.g. remote file panel).</summary>
     public Func<string, Task<bool>>? LinkHandler { get; set; }
     public Func<string, Task<bool>>? RemoteFileLocator { get; set; }
+    public Func<string, Task>? DownloadLinkHandler { get; set; }
 
     public double FontSize
     {
@@ -358,15 +371,89 @@ public sealed class TerminalControl : Control
             var next = (value ?? string.Empty).Trim();
             if (_backgroundImagePath == next) return;
             _backgroundImagePath = next;
-            _backgroundImage?.Dispose();
-            _backgroundImage = null;
-            if (next.Length > 0)
-            {
-                try { _backgroundImage = new Bitmap(next); }
-                catch (Exception) { _backgroundImage = null; }
-            }
+            ReloadBackgroundImage();
+        }
+    }
+
+    public double BackgroundBlur
+    {
+        get => _backgroundBlur;
+        set
+        {
+            var next = Math.Clamp(value, 0, 30);
+            if (Math.Abs(_backgroundBlur - next) < 0.001) return;
+            _backgroundBlur = next;
+            ReloadBackgroundImage();
+        }
+    }
+
+    public bool ForceCursorStyle
+    {
+        get => _forceCursorStyle;
+        set
+        {
+            if (_forceCursorStyle == value) return;
+            _forceCursorStyle = value;
+            UpdateBlinkTimer();
             InvalidateVisual();
         }
+    }
+
+    private void ReloadBackgroundImage()
+    {
+        _backgroundImage?.Dispose();
+        _backgroundImage = null;
+        if (_backgroundImagePath.Length > 0)
+        {
+            try
+            {
+                var source = new Bitmap(_backgroundImagePath);
+                if (_backgroundBlur > 0)
+                {
+                    var width = source.PixelSize.Width;
+                    var height = source.PixelSize.Height;
+                    var blurred = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+                    using (var fb = blurred.Lock())
+                    {
+                        source.CopyPixels(fb);
+                        var bytes = new byte[fb.RowBytes * height];
+                        Marshal.Copy(fb.Address, bytes, 0, bytes.Length);
+                        ImageBlur.BoxBlurBgra(bytes, width, height, fb.RowBytes, (int)Math.Round(_backgroundBlur));
+                        Marshal.Copy(bytes, 0, fb.Address, bytes.Length);
+                    }
+                    source.Dispose();
+                    _backgroundImage = blurred;
+                }
+                else _backgroundImage = source;
+            }
+            catch (Exception) { _backgroundImage = null; }
+        }
+        InvalidateVisual();
+    }
+
+    public bool TryAcceptInlineSuggestion()
+    {
+        if (string.IsNullOrEmpty(_inlineSuggestion) || _terminal is null) return false;
+        var suffix = _inlineSuggestion;
+        _inlineSuggestion = string.Empty;
+        Send(Encoding.UTF8.GetBytes(suffix));
+        InvalidateVisual();
+        return true;
+    }
+
+    public void AddTriggerHighlight(string? text, bool wholeLine)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        var row = wholeLine && _terminal is not null ? (_scrollOffset == 0 ? _terminal.ScrollbackCount + _terminal.CursorRow : (int?)null) : (int?)null;
+        _triggerHighlights.Add((text, row));
+        if (_triggerHighlights.Count > 64) _triggerHighlights.RemoveAt(0);
+        InvalidateVisual();
+    }
+
+    public void ClearTriggerHighlights()
+    {
+        _triggerHighlights.Clear();
+        InvalidateVisual();
     }
 
     public TerminalHighlighter Highlighter
@@ -432,6 +519,7 @@ public sealed class TerminalControl : Control
             if (_terminal is not null) _terminal.ClipboardWriteRequested -= OnClipboardWriteRequested;
             _terminal = value;
             if (_terminal is not null) _terminal.ClipboardWriteRequested += OnClipboardWriteRequested;
+            _triggerHighlights.Clear();
             _scrollOffset = 0;
             _selection = null;
             _preeditText = string.Empty;
@@ -463,7 +551,8 @@ public sealed class TerminalControl : Control
 
     private void UpdateBlinkTimer()
     {
-        if (_cursorBlink && IsFocused && _terminal is not null)
+        ResolveCursorShape(_terminal?.CursorStyle ?? 0, _forceCursorStyle, _cursorShape, out var decscusrBlink);
+        if ((_cursorBlink || decscusrBlink) && IsFocused && _terminal is not null)
         {
             if (_blinkTimer is null)
             {
@@ -790,6 +879,58 @@ public sealed class TerminalControl : Control
         return brush;
     }
 
+    /// <summary>Computes inline image output size: cell geometry wins, otherwise fit within the viewport keeping aspect ratio.</summary>
+    public static (double Width, double Height) ComputeInlineImageSize(
+        int pixelWidth, int pixelHeight, int cellsWide, int cellsHigh,
+        double cellWidth, double cellHeight, int maxCols, int maxRows)
+    {
+        var cw = Math.Max(1, cellWidth);
+        var ch = Math.Max(1, cellHeight);
+        var maxWidth = Math.Max(cw, Math.Max(1, maxCols) * cw);
+        var maxHeight = Math.Max(ch, Math.Max(1, maxRows) * ch);
+        var pw = Math.Max(0, pixelWidth);
+        var ph = Math.Max(0, pixelHeight);
+        double width, height;
+        if (cellsWide > 0 && cellsHigh > 0)
+        {
+            width = cellsWide * cw;
+            height = cellsHigh * ch;
+        }
+        else if (cellsWide > 0)
+        {
+            width = cellsWide * cw;
+            height = pw > 0 && ph > 0 ? width * ph / pw : ch;
+        }
+        else if (cellsHigh > 0)
+        {
+            height = cellsHigh * ch;
+            width = pw > 0 && ph > 0 ? height * pw / ph : cw;
+        }
+        else if (pw > 0 && ph > 0)
+        {
+            width = pw;
+            height = ph;
+            if (width > maxWidth) { height *= maxWidth / width; width = maxWidth; }
+            if (height > maxHeight) { width *= maxHeight / height; height = maxHeight; }
+        }
+        else
+        {
+            width = Math.Min(maxWidth, 8 * cw);
+            height = Math.Min(maxHeight, 4 * ch);
+        }
+        if (width > maxWidth) { height *= maxWidth / width; width = maxWidth; }
+        if (height > maxHeight) { width *= maxHeight / height; height = maxHeight; }
+        return (Math.Max(1, width), Math.Max(1, height));
+    }
+
+    public static string ResolveCursorShape(int decscusr, bool forceConfigured, string configuredShape, out bool blink)
+    {
+        blink = false;
+        if (forceConfigured || decscusr is < 1 or > 6) return configuredShape;
+        blink = decscusr % 2 == 1;
+        return decscusr switch { 3 or 4 => "underline", 5 or 6 => "bar", _ => "block" };
+    }
+
     private int TopLogicalLine(TerminalEmulator term) =>
         Math.Clamp(term.ScrollbackCount - _scrollOffset, 0, term.ScrollbackCount);
 
@@ -825,6 +966,23 @@ public sealed class TerminalControl : Control
             var selectionRange = SelectionColumnsForRow(logical, term.Columns);
             var searchRanges = SearchRangesForRow(logical, term.Columns);
             var highlightCols = BuildRowHighlights(line, maxCols);
+            foreach (var triggerHighlight in _triggerHighlights)
+            {
+                if (triggerHighlight.Row is { } targetRow)
+                {
+                    if (targetRow == logical)
+                        for (var c = 0; c < maxCols; c++) highlightCols[c] = Color.FromRgb(0xF9, 0x73, 0x16);
+                }
+                else
+                {
+                    var sb = new StringBuilder();
+                    for (var c = 0; c < Math.Min(maxCols, line.Count); c++)
+                        sb.Append(line[c].IsContinuation ? '\0' : (line[c].Text.Length > 0 ? line[c].Text[0] : ' '));
+                    var index = sb.ToString().IndexOf(triggerHighlight.Text, StringComparison.OrdinalIgnoreCase);
+                    if (index >= 0)
+                        for (var c = index; c < Math.Min(maxCols, index + triggerHighlight.Text.Length); c++) highlightCols[c] = Color.FromRgb(0xFA, 0xCC, 0x15);
+                }
+            }
             var blockIndex = -1;
             for (var bi = 0; bi < term.CommandBlockRanges.Count; bi++)
             {
@@ -935,8 +1093,10 @@ public sealed class TerminalControl : Control
                     }
                     var sx = _padding + image.Column * _cellWidth;
                     var sy = _padding + imageRow * _cellHeight;
+                    var rawSize = ComputeInlineImageSize(image.Width, image.Height, image.CellsWide, image.CellsHigh,
+                        _cellWidth, _cellHeight, maxCols, maxRows);
                     context.DrawImage(bitmap, new Rect(0, 0, image.Width, image.Height),
-                        new Rect(sx, sy, Math.Max(1, image.Width), Math.Max(1, image.Height)));
+                        new Rect(sx, sy, Math.Max(1, rawSize.Width), Math.Max(1, rawSize.Height)));
                 }
                 catch (Exception) { }
             }
@@ -946,12 +1106,12 @@ public sealed class TerminalControl : Control
                 {
                     using var stream = new MemoryStream(image.Data);
                     var bitmap = new Avalonia.Media.Imaging.Bitmap(stream);
-                    var drawWidth = image.CellsWide > 0 ? image.CellsWide * _cellWidth : Math.Min(bitmap.Size.Width, maxCols * _cellWidth);
-                    var drawHeight = image.CellsHigh > 0 ? image.CellsHigh * _cellHeight : Math.Min(bitmap.Size.Height, maxRows * _cellHeight);
+                    var drawSize = ComputeInlineImageSize(bitmap.PixelSize.Width, bitmap.PixelSize.Height, image.CellsWide, image.CellsHigh,
+                        _cellWidth, _cellHeight, maxCols, maxRows);
                     var x = _padding + image.Column * _cellWidth;
                     var y = _padding + imageRow * _cellHeight;
                     context.DrawImage(bitmap, new Rect(0, 0, bitmap.Size.Width, bitmap.Size.Height),
-                        new Rect(x, y, Math.Max(1, drawWidth), Math.Max(1, drawHeight)));
+                        new Rect(x, y, Math.Max(1, drawSize.Width), Math.Max(1, drawSize.Height)));
                 }
                 catch (Exception) { }
             }
@@ -1009,17 +1169,18 @@ public sealed class TerminalControl : Control
             context.DrawText(preeditFormatted, new Point(px + 2, py + _textOffsetY));
         }
 
+        var effectiveShape = ResolveCursorShape(term.CursorStyle, _forceCursorStyle, _cursorShape, out var effectiveBlink);
         if (_scrollOffset == 0 && term.CursorVisible && term.CursorRow < maxRows && term.CursorColumn < maxCols &&
-            IsFocused && (!_cursorBlink || _cursorOn))
+            IsFocused && (!effectiveBlink || _cursorOn))
         {
             var x = _padding + term.CursorColumn * _cellWidth;
             var y = _padding + term.CursorRow * _cellHeight;
             var cursorBrush = Brush(ToColor(_colorScheme.Cursor));
-            if (_cursorShape == "bar")
+            if (effectiveShape == "bar")
             {
                 context.FillRectangle(cursorBrush, new Rect(x, y, Math.Max(2, _cellWidth * 0.15), _cellHeight), 0.9f);
             }
-            else if (_cursorShape == "underline")
+            else if (effectiveShape == "underline")
             {
                 var thickness = Math.Max(2, _cellHeight * 0.15);
                 context.FillRectangle(cursorBrush, new Rect(x, y + _cellHeight - thickness, _cellWidth, thickness), 0.9f);
@@ -1150,12 +1311,15 @@ public sealed class TerminalControl : Control
         var shiftHeld = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         if (point.Properties.IsRightButtonPressed)
         {
+            EnsureContextMenu();
             var (ctxLogical, ctxColumn) = CellAt(point.Position);
             _contextLink = TerminalSearch.FindLinkAt(term, ctxLogical, ctxColumn, _autoDetectLinks);
             if (_openLinkItem is not null) _openLinkItem.IsVisible = _contextLink is not null;
             if (_locateLinkItem is not null)
                 _locateLinkItem.IsVisible = _contextLink is not null && RemoteFileLocator is not null &&
-                    (_contextLink.StartsWith('/') || _contextLink.StartsWith("./", StringComparison.Ordinal) || _contextLink.StartsWith("../", StringComparison.Ordinal));
+                    (_contextLink.StartsWith('/') || _contextLink.StartsWith("./", StringComparison.Ordinal) || _contextLink.StartsWith("../", StringComparison.Ordinal) || _contextLink.StartsWith("~/", StringComparison.Ordinal));
+            if (_downloadLinkItem is not null)
+                _downloadLinkItem.IsVisible = _contextLink is not null && DownloadLinkHandler is not null && _locateLinkItem?.IsVisible == true;
             _contextBlockIndex = -1;
             for (var bi = 0; bi < term.CommandBlockRanges.Count; bi++)
             {
@@ -1398,6 +1562,12 @@ public sealed class TerminalControl : Control
         if (shift && e.Key == Key.PageUp) { ScrollBy(-Math.Max(1, term.Rows - 1)); e.Handled = true; return; }
         if (shift && e.Key == Key.PageDown) { ScrollBy(Math.Max(1, term.Rows - 1)); e.Handled = true; return; }
 
+        if (e.Key == Key.Right && e.KeyModifiers == KeyModifiers.None && !string.IsNullOrEmpty(_inlineSuggestion))
+        {
+            TryAcceptInlineSuggestion();
+            e.Handled = true;
+            return;
+        }
         var modifiers = ToModifiers(e.KeyModifiers);
         if (term.Win32InputMode)
         {

@@ -55,6 +55,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
     public bool HasSnippets => FilteredSnippets.Count > 0;
     public string EmptyText => string.IsNullOrWhiteSpace(SearchQuery) ? "还没有快捷命令。点击「新建」或「导入…」开始。" : "没有匹配的快捷命令。";
     public event Action<Snippet>? SendRequested;
+    public event Action? SnippetsChanged;
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
@@ -172,6 +173,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
             IsDeleteConfirming = false;
             StatusMessage = IsNewSnippet ? "快捷命令已创建。" : "快捷命令已保存。";
             SelectedSnippet = null;
+            SnippetsChanged?.Invoke();
         }
         catch (SnippetValidationException ex)
         {
@@ -212,6 +214,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
             SelectedSnippet = null;
             Reload();
             StatusMessage = "快捷命令已删除。";
+            SnippetsChanged?.Invoke();
         }
         catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
         {
@@ -254,6 +257,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         _catalog.Reorder(items.Select(item => item.Id).ToList());
         Reload();
         SelectedSnippet = Snippets.FirstOrDefault(item => item.Id == selected.Id);
+        SnippetsChanged?.Invoke();
     }
 
     [RelayCommand]
@@ -276,6 +280,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
                 added++;
             }
             Reload();
+            SnippetsChanged?.Invoke();
             StatusMessage = $"已导入 {added} 条快捷命令" + (parsed.Skipped > 0 ? $"，跳过 {parsed.Skipped} 条" : string.Empty) +
                 (parsed.Messages.Count > 0 ? " · " + string.Join("；", parsed.Messages.Take(3)) : string.Empty);
         }

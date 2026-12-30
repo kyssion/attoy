@@ -29,6 +29,11 @@ public static partial class AppLog
     public static string? LogDirectory => _logDirectory;
     public static string? LogFilePath => _logFilePath;
 
+    public static void ClearRecentErrors()
+    {
+        lock (Sync) RecentErrorList.Clear();
+    }
+
     public static void Initialize(string dataDirectory, int maxBytes = DefaultMaxBytes)
     {
         try

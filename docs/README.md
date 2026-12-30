@@ -12,7 +12,8 @@
 | [sbom.md](sbom.md) | 依赖与许可/SBOM 清单 |
 | [packaging.md](packaging.md) | 三平台打包、CI/发布、签名/公证、更新检查、URL Scheme |
 | [roadmap.md](roadmap.md) | 现状分析、Motty 0.5.5 差距矩阵与分阶段可执行路线图（S4–S8） |
-| [adr/README.md](adr/README.md) | 已实现契约：`.attoybak`、同步范围、MCP 访问模型 |
+| [windows-validation.md](windows-validation.md) | Windows 真机手工验证清单（尚未在 CI 自动化） |
+| [adr/README.md](adr/README.md) | 已实现契约：`.attoybak`、同步范围、MCP 访问模型、协议/笔记/远程桌面规划 ADR |
 
 ## 维护约定
 

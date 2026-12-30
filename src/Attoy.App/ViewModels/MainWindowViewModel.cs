@@ -50,6 +50,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private PlaceholderPageViewModel? _sideNotesPage;
     private readonly KnownHostsPageViewModel _knownHostsPage;
     private readonly ForwardManager _forwardManager;
+    private readonly RememberedDirectoryStore _rememberedDirectories;
     private readonly ForwardsPageViewModel _forwardsPage;
     private readonly JumpRoutesPageViewModel _jumpRoutesPage;
     private readonly ProxyProfilesPageViewModel _proxyProfilesPage;
@@ -122,9 +123,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _hostsPage = new HostsPageViewModel(services.Hosts, services.JumpRoutes, services.ProxyProfiles, services.Vault, services.Imports, services.SshConfigSync);
         _sideHostsPage = new HostsPageViewModel(services.Hosts, services.JumpRoutes, services.ProxyProfiles, services.Vault, services.Imports, services.SshConfigSync);
-        try { _hostsPage.SetPrivacyMask(services.Settings.GetBool("privacy_mask")); _sideHostsPage.SetPrivacyMask(services.Settings.GetBool("privacy_mask")); } catch (Exception) { }
+        try { ApplyPrivacyMask(); } catch (Exception) { }
         _hostsPage.ConnectRequested += host => _ = ConnectToHostAsync(host);
-        _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault, services.Lock, services.Highlights, services.Triggers, services.Identities, services.AutofillRules, services.AiProviders, services.AiClient, services.Store, services.McpTokens) { DataDirectory = services.DataDirectory };
+        _settingsPage = new SettingsPageViewModel(services.Settings, ApplyTheme, services.Vault, services.Lock, services.Highlights, services.Triggers, services.Identities, services.AutofillRules, services.AiProviders, services.AiClient, services.Store, services.McpTokens, services.Hosts) { DataDirectory = services.DataDirectory };
         _commandCatalogCommands = CommandCatalogStore.Load(CommandCatalogStore.PathFor(services.DataDirectory)).ToArray();
         _settingsPage.CommandCatalogUpdated += ReloadCommandCatalog;
         _settingsPage.BackupImported += OnBackupImported;
@@ -148,11 +149,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ApplyWorkspaceTabSettings();
             ApplyLanguage();
             ApplyToastPosition();
+            ApplyPrivacyMask();
             IntegrationSettingsChanged?.Invoke();
         };
         _settingsPage.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(silent: false);
         _settingsPage.OpenCliLoginRequested += (adapterId, executablePath) => _ = OpenCliLoginTerminalAsync(adapterId, executablePath);
+        _settingsPage.SettingChanged += OnSettingChanged;
         _settingsPage.ExportDiagnosticsRequested += ExportDiagnostics;
+        _settingsPage.DiagnosticsPreviewRequested += () => _settingsPage.SetDiagnosticsPreview(DiagnosticsService.CreateReport(_services, maxLogLines: 80));
         _settingsPage.ClearCommandHistoryRequested += ClearCommandHistory;
         _settingsPage.ClearSessionLogsRequested += ClearSessionLogs;
         _settingsPage.ClearFinishedTransfersRequested += ClearFinishedTransfers;
@@ -174,6 +178,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.LockAppRequested += LockApp;
         _knownHostsPage = new KnownHostsPageViewModel(new KnownHostsStore(Path.Combine(services.DataDirectory, "known_hosts")));
         _forwardManager = new ForwardManager();
+        _rememberedDirectories = new RememberedDirectoryStore(services.Settings);
         _forwardsPage = new ForwardsPageViewModel(services.Forwards, services.Hosts, _forwardManager);
         _forwardsPage.StartRequested += rule => _ = StartForwardAsync(rule);
         _forwardsPage.StopRequested += rule => _forwardManager.Stop(rule.Id);
@@ -183,6 +188,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _keychainPage.DeployRequested += item => _ = DeployKeyToActiveSessionAsync(item);
         _snippetsPage = new SnippetsPageViewModel(services.Snippets);
         _snippetsPage.SendRequested += snippet => _ = SendSnippetAsync(snippet);
+        _snippetsPage.SnippetsChanged += RefreshSnippetCommands;
         _workspacesPage = new WorkspacesPageViewModel(services.Workspaces, services.Hosts);
         _workspacesPage.OpenRequested += template => _ = OpenWorkspaceTemplateAsync(template);
         _workspacesPage.OpenDraftRequested += template => _ = OpenWorkspaceTemplateAsync(template);
@@ -216,6 +222,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ApplySftpSettings();
         _terminalWorkspace.SessionClosed += session =>
         {
+            if (!string.IsNullOrWhiteSpace(session.Engine.CurrentDirectory))
+                _rememberedDirectories.Set(session is SshTerminalViewModel sshHost ? sshHost.HostId : "local", session.Engine.CurrentDirectory);
             if (session is SshTerminalViewModel ssh) _forwardManager.StopForSession(ssh.Session);
             CloseRemoteProcessesForSession(session.SessionKey);
             _sessionLogs.End(session, session.LastEndReason);
@@ -229,6 +237,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         };
         _terminalWorkspace.SessionCreated += AttachSshSessionEvents;
+        _terminalWorkspace.SessionCreated += session => session.DirectoryChanged += directory =>
+        {
+            if (!session.IsSensitive && !string.IsNullOrWhiteSpace(directory))
+                _rememberedDirectories.Set(session is SshTerminalViewModel sshHost ? sshHost.HostId : "local", directory);
+        };
         _terminalWorkspace.SessionCreated += session => session.SessionEnded += OnSessionEnded;
         _terminalWorkspace.SessionCreated += session =>
         {
@@ -460,9 +473,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             await ConnectToHostAsync(quick);
         if (ReadSettingBool("update_auto_check", true) &&
             Environment.GetEnvironmentVariable("ATTOY_DISABLE_UPDATE_CHECK") != "1")
-            _ = CheckForUpdatesAsync(silent: true);
+            _ = _services.BackgroundTasks.RunAsync("update-check", _ => CheckForUpdatesAsync(silent: true), TimeSpan.FromMinutes(2));
         if (ReadSettingBool("sync_auto", false) && _services.Vault is { IsUnlocked: true })
-            _ = _settingsPage.SyncNowAsync(silent: true);
+            _ = _services.BackgroundTasks.RunAsync("sync-auto", _ => _settingsPage.SyncNowAsync(silent: true), TimeSpan.FromMinutes(10));
     }
 
     private void OnBackupImported()
@@ -489,13 +502,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ApplyNavigationPreferences();
         ApplyTriggerRules();
         ApplyHighlightRules();
-        _hostsPage.SetPrivacyMask(ReadSettingBool("privacy_mask", false));
+        ApplyPrivacyMask();
         _hostsPage.RefreshFromStore();
         _snippetsPage.RefreshFromStore();
         _workspacesPage.RefreshFromStore();
         _keychainPage.RefreshFromStore();
         _settingsPage.RefreshFromSettings();
         _settingsPage.RefreshVaultState();
+    }
+
+    private void ApplyPrivacyMask()
+    {
+        var enabled = ReadSettingBool("privacy_mask", false);
+        _hostsPage.SetPrivacyMask(enabled);
+        _sideHostsPage.SetPrivacyMask(enabled);
     }
 
     private void OnStoreChanged()
@@ -572,6 +592,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             : _terminalWorkspace.Tabs.LastOrDefault();
         if (selected is not null) _terminalWorkspace.SelectedTab = selected;
         OnPropertyChanged(nameof(Workspace));
+        _terminalWorkspace.ValidatePaneStates();
         return restored;
     }
 
@@ -651,10 +672,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var action = firing.Action;
         var rule = firing.Rule;
+        var resolvedText = firing.Text;
+        if (action.VaultParameter)
+        {
+            if (_services.Vault is not { IsUnlocked: true } vault)
+            {
+                ShowToast("输出触发器", "保险库未解锁，无法读取触发器参数。");
+                return;
+            }
+            try { resolvedText = vault.GetSecret(firing.Text.Trim()) ?? string.Empty; }
+            catch (Exception) { resolvedText = string.Empty; }
+            if (string.IsNullOrEmpty(resolvedText))
+            {
+                ShowToast("输出触发器", $"保险库中不存在条目或无法读取：{firing.Text}");
+                return;
+            }
+        }
         switch (action.Kind)
         {
             case TriggerActionKind.SendText:
-                var payload = firing.Text + (action.AppendEnter ? "\r" : string.Empty);
+                var payload = resolvedText + (action.AppendEnter ? "\r" : string.Empty);
                 _ = session.SendInputAsync(Encoding.UTF8.GetBytes(payload));
                 break;
             case TriggerActionKind.Notify:
@@ -678,12 +715,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 break;
             case TriggerActionKind.RunCommand:
             case TriggerActionKind.InjectData:
-                var commandPayload = firing.Text + (action.Kind == TriggerActionKind.RunCommand || action.AppendEnter ? "\r" : string.Empty);
+                var commandPayload = resolvedText + (action.Kind == TriggerActionKind.RunCommand || action.AppendEnter ? "\r" : string.Empty);
                 _ = session.SendInputAsync(Encoding.UTF8.GetBytes(commandPayload));
                 break;
             case TriggerActionKind.HighlightText:
             case TriggerActionKind.HighlightLine:
-                ShowToast("输出高亮 · " + rule.Name, firing.Text);
+                session.RequestTriggerHighlight(firing.Text, action.Kind == TriggerActionKind.HighlightLine);
                 break;
             case TriggerActionKind.Hyperlink:
                 if (Uri.TryCreate(firing.Text.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
@@ -1226,13 +1263,58 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 await target.SendInputAsync(System.Text.Encoding.UTF8.GetBytes(payload));
             AppLog.Info("snippet", $"sent snippet {snippet.Name} to {targets.Count} target(s)");
             ShowStatus(targets.Count > 1 ? $"已向 {targets.Count} 个终端发送快捷命令：{snippet.Name}" : $"已发送快捷命令：{snippet.Name}");
-            if (snippet.Background) ShowToast("快捷命令已后台执行", $"「{snippet.Name}」已发送到 {targets.Count} 个终端，完成/失败会在终端标签显示提示。");
+            if (snippet.Background)
+            {
+                ShowToast("快捷命令已后台执行", $"「{snippet.Name}」已发送到 {targets.Count} 个终端，等待命令完成事件…");
+                TrackBackgroundSnippet(snippet.Name, targets);
+            }
         }
         catch (Exception ex)
         {
             AppLog.RecordException("snippet", ex);
             ShowToast("快捷命令发送失败", ex.Message);
         }
+    }
+
+    private void TrackBackgroundSnippet(string name, IReadOnlyList<TerminalSessionViewModel> targets)
+    {
+        var pending = targets.Count;
+        var completed = 0;
+        var finished = false;
+        var gate = new object();
+        void Cleanup()
+        {
+            foreach (var target in targets) target.CommandCompleted -= Handler;
+        }
+        void Handler(int? exitCode)
+        {
+            lock (gate)
+            {
+                if (finished) return;
+                completed++;
+                if (completed < pending) return;
+                finished = true;
+            }
+            Cleanup();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                ShowToast($"快捷命令「{name}」完成", exitCode is > 0 ? $"退出码 {exitCode}（失败）" : "已正常完成"));
+        }
+        foreach (var target in targets)
+            target.CommandCompleted += Handler;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromMinutes(10));
+            bool timedOut;
+            lock (gate)
+            {
+                timedOut = !finished;
+                if (timedOut) finished = true;
+            }
+            if (!timedOut) return;
+            Cleanup();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                ShowToast($"快捷命令「{name}」未检测到完成事件", "命令可能仍在运行或终端未启用 Shell 集成。"));
+        });
     }
 
     public async Task OpenWorkspaceTemplateAsync(WorkspaceTemplate template,
@@ -1504,8 +1586,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string? GetCurrentAiTerminalContext() =>
         _terminalWorkspace.SelectedSession is { IsSensitive: false } session ? session.Engine.GetScreenText() : null;
 
-    public IReadOnlyList<AiMentionTarget> GetAiMentionTargets() =>
-        _terminalWorkspace.Tabs
+    public IReadOnlyList<AiMentionTarget> GetAiMentionTargets()
+    {
+        var list = _terminalWorkspace.Tabs
             .SelectMany(tab => tab.Panes)
             .Where(pane => !pane.Session.IsSensitive)
             .Select(pane => new AiMentionTarget(
@@ -1513,6 +1596,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 pane.Title,
                 pane.Session is SshTerminalViewModel ? "SSH" : "本地"))
             .ToList();
+        foreach (var title in AiNoteContextProvider.ListNoteTitles(_services.Store))
+            list.Add(new AiMentionTarget("note:" + title, "note:" + title, "笔记"));
+        return list;
+    }
 
     public string? GetAiMentionContext(string sessionId) =>
         _terminalWorkspace.AllSessions
@@ -1669,6 +1756,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         try
         {
+            var windowActive = false;
+            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                windowActive = _window is { IsActive: true };
+            if (!windowActive && ReadSettingBool("notifications_enabled", true))
+            {
+                LastNotificationText = "终端等待密码输入";
+                _notifier.Notify("Attoy · 等待输入密码", "终端会话正在等待密码输入，请返回应用窗口继续。");
+            }
             var candidates = ResolveAutofillCandidates(session, promptText);
             if (candidates.Count == 0) return;
             var auto = candidates.FirstOrDefault(c => c.Rule is { SendWithoutConfirm: true });
@@ -1788,7 +1883,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ = window.ShowDialog(_window);
     }
 
-    public void ToggleRecording()
+    public void ToggleRecording() => ToggleRecordingFormat(".cast");
+
+    public void ToggleMottyrecRecording() => ToggleRecordingFormat(".mottyrec");
+
+    private void ToggleRecordingFormat(string extension)
     {
         var session = _terminalWorkspace.SelectedSession;
         if (session is null) { ShowToast("终端录制", "请先打开一个终端标签。"); return; }
@@ -1805,7 +1904,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             var dir = Path.Combine(_services.DataDirectory, "recordings");
             Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, $"terminal-{DateTime.Now:yyyyMMdd-HHmmss}.cast");
+            var path = Path.Combine(dir, $"terminal-{DateTime.Now:yyyyMMdd-HHmmss}{extension}");
             session.StartRecording(path);
             AppLog.Info("recording", $"started {path}");
             ShowStatus("正在录制终端输出：" + path);
@@ -1998,11 +2097,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         SshTerminalViewModel? terminal = null;
         SshConnectOptions options;
+        var effectiveHost = host;
+        if (string.IsNullOrWhiteSpace(host.StartFolder))
+        {
+            var remembered = _rememberedDirectories.Get(host.Id);
+            if (!string.IsNullOrWhiteSpace(remembered)) effectiveHost = host with { StartFolder = remembered };
+        }
         try
         {
             var planner = new SshConnectionPlanner(_services, VerifyHostKeyAsync, promptHandler, batchHandler);
             options = planner.Plan(
-                host,
+                effectiveHost,
                 new SshConnectionCredentials(credentials.Password, credentials.IdentityFile, effectivePassphrase, credentials.UseAgent,
                     privateKeyData, host.AuthMethod == HostAuthMethod.KerberosGssapi, certificateData),
                 stage => terminal?.ReportStage(stage));
@@ -2012,7 +2117,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _hostsPage.ErrorMessage = ex.Message;
             return null;
         }
-        terminal = new SshTerminalViewModel(host, options, _terminalWorkspace.Preferences, loginPassword);
+        terminal = new SshTerminalViewModel(effectiveHost, options, _terminalWorkspace.Preferences, loginPassword);
         if (addTab)
         {
             _terminalWorkspace.AddTab(terminal);

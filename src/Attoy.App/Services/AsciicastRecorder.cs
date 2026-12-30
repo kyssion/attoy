@@ -4,8 +4,15 @@ using System.Text.Json;
 
 namespace Attoy.App.Services;
 
+public interface ITerminalRecorder : IDisposable
+{
+    string FilePath { get; }
+    void WriteOutput(ReadOnlySpan<byte> chunk);
+    void WriteResize(int columns, int rows);
+}
+
 /// <summary>Writes an asciicast v2 JSONL recording (.cast) with output events only.</summary>
-public sealed class AsciicastRecorder : IDisposable
+public sealed class AsciicastRecorder : ITerminalRecorder
 {
     private readonly object _sync = new();
     private readonly StreamWriter _writer;
@@ -74,6 +81,105 @@ public sealed class AsciicastRecorder : IDisposable
             if (_disposed) return;
             _disposed = true;
             try { _writer.Dispose(); } catch (Exception) { }
+        }
+    }
+}
+
+/// <summary>Writes Motty legacy GOPREC binary recordings (.mottyrec): 16-byte header + event headers.</summary>
+public sealed class MottyrecRecorder : ITerminalRecorder
+{
+    private static readonly byte[] Magic = "GOPREC\r\n"u8.ToArray();
+    private readonly object _sync = new();
+    private readonly FileStream _stream;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private uint _count;
+    private bool _disposed;
+
+    public string FilePath { get; }
+
+    public MottyrecRecorder(string path, int width = 80, int height = 24)
+    {
+        FilePath = Path.GetFullPath(path);
+        var dir = Path.GetDirectoryName(FilePath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        _stream = new FileStream(FilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+        _stream.Write(Magic);
+        WriteUInt16(1);
+        WriteUInt16(0);
+        WriteUInt32(0);
+        _stream.Flush();
+    }
+
+    public void WriteOutput(ReadOnlySpan<byte> chunk)
+    {
+        if (chunk.Length == 0) return;
+        for (var offset = 0; offset < chunk.Length; offset += 64 * 1024)
+        {
+            var length = Math.Min(64 * 1024, chunk.Length - offset);
+            WriteEvent(2, chunk.Slice(offset, length));
+        }
+    }
+
+    public void WriteInput(ReadOnlySpan<byte> chunk)
+    {
+        if (chunk.Length == 0) return;
+        WriteEvent(1, chunk.Length > 64 * 1024 ? chunk[..(64 * 1024)] : chunk);
+    }
+
+    public void WriteResize(int columns, int rows) { }
+
+    private void WriteEvent(byte direction, ReadOnlySpan<byte> payload)
+    {
+        lock (_sync)
+        {
+            if (_disposed) return;
+            try
+            {
+                var micros = (ulong)Math.Round(_clock.Elapsed.TotalMilliseconds * 1000.0);
+                Span<byte> header = stackalloc byte[16];
+                BitConverter.TryWriteBytes(header[..8], micros);
+                header[8] = direction;
+                header[9] = header[10] = header[11] = 0;
+                BitConverter.TryWriteBytes(header[12..16], (uint)payload.Length);
+                _stream.Write(header);
+                _stream.Write(payload);
+                _count++;
+                _stream.Flush();
+            }
+            catch (IOException) { }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    private void WriteUInt16(ushort value)
+    {
+        Span<byte> buffer = stackalloc byte[2];
+        BitConverter.TryWriteBytes(buffer, value);
+        _stream.Write(buffer);
+    }
+
+    private void WriteUInt32(uint value)
+    {
+        Span<byte> buffer = stackalloc byte[4];
+        BitConverter.TryWriteBytes(buffer, value);
+        _stream.Write(buffer);
+    }
+
+    public void Dispose()
+    {
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            try
+            {
+                _stream.Flush();
+                _stream.Seek(12, SeekOrigin.Begin);
+                WriteUInt32(_count);
+                _stream.Flush();
+                _stream.Dispose();
+            }
+            catch (Exception) { }
         }
     }
 }

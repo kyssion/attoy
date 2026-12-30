@@ -344,4 +344,78 @@ public static partial class MarkdownHtmlSanitizer
             }
         }
     }
+
+    private static readonly Regex HtmlSectionRegex = new(
+        @"^<(h([1-6])|p|div|li|blockquote|pre)\b[^>]*>(.*?)</\1\s*>$",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+
+    /// <summary>Extracts block-level HTML structure (headings/paragraphs/lists/quotes/pre/hr) from safe HTML blocks.</summary>
+    public static IReadOnlyList<MarkdownHtmlSection> ParseSections(string? html)
+    {
+        var text = html ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        var result = new List<MarkdownHtmlSection>();
+        var paragraph = new List<string>();
+        var orderedDepth = 0;
+        void FlushParagraph()
+        {
+            if (paragraph.Count == 0) return;
+            var joined = string.Join("\n", paragraph);
+            paragraph.Clear();
+            var inlines = Parse(joined);
+            if (inlines.Count > 0) result.Add(new MarkdownHtmlSection("p", 0, inlines));
+        }
+        foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0) { FlushParagraph(); continue; }
+            if (Regex.IsMatch(line, @"^<ol\b", RegexOptions.IgnoreCase)) orderedDepth++;
+            if (Regex.IsMatch(line, @"^</ol\s*>", RegexOptions.IgnoreCase)) orderedDepth = Math.Max(0, orderedDepth - 1);
+            if (Regex.IsMatch(line, @"^<hr\b[^>]*/?>$", RegexOptions.IgnoreCase))
+            {
+                FlushParagraph();
+                result.Add(new MarkdownHtmlSection("hr", 0, []));
+                continue;
+            }
+            var match = HtmlSectionRegex.Match(line);
+            if (match.Success)
+            {
+                FlushParagraph();
+                var tag = match.Groups[1].Value.ToLowerInvariant();
+                var inner = match.Groups[3].Value;
+                if (tag == "pre")
+                {
+                    var plain = WebUtility.HtmlDecode(Regex.Replace(inner, "<[^>]+>", string.Empty));
+                    var pre = new List<MarkdownInline>();
+                    if (plain.Length > 0) pre.Add(new MarkdownInline(plain, false, false, true));
+                    result.Add(new MarkdownHtmlSection("pre", 0, pre));
+                }
+                else if (tag.StartsWith('h') && int.TryParse(tag[1..], out var level))
+                {
+                    var inlines = Parse(inner);
+                    if (inlines.Count > 0) result.Add(new MarkdownHtmlSection(tag, Math.Clamp(level, 1, 6), inlines));
+                }
+                else if (tag == "li")
+                {
+                    var inlines = Parse(inner);
+                    if (inlines.Count > 0) result.Add(new MarkdownHtmlSection("li", 0, inlines, orderedDepth > 0));
+                }
+                else
+                {
+                    var inlines = Parse(inner);
+                    if (inlines.Count > 0) result.Add(new MarkdownHtmlSection(tag is "blockquote" ? "blockquote" : "p", 0, inlines));
+                }
+                continue;
+            }
+            if (line.StartsWith('<') && line.EndsWith('>')) continue;
+            paragraph.Add(line);
+        }
+        FlushParagraph();
+        if (result.Count == 0)
+        {
+            var inlines = Parse(text);
+            if (inlines.Count > 0) result.Add(new MarkdownHtmlSection("p", 0, inlines));
+        }
+        return result;
+    }
 }

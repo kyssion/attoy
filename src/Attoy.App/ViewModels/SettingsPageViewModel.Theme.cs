@@ -28,9 +28,22 @@ public sealed partial class SettingsPageViewModel
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _uiFontFamily = string.Empty;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _uiFontSizeText = "13";
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _themeCornerRadiusText = "8";
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _themeAnimations = true;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _themeBackgroundBlurText = "0";
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _terminalBackgroundBlurText = "0";
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _themeEditorMaximized;
+    public double ThemePreviewHeight => ThemeEditorMaximized ? 280 : 150;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewBackground = Avalonia.Media.Brushes.Black;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewPanel = Avalonia.Media.Brushes.Black;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewForeground = Avalonia.Media.Brushes.White;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewAccent = Avalonia.Media.Brushes.DodgerBlue;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewBorder = Avalonia.Media.Brushes.Gray;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewHover = Avalonia.Media.Brushes.DimGray;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewPressed = Avalonia.Media.Brushes.DarkGray;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewTabActive = Avalonia.Media.Brushes.SteelBlue;
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private Avalonia.Media.IBrush _themePreviewTabInactive = Avalonia.Media.Brushes.DarkSlateGray;
+    partial void OnThemeEditorBackgroundChanged(string value) => RecomputeThemePreview();
+    partial void OnThemeEditorForegroundChanged(string value) => RecomputeThemePreview();
+    partial void OnThemeEditorUiTextChanged(string value) => RecomputeThemePreview();
+    partial void OnThemeEditorMaximizedChanged(bool value) => OnPropertyChanged(nameof(ThemePreviewHeight));
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _logoColor = "#2563EB";
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _logoSizeText = "30";
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _followTerminalScheme;
@@ -84,19 +97,6 @@ public sealed partial class SettingsPageViewModel
         SaveThemeSetting("theme_corner_radius", radius, "已保存界面圆角。");
     }
 
-    partial void OnThemeAnimationsChanged(bool value)
-    {
-        if (_loading) return;
-        SaveThemeSetting("theme_animations", value, "已保存界面动画设置。");
-    }
-
-    partial void OnThemeBackgroundBlurTextChanged(string value)
-    {
-        if (_loading) return;
-        if (!int.TryParse(value, out var blur) || blur is < 0 or > 30) { ThemeEditorStatus = "背景模糊必须在 0–30 之间。"; return; }
-        SaveThemeSetting("theme_background_blur", blur, "已保存背景模糊。");
-    }
-
     partial void OnTerminalBackgroundBlurTextChanged(string value)
     {
         if (_loading) return;
@@ -130,9 +130,9 @@ public sealed partial class SettingsPageViewModel
         {
             switch (value)
             {
-                case int intValue: _settings.Set(key, intValue); break;
-                case bool boolValue: _settings.Set(key, boolValue); break;
-                default: _settings.Set(key, value.ToString() ?? string.Empty); break;
+                case int intValue: SetSetting(key, intValue); break;
+                case bool boolValue: SetSetting(key, boolValue); break;
+                default: SetSetting(key, value.ToString() ?? string.Empty); break;
             }
             ThemeEditorStatus = message;
             ThemeChanged?.Invoke();
@@ -151,8 +151,6 @@ public sealed partial class SettingsPageViewModel
             UiFontFamily = _settings.GetString("ui_font_family");
             UiFontSizeText = _settings.GetInt("ui_font_size").ToString();
             ThemeCornerRadiusText = _settings.GetInt("theme_corner_radius").ToString();
-            ThemeAnimations = _settings.GetBool("theme_animations");
-            ThemeBackgroundBlurText = _settings.GetInt("theme_background_blur").ToString();
             TerminalBackgroundBlurText = _settings.GetInt("terminal_background_blur").ToString();
             LogoColor = _settings.GetString("logo_color");
             LogoSizeText = _settings.GetInt("logo_size").ToString();
@@ -227,6 +225,29 @@ public sealed partial class SettingsPageViewModel
             $"secondary={theme.Ui.Secondary}", $"accent={theme.Ui.Accent}", $"border={theme.Ui.Border}",
             $"hover={theme.Ui.Hover}", $"pressed={theme.Ui.Pressed}", $"tab_active={theme.Ui.TabActive}", $"tab_inactive={theme.Ui.TabInactive}");
         ThemeEditorStatus = string.Empty;
+        RecomputeThemePreview();
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ToggleThemeEditorMaximized() => ThemeEditorMaximized = !ThemeEditorMaximized;
+
+    private void RecomputeThemePreview()
+    {
+        Avalonia.Media.IBrush Brush(string? hex, Avalonia.Media.IBrush fallback)
+        {
+            if (!ThemeCatalog.TryParseHex(hex, out var rgb)) return fallback;
+            return new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(rgb.R, rgb.G, rgb.B));
+        }
+        var ui = ParseUiText(ThemeEditorUiText, out _);
+        ThemePreviewBackground = Brush(ui?.Background ?? ThemeEditorBackground, Avalonia.Media.Brushes.Black);
+        ThemePreviewPanel = Brush(ui?.Panel, Avalonia.Media.Brushes.Black);
+        ThemePreviewForeground = Brush(ui?.Foreground ?? ThemeEditorForeground, Avalonia.Media.Brushes.White);
+        ThemePreviewAccent = Brush(ui?.Accent, Avalonia.Media.Brushes.DodgerBlue);
+        ThemePreviewBorder = Brush(ui?.Border, Avalonia.Media.Brushes.Gray);
+        ThemePreviewHover = Brush(ui?.Hover, Avalonia.Media.Brushes.DimGray);
+        ThemePreviewPressed = Brush(ui?.Pressed, Avalonia.Media.Brushes.DarkGray);
+        ThemePreviewTabActive = Brush(ui?.TabActive, Avalonia.Media.Brushes.SteelBlue);
+        ThemePreviewTabInactive = Brush(ui?.TabInactive, Avalonia.Media.Brushes.DarkSlateGray);
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
@@ -291,7 +312,7 @@ public sealed partial class SettingsPageViewModel
         var custom = ThemeCatalog.LoadCustomThemes(_settings).Where(theme => theme.Id != item.Id).ToList();
         ThemeCatalog.SaveCustomThemes(_settings, custom);
         if (string.Equals(_settings.GetString("custom_theme_active"), item.Id, StringComparison.Ordinal))
-            _settings.Set("custom_theme_active", string.Empty);
+            SetSetting("custom_theme_active", string.Empty);
         RefreshThemeEditorItems();
         ThemeEditorStatus = "已删除自定义主题：" + item.Theme.Name;
         ThemeChanged?.Invoke();
@@ -305,15 +326,15 @@ public sealed partial class SettingsPageViewModel
         {
             if (item.IsCustom)
             {
-                _settings.Set("custom_theme_active", item.Id);
-                _settings.Set("theme", "custom");
-                _settings.Set(item.Theme.IsDark ? "terminal_scheme_dark" : "terminal_scheme_light", item.Id);
+                SetSetting("custom_theme_active", item.Id);
+                SetSetting("theme", "custom");
+                SetSetting(item.Theme.IsDark ? "terminal_scheme_dark" : "terminal_scheme_light", item.Id);
             }
             else
             {
-                _settings.Set("custom_theme_active", string.Empty);
-                _settings.Set("theme", item.Theme.IsDark ? "dark" : "light");
-                _settings.Set(item.Theme.IsDark ? "terminal_scheme_dark" : "terminal_scheme_light", item.Id);
+                SetSetting("custom_theme_active", string.Empty);
+                SetSetting("theme", item.Theme.IsDark ? "dark" : "light");
+                SetSetting(item.Theme.IsDark ? "terminal_scheme_dark" : "terminal_scheme_light", item.Id);
             }
             SyncTheme();
             _loading = true;

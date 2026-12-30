@@ -608,16 +608,6 @@ public sealed class SettingsRegistry
         });
         registry.Register(new SettingDefinition
         {
-            Key = "theme_animations", Scope = SettingScope.Device, Type = SettingType.Boolean, DefaultJson = "true",
-            Description = "Enable interface animations",
-        });
-        registry.Register(new SettingDefinition
-        {
-            Key = "theme_background_blur", Scope = SettingScope.Device, Type = SettingType.Integer, DefaultJson = "0",
-            MinInteger = 0, MaxInteger = 30, Description = "Background blur radius",
-        });
-        registry.Register(new SettingDefinition
-        {
             Key = "logo_color", Scope = SettingScope.Device, Type = SettingType.String, DefaultJson = "\"#2563EB\"",
             Description = "Brand logo background color",
         });
@@ -685,6 +675,16 @@ public sealed class SettingsRegistry
         {
             Key = "terminal_word_delimiters", Scope = SettingScope.Shared, Type = SettingType.String, DefaultJson = "\" ()[]{},;|\"",
             Description = "Extra terminal word delimiter characters for double-click selection",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_sixel_advertise", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "true",
+            Description = "Advertise SIXEL graphics support in terminal DA1 replies and render SIXEL images",
+        });
+        registry.Register(new SettingDefinition
+        {
+            Key = "terminal_force_cursor_style", Scope = SettingScope.Shared, Type = SettingType.Boolean, DefaultJson = "false",
+            Description = "Force the configured cursor shape instead of DECSCUSR sequences",
         });
         registry.Register(new SettingDefinition
         {

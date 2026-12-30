@@ -12,7 +12,7 @@ public sealed class OpenSshConfigParser : IHostImporter
     public HostImportParseResult Parse(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("OpenSSH config not found", path);
-        return ParseText(File.ReadAllText(path), path);
+        return ParseText(ImportUtil.ReadAllText(path), path);
     }
 
     public static HostImportParseResult ParseText(string text, string source = "config")

@@ -46,4 +46,45 @@ public static class MarkdownScrollSync
         var ratio = Math.Clamp(sourceOffset / sourceRange, 0, 1);
         return ratio * targetRange;
     }
+
+    /// <summary>Piecewise-linear mapping between source and preview content anchors; falls back to ratio when empty.</summary>
+    public static double MapByAnchors(
+        double sourceOffset,
+        IReadOnlyList<(double Source, double Target)> anchors,
+        double sourceRange,
+        double targetRange)
+    {
+        if (sourceRange <= 0 || targetRange <= 0) return 0;
+        var source = Math.Clamp(sourceOffset, 0, sourceRange);
+        if (anchors.Count == 0) return source / sourceRange * targetRange;
+        var ordered = anchors
+            .Where(a => a.Source >= 0 && a.Target >= 0)
+            .OrderBy(a => a.Source)
+            .ToList();
+        (double Source, double Target) previous = (0, 0);
+        foreach (var anchor in ordered)
+        {
+            if (anchor.Source <= 0) { previous = (0, Math.Clamp(anchor.Target, 0, targetRange)); continue; }
+            if (anchor.Source >= sourceRange)
+            {
+                var endTarget = Math.Clamp(anchor.Target, 0, targetRange);
+                if (source <= previous.Source) return previous.Target;
+                var endRatio = (Math.Clamp(anchor.Target, 0, targetRange) - previous.Target) / (anchor.Source - previous.Source);
+                return Math.Clamp(previous.Target + (source - previous.Source) * endRatio, 0, targetRange);
+            }
+            if (source <= anchor.Source)
+            {
+                if (anchor.Source <= previous.Source) return Math.Clamp(anchor.Target, 0, targetRange);
+                var ratio = (ClampTarget(anchor.Target, targetRange) - previous.Target) / (anchor.Source - previous.Source);
+                return Math.Clamp(previous.Target + (source - previous.Source) * ratio, 0, targetRange);
+            }
+            previous = (anchor.Source, ClampTarget(anchor.Target, targetRange));
+        }
+        if (previous.Source >= sourceRange) return previous.Target;
+        var tailRatio = (targetRange - previous.Target) / (sourceRange - previous.Source);
+        return Math.Clamp(previous.Target + (source - previous.Source) * tailRatio, 0, targetRange);
+    }
+
+    private static double ClampTarget(double target, double targetRange) =>
+        double.IsNaN(target) || double.IsInfinity(target) ? 0 : Math.Clamp(target, 0, targetRange);
 }

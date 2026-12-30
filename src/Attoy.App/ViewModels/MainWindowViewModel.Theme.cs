@@ -18,7 +18,6 @@ public sealed partial class MainWindowViewModel
     public FontFamily? UiFontFamilyValue => string.IsNullOrWhiteSpace(UiFontFamily) ? null : new FontFamily(UiFontFamily);
     public IBrush LogoBrush => new SolidColorBrush(Color.TryParse(LogoColor, out var color) ? color : Color.Parse("#2563EB"));
     public CornerRadius UiCornerRadiusValue => new(Math.Clamp(UiCornerRadius, 0, 20));
-    public bool UiAnimationsEnabled { get; private set; } = true;
 
     partial void OnUiFontFamilyChanged(string value) => OnPropertyChanged(nameof(UiFontFamilyValue));
     partial void OnLogoColorChanged(string value) => OnPropertyChanged(nameof(LogoBrush));
@@ -156,7 +155,6 @@ public sealed partial class MainWindowViewModel
             UiFontFamily = _services.Settings.GetString("ui_font_family")?.Trim() ?? string.Empty;
             UiFontSize = Math.Clamp(_services.Settings.GetInt("ui_font_size"), 10, 20);
             UiCornerRadius = Math.Clamp(_services.Settings.GetInt("theme_corner_radius"), 0, 20);
-            UiAnimationsEnabled = _services.Settings.GetBool("theme_animations");
             LogoColor = _services.Settings.GetString("logo_color");
             LogoSize = Math.Clamp(_services.Settings.GetInt("logo_size"), 18, 48);
             var custom = ThemeCatalog.LoadCustomThemes(_services.Settings);
@@ -167,6 +165,11 @@ public sealed partial class MainWindowViewModel
                 var scheme = ResolveTerminalScheme(IsDarkLook(), custom);
                 active = ThemeCatalog.FromTerminalScheme(scheme, scheme.Name, scheme.Id);
             }
+            if (Application.Current is { } app)
+            {
+                app.Resources["ControlCornerRadius"] = new CornerRadius(UiCornerRadius);
+                app.Resources["OverlayCornerRadius"] = new CornerRadius(UiCornerRadius);
+            }
             ApplyUiPalette(active?.Ui);
         }
         catch (Exception)
@@ -175,36 +178,51 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private static void ApplyUiPalette(UiThemePalette? palette)
+    internal static readonly IReadOnlyDictionary<string, string> UiResourceKeyMap = new Dictionary<string, string>
+    {
+        ["SystemControlBackgroundBaseLowBrush"] = "Background",
+        ["SystemControlBackgroundAltHighBrush"] = "Background",
+        ["SystemControlBackgroundChromeMediumLowBrush"] = "Panel",
+        ["SystemControlBackgroundChromeMediumBrush"] = "Panel",
+        ["SystemControlForegroundBaseHighBrush"] = "Foreground",
+        ["SystemControlForegroundBaseMediumBrush"] = "Secondary",
+        ["SystemControlForegroundBaseLowBrush"] = "Border",
+        ["SystemControlHighlightAccentBrush"] = "Accent",
+        ["SystemControlHighlightListLowBrush"] = "Hover",
+        ["SystemControlHighlightListMediumBrush"] = "Pressed",
+        ["SystemControlBackgroundListLowBrush"] = "TabInactive",
+        ["SystemControlBackgroundListMediumBrush"] = "TabActive",
+    };
+
+    internal static void ApplyUiPalette(UiThemePalette? palette)
     {
         var app = Application.Current;
         if (app is null) return;
         if (palette is null)
         {
-            foreach (var key in UiResourceKeys) app.Resources.Remove(key);
+            foreach (var key in UiResourceKeyMap.Keys) app.Resources.Remove(key);
             return;
         }
-        void Set(string key, string value)
+        string Field(string name) => name switch
         {
-            if (Color.TryParse(value, out var color)) app.Resources[key] = new SolidColorBrush(color);
+            "Background" => palette.Background,
+            "Panel" => palette.Panel,
+            "Foreground" => palette.Foreground,
+            "Secondary" => palette.Secondary,
+            "Accent" => palette.Accent,
+            "Border" => palette.Border,
+            "Hover" => palette.Hover,
+            "Pressed" => palette.Pressed,
+            "TabActive" => palette.TabActive,
+            "TabInactive" => palette.TabInactive,
+            _ => palette.Background,
+        };
+        foreach (var (key, field) in UiResourceKeyMap)
+        {
+            if (Color.TryParse(Field(field), out var color))
+                app.Resources[key] = new SolidColorBrush(color);
         }
-        Set(UiResourceKeys[0], palette.Background);
-        Set(UiResourceKeys[1], palette.Panel);
-        Set(UiResourceKeys[2], palette.Foreground);
-        Set(UiResourceKeys[3], palette.Secondary);
-        Set(UiResourceKeys[4], palette.Border);
-        Set(UiResourceKeys[5], palette.Accent);
     }
-
-    private static readonly string[] UiResourceKeys =
-    [
-        "SystemControlBackgroundBaseLowBrush",
-        "SystemControlBackgroundChromeMediumLowBrush",
-        "SystemControlForegroundBaseHighBrush",
-        "SystemControlForegroundBaseMediumBrush",
-        "SystemControlForegroundBaseLowBrush",
-        "SystemControlHighlightAccentBrush",
-    ];
 
     private void OnActualThemeVariantChanged(object? sender, EventArgs e) => ApplyTerminalScheme();
 

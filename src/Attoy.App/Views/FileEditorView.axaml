@@ -9,7 +9,7 @@
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="6">
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
             <Button Content="{loc:Loc ui.fadf24dbc5}" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsReadOnly}" />
             <Button Content="{loc:Loc ui.c47e263698}" Command="{Binding RetrySaveCommand}" IsVisible="{Binding CanRetrySave}" />
@@ -17,9 +17,10 @@
           <Button Grid.Column="1" Content="{loc:Loc ui.0a12f2ebe0}" Command="{Binding LoadCommand}" Margin="6,0,0,0" />
           <Button Grid.Column="2" Content="{loc:Loc ui.484bd9f17c}" Command="{Binding ForceSaveCommand}" IsVisible="{Binding HasConflict}" Margin="6,0,0,0" />
           <Button Grid.Column="3" Content="{loc:Loc ui.48e666f700}" Command="{Binding CompareWithDiskCommand}" Margin="6,0,0,0" />
-          <Button Grid.Column="4" Content="{loc:Loc ui.8d6408d84e}" Click="OnExternalEdit" Margin="6,0,0,0"
+          <Button Grid.Column="4" Content="{loc:Loc settings.auto_merge_disk}" Command="{Binding AutoMergeFromDiskCommand}" Margin="6,0,0,0" />
+          <Button Grid.Column="5" Content="{loc:Loc ui.8d6408d84e}" Click="OnExternalEdit" Margin="6,0,0,0"
                   ToolTip.Tip="{loc:Loc ui.94fabd0cad}" />
-          <TextBlock Grid.Column="5" Text="{Binding FilePath}" FontSize="11" Opacity="0.6" VerticalAlignment="Center"
+          <TextBlock Grid.Column="6" Text="{Binding FilePath}" FontSize="11" Opacity="0.6" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FilePath}" Margin="8,0" />
         </Grid>
         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -64,8 +65,22 @@
           <CheckBox Content="{loc:Loc ui.43b30c224a}" FontSize="11" IsChecked="{Binding WholeWord, Mode=TwoWay}" />
           <CheckBox Content="{loc:Loc ui.fd769f85e3}" FontSize="11" IsChecked="{Binding UseRegex, Mode=TwoWay}" />
           <Button Content="{loc:Loc ui.d9a676e82d}" Command="{Binding FindNextCommand}" FontSize="11" Padding="7,2" />
+          <Button Content="{loc:Loc settings.preview_replace}" Command="{Binding PreviewReplaceCommand}" FontSize="11" Padding="7,2" />
           <Button Content="{loc:Loc ui.601f0a9a3f}" Command="{Binding ReplaceAllCommand}" FontSize="11" Padding="7,2" />
         </StackPanel>
+        <Border IsVisible="{Binding ShowReplacePreview}" Padding="8" CornerRadius="4"
+                Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{loc:Loc settings.replace_preview_title}" FontSize="11" Opacity="0.75" />
+              <Button Grid.Column="1" Content="×" Command="{Binding CloseReplacePreviewCommand}" FontSize="10" Padding="5,1" />
+            </Grid>
+            <ScrollViewer MaxHeight="90">
+              <TextBlock Text="{Binding ReplacePreviewText}" FontFamily="monospace" FontSize="11" TextWrapping="Wrap" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </Border>
     <Border DockPanel.Dock="Bottom" Padding="10,5"
@@ -74,6 +89,7 @@
       <StackPanel Spacing="2">
         <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="#DC2626" FontSize="11" TextWrapping="Wrap" />
         <TextBlock Text="{Binding SaveRecoveryHint}" IsVisible="{Binding CanRetrySave}" Foreground="#D97706" FontSize="11" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding AutoDiffStatus}" IsVisible="{Binding HasAutoDiffStatus}" Foreground="#0369A1" FontSize="11" TextWrapping="Wrap" />
         <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" Spacing="12">
           <TextBlock Text="{Binding CaretStatusText}" FontSize="10" Opacity="0.55" />

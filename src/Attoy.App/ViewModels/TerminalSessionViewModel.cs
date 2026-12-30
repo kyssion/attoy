@@ -68,6 +68,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     private StringBuilder? _fallbackBlockOutput;
     private bool _hasOscCommandBlocks;
     private string _predictedText = string.Empty;
+    private readonly StringBuilder _triggerLineBuffer = new();
     private string _lastEndReason = "关闭会话";
     public Func<string, string>? InlineCompleter { get; set; }
     public string InlineSuggestion => IsSensitive ? string.Empty : InlineCompleter?.Invoke(CurrentInputLine) ?? string.Empty;
@@ -76,14 +77,14 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     protected virtual bool SupportsPredictiveEcho => false;
     [ObservableProperty] private bool _showLatency;
     private TerminalOutputLogger? _outputLogger;
-    private AsciicastRecorder? _recorder;
+    private ITerminalRecorder? _recorder;
     private readonly Decoder _outputDecoder = Encoding.UTF8.GetDecoder();
 
     protected TerminalSessionViewModel(TerminalPreferences? preferences = null)
     {
         _ui = SynchronizationContext.Current;
         _preferences = preferences ?? TerminalPreferences.Default;
-        Engine = new TerminalEmulator(80, 24, _preferences.ScrollbackLines);
+        Engine = new TerminalEmulator(80, 24, _preferences.ScrollbackLines) { SixelAdvertise = _preferences.SixelAdvertise };
         Engine.Bell += () => BellRequested?.Invoke();
         Engine.DirectoryChanged += directory => DirectoryChanged?.Invoke(directory);
         Engine.CommandStarted += OnCommandBlockStarted;
@@ -115,6 +116,8 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     public event Action<TerminalSessionViewModel>? SessionEnded;
     public int? LastExitCode { get; private set; }
     public event Action<int?>? CommandCompleted;
+    public event Action<string, bool>? TriggerHighlightRequested;
+    public void RequestTriggerHighlight(string text, bool wholeLine) => TriggerHighlightRequested?.Invoke(text, wholeLine);
     public bool HasCommandBlocks
     {
         get { lock (_blockSync) return _commandBlocks.Count > 0; }
@@ -128,6 +131,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
             _commandBlocks.Clear();
             _oscCommandBlocks.Clear();
         }
+        Engine.ClearCommandBlocks();
         SelectedCommandBlock = null;
         OnPropertyChanged(nameof(CommandBlocks));
         OnPropertyChanged(nameof(HasCommandBlocks));
@@ -172,8 +176,10 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
                     if (!IsSensitive && !_hasOscCommandBlocks && Engine.CommandBlockRanges.Count == 0 && !Engine.IsAlternateScreen)
                     {
                         FinishFallbackBlock();
+                        Engine.EndFallbackCommandBlock();
                         _fallbackBlockCommand = _lastSubmittedCommand;
                         _fallbackBlockOutput = new StringBuilder();
+                        Engine.BeginFallbackCommandBlock();
                     }
                     UpdatePrediction();
                 }
@@ -264,7 +270,9 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     {
         if (IsSensitive) return;
         StopRecording();
-        _recorder = new AsciicastRecorder(path, Engine.Columns, Engine.Rows, Title);
+        _recorder = path.EndsWith(".mottyrec", StringComparison.OrdinalIgnoreCase)
+            ? new MottyrecRecorder(path, Engine.Columns, Engine.Rows)
+            : new AsciicastRecorder(path, Engine.Columns, Engine.Rows, Title);
         RecordingPath = path;
         IsRecording = true;
     }
@@ -295,6 +303,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     partial void OnPreferencesChanged(TerminalPreferences value)
     {
         Engine.SetScrollbackLimit(value.ScrollbackLines);
+        Engine.SixelAdvertise = value.SixelAdvertise;
         NotifyRedraw();
     }
 
@@ -442,8 +451,21 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
             try
             {
                 var plain = TerminalOutputLogger.StripAnsi(chunkText);
-                foreach (var firing in TriggerEngine.Process(SessionKey, plain, hostId: HostIdForTrigger, hostGroup: HostGroupForAutofill))
+                foreach (var firing in TriggerEngine.Process(SessionKey, plain, hostId: HostIdForTrigger, hostGroup: HostGroupForAutofill, instantOnly: true))
                     TriggerFired?.Invoke(firing);
+                _triggerLineBuffer.Append(plain);
+                while (true)
+                {
+                    var newline = _triggerLineBuffer.ToString().IndexOfAny(['\r', '\n']);
+                    if (newline < 0) break;
+                    var line = _triggerLineBuffer.ToString(0, newline);
+                    _triggerLineBuffer.Remove(0, newline + 1);
+                    if (line.Length == 0) continue;
+                    foreach (var firing in TriggerEngine.Process(SessionKey, line, hostId: HostIdForTrigger, hostGroup: HostGroupForAutofill, instantOnly: false))
+                        TriggerFired?.Invoke(firing);
+                }
+                if (_triggerLineBuffer.Length > 8192)
+                    _triggerLineBuffer.Remove(0, _triggerLineBuffer.Length - 8192);
             }
             catch (Exception) { }
         }
@@ -475,6 +497,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     private void FinishFallbackBlock()
     {
         if (_fallbackBlockOutput is null || _fallbackBlockCommand.Length == 0) return;
+        Engine.EndFallbackCommandBlock();
         var block = new TerminalCommandBlock(_fallbackBlockCommand, _fallbackBlockOutput.ToString(), null, DateTimeOffset.Now);
         lock (_blockSync)
         {
@@ -486,6 +509,8 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         SelectedCommandBlock ??= block;
         OnPropertyChanged(nameof(CommandBlocks));
         OnPropertyChanged(nameof(HasCommandBlocks));
+        CommandCompleted?.Invoke(null);
+        CommandBlockCompleted?.Invoke(block);
     }
 
     protected void NotifyRedraw() => RedrawRequested?.Invoke();

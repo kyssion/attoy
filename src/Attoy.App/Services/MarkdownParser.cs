@@ -41,7 +41,9 @@ public sealed record MarkdownInline(
     string Text, bool Bold, bool Italic, bool Code, string? LinkUrl = null, string? ImageUrl = null,
     string? FootnoteId = null);
 
-public sealed record MarkdownHtmlBlock(IReadOnlyList<MarkdownInline> Inlines) : MarkdownBlock
+public sealed record MarkdownHtmlSection(string Tag, int HeadingLevel, IReadOnlyList<MarkdownInline> Inlines, bool Ordered = false);
+
+public sealed record MarkdownHtmlBlock(IReadOnlyList<MarkdownInline> Inlines, IReadOnlyList<MarkdownHtmlSection>? Sections = null) : MarkdownBlock
 {
     public string Text => string.Concat(Inlines.Select(run => run.ImageUrl is null ? run.Text : run.Text));
 }
@@ -56,15 +58,22 @@ public static class MarkdownParser
         @"^!\[([^\]]*)\]\((\S+?)(?:\s+""([^""]*)""|\s+'([^']*)')?\)$", RegexOptions.Compiled);
     private static readonly Regex TableSeparatorPattern = new(@"^:?-{3,}:?$", RegexOptions.Compiled);
 
-    public static IReadOnlyList<MarkdownBlock> Parse(string? markdown)
+    public static IReadOnlyList<MarkdownBlock> Parse(string? markdown, List<int>? sourceLines = null)
     {
         var blocks = new List<MarkdownBlock>();
         if (string.IsNullOrEmpty(markdown)) return blocks;
         var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         var footnotes = new List<MarkdownFootnote>();
         var i = 0;
+        var blockStartLine = 0;
+        void AddBlock(MarkdownBlock block)
+        {
+            blocks.Add(block);
+            sourceLines?.Add(blockStartLine);
+        }
         while (i < lines.Length)
         {
+            blockStartLine = i;
             var line = lines[i];
             var trimmed = line.Trim();
             if (trimmed.Length == 0)
@@ -103,7 +112,7 @@ public static class MarkdownParser
                     i++;
                 }
                 if (i < lines.Length) i++;
-                blocks.Add(new MarkdownCodeBlock(language, code.ToString()));
+                AddBlock(new MarkdownCodeBlock(language, code.ToString()));
                 continue;
             }
             if (IsHtmlBlockStart(trimmed))
@@ -114,21 +123,23 @@ public static class MarkdownParser
                     htmlLines.Add(lines[i]);
                     i++;
                 }
-                var htmlInlines = MarkdownHtmlSanitizer.Parse(string.Join("\n", htmlLines));
-                if (htmlInlines.Count > 0) blocks.Add(new MarkdownHtmlBlock(htmlInlines));
+                var htmlText = string.Join("\n", htmlLines);
+                var htmlInlines = MarkdownHtmlSanitizer.Parse(htmlText);
+                var sections = MarkdownHtmlSanitizer.ParseSections(htmlText);
+                if (htmlInlines.Count > 0 || sections.Count > 0) AddBlock(new MarkdownHtmlBlock(htmlInlines, sections));
                 continue;
             }
             var headingLevel = 0;
             while (headingLevel < line.Length && headingLevel < 6 && line[headingLevel] == '#') headingLevel++;
             if (headingLevel > 0 && headingLevel < line.Length && char.IsWhiteSpace(line[headingLevel]))
             {
-                blocks.Add(new MarkdownHeading(headingLevel, line[(headingLevel + 1)..].Trim()));
+                AddBlock(new MarkdownHeading(headingLevel, line[(headingLevel + 1)..].Trim()));
                 i++;
                 continue;
             }
             if (IsRule(trimmed))
             {
-                blocks.Add(new MarkdownRule());
+                AddBlock(new MarkdownRule());
                 i++;
                 continue;
             }
@@ -141,7 +152,7 @@ public static class MarkdownParser
                     quote.Add(text.StartsWith(' ') ? text[1..] : text);
                     i++;
                 }
-                blocks.Add(new MarkdownQuote(string.Join("\n", quote)));
+                AddBlock(new MarkdownQuote(string.Join("\n", quote)));
                 continue;
             }
             var listMatch = ListItemPattern.Match(line);
@@ -161,7 +172,7 @@ public static class MarkdownParser
                     isChecked = taskMatch.Groups[1].Value is "x" or "X";
                     itemText = taskMatch.Groups[2].Value.Trim();
                 }
-                blocks.Add(new MarkdownListItem(ordered, number, indent, itemText, isTask, isChecked));
+                AddBlock(new MarkdownListItem(ordered, number, indent, itemText, isTask, isChecked));
                 i++;
                 continue;
             }
@@ -171,13 +182,13 @@ public static class MarkdownParser
                 var title = imageMatch.Groups[3].Success
                     ? imageMatch.Groups[3].Value
                     : imageMatch.Groups[4].Success ? imageMatch.Groups[4].Value : null;
-                blocks.Add(new MarkdownImage(imageMatch.Groups[1].Value.Trim(), imageMatch.Groups[2].Value, title));
+                AddBlock(new MarkdownImage(imageMatch.Groups[1].Value.Trim(), imageMatch.Groups[2].Value, title));
                 i++;
                 continue;
             }
             if (TryParseTable(lines, ref i, out var table))
             {
-                blocks.Add(table!);
+                AddBlock(table!);
                 continue;
             }
             var paragraph = new List<string> { trimmed };
@@ -197,9 +208,9 @@ public static class MarkdownParser
                 paragraph.Add(nextTrimmed);
                 i++;
             }
-            blocks.Add(new MarkdownParagraph(string.Join(" ", paragraph)));
+            AddBlock(new MarkdownParagraph(string.Join(" ", paragraph)));
         }
-        if (footnotes.Count > 0) blocks.Add(new MarkdownFootnotes(footnotes));
+        if (footnotes.Count > 0) AddBlock(new MarkdownFootnotes(footnotes));
         return blocks;
     }
 

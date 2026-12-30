@@ -13,7 +13,7 @@ public sealed class PuTTYImporter : IHostImporter
     public HostImportParseResult Parse(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("PuTTY file not found", path);
-        var text = File.ReadAllText(path);
+        var text = ImportUtil.ReadAllText(path);
         var entries = new List<ImportedHostEntry>();
         var warnings = new List<string>();
         if (text.TrimStart().StartsWith("Windows Registry Editor", StringComparison.OrdinalIgnoreCase) || text.Contains("[HKEY_", StringComparison.OrdinalIgnoreCase))
@@ -148,7 +148,7 @@ public sealed class XshellImporter : IHostImporter
                 if (!TryParseXts(file, entries, warnings)) continue;
                 continue;
             }
-            ParseXshFile(file, path, entries, warnings, File.ReadAllText(file.FullName), file.Directory!);
+            ParseXshFile(file, path, entries, warnings, ImportUtil.ReadAllText(file.FullName), file.Directory!);
         }
         return new HostImportParseResult(entries, warnings);
     }
@@ -327,7 +327,7 @@ public sealed class WinScpImporter : IHostImporter
     public HostImportParseResult Parse(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("WinSCP ini not found", path);
-        var text = File.ReadAllText(path);
+        var text = ImportUtil.ReadAllText(path);
         var sections = ImportUtil.ParseIniValues(text, out var parsed);
         var entries = new List<ImportedHostEntry>();
         var warnings = new List<string>();
@@ -394,7 +394,7 @@ public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
         if (!profile.MasterEnabled || string.IsNullOrWhiteSpace(profile.Fingerprint)) return false;
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName), LenientJson);
+            using var doc = JsonDocument.Parse(ImportUtil.ReadAllText(file.FullName), LenientJson);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return false;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
@@ -443,7 +443,7 @@ public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
         if (!File.Exists(configPath)) return (string.Empty, false);
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(configPath), LenientJson);
+            using var doc = JsonDocument.Parse(ImportUtil.ReadAllText(configPath), LenientJson);
             var root = doc.RootElement;
             string fingerprint = Get(root, "application.fingerprint");
             var master = GetFlag(root, "application.masterPassword");
@@ -510,7 +510,7 @@ public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
         }
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path), LenientJson);
+            using var doc = JsonDocument.Parse(ImportUtil.ReadAllText(path), LenientJson);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return result;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
@@ -640,7 +640,7 @@ public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
                 needsUnlock = true;
             try
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName), LenientJson);
+                using var doc = JsonDocument.Parse(ImportUtil.ReadAllText(file.FullName), LenientJson);
                 if (doc.RootElement.ValueKind != JsonValueKind.Array)
                 {
                     warnings.Add($"{file.Name}: user.sessions 不是数组，已跳过");
@@ -761,7 +761,7 @@ public sealed class ElectermImporter : IHostImporter
     public HostImportParseResult Parse(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("Electerm export not found", path);
-        using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        using var doc = JsonDocument.Parse(ImportUtil.ReadAllText(path), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("not an Electerm bookmarks export");
         var root = doc.RootElement;
         var bookmarks = root.TryGetProperty("bookmarks", out var b) && b.ValueKind == JsonValueKind.Array ? b.EnumerateArray().ToList() : [];
@@ -847,7 +847,7 @@ public sealed class TabbyImporter : IHostImporter
     public HostImportParseResult Parse(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("Tabby config not found", path);
-        var text = File.ReadAllText(path);
+        var text = ImportUtil.ReadAllText(path);
         if (Regex.IsMatch(text, @"(?m)^encrypted:\s*true\s*$"))
             throw new InvalidDataException("Tabby configuration is encrypted; unlock it in Tabby first");
         var entries = new List<ImportedHostEntry>();

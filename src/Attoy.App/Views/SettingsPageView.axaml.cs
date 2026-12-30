@@ -1,15 +1,120 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Attoy.App.ViewModels;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using System.ComponentModel;
 
 namespace Attoy.App.Views;
 
 public partial class SettingsPageView : UserControl
 {
+    private SettingsPageViewModel? _subscribedViewModel;
+
     public SettingsPageView()
     {
         InitializeComponent();
+        DataContextChanged += OnSettingsDataContextChanged;
+    }
+
+    private void OnSettingsDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_subscribedViewModel is not null)
+            _subscribedViewModel.PropertyChanged -= OnSettingsPropertyChanged;
+        _subscribedViewModel = DataContext as SettingsPageViewModel;
+        if (_subscribedViewModel is not null)
+            _subscribedViewModel.PropertyChanged += OnSettingsPropertyChanged;
+    }
+
+    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(SettingsPageViewModel.LocatedSettingKey)
+            or nameof(SettingsPageViewModel.SelectedCategory)
+            or nameof(SettingsPageViewModel.TerminalSubpage))) return;
+        if (DataContext is not SettingsPageViewModel vm || string.IsNullOrWhiteSpace(vm.LocatedSettingKey)) return;
+        Dispatcher.UIThread.Post(() => FocusLocatedSetting(vm), DispatcherPriority.Background);
+    }
+
+    private void FocusLocatedSetting(SettingsPageViewModel vm)
+    {
+        var cardName = vm.SelectedCategory?.Id switch
+        {
+            "appearance" => "AppearanceCard",
+            "terminal" => "TerminalCard",
+            "connection" => "ConnectionCard",
+            "files" => "FilesCard",
+            "general" => "GeneralCard",
+            "management" => "ManagementCard",
+            "backup-sync" => "BackupSyncCard",
+            "ai" => "AiCard",
+            "mcp" => "McpCard",
+            "security" => "SecurityCard",
+            "shortcuts" => "ShortcutsCard",
+            "updates" => "UpdatesCard",
+            "about" => "AboutCard",
+            _ => null,
+        };
+        if (cardName is null) return;
+        var card = this.FindControl<Control>(cardName);
+        if (card is null) return;
+        card.BringIntoView();
+        var target = card.GetVisualDescendants().OfType<Control>()
+            .FirstOrDefault(control => control.Focusable && control.IsEffectivelyVisible &&
+                control is TextBox or ComboBox or CheckBox or ListBox)
+            ?? card.GetVisualDescendants().OfType<Control>()
+                .FirstOrDefault(control => control.Focusable && control.IsEffectivelyVisible);
+        target?.Focus();
+    }
+
+    private static readonly DataFormat<string> HighlightDragFormat = DataFormat.CreateInProcessFormat<string>("attoy-highlight-rule");
+    private string? _highlightDragId;
+    private Point _highlightPressPoint;
+    private PointerPressedEventArgs? _highlightPressArgs;
+    private bool _highlightDragging;
+
+    private void OnHighlightPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control { DataContext: HighlightRuleListItem item } control) return;
+        _highlightDragId = item.Id;
+        _highlightPressPoint = e.GetPosition(this);
+        _highlightPressArgs = e;
+        _highlightDragging = false;
+    }
+
+    private async void OnHighlightPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_highlightDragId is null || _highlightDragging || _highlightPressArgs is null) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        var point = e.GetPosition(this);
+        if (Math.Abs(point.X - _highlightPressPoint.X) < 6 && Math.Abs(point.Y - _highlightPressPoint.Y) < 6) return;
+        _highlightDragging = true;
+        try
+        {
+            var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(HighlightDragFormat, _highlightDragId));
+            await DragDrop.DoDragDropAsync(_highlightPressArgs, data, DragDropEffects.Move);
+        }
+        catch (Exception) { }
+        _highlightDragId = null;
+        _highlightPressArgs = null;
+        _highlightDragging = false;
+    }
+
+    private void OnHighlightDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Contains(HighlightDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnHighlightDrop(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.TryGetValue(HighlightDragFormat) is not { Length: > 0 } sourceId) return;
+        if (e.Source is Control { DataContext: HighlightRuleListItem target } && DataContext is SettingsPageViewModel vm)
+            vm.ReorderHighlightRule(sourceId, target.Id);
+        e.Handled = true;
     }
 
     private void OnResetCurrentCategory(object? sender, RoutedEventArgs e)

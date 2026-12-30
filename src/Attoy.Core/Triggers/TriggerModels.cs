@@ -82,6 +82,8 @@ public static class TriggerValidator
                 or TriggerActionKind.Hyperlink or TriggerActionKind.InjectData &&
                 string.IsNullOrEmpty(action.Text))
                 errors.Add($"{ActionLabel(action.Kind)} 需要填写文本");
+            if (action.VaultParameter && action.Kind is not (TriggerActionKind.SendText or TriggerActionKind.RunCommand or TriggerActionKind.InjectData))
+                errors.Add("只有发送文本/执行命令/注入数据动作支持从保险库读取参数");
         }
         return errors;
     }
@@ -237,7 +239,7 @@ public sealed class TriggerEngine
     public bool HasRules => _rules.Count > 0;
 
     public IReadOnlyList<TriggerFiring> Process(string sessionKey, string text, DateTimeOffset? now = null,
-        string? hostId = null, string? hostGroup = null)
+        string? hostId = null, string? hostGroup = null, bool? instantOnly = null)
     {
         if (_rules.Count == 0 || string.IsNullOrEmpty(text)) return [];
         var current = now ?? DateTimeOffset.UtcNow;
@@ -249,6 +251,7 @@ public sealed class TriggerEngine
             foreach (var compiled in _rules)
             {
                 var rule = compiled.Rule;
+                if (instantOnly is { } onlyInstant && rule.Instant != onlyInstant) continue;
                 if (!string.IsNullOrWhiteSpace(rule.HostId) && !string.Equals(rule.HostId, hostId, StringComparison.Ordinal)) continue;
                 if (!string.IsNullOrWhiteSpace(rule.HostGroup) && !string.Equals(rule.HostGroup, hostGroup, StringComparison.Ordinal)) continue;
                 var matches = new List<(string Full, string[] Groups)>();

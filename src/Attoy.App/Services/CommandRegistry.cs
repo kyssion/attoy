@@ -30,6 +30,12 @@ public sealed class CommandRegistry
         _commands.Add(command);
     }
 
+    public void RemoveWhere(Func<AppCommand, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        _commands.RemoveAll(command => predicate(command));
+    }
+
     public AppCommand? Find(string id) => _commands.FirstOrDefault(c => c.Id == id);
 
     public string? EffectiveGesture(string id)

@@ -22,6 +22,7 @@ public partial class FileEditorView : UserControl
     private readonly List<TextBlock> _foldMarkers = [];
     private List<EditorFoldRange> _cachedFoldRanges = [];
     private string _cachedFoldText = string.Empty;
+    private readonly CodeSyntaxHighlighter.IncrementalSyntaxCache _syntaxCache = new();
     private readonly IBrush? _defaultForeground;
     private static readonly IBrush[] TokenBrushes = BuildBrushes();
 
@@ -157,13 +158,13 @@ public partial class FileEditorView : UserControl
             return;
         }
         EditorBox.Foreground = Brushes.Transparent;
+        _syntaxCache.Update(text, vm.LanguageId);
         var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        var visible = new List<string>();
-        for (var line = firstLine; line <= lastLine && line - 1 < lines.Length; line++)
-            visible.Add(lines[line - 1]);
-        var highlighted = CodeSyntaxHighlighter.HighlightLines(string.Join("\n", visible), vm.LanguageId);
-        for (var i = 0; i < highlighted.Count; i++)
+        var lastVisible = Math.Min(lastLine, lines.Length);
+        for (var lineNumber = firstLine; lineNumber <= lastVisible; lineNumber++)
         {
+            var tokens = _syntaxCache.TokensForLine(lineNumber - 1);
+            if (tokens.Count == 0) continue;
             var block = new TextBlock
             {
                 FontFamily = new FontFamily("monospace"),
@@ -171,7 +172,7 @@ public partial class FileEditorView : UserControl
                 LineHeight = EditorLineHeight,
                 TextWrapping = TextWrapping.NoWrap,
             };
-            foreach (var token in highlighted[i])
+            foreach (var token in tokens)
             {
                 var run = new Run(token.Text)
                 {
@@ -181,7 +182,7 @@ public partial class FileEditorView : UserControl
                 block.Inlines!.Add(run);
             }
             Canvas.SetLeft(block, origin.X);
-            Canvas.SetTop(block, EditorViewportMath.LineTop(origin.Y, firstLine + i, EditorLineHeight));
+            Canvas.SetTop(block, EditorViewportMath.LineTop(origin.Y, lineNumber, EditorLineHeight));
             SyntaxOverlayCanvas.Children.Add(block);
         }
     }

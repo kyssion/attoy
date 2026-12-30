@@ -32,7 +32,8 @@ public sealed partial class MainWindowViewModel
         Commands.Register(new AppCommand("terminal.close_tab", "关闭当前标签", "Ctrl/Cmd+W", "终端", "CtrlOrCmd+W", CloseTabShortcut));
         Commands.Register(new AppCommand("terminal.toggle_output_log", "开始 / 停止当前终端输出日志", "写入数据目录 logs/terminal-*.log", "终端", null, ToggleOutputLogging));
         Commands.Register(new AppCommand("terminal.copy_last_block", "复制最近命令块（命令 + 输出）", "基于 Shell 集成 OSC 133", "终端", null, () => _ = CopyLastCommandBlockToClipboardAsync()));
-        Commands.Register(new AppCommand("terminal.toggle_recording", "开始 / 停止当前终端录制", "asciicast v2 .cast（仅输出）", "终端", null, ToggleRecording));
+        Commands.Register(new AppCommand("terminal.toggle_recording", "开始 / 停止当前终端录制（.cast）", "asciicast v2 .cast（仅输出）", "终端", null, ToggleRecording));
+        Commands.Register(new AppCommand("terminal.toggle_mottyrec", "开始 / 停止当前终端录制（.mottyrec）", "Motty GOPREC 二进制 .mottyrec（仅输出）", "终端", null, ToggleMottyrecRecording));
         Commands.Register(new AppCommand("terminal.replay_recording", "打开录制文件回放…", ".cast / .mottyrec（安全回放，不执行内容）", "终端", null, () => _ = ReplayRecordingAsync()));
         Commands.Register(new AppCommand("terminal.history", "命令历史…", "Ctrl/Cmd+Shift+H", "终端", "CtrlOrCmd+Shift+H", OpenCommandHistory));
         Commands.Register(new AppCommand("terminal.completion", "命令补全…", "Ctrl/Cmd+Shift+J", "终端", "CtrlOrCmd+Shift+J", OpenCommandCompletion));
@@ -43,17 +44,29 @@ public sealed partial class MainWindowViewModel
             _settingsPage.RefreshVaultState();
             ShowStatus("保险库已锁定。");
         }));
+        RegisterSnippetCommands();
+        Commands.Register(new AppCommand("security.refresh_known_hosts", "刷新已知主机", "known_hosts", "安全", null, () =>
+        {
+            Select("known-hosts");
+            _knownHostsPage.RefreshCommand.Execute(null);
+        }));
+    }
+
+    private void RegisterSnippetCommands()
+    {
         foreach (var snippet in _services.Snippets.List())
         {
             if (string.IsNullOrWhiteSpace(snippet.Shortcut)) continue;
             var sn = snippet;
             Commands.Register(new AppCommand("snippet." + sn.Id, "快捷命令：" + sn.Name, sn.Command, "快捷命令", sn.Shortcut, () => _ = SendSnippetAsync(sn)));
         }
-        Commands.Register(new AppCommand("security.refresh_known_hosts", "刷新已知主机", "known_hosts", "安全", null, () =>
-        {
-            Select("known-hosts");
-            _knownHostsPage.RefreshCommand.Execute(null);
-        }));
+    }
+
+    private void RefreshSnippetCommands()
+    {
+        Commands.RemoveWhere(command => command.Id.StartsWith("snippet.", StringComparison.Ordinal));
+        RegisterSnippetCommands();
+        _settingsPage.RefreshEditableShortcuts();
     }
 
     public bool HandleCommandShortcut(Key key, KeyModifiers modifiers) =>

@@ -1,26 +1,139 @@
 using System.Collections.ObjectModel;
 using Attoy.App.Services;
 using Attoy.Core.Highlights;
+using Attoy.Core.Hosts;
 using Attoy.Core.Identities;
 using Attoy.Core.Settings;
 using Attoy.Core.Triggers;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
 
+public sealed partial class BuiltInHighlightItem : ObservableObject
+{
+    public string Id { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string Pattern { get; init; } = string.Empty;
+    public string Color { get; init; } = string.Empty;
+    [ObservableProperty] private bool _isEnabled = true;
+    internal Action? Changed;
+    partial void OnIsEnabledChanged(bool value) => Changed?.Invoke();
+}
+
 public sealed partial class SettingsPageViewModel
 {
+    private bool _loadingHighlightBuiltins;
+
     public void RefreshHighlightRules()
     {
         HighlightRules.Clear();
+        HighlightBuiltins.Clear();
         if (_highlights is null) return;
         try
         {
             foreach (var rule in _highlights.List()) HighlightRules.Add(new HighlightRuleListItem(rule));
+            var disabled = new HashSet<string>(ReadDisabledHighlightBuiltins(), StringComparer.Ordinal);
+            _loadingHighlightBuiltins = true;
+            foreach (var rule in BuiltInHighlightRules.All)
+            {
+                var item = new BuiltInHighlightItem
+                {
+                    Id = rule.Id, Name = rule.Name, Pattern = rule.Pattern, Color = rule.Color,
+                    IsEnabled = !disabled.Contains(rule.Id),
+                };
+                item.Changed = PersistDisabledHighlightBuiltins;
+                HighlightBuiltins.Add(item);
+            }
+            _loadingHighlightBuiltins = false;
+            if (SelectedHighlightColorOption is null)
+                SelectedHighlightColorOption = HighlightColorOptions.FirstOrDefault(o => o.Value == this.HighlightColor);
         }
         catch (Exception ex)
         {
+            _loadingHighlightBuiltins = false;
             HighlightStatusMessage = "读取高亮规则失败：" + ex.Message;
+        }
+    }
+
+    private IReadOnlyList<string> ReadDisabledHighlightBuiltins()
+    {
+        try { return _settings.Get<List<string>>("highlight_disabled_builtins") ?? []; }
+        catch (Exception) { return []; }
+    }
+
+    private void PersistDisabledHighlightBuiltins()
+    {
+        if (_loadingHighlightBuiltins) return;
+        try
+        {
+            var disabled = HighlightBuiltins.Where(item => !item.IsEnabled).Select(item => item.Id).ToList();
+            SetSetting("highlight_disabled_builtins", disabled);
+            HighlightStatusMessage = disabled.Count == 0 ? "已启用全部内置高亮规则。" : $"已停用 {disabled.Count} 条内置高亮规则。";
+            HighlightRulesChanged?.Invoke();
+        }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
+        {
+            HighlightStatusMessage = "保存内置规则开关失败：" + ex.Message;
+        }
+    }
+
+    partial void OnSelectedHighlightColorOptionChanged(ThemeOption? value)
+    {
+        if (_loading || value is null) return;
+        HighlightColor = value.Value;
+    }
+
+    partial void OnHighlightColorChanged(string value)
+    {
+        OnPropertyChanged(nameof(HighlightColorBrush));
+        if (_loading) return;
+        var match = HighlightColorOptions.FirstOrDefault(o => string.Equals(o.Value, value?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (!ReferenceEquals(SelectedHighlightColorOption, match))
+        {
+            _loading = true;
+            SelectedHighlightColorOption = match;
+            _loading = false;
+        }
+    }
+
+    private static Avalonia.Media.IBrush ParseHighlightBrush(string? value)
+    {
+        var color = Attoy.Core.Highlights.HighlightColor.Parse(value);
+        return new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(color.R, color.G, color.B));
+    }
+
+    public bool ReorderHighlightRule(string sourceId, string targetId)
+    {
+        if (_highlights is null || string.IsNullOrWhiteSpace(sourceId) || string.IsNullOrWhiteSpace(targetId) || sourceId == targetId) return false;
+        var ordered = _highlights.List().ToList();
+        var sourceIndex = ordered.FindIndex(r => r.Id == sourceId);
+        var targetIndex = ordered.FindIndex(r => r.Id == targetId);
+        if (sourceIndex < 0 || targetIndex < 0) return false;
+        var moved = ordered[sourceIndex];
+        ordered.RemoveAt(sourceIndex);
+        if (sourceIndex < targetIndex) targetIndex--;
+        targetIndex = Math.Clamp(targetIndex, 0, ordered.Count);
+        ordered.Insert(targetIndex, moved);
+        try
+        {
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                var revision = _highlights.GetRevision(ordered[i].Id);
+                if (revision is null) continue;
+                _highlights.Update(ordered[i] with { Priority = 1000 - i }, revision);
+            }
+            RefreshHighlightRules();
+            SelectedHighlightRule = HighlightRules.FirstOrDefault(r => r.Id == sourceId);
+            HighlightStatusMessage = "已更新高亮规则优先级顺序。";
+            HighlightRulesChanged?.Invoke();
+            return true;
+        }
+        catch (Exception ex) when (ex is HighlightValidationException or Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
+        {
+            HighlightStatusMessage = "排序失败：" + ex.Message;
+            RefreshHighlightRules();
+            return false;
         }
     }
 
@@ -113,9 +226,36 @@ public sealed partial class SettingsPageViewModel
         }
     }
 
+    public void RefreshTriggerHostOptions()
+    {
+        var previous = TriggerHostId;
+        TriggerHostOptions.Clear();
+        TriggerHostOptions.Add(new HostOption(string.Empty, "全部主机"));
+        if (_hosts is not null)
+        {
+            try
+            {
+                foreach (var host in _hosts.List().Where(h => h.Protocol == HostProtocol.Ssh).OrderBy(h => h.Label, StringComparer.OrdinalIgnoreCase))
+                    TriggerHostOptions.Add(new HostOption(host.Id, $"{host.Label} ({host.User}@{host.Address}:{host.Port})"));
+            }
+            catch (Exception) { }
+        }
+        _loading = true;
+        SelectedTriggerHost = TriggerHostOptions.FirstOrDefault(o => o.Value == previous) ?? TriggerHostOptions[0];
+        TriggerHostId = SelectedTriggerHost?.Value ?? string.Empty;
+        _loading = false;
+    }
+
+    partial void OnSelectedTriggerHostChanged(HostOption? value)
+    {
+        if (_loading || value is null) return;
+        TriggerHostId = value.Value;
+    }
+
     public void RefreshTriggerRules()
     {
         TriggerRules.Clear();
+        RefreshTriggerHostOptions();
         if (_triggers is null) return;
         try
         {
@@ -133,6 +273,11 @@ public sealed partial class SettingsPageViewModel
             TriggerStatusMessage = "冷却时间必须是 0–3600 的整数。";
             return;
         }
+        if (!int.TryParse(string.IsNullOrWhiteSpace(TriggerActionDelayText) ? "0" : TriggerActionDelayText.Trim(), out var delayMs) || delayMs is < 0 or > 60000)
+        {
+            TriggerStatusMessage = "动作延迟必须是 0–60000 毫秒的整数。";
+            return;
+        }
         try
         {
             var rule = new TriggerRule
@@ -144,13 +289,23 @@ public sealed partial class SettingsPageViewModel
                 Instant = TriggerInstant,
                 OncePerSession = TriggerOncePerSession,
                 CooldownSeconds = cooldown,
-                Actions = [new TriggerAction { Kind = SelectedTriggerAction.Value, Text = TriggerActionText, AppendEnter = TriggerActionAppendEnter }],
+                HostId = TriggerHostId.Trim(),
+                HostGroup = TriggerHostGroup.Trim(),
+                Actions = [new TriggerAction
+                {
+                    Kind = SelectedTriggerAction.Value, Text = TriggerActionText,
+                    AppendEnter = TriggerActionAppendEnter, DelayMs = delayMs,
+                    VaultParameter = TriggerActionVaultParameter,
+                }],
             };
             var saved = _triggers.Add(rule);
             RefreshTriggerRules();
             TriggerName = string.Empty;
             TriggerPattern = string.Empty;
             TriggerActionText = string.Empty;
+            TriggerActionDelayText = "0";
+            TriggerActionVaultParameter = false;
+            TriggerHostGroup = string.Empty;
             TriggerStatusMessage = $"已添加触发器：{saved.Name}";
             TriggerRulesChanged?.Invoke();
         }

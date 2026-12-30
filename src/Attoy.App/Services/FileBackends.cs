@@ -552,9 +552,26 @@ public sealed class SftpFileBackend : IFileBackend
                 throw new IOException("目标目录已存在，无法覆盖：" + trimmed);
             if (sourceEntry?.Kind == FileEntryKind.Directory)
                 throw new IOException("目录重命名不支持覆盖已有目标：" + trimmed);
-            await DeleteAsync(targetEntry, cancellationToken);
+            await RenameWithRollbackAsync(source, target, cancellationToken);
+            return;
         }
         await _client.RenameAsync(source, target, cancellationToken);
+    }
+
+    private async Task RenameWithRollbackAsync(string source, string target, CancellationToken cancellationToken)
+    {
+        var backup = target + ".attoy-bak-" + Guid.NewGuid().ToString("N")[..8];
+        await _client.RenameAsync(target, backup, cancellationToken);
+        try
+        {
+            await _client.RenameAsync(source, target, cancellationToken);
+        }
+        catch
+        {
+            try { await _client.RenameAsync(backup, target, cancellationToken); } catch (Exception) { }
+            throw;
+        }
+        try { await _client.DeleteFileAsync(backup, cancellationToken); } catch (Exception) { }
     }
 
     public async Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default)
@@ -655,11 +672,10 @@ public sealed class SftpFileBackend : IFileBackend
         {
             await _client.RenameAsync(partial, target, cancellationToken);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            if (await ExistsAsync(target, cancellationToken))
-                await _client.DeleteFileAsync(target, cancellationToken);
-            await _client.RenameAsync(partial, target, cancellationToken);
+            if (!await ExistsAsync(target, cancellationToken)) throw;
+            await RenameWithRollbackAsync(partial, target, cancellationToken);
         }
     }
 
@@ -813,7 +829,7 @@ public sealed class ScpFileBackend : IFileBackend
         var s = ScpClient.Quote(source);
         var t = ScpClient.Quote(target);
         var command = overwrite
-            ? $"if [ -e {t} ] || [ -L {t} ]; then if [ -d {t} ]; then echo \"rename: destination is a directory\" >&2; exit 1; fi; if [ -d {s} ] && [ ! -L {s} ]; then echo \"rename: directory overwrite not supported\" >&2; exit 1; fi; rm -f -- {t} || exit 1; fi; mv -- {s} {t}"
+            ? $"if [ -e {t} ] || [ -L {t} ]; then if [ -d {t} ]; then echo \"rename: destination is a directory\" >&2; exit 1; fi; if [ -d {s} ] && [ ! -L {s} ]; then echo \"rename: directory overwrite not supported\" >&2; exit 1; fi; fi; mv -f -- {s} {t}"
             : $"if [ -e {t} ] || [ -L {t} ]; then echo \"rename: destination exists\" >&2; exit 1; fi; mv -- {s} {t}";
         var (exit, _, stderr) = await RunAsync(command, cancellationToken);
         if (exit != 0)

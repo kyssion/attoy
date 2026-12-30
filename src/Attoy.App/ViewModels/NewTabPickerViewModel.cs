@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Attoy.App.ViewModels;
 
-public sealed record NewTabPickerEntry(string Title, string Subtitle, string Kind, Host? Host = null, string? ShellId = null, Host? QuickHost = null);
+public sealed record NewTabPickerEntry(string Title, string Subtitle, string Kind, Host? Host = null, string? ShellId = null, Host? QuickHost = null, string Glyph = "");
 
 public sealed record NewTabSelection(string Kind, Host? Host = null, string? ShellId = null, Host? QuickHost = null);
 
@@ -25,11 +25,12 @@ public sealed partial class NewTabPickerViewModel : ObservableObject
                 host.Label,
                 $"{(string.IsNullOrEmpty(host.Group) ? "未分组" : host.Group)} · {host.User}@{host.Address}:{host.Port}",
                 "主机",
-                Host: host));
+                Host: host,
+                Glyph: "🖥"));
         _all.AddRange(hostEntries);
         foreach (var shell in shells)
         {
-            _all.Add(new NewTabPickerEntry(shell.Name, shell.Path, "本地 Shell", ShellId: shell.Id));
+            _all.Add(new NewTabPickerEntry(shell.Name, shell.Path, "本地 Shell", ShellId: shell.Id, Glyph: shell.Glyph));
         }
         if (shells.Count == 0)
             _all.Add(new NewTabPickerEntry("本地终端", "默认本地 Shell", "本地 Shell", ShellId: null));
@@ -53,7 +54,8 @@ public sealed partial class NewTabPickerViewModel : ObservableObject
                 $"快速连接：{quickHost.User}@{quickHost.Address}:{quickHost.Port}",
                 "ssh:// 临时连接（不保存主机）",
                 "快速连接",
-                QuickHost: quickHost);
+                QuickHost: quickHost,
+                Glyph: "⚡");
             FilteredEntries.Add(quick);
         }
         foreach (var entry in _all)

@@ -165,7 +165,7 @@ public static class AiCliLaunchPlanner
     private static void AddCliReasoningEffort(string adapterId, string? effort, List<string> args)
     {
         var level = AiReasoningLevels.Normalize(effort);
-        if (level is null or "none" or "minimal") return;
+        if (level is null) return;
         if (adapterId is "claude-code" or "codebuddy" && level is "low" or "medium" or "high" or "max")
             args.AddRange(["--effort", level]);
         else if (adapterId == "codex" && level is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max")

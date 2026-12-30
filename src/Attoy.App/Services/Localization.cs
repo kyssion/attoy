@@ -53,14 +53,14 @@ public static class Localization
             "general" => "General", "appearance" => "Appearance", "terminal" => "Terminal",
             "connection" => "Connection", "files" => "Files", "security" => "Security",
             "backup-sync" => "Backup & Sync", "ai" => "AI Assistant", "mcp" => "MCP",
-            "shortcuts" => "Shortcuts", "updates" => "Updates", "about" => "About", _ => fallback,
+            "management" => "Management", "shortcuts" => "Shortcuts", "updates" => "Updates", "about" => "About", _ => fallback,
         },
         "zh-TW" => id switch
         {
             "general" => "一般", "appearance" => "外觀", "terminal" => "終端",
             "connection" => "連線", "files" => "檔案傳輸", "security" => "安全與金鑰",
             "backup-sync" => "備份與同步", "ai" => "AI 助手", "mcp" => "MCP",
-            "shortcuts" => "快捷鍵", "updates" => "更新", "about" => "關於", _ => fallback,
+            "management" => "管理面板", "shortcuts" => "快捷鍵", "updates" => "更新", "about" => "關於", _ => fallback,
         },
         _ => fallback,
     };

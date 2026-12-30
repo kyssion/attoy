@@ -221,7 +221,10 @@ public sealed class SyncServiceTests
         using var b = OpenStore("b");
         var settings = new SettingsService(a);
         settings.Set("terminal_scrollback", 21000); // shared setting
+        settings.Set("terminal_sixel_advertise", false); // new shared setting
+        settings.Set("terminal_force_cursor_style", true); // new shared setting
         settings.Set("theme", "dark"); // device setting
+        settings.Set("window_title_follow_session", false); // new device setting
         a.Commit(new Change { Put = { new RecordEntry { Kind = "unknown-kind", Id = "x", Payload = "{}"u8.ToArray() } } });
         var host = new HostCatalog(a).Add(new Host { Label = "h", Address = "10.0.0.2", Port = 22, User = "u" });
         new HostCatalog(a).Delete(host.Id);
@@ -234,7 +237,10 @@ public sealed class SyncServiceTests
         Assert.IsTrue((await syncB.SyncAsync()).Success);
 
         Assert.AreEqual(21000, new SettingsService(b).GetInt("terminal_scrollback"));
+        Assert.IsFalse(new SettingsService(b).GetBool("terminal_sixel_advertise"));
+        Assert.IsTrue(new SettingsService(b).GetBool("terminal_force_cursor_style"));
         Assert.AreEqual("system", new SettingsService(b).GetString("theme"));
+        Assert.IsTrue(new SettingsService(b).GetBool("window_title_follow_session"));
         Assert.IsNull(b.GetRecord("unknown-kind", "x"));
         Assert.IsTrue(b.GetRecord(RecordKinds.Host, host.Id) is { Deleted: true });
     }
