@@ -133,7 +133,7 @@ public partial class MarkdownPreviewWindow : Window
         {
             PreviewPanel.Children.Add(new TextBlock
             {
-                Text = "（没有可预览的 Markdown 内容）",
+                Text = Localization.TCurrent("markdown.preview_empty", "（没有可预览的 Markdown 内容）"),
                 Opacity = 0.55,
                 FontSize = 13,
             });

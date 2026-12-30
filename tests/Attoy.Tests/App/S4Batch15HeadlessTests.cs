@@ -99,8 +99,15 @@ public sealed class S4Batch15HeadlessTests
                 Assert.IsNotNull(settingsView);
                 Assert.AreEqual(KeyboardNavigationMode.Cycle, KeyboardNavigation.GetTabNavigation(settingsView));
                 var settingsPage = (SettingsPageViewModel)vm.CurrentPage;
+                var settingsTextsBefore = window.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(t => t.IsEffectivelyVisible).Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
                 settingsPage.SelectedLanguage = settingsPage.LanguageOptions.Single(o => o.Value == "en");
                 Dispatcher.UIThread.RunJobs();
+                var settingsTextsAfter = window.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(t => t.IsEffectivelyVisible).Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+                Assert.IsNotEmpty(settingsTextsBefore);
+                Assert.IsTrue(settingsTextsBefore.Any(text => !settingsTextsAfter.Contains(text)), "language switch did not refresh visible settings controls");
+                Assert.IsFalse(settingsTextsAfter.Any(text => (text ?? string.Empty).StartsWith("ui.", StringComparison.Ordinal)));
                 Assert.AreEqual("Save", LocalizationManager.Instance["notes.save"]);
                 StringAssert.Contains(fileItem.Header as string ?? string.Empty, "File");
                 Assert.AreEqual("Notes", vm.NavItems.Single(i => i.Id == "notes").Title);
@@ -246,6 +253,64 @@ public sealed class S4Batch15HeadlessTests
             finally
             {
                 if (detached.IsVisible) detached.Close();
+            }
+        }, CancellationToken.None);
+        try { Directory.Delete(dir, true); } catch (IOException) { }
+    }
+
+    [TestMethod]
+    public void Headless_keyboard_shortcut_palette_focus_menu_mnemonics_and_accessible_names_work()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "attoy-s4-b16-ui-shortcuts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        using var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessTestAppBuilder));
+        session.Dispatch(() =>
+        {
+            using var store = ConfigStore.Open(Path.Combine(dir, "config.db"));
+            var settings = new SettingsService(store);
+            var services = AppServiceFactory.Create(store, settings, new HostCatalog(store), dir);
+            using var vm = new MainWindowViewModel(services, ownsSessionState: false);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var menu = window.GetVisualDescendants().OfType<Menu>().First();
+                foreach (var item in menu.Items.OfType<MenuItem>())
+                {
+                    Assert.StartsWith("_", item.Header as string ?? string.Empty);
+                    foreach (var sub in item.Items.OfType<MenuItem>())
+                        Assert.StartsWith("_", sub.Header as string ?? string.Empty);
+                }
+
+                var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                window.KeyPress(Key.P, primary | RawInputModifiers.Shift, PhysicalKey.P, null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.IsTrue(vm.IsCommandPaletteOpen);
+                var focus = window.FocusManager?.GetFocusedElement();
+                Assert.IsTrue(focus is TextBox, "command palette search should receive keyboard focus");
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.IsFalse(vm.IsCommandPaletteOpen);
+
+                foreach (var page in new[] { "hosts", "settings", "workspaces", "monitor", "session-logs", "keychain", "proxies", "proxy-profiles", "forwards", "known-hosts", "snippets", "notes" })
+                {
+                    vm.SelectCommand.Execute(page);
+                    Dispatcher.UIThread.RunJobs();
+                    foreach (var button in window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible))
+                    {
+                        var content = button.Content as string;
+                        var name = Avalonia.Automation.AutomationProperties.GetName(button);
+                        var tip = ToolTip.GetTip(button) as string;
+                        Assert.IsTrue(!string.IsNullOrWhiteSpace(content) || !string.IsNullOrWhiteSpace(name) || !string.IsNullOrWhiteSpace(tip),
+                            $"unlabeled button on page {page}: {button}");
+                    }
+                }
+                vm.Workspace.CloseAll();
+            }
+            finally
+            {
+                window.Close();
             }
         }, CancellationToken.None);
         try { Directory.Delete(dir, true); } catch (IOException) { }

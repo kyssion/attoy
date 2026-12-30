@@ -660,108 +660,108 @@
               <Button Content="{loc:Loc ui.39ab535aff}" Click="OnImportBackupClick" />
               <Button Content="{loc:Loc ui.615d9777cc}" Click="OnImportMottyClick" />
             </StackPanel>
-            <TextBlock Text="{Binding BackupStatusMessage}" IsVisible="{Binding HasBackupStatus}"
+            <TextBlock Text="{Binding BackupSync.BackupStatusMessage}" IsVisible="{Binding BackupSync.HasBackupStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
 
             <Separator Margin="0,6" />
             <TextBlock Text="{loc:Loc ui.6ed1b2bd01}" FontSize="14" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.bf4e8686fd}" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="240" ItemsSource="{Binding SyncBackendOptions}" SelectedItem="{Binding SelectedSyncBackend, Mode=TwoWay}">
+              <ComboBox Width="240" ItemsSource="{Binding BackupSync.SyncBackendOptions}" SelectedItem="{Binding BackupSync.SelectedSyncBackend, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsWebDavBackend}">
               <TextBlock Text="{loc:Loc ui.f4b3d36f35}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncWebDavUrl, Mode=TwoWay}" PlaceholderText="https://dav.example.com/remote/" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncWebDavUrl, Mode=TwoWay}" PlaceholderText="https://dav.example.com/remote/" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsWebDavBackend}">
               <TextBlock Text="{loc:Loc ui.58ed6a4e85}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncWebDavPath, Mode=TwoWay}" PlaceholderText="attoy-sync.bin" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncWebDavPath, Mode=TwoWay}" PlaceholderText="attoy-sync.bin" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsWebDavBackend}">
               <TextBlock Text="{loc:Loc ui.a1aaf352cb}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncWebDavUsername, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.3afb36406d}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncWebDavUsername, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.3afb36406d}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsWebDavBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsWebDavBackend}">
               <TextBlock Text="{loc:Loc ui.1ee7efc6a9}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncWebDavPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncWebDavPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
-            <CheckBox Content="{loc:Loc ui.859a5202c7}" IsChecked="{Binding SyncWebDavAllowInsecure, Mode=TwoWay}"
-                      IsVisible="{Binding IsWebDavBackend}" />
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+            <CheckBox Content="{loc:Loc ui.859a5202c7}" IsChecked="{Binding BackupSync.SyncWebDavAllowInsecure, Mode=TwoWay}"
+                      IsVisible="{Binding BackupSync.IsWebDavBackend}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsS3Backend}">
               <TextBlock Text="S3 Endpoint" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncS3Endpoint, Mode=TwoWay}" PlaceholderText="https://s3.eu-west-1.amazonaws.com" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncS3Endpoint, Mode=TwoWay}" PlaceholderText="https://s3.eu-west-1.amazonaws.com" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsS3Backend}">
               <TextBlock Text="Region" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncS3Region, Mode=TwoWay}" PlaceholderText="us-east-1 / auto" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncS3Region, Mode=TwoWay}" PlaceholderText="us-east-1 / auto" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsS3Backend}">
               <TextBlock Text="Bucket" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncS3Bucket, Mode=TwoWay}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncS3Bucket, Mode=TwoWay}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsS3Backend}">
               <TextBlock Text="Object Key" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncS3Key, Mode=TwoWay}" PlaceholderText="attoy/backup.attoybak" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncS3Key, Mode=TwoWay}" PlaceholderText="attoy/backup.attoybak" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsS3Backend}">
               <TextBlock Text="Access Key" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncS3AccessKey, Mode=TwoWay}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncS3AccessKey, Mode=TwoWay}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsS3Backend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsS3Backend}">
               <TextBlock Text="Secret Key" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncS3SecretKey, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncS3SecretKey, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding IsS3Backend}">
-              <CheckBox Content="{loc:Loc ui.b39757c233}" IsChecked="{Binding SyncS3PathStyle, Mode=TwoWay}" />
-              <CheckBox Content="{loc:Loc ui.626b2bf26e}" IsChecked="{Binding SyncS3AllowInsecure, Mode=TwoWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding BackupSync.IsS3Backend}">
+              <CheckBox Content="{loc:Loc ui.b39757c233}" IsChecked="{Binding BackupSync.SyncS3PathStyle, Mode=TwoWay}" />
+              <CheckBox Content="{loc:Loc ui.626b2bf26e}" IsChecked="{Binding BackupSync.SyncS3AllowInsecure, Mode=TwoWay}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsGistBackend}">
               <TextBlock Text="{loc:Loc ui.5c18523f26}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncGistId, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.ce26a8f84b}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncGistId, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.ce26a8f84b}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsGistBackend}">
               <TextBlock Text="{loc:Loc ui.1275f6feb7}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncGistFile, Mode=TwoWay}" PlaceholderText="attoy-sync.bin" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncGistFile, Mode=TwoWay}" PlaceholderText="attoy-sync.bin" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsGistBackend}">
               <TextBlock Text="{loc:Loc ui.fa4324d162}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncGistApi, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.e5b05fa514}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncGistApi, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.e5b05fa514}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsGistBackend}">
-              <TextBlock Text="{Binding GistTokenLabel}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncGistToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsGistBackend}">
+              <TextBlock Text="{Binding BackupSync.GistTokenLabel}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncGistToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsRepoBackend}">
               <TextBlock Text="{loc:Loc ui.86e118291e}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncRepoServer, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.8597a941d8}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncRepoServer, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.8597a941d8}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsRepoBackend}">
               <TextBlock Text="{loc:Loc ui.41cf8168f0}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncRepoRepository, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.68acb4d7cc}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncRepoRepository, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.68acb4d7cc}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsRepoBackend}">
               <TextBlock Text="{loc:Loc ui.2f6f9d51c5}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncRepoBranch, Mode=TwoWay}" PlaceholderText="main" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncRepoBranch, Mode=TwoWay}" PlaceholderText="main" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsRepoBackend}">
               <TextBlock Text="{loc:Loc ui.0fd3a9b4ea}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncRepoPath, Mode=TwoWay}" PlaceholderText="attoy/sync.bin" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncRepoPath, Mode=TwoWay}" PlaceholderText="attoy/sync.bin" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsRepoBackend}">
-              <TextBlock Text="{Binding RepoTokenLabel}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncRepoToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding BackupSync.IsRepoBackend}">
+              <TextBlock Text="{Binding BackupSync.RepoTokenLabel}" Width="180" VerticalAlignment="Center" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncRepoToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.cd846b021b}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding SyncEncryptionPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.9b40193a42}" />
+              <TextBox Width="420" Text="{Binding BackupSync.SyncEncryptionPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.9b40193a42}" />
             </StackPanel>
-            <CheckBox Content="{loc:Loc ui.eec1dc9790}" IsChecked="{Binding SyncAuto, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.eec1dc9790}" IsChecked="{Binding BackupSync.SyncAuto, Mode=TwoWay}" />
             <TextBlock Text="{loc:Loc ui.549ff6839e}" FontSize="12" Opacity="0.7" Margin="0,4,0,0" />
-            <ItemsControl ItemsSource="{Binding SyncScopes}">
+            <ItemsControl ItemsSource="{Binding BackupSync.SyncScopes}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                   <WrapPanel />
@@ -774,11 +774,11 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="{loc:Loc ui.e0a38864d8}" Command="{Binding SaveSyncSettingsCommand}" />
-              <Button Content="{loc:Loc ui.10b7d8eccc}" Command="{Binding TestSyncCommand}" />
-              <Button Content="{loc:Loc ui.098d06ecac}" Command="{Binding SyncNowCommand}" />
+              <Button Content="{loc:Loc ui.e0a38864d8}" Command="{Binding BackupSync.SaveSyncSettingsCommand}" />
+              <Button Content="{loc:Loc ui.10b7d8eccc}" Command="{Binding BackupSync.TestSyncCommand}" />
+              <Button Content="{loc:Loc ui.098d06ecac}" Command="{Binding BackupSync.SyncNowCommand}" />
             </StackPanel>
-            <TextBlock Text="{Binding SyncStatusMessage}" IsVisible="{Binding HasSyncStatus}"
+            <TextBlock Text="{Binding BackupSync.SyncStatusMessage}" IsVisible="{Binding BackupSync.HasSyncStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
                        Text="{loc:Loc ui.02a490839a}" />
@@ -926,16 +926,16 @@
           <StackPanel Spacing="10">
             <TextBlock Text="{loc:Loc ui.463f3bc770}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock Text="{Binding CurrentCategoryDescription}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
-            <CheckBox Content="{loc:Loc ui.f6747c4fb0}" IsChecked="{Binding McpEnabled, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.f6747c4fb0}" IsChecked="{Binding Mcp.McpEnabled, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.4fc129411a}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="220" Text="{Binding McpHost, Mode=TwoWay}" PlaceholderText="127.0.0.1" />
+              <TextBox Width="220" Text="{Binding Mcp.McpHost, Mode=TwoWay}" PlaceholderText="127.0.0.1" />
               <TextBlock Text="{loc:Loc ui.6cbb7335b5}" VerticalAlignment="Center" />
-              <TextBox Width="100" Text="{Binding McpPortText, Mode=TwoWay}" PlaceholderText="17890" />
+              <TextBox Width="100" Text="{Binding Mcp.McpPortText, Mode=TwoWay}" PlaceholderText="17890" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.f1b1d674c3}" Width="180" VerticalAlignment="Center" />
-              <ComboBox Width="360" ItemsSource="{Binding McpAccessOptions}" SelectedItem="{Binding SelectedMcpAccess, Mode=TwoWay}">
+              <ComboBox Width="360" ItemsSource="{Binding Mcp.McpAccessOptions}" SelectedItem="{Binding Mcp.SelectedMcpAccess, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
@@ -943,51 +943,51 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="{loc:Loc ui.e00e33e8fc}" Width="180" VerticalAlignment="Center" />
-              <TextBox Width="420" Text="{Binding McpToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
+              <TextBox Width="420" Text="{Binding Mcp.McpToken, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.3efb69fb31}" />
             </StackPanel>
-            <CheckBox Content="{loc:Loc ui.0be9faaaec}" IsChecked="{Binding McpAllowRemote, Mode=TwoWay}" />
+            <CheckBox Content="{loc:Loc ui.0be9faaaec}" IsChecked="{Binding Mcp.McpAllowRemote, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="{loc:Loc ui.a9315e6b21}" Command="{Binding SaveMcpSettingsCommand}" />
+              <Button Content="{loc:Loc ui.a9315e6b21}" Command="{Binding Mcp.SaveMcpSettingsCommand}" />
             </StackPanel>
-            <TextBlock Text="{Binding McpStatusMessage}" IsVisible="{Binding HasMcpStatus}"
+            <TextBlock Text="{Binding Mcp.McpStatusMessage}" IsVisible="{Binding Mcp.HasMcpStatus}"
                        FontSize="11" Opacity="0.8" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
                        Text="{loc:Loc ui.98bf1221fe}" />
             <Separator Margin="0,6" />
             <TextBlock Text="{loc:Loc ui.c761a9d828}" FontSize="14" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <ComboBox Width="260" ItemsSource="{Binding McpClientPresets}" SelectedItem="{Binding SelectedMcpPreset, Mode=TwoWay}">
+              <ComboBox Width="260" ItemsSource="{Binding Mcp.McpClientPresets}" SelectedItem="{Binding Mcp.SelectedMcpPreset, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="mcp:McpClientPreset"><TextBlock Text="{Binding Name}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="{Binding SelectedMcpPreset.ConfigFileHint}" VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
+              <TextBlock Text="{Binding Mcp.SelectedMcpPreset.ConfigFileHint}" VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
             </StackPanel>
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
                        Text="{loc:Loc ui.895c2d7e45}" />
-            <TextBox Text="{Binding McpPresetConfig, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+            <TextBox Text="{Binding Mcp.McpPresetConfig, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                      TextWrapping="Wrap" FontFamily="monospace" FontSize="11" Height="150" />
             <Separator Margin="0,6" />
             <TextBlock Text="{loc:Loc ui.3cfad947d3}" FontSize="14" FontWeight="SemiBold" />
-            <ListBox Height="90" ItemsSource="{Binding McpNamedTokens}" SelectedItem="{Binding SelectedMcpNamedToken, Mode=TwoWay}">
+            <ListBox Height="90" ItemsSource="{Binding Mcp.McpNamedTokens}" SelectedItem="{Binding Mcp.SelectedMcpNamedToken, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:McpNamedTokenItem"><TextBlock Text="{Binding Summary}" FontSize="12" /></DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBox Width="200" Text="{Binding McpTokenName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.25a130fc5b}" />
-              <ComboBox Width="220" ItemsSource="{Binding McpAccessOptions}" SelectedItem="{Binding SelectedMcpNamedTokenAccess, Mode=TwoWay}">
+              <TextBox Width="200" Text="{Binding Mcp.McpTokenName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.25a130fc5b}" />
+              <ComboBox Width="220" ItemsSource="{Binding Mcp.McpAccessOptions}" SelectedItem="{Binding Mcp.SelectedMcpNamedTokenAccess, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <Button Content="{loc:Loc ui.4eed71f76b}" Command="{Binding CreateMcpNamedTokenCommand}" />
-              <Button Content="{loc:Loc ui.76a311696d}" Command="{Binding DeleteMcpNamedTokenCommand}" />
+              <Button Content="{loc:Loc ui.4eed71f76b}" Command="{Binding Mcp.CreateMcpNamedTokenCommand}" />
+              <Button Content="{loc:Loc ui.76a311696d}" Command="{Binding Mcp.DeleteMcpNamedTokenCommand}" />
             </StackPanel>
-            <TextBox Text="{Binding McpNewToken, Mode=OneWay}" IsVisible="{Binding HasMcpNewToken}" IsReadOnly="True"
+            <TextBox Text="{Binding Mcp.McpNewToken, Mode=OneWay}" IsVisible="{Binding Mcp.HasMcpNewToken}" IsReadOnly="True"
                      TextWrapping="Wrap" FontFamily="monospace" FontSize="11"
                      PlaceholderText="{loc:Loc ui.2a731f3007}" />
-            <TextBlock Text="{Binding McpNamedTokenStatus}" IsVisible="{Binding HasMcpNamedTokenStatus}"
+            <TextBlock Text="{Binding Mcp.McpNamedTokenStatus}" IsVisible="{Binding Mcp.HasMcpNamedTokenStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
                        Text="{loc:Loc ui.7331a5f4d2}" />

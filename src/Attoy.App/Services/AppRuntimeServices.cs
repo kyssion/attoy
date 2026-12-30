@@ -93,6 +93,7 @@ public sealed class AppBackgroundTasks : IDisposable
     public IReadOnlyList<AppBackgroundTaskRecord> History { get { lock (_sync) return _history.ToList(); } }
     public AppBackgroundTaskRecord? LastTask { get { lock (_sync) return _history.Count == 0 ? null : _history[^1]; } }
     public int ActiveCount { get { lock (_sync) return _active.Count; } }
+    public string ActiveTaskName { get { lock (_sync) return _active.Values.FirstOrDefault()?.Name ?? string.Empty; } }
     public int CompletedCount => Volatile.Read(ref _completed);
     public int FailedCount => Volatile.Read(ref _failed);
     public string LastError { get; private set; } = string.Empty;

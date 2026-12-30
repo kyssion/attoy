@@ -134,26 +134,26 @@ public sealed class TerminalControl : Control
     private void EnsureContextMenu()
     {
         var menu = new ContextMenu();
-        var copyItem = new MenuItem { Header = "复制" };
+        var copyItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy", "复制") };
         copyItem.Click += (_, _) => _ = CopySelectionAsync();
-        var pasteItem = new MenuItem { Header = "粘贴" };
+        var pasteItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.paste", "粘贴") };
         pasteItem.Click += (_, _) => _ = PasteFromClipboardAsync();
-        var selectAllItem = new MenuItem { Header = "全选" };
+        var selectAllItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.select_all", "全选") };
         selectAllItem.Click += (_, _) => SelectAll();
-        var clearItem = new MenuItem { Header = "清除选区" };
+        var clearItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.clear_selection", "清除选区") };
         clearItem.Click += (_, _) => ClearSelection();
-        _openLinkItem = new MenuItem { Header = "打开链接", IsVisible = false };
+        _openLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.open_link", "打开链接"), IsVisible = false };
         _openLinkItem.Click += (_, _) => { if (_contextLink is { } link) _ = OpenLinkAsync(link); };
-        _locateLinkItem = new MenuItem { Header = "在文件面板定位", IsVisible = false };
+        _locateLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.locate_in_files", "在文件面板定位"), IsVisible = false };
         _locateLinkItem.Click += (_, _) => { if (_contextLink is { } link && RemoteFileLocator is not null) _ = RemoteFileLocator(link); };
-        _downloadLinkItem = new MenuItem { Header = "下载远程文件", IsVisible = false };
+        _downloadLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.download_remote", "下载远程文件"), IsVisible = false };
         _downloadLinkItem.Click += (_, _) => { if (_contextLink is { } link && DownloadLinkHandler is not null) _ = DownloadLinkHandler(link); };
         _encodingMenu = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.encoding_menu", "输出字符集"), IsVisible = false };
         menu.Items.Add(_openLinkItem);
         menu.Items.Add(_locateLinkItem);
         menu.Items.Add(_downloadLinkItem);
         menu.Items.Add(_encodingMenu);
-        _collapseBlockItem = new MenuItem { Header = "折叠/展开所属命令块", IsVisible = false };
+        _collapseBlockItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.toggle_block", "折叠/展开所属命令块"), IsVisible = false };
         _collapseBlockItem.Click += (_, _) =>
         {
             if (_terminal is null || _contextBlockIndex < 0) return;
@@ -163,13 +163,13 @@ public sealed class TerminalControl : Control
                 SetSearch(_searchQuery, _searchCaseSensitive, _searchRegex, _searchWholeWord);
             InvalidateVisual();
         };
-        _copyBlockCommandItem = new MenuItem { Header = "复制所属命令块命令", IsVisible = false };
+        _copyBlockCommandItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy_block_command", "复制所属命令块命令"), IsVisible = false };
         _copyBlockCommandItem.Click += (_, _) =>
         {
             if (_contextBlockIndex < 0 || BlockCommandProvider?.Invoke(_contextBlockIndex) is not { Length: > 0 } command) return;
             _ = SetClipboardTextAsync(command);
         };
-        _copyBlockOutputItem = new MenuItem { Header = "复制所属命令块输出", IsVisible = false };
+        _copyBlockOutputItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy_block_output", "复制所属命令块输出"), IsVisible = false };
         _copyBlockOutputItem.Click += (_, _) =>
         {
             if (_contextBlockIndex < 0 || BlockOutputProvider?.Invoke(_contextBlockIndex) is not { Length: > 0 } output) return;

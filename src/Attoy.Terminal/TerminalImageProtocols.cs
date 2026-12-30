@@ -42,8 +42,9 @@ public sealed class TerminalImageState
         int Get(string key, int fallback = 0) => fields.TryGetValue(key, out var value) && int.TryParse(value, out var parsed) ? parsed : fallback;
         var id = Get("i", 1);
         var more = Get("m", 0) == 1;
-        var format = Get("f", 100) switch { 100 => "png", 24 => "rgb", 32 => "rgba", _ => "unknown" };
-        if (format == "unknown") { LastError = "不支持的 Kitty 图片格式"; return false; }
+        var hasFormat = fields.TryGetValue("f", out var formatValue);
+        var format = !hasFormat ? "png" : Get("f", 100) switch { 100 => "png", 24 => "rgb", 32 => "rgba", _ => "unknown" };
+        if (hasFormat && format == "unknown") { LastError = "不支持的 Kitty 图片格式"; return false; }
         var action = fields.GetValueOrDefault("a", "T");
         if (action is "d" or "D")
         {
@@ -54,11 +55,11 @@ public sealed class TerminalImageState
         }
         if (!_pending.TryGetValue(id, out var pending))
             _pending[id] = pending = new PendingKitty();
-        pending.Format = format;
-        pending.Width = Get("s", pending.Width);
-        pending.Height = Get("v", pending.Height);
-        pending.Columns = Get("c", pending.Columns);
-        pending.Rows = Get("r", pending.Rows);
+        if (hasFormat) pending.Format = format;
+        if (fields.ContainsKey("s")) pending.Width = Get("s", pending.Width);
+        if (fields.ContainsKey("v")) pending.Height = Get("v", pending.Height);
+        if (fields.ContainsKey("c")) pending.Columns = Get("c", pending.Columns);
+        if (fields.ContainsKey("r")) pending.Rows = Get("r", pending.Rows);
         if (pending.Base64.Length + payload.Length > MaxImageBytes * 2)
         {
             LastError = "Kitty 图片超过大小上限";
@@ -75,9 +76,9 @@ public sealed class TerminalImageState
             var width = pending.Width;
             var height = pending.Height;
             byte[]? rgba = null;
-            if (format is "rgb" or "rgba")
+            if (pending.Format is "rgb" or "rgba")
             {
-                var channels = format == "rgba" ? 4 : 3;
+                var channels = pending.Format == "rgba" ? 4 : 3;
                 if (width <= 0 || height <= 0 || (long)width * height * channels != bytes.Length) { LastError = "RGB 像素尺寸不匹配"; return false; }
                 rgba = new byte[(long)width * height * 4];
                 var src = 0; var dst = 0;
@@ -95,7 +96,7 @@ public sealed class TerminalImageState
                 LastError = "图片像素超过上限";
                 return false;
             }
-            Add(new TerminalInlineImage("kitty", format, width, height, bytes, Rgba: rgba, Row: row, Column: column,
+            Add(new TerminalInlineImage("kitty", pending.Format, width, height, bytes, Rgba: rgba, Row: row, Column: column,
                 CellsWide: pending.Columns, CellsHigh: pending.Rows, Id: id));
             return true;
         }

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Attoy.App.Services;
 
 namespace Attoy.App.Views;
 
@@ -13,7 +14,7 @@ public sealed class BroadcastTargetsWindow : Window
 
     public BroadcastTargetsWindow(IReadOnlyList<TerminalTabViewModel> tabs, IReadOnlyList<TerminalSessionViewModel> currentTargets)
     {
-        Title = "广播目标";
+        Title = Localization.TCurrent("broadcast.window_title", "广播目标");
         Width = 520;
         Height = 420;
         MinWidth = 420;
@@ -21,10 +22,10 @@ public sealed class BroadcastTargetsWindow : Window
         var root = new DockPanel { Margin = new Thickness(18) };
         var header = new StackPanel { Spacing = 4 };
         DockPanel.SetDock(header, Dock.Top);
-        header.Children.Add(new TextBlock { Text = "选择广播输入的目标终端", FontWeight = FontWeight.SemiBold, FontSize = 15 });
+        header.Children.Add(new TextBlock { Text = Localization.TCurrent("broadcast.header", "选择广播输入的目标终端"), FontWeight = FontWeight.SemiBold, FontSize = 15 });
         header.Children.Add(new TextBlock
         {
-            Text = "不勾选任何项时，广播到当前标签的全部窗格。",
+            Text = Localization.TCurrent("broadcast.hint", "不勾选任何项时，广播到当前标签的全部窗格。"),
             FontSize = 12,
             Opacity = 0.65,
             TextWrapping = TextWrapping.Wrap,
@@ -49,13 +50,13 @@ public sealed class BroadcastTargetsWindow : Window
         var scroll = new ScrollViewer { Content = panel };
         root.Children.Add(scroll);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        var all = new Button { Content = "全选" };
+        var all = new Button { Content = Localization.TCurrent("broadcast.all", "全选") };
         all.Click += (_, _) => { foreach (var item in _items) item.Box.IsChecked = true; };
-        var none = new Button { Content = "清空" };
+        var none = new Button { Content = Localization.TCurrent("broadcast.none", "清空") };
         none.Click += (_, _) => { foreach (var item in _items) item.Box.IsChecked = false; };
-        var ok = new Button { Content = "确定" };
+        var ok = new Button { Content = Localization.TCurrent("broadcast.ok", "确定") };
         ok.Click += (_, _) => Close(_items.Where(i => i.Box.IsChecked == true).Select(i => i.Session).ToList());
-        var cancel = new Button { Content = "取消" };
+        var cancel = new Button { Content = Localization.TCurrent("broadcast.cancel", "取消") };
         cancel.Click += (_, _) => Close(null);
         buttons.Children.Add(all);
         buttons.Children.Add(none);

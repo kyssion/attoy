@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Attoy.App.Services;
 
 namespace Attoy.App.Views;
 
@@ -26,7 +27,7 @@ public sealed class DetachedPanelWindow : Window
                 Children =
                 {
                     new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center },
-                    new Button { Content = "返回停靠", Padding = new Thickness(8, 2) },
+                    new Button { Content = Localization.TCurrent("detached.redock", "返回停靠"), Padding = new Thickness(8, 2) },
                 },
             },
         };

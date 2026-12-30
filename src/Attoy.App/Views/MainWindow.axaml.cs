@@ -28,18 +28,19 @@ public partial class MainWindow : Window
 
     private void ApplyMenuMnemonics()
     {
-        // Add explicit access-key markers for top-level and common submenu commands.
+        // Add explicit access-key markers recursively for top-level and submenu commands.
         var menu = this.FindControl<Menu>("MainMenu");
         if (menu is null) return;
-        foreach (var item in menu.Items.OfType<MenuItem>())
+        ApplyMenuMnemonics(menu.Items);
+    }
+
+    private static void ApplyMenuMnemonics(Avalonia.Controls.ItemCollection items)
+    {
+        foreach (var item in items.OfType<MenuItem>())
         {
             if (item.Header is string header && !header.StartsWith('_') && !header.Contains("(_", StringComparison.Ordinal))
                 item.Header = "_" + header;
-            foreach (var sub in item.Items.OfType<MenuItem>())
-            {
-                if (sub.Header is string subHeader && !subHeader.StartsWith('_') && !subHeader.Contains("(_", StringComparison.Ordinal))
-                    sub.Header = "_" + subHeader;
-            }
+            ApplyMenuMnemonics(item.Items);
         }
     }
 

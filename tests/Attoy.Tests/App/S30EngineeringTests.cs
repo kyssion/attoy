@@ -104,44 +104,44 @@ public sealed class McpSettingsTests
         var vm = new SettingsPageViewModel(_settings, _ => { }, _vault, store: _store) { DataDirectory = _dir };
         var changed = 0;
         vm.McpSettingsChanged += () => changed++;
-        vm.McpEnabled = true;
-        vm.McpHost = "127.0.0.1";
-        vm.McpPortText = "17999";
-        vm.SelectedMcpAccess = vm.McpAccessOptions.Single(o => o.Value == "ask");
-        vm.McpToken = "mcp-token-1234567890";
-        vm.SaveMcpSettingsCommand.Execute(null);
-        StringAssert.Contains(vm.McpStatusMessage, "已保存");
+        vm.Mcp.McpEnabled = true;
+        vm.Mcp.McpHost = "127.0.0.1";
+        vm.Mcp.McpPortText = "17999";
+        vm.Mcp.SelectedMcpAccess = vm.Mcp.McpAccessOptions.Single(o => o.Value == "ask");
+        vm.Mcp.McpToken = "mcp-token-1234567890";
+        vm.Mcp.SaveMcpSettingsCommand.Execute(null);
+        StringAssert.Contains(vm.Mcp.McpStatusMessage, "已保存");
         Assert.AreEqual(1, changed);
         Assert.IsTrue(_settings.GetBool("mcp_enabled"));
         Assert.AreEqual(17999, _settings.GetInt("mcp_port"));
         Assert.AreEqual("ask", _settings.GetString("mcp_access"));
         Assert.AreEqual("mcp-token-1234567890", _vault.GetSecret("mcp:token"));
-        Assert.AreEqual(string.Empty, vm.McpToken);
+        Assert.AreEqual(string.Empty, vm.Mcp.McpToken);
 
-        vm.McpPortText = "0";
-        vm.SaveMcpSettingsCommand.Execute(null);
-        StringAssert.Contains(vm.McpStatusMessage, "端口");
+        vm.Mcp.McpPortText = "0";
+        vm.Mcp.SaveMcpSettingsCommand.Execute(null);
+        StringAssert.Contains(vm.Mcp.McpStatusMessage, "端口");
 
-        vm.McpPortText = "17890";
-        vm.McpAllowRemote = true;
-        vm.McpToken = "short";
-        vm.SaveMcpSettingsCommand.Execute(null);
-        StringAssert.Contains(vm.McpStatusMessage, "16");
+        vm.Mcp.McpPortText = "17890";
+        vm.Mcp.McpAllowRemote = true;
+        vm.Mcp.McpToken = "short";
+        vm.Mcp.SaveMcpSettingsCommand.Execute(null);
+        StringAssert.Contains(vm.Mcp.McpStatusMessage, "16");
     }
 
     [TestMethod]
     public void Mcp_preset_render_updates_with_endpoint_and_token()
     {
         var vm = new SettingsPageViewModel(_settings, _ => { }, _vault, store: _store) { DataDirectory = _dir };
-        vm.SelectedMcpPreset = vm.McpClientPresets.Single(p => p.Id == "claude");
-        vm.McpHost = "127.0.0.1";
-        vm.McpPortText = "18001";
-        vm.McpToken = "preset-token-123";
-        StringAssert.Contains(vm.McpPresetConfig, "http://127.0.0.1:18001/mcp");
-        StringAssert.Contains(vm.McpPresetConfig, "Bearer preset-token-123");
-        StringAssert.Contains(vm.McpPresetConfig, "mcpServers");
-        vm.SelectedMcpPreset = vm.McpClientPresets.Single(p => p.Id == "codex");
-        StringAssert.Contains(vm.McpPresetConfig, "[mcp_servers.attoy]");
+        vm.Mcp.SelectedMcpPreset = vm.Mcp.McpClientPresets.Single(p => p.Id == "claude");
+        vm.Mcp.McpHost = "127.0.0.1";
+        vm.Mcp.McpPortText = "18001";
+        vm.Mcp.McpToken = "preset-token-123";
+        StringAssert.Contains(vm.Mcp.McpPresetConfig, "http://127.0.0.1:18001/mcp");
+        StringAssert.Contains(vm.Mcp.McpPresetConfig, "Bearer preset-token-123");
+        StringAssert.Contains(vm.Mcp.McpPresetConfig, "mcpServers");
+        vm.Mcp.SelectedMcpPreset = vm.Mcp.McpClientPresets.Single(p => p.Id == "codex");
+        StringAssert.Contains(vm.Mcp.McpPresetConfig, "[mcp_servers.attoy]");
     }
 
     [TestMethod]
@@ -149,17 +149,17 @@ public sealed class McpSettingsTests
     {
         var tokens = new Attoy.Mcp.McpTokenStore(Path.Combine(_dir, "mcp-tokens.json"));
         var vm = new SettingsPageViewModel(_settings, _ => { }, _vault, store: _store, mcpTokens: tokens) { DataDirectory = _dir };
-        vm.McpTokenName = "remote";
-        vm.SelectedMcpNamedTokenAccess = vm.McpAccessOptions.Single(o => o.Value == "ask");
-        vm.CreateMcpNamedTokenCommand.Execute(null);
-        Assert.IsFalse(string.IsNullOrEmpty(vm.McpNewToken));
-        Assert.HasCount(1, vm.McpNamedTokens);
-        Assert.AreEqual("remote", vm.McpNamedTokens[0].Name);
-        Assert.IsNotNull(tokens.Authenticate(vm.McpNewToken));
-        vm.SelectedMcpNamedToken = vm.McpNamedTokens[0];
-        vm.DeleteMcpNamedTokenCommand.Execute(null);
-        Assert.IsEmpty(vm.McpNamedTokens);
-        StringAssert.Contains(vm.McpNamedTokenStatus, "已撤销");
+        vm.Mcp.McpTokenName = "remote";
+        vm.Mcp.SelectedMcpNamedTokenAccess = vm.Mcp.McpAccessOptions.Single(o => o.Value == "ask");
+        vm.Mcp.CreateMcpNamedTokenCommand.Execute(null);
+        Assert.IsFalse(string.IsNullOrEmpty(vm.Mcp.McpNewToken));
+        Assert.HasCount(1, vm.Mcp.McpNamedTokens);
+        Assert.AreEqual("remote", vm.Mcp.McpNamedTokens[0].Name);
+        Assert.IsNotNull(tokens.Authenticate(vm.Mcp.McpNewToken));
+        vm.Mcp.SelectedMcpNamedToken = vm.Mcp.McpNamedTokens[0];
+        vm.Mcp.DeleteMcpNamedTokenCommand.Execute(null);
+        Assert.IsEmpty(vm.Mcp.McpNamedTokens);
+        StringAssert.Contains(vm.Mcp.McpNamedTokenStatus, "已撤销");
     }
 }
 
@@ -203,52 +203,52 @@ public sealed class BackupSyncSettingsTests
         var path = Path.Combine(_dir, "roundtrip.attoybak");
         vm.ExportBackup(path, "backup-password");
         Assert.IsTrue(File.Exists(path));
-        StringAssert.Contains(vm.BackupStatusMessage, "已导出");
+        StringAssert.Contains(vm.BackupSync.BackupStatusMessage, "已导出");
         Assert.DoesNotContain("backup-host", File.ReadAllText(path));
 
         vm.ImportBackup(path, "backup-password");
-        StringAssert.Contains(vm.BackupStatusMessage, "已导入");
+        StringAssert.Contains(vm.BackupSync.BackupStatusMessage, "已导入");
         Assert.AreEqual(1, imported);
         Assert.IsTrue(File.Exists(Path.Combine(_dir, "config.db.before-restore")));
 
         vm.ImportBackup(path, "wrong-password");
-        StringAssert.Contains(vm.BackupStatusMessage, "失败");
+        StringAssert.Contains(vm.BackupSync.BackupStatusMessage, "失败");
     }
 
     [TestMethod]
     public void Sync_settings_save_validation_scopes_and_vault_secrets()
     {
         var vm = CreateVm();
-        Assert.HasCount(14, vm.SyncScopes);
-        Assert.IsFalse(vm.SyncScopes.Any(s => s.Label.Contains("S3-", StringComparison.Ordinal)));
-        Assert.AreEqual("笔记", vm.SyncScopes.Single(s => s.Scope == Attoy.Sync.SyncScope.Notes).Label);
-        vm.SelectedSyncBackend = vm.SyncBackendOptions.Single(o => o.Value == "webdav");
-        vm.SyncWebDavUrl = "https://dav.example.test/remote/";
-        vm.SyncWebDavPath = "attoy-sync.bin";
-        vm.SyncWebDavUsername = "alice";
-        vm.SyncWebDavPassword = "dav-secret";
-        vm.SyncEncryptionPassword = "sync-secret";
-        vm.SyncAuto = true;
-        vm.SaveSyncSettingsCommand.Execute(null);
-        StringAssert.Contains(vm.SyncStatusMessage, "已保存");
+        Assert.HasCount(14, vm.BackupSync.SyncScopes);
+        Assert.IsFalse(vm.BackupSync.SyncScopes.Any(s => s.Label.Contains("S3-", StringComparison.Ordinal)));
+        Assert.AreEqual("笔记", vm.BackupSync.SyncScopes.Single(s => s.Scope == Attoy.Sync.SyncScope.Notes).Label);
+        vm.BackupSync.SelectedSyncBackend = vm.BackupSync.SyncBackendOptions.Single(o => o.Value == "webdav");
+        vm.BackupSync.SyncWebDavUrl = "https://dav.example.test/remote/";
+        vm.BackupSync.SyncWebDavPath = "attoy-sync.bin";
+        vm.BackupSync.SyncWebDavUsername = "alice";
+        vm.BackupSync.SyncWebDavPassword = "dav-secret";
+        vm.BackupSync.SyncEncryptionPassword = "sync-secret";
+        vm.BackupSync.SyncAuto = true;
+        vm.BackupSync.SaveSyncSettingsCommand.Execute(null);
+        StringAssert.Contains(vm.BackupSync.SyncStatusMessage, "已保存");
         Assert.AreEqual("webdav", _settings.GetString("sync_backend"));
         Assert.AreEqual("https://dav.example.test/remote/", _settings.GetString("sync_webdav_url"));
         Assert.IsTrue(_settings.GetBool("sync_auto"));
         Assert.AreEqual("dav-secret", _vault.GetSecret("sync:webdav-password"));
         Assert.AreEqual("sync-secret", _vault.GetSecret("sync:encryption"));
-        Assert.AreEqual(string.Empty, vm.SyncWebDavPassword);
-        Assert.AreEqual(string.Empty, vm.SyncEncryptionPassword);
+        Assert.AreEqual(string.Empty, vm.BackupSync.SyncWebDavPassword);
+        Assert.AreEqual(string.Empty, vm.BackupSync.SyncEncryptionPassword);
         Assert.HasCount(14, _settings.Get<List<string>>("sync_scopes"));
 
-        foreach (var scope in vm.SyncScopes) scope.IsEnabled = false;
-        vm.SaveSyncSettingsCommand.Execute(null);
-        StringAssert.Contains(vm.SyncStatusMessage, "至少启用一个同步范围");
+        foreach (var scope in vm.BackupSync.SyncScopes) scope.IsEnabled = false;
+        vm.BackupSync.SaveSyncSettingsCommand.Execute(null);
+        StringAssert.Contains(vm.BackupSync.SyncStatusMessage, "至少启用一个同步范围");
 
-        vm.SyncWebDavUrl = "http://dav.local/";
-        vm.SyncWebDavAllowInsecure = false;
-        vm.SyncScopes[0].IsEnabled = true;
-        vm.SaveSyncSettingsCommand.Execute(null);
-        StringAssert.Contains(vm.SyncStatusMessage, "HTTPS");
+        vm.BackupSync.SyncWebDavUrl = "http://dav.local/";
+        vm.BackupSync.SyncWebDavAllowInsecure = false;
+        vm.BackupSync.SyncScopes[0].IsEnabled = true;
+        vm.BackupSync.SaveSyncSettingsCommand.Execute(null);
+        StringAssert.Contains(vm.BackupSync.SyncStatusMessage, "HTTPS");
     }
 }
 

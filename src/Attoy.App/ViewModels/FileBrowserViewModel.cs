@@ -918,47 +918,20 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     private async Task DeleteSelectedForceAsync(IReadOnlyList<FileEntryItem> items)
     {
         ClearError();
-        var deleted = 0;
-        var alreadyGone = 0;
-        var failures = new List<(FileEntryItem Item, string Reason)>();
-        foreach (var item in items)
-        {
-            try
-            {
-                await Backend.DeleteAsync(item.Entry);
-                deleted++;
-            }
-            catch (Exception ex)
-            {
-                if (ex is FileNotFoundException or DirectoryNotFoundException)
-                {
-                    alreadyGone++;
-                    continue;
-                }
-                bool exists;
-                try { exists = await Backend.ExistsAsync(item.Entry.FullPath); }
-                catch (Exception) { exists = true; }
-                if (!exists)
-                {
-                    alreadyGone++;
-                    continue;
-                }
-                failures.Add((item, ex.Message));
-            }
-        }
-        var parts = new List<string> { $"已删除 {deleted} 项" };
-        if (alreadyGone > 0) parts.Add($"忽略 {alreadyGone} 项已不存在");
-        if (failures.Count > 0) parts.Add($"{failures.Count} 项失败");
+        var result = await FileBrowserOperationService.ForceDeleteAsync(Backend, items);
+        var parts = new List<string> { $"已删除 {result.Deleted} 项" };
+        if (result.AlreadyGone > 0) parts.Add($"忽略 {result.AlreadyGone} 项已不存在");
+        if (result.Failures.Count > 0) parts.Add($"{result.Failures.Count} 项失败");
         StatusMessage = "强制删除完成：" + string.Join("，", parts) + "。";
         SetSelectedEntries([]);
         await RefreshCoreAsync();
-        if (failures.Count > 0)
+        if (result.Failures.Count > 0)
         {
-            var failedPaths = failures.Select(failure => failure.Item.Entry.FullPath).ToHashSet(StringComparer.Ordinal);
+            var failedPaths = result.Failures.Select(failure => failure.Item.Entry.FullPath).ToHashSet(StringComparer.Ordinal);
             var remaining = FilteredEntries.Where(entry => failedPaths.Contains(entry.Entry.FullPath)).ToList();
             if (remaining.Count > 0) SetSelectedEntries(remaining);
-            ErrorMessage = $"强制删除：{failures.Count} 项未能删除（其余已继续处理）。";
-            ErrorDetail = string.Join(Environment.NewLine, failures.Select(failure =>
+            ErrorMessage = $"强制删除：{result.Failures.Count} 项未能删除（其余已继续处理）。";
+            ErrorDetail = string.Join(Environment.NewLine, result.Failures.Select(failure =>
                 $"目标：{failure.Item.Entry.FullPath}{Environment.NewLine}原因：{failure.Reason}"));
         }
     }
@@ -1010,10 +983,10 @@ public sealed partial class FileBrowserViewModel : ObservableObject
                     continue;
                 }
                 if (exists && PasteConflictPolicy == TransferConflictPolicy.KeepBoth)
-                    destination = await UniqueTargetPathAsync(targetDir, entry.Name, entry.Kind == FileEntryKind.Directory);
+                    destination = await FileBrowserOperationService.UniqueTargetPathAsync(Backend, targetDir, entry.Name, entry.Kind == FileEntryKind.Directory);
                 else
                     destination = directTarget;
-                await CopyEntryAsync(sourceBackend, entry, destination);
+                await FileBrowserOperationService.CopyEntryAsync(Backend, sourceBackend, entry, destination);
                 copied++;
                 if (cut) moved.Add(entry);
             }
@@ -1059,75 +1032,4 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         ErrorDetail = string.Join(Environment.NewLine, lines);
     }
 
-    private async Task<string> UniqueTargetPathAsync(string directory, string name, bool directoryEntry)
-    {
-        var candidate = Backend.Combine(directory, name);
-        if (!await Backend.ExistsAsync(candidate)) return candidate;
-        var stem = Path.GetFileNameWithoutExtension(name);
-        var extension = directoryEntry ? string.Empty : Path.GetExtension(name);
-        if (string.IsNullOrEmpty(stem)) stem = name;
-        for (var i = 1; i < 1000; i++)
-        {
-            var next = Backend.Combine(directory, $"{stem} ({i}){extension}");
-            if (!await Backend.ExistsAsync(next)) return next;
-        }
-        return Backend.Combine(directory, $"{stem} ({Guid.NewGuid():N}){extension}");
-    }
-
-    private async Task CopyEntryAsync(IFileBackend source, FileEntry entry, string destination)
-    {
-        if (entry.Kind == FileEntryKind.Link)
-            throw new NotSupportedException($"出于安全考虑不支持复制或移动符号链接：{entry.Name}");
-        if (entry.Kind == FileEntryKind.Directory)
-        {
-            await Backend.CreateDirectoryAsync(destination);
-            await CopyDirectoryContentsAsync(source, entry.FullPath, destination);
-        }
-        else
-        {
-            await CopyFileToSelfAsync(source, entry.FullPath, destination);
-        }
-    }
-
-    private async Task CopyDirectoryContentsAsync(IFileBackend source, string sourceDir, string targetDir)
-    {
-        IReadOnlyList<FileEntry> children;
-        try { children = await source.ListAsync(sourceDir); }
-        catch (Exception) { return; }
-        foreach (var child in children)
-        {
-            var destination = await UniqueTargetPathAsync(targetDir, child.Name, child.Kind == FileEntryKind.Directory);
-            if (child.Kind == FileEntryKind.Directory)
-            {
-                await Backend.CreateDirectoryAsync(destination);
-                await CopyDirectoryContentsAsync(source, child.FullPath, destination);
-            }
-            else
-            {
-                await CopyFileToSelfAsync(source, child.FullPath, destination);
-            }
-        }
-    }
-
-    private async Task CopyFileToSelfAsync(IFileBackend source, string sourcePath, string destination)
-    {
-        if (source.IsRemote && Backend.IsRemote)
-        {
-            var temp = Path.Combine(Path.GetTempPath(), "attoy-copy-" + Guid.NewGuid().ToString("N"));
-            try
-            {
-                await source.DownloadAsync(sourcePath, temp, null);
-                await Backend.UploadAsync(temp, destination, null);
-            }
-            finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
-        }
-        else if (source.IsRemote)
-        {
-            await source.DownloadAsync(sourcePath, destination, null);
-        }
-        else
-        {
-            await Backend.UploadAsync(sourcePath, destination, null);
-        }
-    }
 }

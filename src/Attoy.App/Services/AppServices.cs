@@ -55,9 +55,10 @@ public sealed class AppServices : IDisposable
         BackgroundTasks.Changed += () =>
         {
             var last = BackgroundTasks.LastTask;
+            var active = BackgroundTasks.ActiveCount > 0;
             Events.Publish(new AppTaskChangedEvent(
-                last?.Name ?? "task",
-                last?.Status ?? (BackgroundTasks.ActiveCount > 0 ? "running" : "idle"),
+                active && BackgroundTasks.ActiveTaskName.Length > 0 ? BackgroundTasks.ActiveTaskName : last?.Name ?? "task",
+                active ? "running" : last?.Status ?? "idle",
                 BackgroundTasks.ActiveCount,
                 BackgroundTasks.CompletedCount,
                 BackgroundTasks.FailedCount));

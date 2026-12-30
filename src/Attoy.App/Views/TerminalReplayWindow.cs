@@ -28,7 +28,7 @@ public sealed class TerminalReplayWindow : Window
     public TerminalReplayWindow(AsciicastRecording recording)
     {
         _recording = recording;
-        Title = "终端录制回放 · " + (string.IsNullOrWhiteSpace(recording.Title) ? "未命名" : recording.Title);
+        Title = Localization.FormatCurrent("replay.title_format", "终端录制回放 · {0}", string.IsNullOrWhiteSpace(recording.Title) ? Localization.TCurrent("replay.unnamed", "未命名") : recording.Title);
         Width = 900;
         Height = 600;
         MinWidth = 480;
@@ -38,9 +38,9 @@ public sealed class TerminalReplayWindow : Window
         _terminal.ColorScheme = TerminalSchemes.DefaultDark;
         _terminal.InputCompatibilityEnabled = false;
 
-        var playPause = new Button { Content = "播放 / 暂停" };
+        var playPause = new Button { Content = Localization.TCurrent("replay.play_pause", "播放 / 暂停") };
         playPause.Click += (_, _) => TogglePlay();
-        var restart = new Button { Content = "从头播放" };
+        var restart = new Button { Content = Localization.TCurrent("replay.restart", "从头播放") };
         restart.Click += (_, _) => Restart();
         var bar = new StackPanel
         {
@@ -136,6 +136,6 @@ public sealed class TerminalReplayWindow : Window
     private void UpdateStatus()
     {
         var time = Math.Min(CurrentTime, _recording.Duration);
-        _status.Text = $"{time:0.0}s / {_recording.Duration:0.0}s · {_recording.Width}×{_recording.Height} · {(_playing ? "播放中" : _index >= _recording.Events.Count ? "已结束" : "已暂停")}";
+        _status.Text = $"{time:0.0}s / {_recording.Duration:0.0}s · {_recording.Width}×{_recording.Height} · {(_playing ? Localization.TCurrent("replay.playing", "播放中") : _index >= _recording.Events.Count ? Localization.TCurrent("replay.finished", "已结束") : Localization.TCurrent("replay.paused", "已暂停"))}";
     }
 }

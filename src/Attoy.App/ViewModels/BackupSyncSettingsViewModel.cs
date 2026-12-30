@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Attoy.Core.Settings;
 using Attoy.Infrastructure.Storage;
+using Attoy.Security;
 using Attoy.Sync;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -14,7 +15,8 @@ public sealed partial class SyncScopeItem : ObservableObject
     [ObservableProperty] private bool _isEnabled = true;
 }
 
-public sealed partial class SettingsPageViewModel
+/// <summary>Dedicated settings category view-model for encrypted backup and record-level sync.</summary>
+public sealed partial class BackupSyncSettingsViewModel : ObservableObject
 {
     private const string WebDavPasswordSecret = "sync:webdav-password";
     private const string EncryptionPasswordSecret = "sync:encryption";
@@ -23,7 +25,28 @@ public sealed partial class SettingsPageViewModel
     private const string GiteeTokenSecret = "sync:gitee-token";
     private const string GiteaTokenSecret = "sync:gitea-token";
     private const string GitLabTokenSecret = "sync:gitlab-token";
+    private readonly SettingsService _settings;
+    private readonly Attoy.Security.VaultStore? _vault;
     private readonly ConfigStore? _store;
+    private readonly Action<string, object> _setSetting;
+    private readonly Func<string, List<string>> _readStringList;
+    private readonly Func<string> _dataDirectoryProvider;
+    private readonly Action _refreshFromSettings;
+    private string DataDirectory => _dataDirectoryProvider();
+
+    public BackupSyncSettingsViewModel(SettingsService settings, Attoy.Security.VaultStore? vault, ConfigStore? store,
+        Action<string, object> setSetting, Func<string, List<string>> readStringList,
+        Func<string> dataDirectoryProvider, Action refreshFromSettings)
+    {
+        _settings = settings;
+        _vault = vault;
+        _store = store;
+        _setSetting = setSetting;
+        _readStringList = readStringList;
+        _dataDirectoryProvider = dataDirectoryProvider;
+        _refreshFromSettings = refreshFromSettings;
+        Initialize();
+    }
 
     public IReadOnlyList<ThemeOption> SyncBackendOptions { get; private set; } = [];
     public ObservableCollection<SyncScopeItem> SyncScopes { get; } = [];
@@ -78,7 +101,7 @@ public sealed partial class SettingsPageViewModel
         OnPropertyChanged(nameof(RepoTokenLabel));
     }
 
-    private void InitializeBackupSync()
+    public void Initialize()
     {
         SyncBackendOptions =
         [
@@ -105,10 +128,10 @@ public sealed partial class SettingsPageViewModel
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.AiProviders, Label = "AI 服务商配置" });
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Notes, Label = "笔记" });
         SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.FileBookmarks, Label = "文件书签" });
-        RefreshBackupSyncControls();
+        RefreshControls();
     }
 
-    private void RefreshBackupSyncControls()
+    public void RefreshControls()
     {
         try
         {
@@ -133,7 +156,7 @@ public sealed partial class SettingsPageViewModel
             SyncRepoBranch = _settings.GetString("sync_repo_branch");
             SyncRepoPath = _settings.GetString("sync_repo_path");
             SyncAuto = _settings.GetBool("sync_auto");
-            var storedScopes = ReadStringList("sync_scopes");
+            var storedScopes = _readStringList("sync_scopes");
             foreach (var item in SyncScopes)
                 item.IsEnabled = storedScopes.Count == 0 || storedScopes.Contains(item.Scope.ToString(), StringComparer.Ordinal);
         }
@@ -152,7 +175,7 @@ public sealed partial class SettingsPageViewModel
         return result;
     }
 
-    private string? ReadVaultSecret(string name)
+    public string? ReadVaultSecret(string name)
     {
         try
         {
@@ -201,10 +224,10 @@ public sealed partial class SettingsPageViewModel
                         throw new InvalidOperationException("WebDAV 远程路径无效。");
                     if (!string.IsNullOrEmpty(SyncWebDavPassword) && _vault is not { IsUnlocked: true })
                         throw new InvalidOperationException("请先解锁保险库再保存 WebDAV 密码。");
-                    SetSetting("sync_webdav_url", SyncWebDavUrl.Trim());
-                    SetSetting("sync_webdav_path", SyncWebDavPath.Trim());
-                    SetSetting("sync_webdav_username", SyncWebDavUsername.Trim());
-                    SetSetting("sync_webdav_allow_insecure", SyncWebDavAllowInsecure);
+                    _setSetting("sync_webdav_url", SyncWebDavUrl.Trim());
+                    _setSetting("sync_webdav_path", SyncWebDavPath.Trim());
+                    _setSetting("sync_webdav_username", SyncWebDavUsername.Trim());
+                    _setSetting("sync_webdav_allow_insecure", SyncWebDavAllowInsecure);
                     if (!string.IsNullOrEmpty(SyncWebDavPassword)) { _vault!.SetSecret(WebDavPasswordSecret, SyncWebDavPassword); SyncWebDavPassword = string.Empty; }
                     break;
                 case "s3":
@@ -215,13 +238,13 @@ public sealed partial class SettingsPageViewModel
                     if (string.IsNullOrWhiteSpace(SyncS3Bucket) || string.IsNullOrWhiteSpace(SyncS3Key) || string.IsNullOrWhiteSpace(SyncS3AccessKey))
                         throw new InvalidOperationException("请填写 S3 Bucket、Object Key 与 Access Key。");
                     RequireSecret(SyncS3SecretKey, S3SecretSecret, "S3 Secret Key");
-                    SetSetting("sync_s3_endpoint", SyncS3Endpoint.Trim());
-                    SetSetting("sync_s3_region", string.IsNullOrWhiteSpace(SyncS3Region) ? "us-east-1" : SyncS3Region.Trim());
-                    SetSetting("sync_s3_bucket", SyncS3Bucket.Trim());
-                    SetSetting("sync_s3_key", SyncS3Key.Trim());
-                    SetSetting("sync_s3_access_key", SyncS3AccessKey.Trim());
-                    SetSetting("sync_s3_path_style", SyncS3PathStyle);
-                    SetSetting("sync_s3_allow_insecure", SyncS3AllowInsecure);
+                    _setSetting("sync_s3_endpoint", SyncS3Endpoint.Trim());
+                    _setSetting("sync_s3_region", string.IsNullOrWhiteSpace(SyncS3Region) ? "us-east-1" : SyncS3Region.Trim());
+                    _setSetting("sync_s3_bucket", SyncS3Bucket.Trim());
+                    _setSetting("sync_s3_key", SyncS3Key.Trim());
+                    _setSetting("sync_s3_access_key", SyncS3AccessKey.Trim());
+                    _setSetting("sync_s3_path_style", SyncS3PathStyle);
+                    _setSetting("sync_s3_allow_insecure", SyncS3AllowInsecure);
                     if (!string.IsNullOrEmpty(SyncS3SecretKey)) { _vault!.SetSecret(S3SecretSecret, SyncS3SecretKey); SyncS3SecretKey = string.Empty; }
                     break;
                 case "gist":
@@ -235,9 +258,9 @@ public sealed partial class SettingsPageViewModel
                             throw new InvalidOperationException("Gist API 地址必须是 http(s) 绝对地址。");
                     }
                     RequireSecret(SyncGistToken, TokenSecretName(backend), "Gist Token");
-                    SetSetting("sync_gist_id", SyncGistId.Trim());
-                    SetSetting("sync_gist_file", SyncGistFile.Trim());
-                    SetSetting("sync_gist_api", SyncGistApi.Trim());
+                    _setSetting("sync_gist_id", SyncGistId.Trim());
+                    _setSetting("sync_gist_file", SyncGistFile.Trim());
+                    _setSetting("sync_gist_api", SyncGistApi.Trim());
                     if (!string.IsNullOrEmpty(SyncGistToken)) { _vault!.SetSecret(TokenSecretName(backend), SyncGistToken); SyncGistToken = string.Empty; }
                     break;
                 case "gitea":
@@ -251,10 +274,10 @@ public sealed partial class SettingsPageViewModel
                     if (string.IsNullOrWhiteSpace(SyncRepoBranch) || string.IsNullOrWhiteSpace(SyncRepoPath))
                         throw new InvalidOperationException("请填写分支与仓库文件路径。");
                     RequireSecret(SyncRepoToken, TokenSecretName(backend), "仓库 Token");
-                    SetSetting("sync_repo_server", SyncRepoServer.Trim());
-                    SetSetting("sync_repo_repository", SyncRepoRepository.Trim());
-                    SetSetting("sync_repo_branch", SyncRepoBranch.Trim());
-                    SetSetting("sync_repo_path", SyncRepoPath.Trim());
+                    _setSetting("sync_repo_server", SyncRepoServer.Trim());
+                    _setSetting("sync_repo_repository", SyncRepoRepository.Trim());
+                    _setSetting("sync_repo_branch", SyncRepoBranch.Trim());
+                    _setSetting("sync_repo_path", SyncRepoPath.Trim());
                     if (!string.IsNullOrEmpty(SyncRepoToken)) { _vault!.SetSecret(TokenSecretName(backend), SyncRepoToken); SyncRepoToken = string.Empty; }
                     break;
                 case "":
@@ -262,9 +285,9 @@ public sealed partial class SettingsPageViewModel
                 default:
                     throw new InvalidOperationException("该同步后端尚未实现。");
             }
-            SetSetting("sync_backend", backend);
-            SetSetting("sync_auto", SyncAuto);
-            SetSetting("sync_scopes", SyncScopes.Where(item => item.IsEnabled).Select(item => item.Scope.ToString()).ToList());
+            _setSetting("sync_backend", backend);
+            _setSetting("sync_auto", SyncAuto);
+            _setSetting("sync_scopes", SyncScopes.Where(item => item.IsEnabled).Select(item => item.Scope.ToString()).ToList());
             if (!string.IsNullOrEmpty(SyncEncryptionPassword))
             {
                 _vault!.SetSecret(EncryptionPasswordSecret, SyncEncryptionPassword);
@@ -460,7 +483,7 @@ public sealed partial class SettingsPageViewModel
             };
             var result = BackupService.ImportFromFile(_store, path, password, options);
             BackupStatusMessage = $"已导入备份：恢复 {result.Applied} 条记录、{result.FilesRestored} 个文件（已保留 .before-restore 副本）。";
-            RefreshFromSettings();
+            _refreshFromSettings();
             BackupImported?.Invoke();
         }
         catch (Exception ex) when (ex is BackupException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -482,7 +505,7 @@ public sealed partial class SettingsPageViewModel
             BackupStatusMessage = $"已从 Motty 导入：主机 {result.ImportedHosts}、快捷命令 {result.ImportedSnippets}、高亮规则 {result.ImportedHighlights}、跳过 {result.Skipped}、文件 {result.FilesRestored}。";
             if (result.Preview.Warnings.Count > 0)
                 BackupStatusMessage += " " + string.Join(" ", result.Preview.Warnings.Take(2));
-            RefreshFromSettings();
+            _refreshFromSettings();
             BackupImported?.Invoke();
         }
         catch (Exception ex) when (ex is MottyImportException or IOException or UnauthorizedAccessException or ArgumentException)

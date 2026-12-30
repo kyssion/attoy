@@ -1,6 +1,6 @@
 # Attoy 当前功能清单
 
-> 快照日期：2026-12-30（批次 15：S4 审计剩余部分项继续收口）。只列当前源码已实现的能力与明确未实现边界；批次 13 修正了夸大的 S4 状态，批次 14/15 补齐了可验证的代码/UI/测试缺口，仍未闭环项在各节边界与 `docs/roadmap.md` 中如实保留。
+> 快照日期：2026-12-30（批次 16：剩余审核项再收口与文档交叉校验）。只列当前源码已实现的能力与明确未实现边界；批次 13 修正了夸大的 S4 状态，批次 14/15 补齐了可验证的代码/UI/测试缺口，仍未闭环项在各节边界与 `docs/roadmap.md` 中如实保留。
 
 ## 1. 主机、连接与协议
 
@@ -9,7 +9,7 @@
 - **校验与存储**：`HostValidator` 校验长度/控制字符/端口/环境变量/登录步骤等；稳定 `host_` ID；乐观并发更新；`HostCatalog` 持久化到 `config.db`。
 - **SSH 连接**（当前唯一远程连接后端）：Tmds.Ssh 0.91.0；密码/加密私钥/SSH agent/Kerberos GSSAPI 标志/多问题 keyboard-interactive/PPK v2/v3/用户证书自动发现/FIDO2（系统 agent）；主机密钥验证与 OpenSSH known_hosts；连接阶段日志/耗时/取消/超时/保活/自动重连；多级 ProxyJump、SOCKS5/HTTP CONNECT 代理、ProxyCommand；登录后多步自动应答；四类端口转发（本地/远程/SOCKS5/HTTP CONNECT）与真实流量统计。
 - **本地终端**：Porta.Pty/ConPTY 本地 Shell；自定义 Shell 路径/参数/环境变量；本地 Bash/Zsh 私有 Shell 集成（OSC 133/OSC 7、bash<4.4 DEBUG trap 回退）与本地 PowerShell 提示符/目录集成；Remembered Directory（本地终端与 SSH 会话创建/目录变化时记忆并恢复上次目录）；新标签选择器显示主机/本地 Shell/快速连接图标；`ShellPromptIdleValidator` 用于文件面板“在终端中打开文件夹”的严格空闲提示符校验。
-- **导入主机**：17 个解析器：OpenSSH config、PuTTY、Xshell（含 `.xts`）、MobaXterm、WinSCP、WindTerm、Electerm、Tabby、Excel、SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、Remote Desktop Manager、mRemoteNG；SSH Config 托管区块双向同步；Excel 主机目录导出；WindTerm/UniTerm 主密码解锁、Netcatty CSV；明文/解锁密码仅在用户确认且保险库已解锁时写入保险库（主机仅保存引用），否则只导入主机并丢弃密码。**导入 UI**：主机页提供导入器选择下拉（默认自动识别，也可强制指定 17 个内置导入器）；`DetectImporter` 覆盖 SecureCRT/FinalShell/Xterminal/XPipe/RDM/mRemoteNG 的 XML/YAML/INI/JSON/目录识别；解锁弹窗按实际导入器显示名称；`ImportUtil.ReadAllText` 支持 BOM、严格 UTF-8 与 GB18030 旧编码回退。**边界**：批次 15 新增 8 类客户端格式 fixture 与 Headless 导入 UI 流程测试并修复 Electerm 识别顺序；真实客户端导出文件全量仍未逐一复验。
+- **导入主机**：17 个解析器：OpenSSH config、PuTTY、Xshell（含 `.xts`）、MobaXterm、WinSCP、WindTerm、Electerm、Tabby、Excel、SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、Remote Desktop Manager、mRemoteNG；SSH Config 托管区块双向同步；Excel 主机目录导出；WindTerm/UniTerm 主密码解锁、Netcatty CSV；明文/解锁密码仅在用户确认且保险库已解锁时写入保险库（主机仅保存引用），否则只导入主机并丢弃密码。**导入 UI**：主机页提供导入器选择下拉（默认自动识别，也可强制指定 17 个内置导入器）；`DetectImporter` 覆盖 SecureCRT/FinalShell/Xterminal/XPipe/RDM/mRemoteNG 的 XML/YAML/INI/JSON/目录识别；解锁弹窗按实际导入器显示名称；`ImportUtil.ReadAllText` 支持 BOM、严格 UTF-8 与 GB18030 旧编码回退。**边界**：批次 15–16 新增 8 类客户端格式 fixture、Headless 导入 UI 流程测试并修复 Electerm 识别顺序；真实客户端导出文件全量仍未逐一复验。
 - **其他协议**：`HostProtocol` 枚举含 Telnet/串口/ADB/Mosh/ET/FTP/RDP/VNC/SPICE，但没有连接后端；尝试连接会提示「协议 ... 的连接后端尚未接入，目前仅支持 SSH」。RDP 仅有 `spikes/rdp-poc/` 的真实 FreeRDP PoC，未接入运行时。
 
 ## 2. 终端与工作区
@@ -27,10 +27,11 @@
   - 输出日志手动/自动轮转；会话日志 SQLite（输入开关、筛选、搜索、JSON/CSV 导出、保留天数、退出原因细分、`SessionLogRedactor` 脱敏）；密码提示候选/审批/自动填充、用户名过滤、全局配置的自动填充规则；**后台密码提示通知**（窗口未激活时通过系统通知提醒，不泄露提示文本）；输入兼容性审查；纯本地终端模式。
 
 ### 未实现 / 边界
-- 终端流传输 ZMODEM/TRZSZ/XMODEM/YMODEM 未实现；输出字符集支持主机编码与右键实时切换但 Kitty 扩展/更大 fuzz 语料仍有限；完整无障碍（Automation 全角色/高对比/缩放/键盘导航逐控件）留 S8。
+- 终端流传输 ZMODEM/TRZSZ/XMODEM/YMODEM 未实现；输出字符集支持主机编码与右键实时切换，Kitty 分块/多 id/放置/删除/上限与确定性 fuzz 已有测试（批次 16 修复后续块缺少 `f=` 时格式被重置为 png 的缺陷），更大 Kitty 扩展/语料仍有限；完整无障碍（Automation 全角色/高对比/缩放/键盘导航逐控件）留 S8。
 - 折叠隐藏行已从搜索/选区绘制/复制文本排除；fallback 命令块依赖后续命令提交/下一块开始才完成，后台快捷命令在无 Shell 集成时只能等完成事件或 10 分钟超时提示；Windows PowerShell/WSL/ConPTY 真机尚未验证（`docs/windows-validation.md` 仅为手工清单）。
 - 笔记面板当前为基础记录型 CRUD/标签/置顶/搜索/关闭确认，完整 NOTE-01/02 产品（文件夹树/版本合并/冲突副本/Markdown 编辑器/文件同步/MCP 工具）未实现；外部 DnD 拖出独立窗口与跨平台无障碍真机验证仍为边界。
-- 系统通知点击聚焦回调已接入 macOS `terminal-notifier`/Linux `notify-send --wait`/Windows 气泡，缺工具时回退普通通知，真实平台通知中心点击仍需真机验证；`show_terminal_rtt` 现在优先显示真实 SSH exec RTT，失败时回退输入→输出响应延迟；连接复用覆盖复制标签/窗格共享连接，完整连接管理器/单通道回退/tmux·zellij 识别仍属 CONN-02。
+- C# 构建的对话框/菜单/工具条/取色器/面板等 UI 文案已接入三语资源键；仍有约 2,300 个（App 范围）动态状态/错误/存量日志 fallback 中文字面量未迁移。
+- 系统通知点击聚焦回调已接入 macOS `terminal-notifier`/Linux `notify-send --wait`/Windows 气泡，缺工具时回退普通通知，真实平台通知中心点击仍需真机验证；C# 构建的对话框（取色器/备份密码/保险库密码/AI 审批/审计/自动填充/输入兼容/广播/命令历史/补全/回放/独立面板）与终端/工具栏右键菜单已资源化，菜单助记递归覆盖子项；`show_terminal_rtt` 现在优先显示真实 SSH exec RTT，失败时回退输入→输出响应延迟；连接复用覆盖复制标签/窗格共享连接，完整连接管理器/单通道回退/tmux·zellij 识别仍属 CONN-02。
 
 ## 3. 安全与凭据
 
@@ -94,5 +95,5 @@
 
 - **导航页**：13 个真实页面（主机、终端、工作区、监控台、会话日志、密钥链、跳板路由、代理配置、端口转发、已知主机、快捷命令、笔记、设置）；无隐藏占位页。
 - **设置中心**：**13 个分类**（新增“管理面板”：集中跳转编辑器/文件、自定义 Shell、高亮/触发器规则、快捷键、备份同步，并列出所有已覆盖默认值的设置项并支持逐项恢复）；注册设置 **131 项（33 共享 / 98 设备级）**；新增/修复设置：`terminal_sixel_advertise`、`terminal_force_cursor_style`、`terminal_background_blur`、`terminal_word_delimiters`、`startup_hosts`、`close_on_end`、`show_terminal_rtt`、`window_title_follow_session`、`ai_lifecycle_hooks`（设备级）均有设置页 UI 与运行路径；删除无语义死设置 `theme_animations`、`theme_background_blur`；设置搜索使用嵌入式 CJK 拼音表（20,924 + Ext-A 5,787 = 26,711 条与多音词短语，首字母/全拼）、定位后滚动到对应分类卡片并聚焦首个可交互控件、支持恢复单项默认值；管理面板与内嵌 `changelog.md` 真实更新日志入口；诊断预览/清理入口；设置变更通过 `SettingChanged` 发布 `AppSettingChangedEvent`。
-- **主题与语言**：跟随系统/浅色/深色；终端深浅配色；200+ 主题与自定义主题编辑器（新建/复制/保存/应用/删除/重置/`.xresources` 导入、实时预览色块、最大化/还原预览、10 色界面调色板映射到 12 个 Avalonia 资源键并应用全局 `ControlCornerRadius`/`OverlayCornerRadius`）；终端背景图透明度/模糊；**统一颜色选择器与文件/目录/保存选择器**；中文/繁体/English 资源 **932 个 key**（45 个 AXAML；新增笔记/取色器/草稿/工具栏/面板/监控任务/编码/SSH 状态等文案全部加入三语 JSON，三语 key 一致性测试通过；en/zh-TW 机器翻译仍待人工校对）；C# 动态状态/错误消息仍有约 2,304 个（App 范围）唯一中文字面量 fallback（`docs/i18n-inventory.md`）。
+- **主题与语言**：跟随系统/浅色/深色；终端深浅配色；200+ 主题与自定义主题编辑器（新建/复制/保存/应用/删除/重置/`.xresources` 导入、实时预览色块、最大化/还原预览、10 色界面调色板映射到 12 个 Avalonia 资源键并应用全局 `ControlCornerRadius`/`OverlayCornerRadius`）；终端背景图透明度/模糊；**统一颜色选择器与文件/目录/保存选择器**；中文/繁体/English 资源 **1,046 个 key**（45 个 AXAML；新增笔记/取色器/草稿/工具栏/面板/监控任务/编码/SSH 状态/对话框/命令历史等文案全部加入三语 JSON，三语 key 一致性测试通过；en/zh-TW 机器翻译仍待人工校对）；C# 动态状态/错误消息仍有约 2,304 个（App 范围）唯一中文字面量 fallback（`docs/i18n-inventory.md`）。
 - **数据目录**：`ATTOY_DATA_DIR` → 可写便携目录 `attoy-data/` → 平台默认目录。

@@ -1,6 +1,7 @@
 using Attoy.Core.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Attoy.Security;
 
 namespace Attoy.App.ViewModels;
 
@@ -11,10 +12,26 @@ public sealed record McpNamedTokenItem(Attoy.Mcp.McpNamedToken Token)
     public string Summary => $"{Token.Name} · {Token.AccessLevel} · {Token.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm}";
 }
 
-public sealed partial class SettingsPageViewModel
+/// <summary>Dedicated settings category view-model for MCP server configuration and named tokens.</summary>
+public sealed partial class McpSettingsViewModel : ObservableObject
 {
     private const string McpTokenSecret = "mcp:token";
+    private readonly SettingsService _settings;
+    private readonly VaultStore? _vault;
     private readonly Attoy.Mcp.McpTokenStore? _mcpTokens;
+    private readonly Action<string, object> _setSetting;
+    private readonly Func<string, string?> _readVaultSecret;
+
+    public McpSettingsViewModel(SettingsService settings, VaultStore? vault, Attoy.Mcp.McpTokenStore? mcpTokens,
+        Action<string, object> setSetting, Func<string, string?> readVaultSecret)
+    {
+        _settings = settings;
+        _vault = vault;
+        _mcpTokens = mcpTokens;
+        _setSetting = setSetting;
+        _readVaultSecret = readVaultSecret;
+        Initialize();
+    }
     public IReadOnlyList<ThemeOption> McpAccessOptions { get; private set; } = [];
     public System.Collections.ObjectModel.ObservableCollection<McpNamedTokenItem> McpNamedTokens { get; } = [];
     [ObservableProperty] private string _mcpTokenName = string.Empty;
@@ -39,7 +56,7 @@ public sealed partial class SettingsPageViewModel
     [ObservableProperty] private string _mcpPresetConfig = string.Empty;
     public bool HasMcpStatus => !string.IsNullOrWhiteSpace(McpStatusMessage);
     public bool McpIsRunning { get; private set; }
-    public event Action? McpSettingsChanged;
+    public event Action? SettingsChanged;
 
     partial void OnMcpStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasMcpStatus));
     partial void OnSelectedMcpPresetChanged(Attoy.Mcp.McpClientPreset? value) => RefreshMcpPresetConfig();
@@ -47,7 +64,7 @@ public sealed partial class SettingsPageViewModel
     partial void OnMcpHostChanged(string value) => RefreshMcpPresetConfig();
     partial void OnMcpPortTextChanged(string value) => RefreshMcpPresetConfig();
 
-    private void InitializeMcp()
+    public void Initialize()
     {
         McpAccessOptions =
         [
@@ -55,7 +72,7 @@ public sealed partial class SettingsPageViewModel
             new ThemeOption("ask", "审批 ask（Medium/High 弹窗审批）"),
             new ThemeOption("all", "全部允许 all（Critical 仍需确认）"),
         ];
-        RefreshMcpControls();
+        RefreshControls();
         SelectedMcpPreset ??= McpClientPresets.FirstOrDefault();
         RefreshMcpPresetConfig();
         SelectedMcpNamedTokenAccess = McpAccessOptions[0];
@@ -126,7 +143,7 @@ public sealed partial class SettingsPageViewModel
         }
     }
 
-    private void RefreshMcpControls()
+    public void RefreshControls()
     {
         try
         {
@@ -158,16 +175,16 @@ public sealed partial class SettingsPageViewModel
             var access = SelectedMcpAccess?.Value ?? "observe";
             if (!string.IsNullOrEmpty(McpToken) && _vault is not { IsUnlocked: true })
                 throw new InvalidOperationException("请先解锁保险库再保存 MCP 令牌。");
-            var savedToken = !string.IsNullOrEmpty(McpToken) ? McpToken : ReadVaultSecret(McpTokenSecret);
+            var savedToken = !string.IsNullOrEmpty(McpToken) ? McpToken : _readVaultSecret(McpTokenSecret);
             if (McpEnabled && string.IsNullOrEmpty(savedToken))
                 throw new InvalidOperationException("启用 MCP 前请设置 MCP 令牌（写入保险库）。");
             if (McpAllowRemote && (savedToken?.Length ?? 0) < 16)
                 throw new InvalidOperationException("允许非回环监听时 MCP 令牌至少需要 16 个字符。");
-            SetSetting("mcp_enabled", McpEnabled);
-            SetSetting("mcp_host", McpHost.Trim());
-            SetSetting("mcp_port", port);
-            SetSetting("mcp_access", access);
-            SetSetting("mcp_allow_remote", McpAllowRemote);
+            _setSetting("mcp_enabled", McpEnabled);
+            _setSetting("mcp_host", McpHost.Trim());
+            _setSetting("mcp_port", port);
+            _setSetting("mcp_access", access);
+            _setSetting("mcp_allow_remote", McpAllowRemote);
             if (!string.IsNullOrEmpty(McpToken))
             {
                 _vault!.SetSecret(McpTokenSecret, McpToken);
@@ -175,7 +192,7 @@ public sealed partial class SettingsPageViewModel
             }
             RefreshMcpPresetConfig();
             McpStatusMessage = McpEnabled ? "MCP 配置已保存，正在应用…" : "MCP 配置已保存（已关闭）。";
-            McpSettingsChanged?.Invoke();
+            SettingsChanged?.Invoke();
         }
         catch (Exception ex) when (ex is InvalidOperationException or SettingException or Attoy.Core.Records.ConfigConflictException or Attoy.Security.VaultException)
         {
