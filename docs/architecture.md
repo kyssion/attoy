@@ -114,7 +114,7 @@
 ## 10. 监控、导入与平台
 
 - **远程监控/进程**：`Attoy.Remote` 固定采样脚本与有界解码（CPU/内存/Swap/磁盘/网络/负载/启动时间/可选 NVIDIA GPU 字段）；`MonitorPageViewModel` 与终端侧边监控面板；进程列表/信号/renice 固定命令与受限解析（仅 SSH Linux 场景）。
-- **导入/互操作**：`HostImportService.BuiltIn` 17 个导入器（OpenSSH config、PuTTY、Xshell/`.xts`、MobaXterm、WinSCP、WindTerm、Electerm、Tabby、Excel、SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、RDM、mRemoteNG）；`HostImportService.ImportWithPassword` 统一解锁/明文确认/仅写入保险库回调；`WindTermCrypto`（托管 HMAC-SHA3-512 + AES-CBC）与 `UniTermCrypto`（PBKDF2-SHA256 + AES-GCM）提供导入密码解密；`SshConfigSyncService` 托管区块双向同步；快捷命令/高亮/触发器导入导出。
+- **导入/互操作**：`HostImportService.BuiltIn` 17 个导入解析器（OpenSSH config、PuTTY、Xshell/`.xts`、MobaXterm、WinSCP、WindTerm、Electerm、Tabby、Excel、SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、RDM、mRemoteNG；注意界面仅自动识别且 SecureCRT/FinalShell/Xterminal/XPipe/RDM/mRemoteNG 未在 `DetectImporter` 覆盖，见 `docs/roadmap.md` 批次 13）；`HostImportService.ImportWithPassword` 统一解锁/明文确认/仅写入保险库回调；`WindTermCrypto`（托管 HMAC-SHA3-512 + AES-CBC）与 `UniTermCrypto`（PBKDF2-SHA256 + AES-GCM）提供导入密码解密；`SshConfigSyncService` 托管区块双向同步；快捷命令/高亮/触发器导入导出。
 - **平台**：单实例 IPC/多窗口、托盘、全局热键、系统通知、URL Scheme/.xsh 注册；`UpdateService` 查询 GitHub Releases（稳定/测试通道），仅检查与提示，不做原地安装/差分更新。
 
 ## 11. 构建、测试与发布

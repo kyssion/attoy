@@ -56,6 +56,7 @@ cd tools/e2esshd && go test ./...
 
 - 远程连接后端目前只有 SSH（以及本地 PTY）；Telnet、串口、ADB、FTP、Mosh、ET、RDP、VNC、SPICE、X11 转发通道等未实现。
 - 远程桌面运行时、容器管理、笔记产品 UI（导航为隐藏占位页）、CNB 同步后端、Web/relay 浏览器版与真实三平台签名/公证未实现或未验证；RDP 仅有 `spikes/rdp-poc/` 的真实 FreeRDP TLS+NLA+位图/输入本机 PoC 与 ADR-007，未接入应用。
+- 2026-12-30 深度审计确认 S4 27 项未全部完成：隐私掩码 UI 未生效、主题模糊/动画为死设置、内联图片缺广告/缩放/回滚清理、DECSCUSR 未渲染、触发器高亮/保险库参数/Instant 未接线、AI Inbox/撤销审批无 UI、6 类新导入器 UI 不可达、Headless/图形/性能基线覆盖有限；详见 [`docs/roadmap.md`](docs/roadmap.md) 批次 13。
 - i18n：全部 XAML 视图/对话框文案已资源化（785 个三语 key，实时切换），ViewModel/Service 动态状态/错误消息仍有中文 fallback（详见 `docs/i18n-inventory.md`）。
 - 其余长尾限制见 [`docs/features.md`](docs/features.md) 的「未实现 / 边界」章节。
 

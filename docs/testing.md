@@ -1,6 +1,6 @@
 # 构建、测试与性能基线
 
-> 快照日期：2026-12-29。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
+> 快照日期：2026-12-30。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。批次 13 审计后测试数字未变；注意“测试全绿”不等于 S4 27 项端到端完成（见下文限制说明与 `docs/roadmap.md` 批次 13）。
 
 ## 1. 当前验证结果
 
@@ -14,6 +14,8 @@
 | 源码项目 | 12 个（见 [architecture.md](architecture.md)） |
 
 默认跳过的 29 项 = 28 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
+
+> 测试覆盖边界（2026-12-30 审计）：`S4AuditClosureTests` 及 S4 批次测试多为 ViewModel/服务/解析/Planner 级单测；未覆盖 XAML 语言绑定刷新、隐私掩码列表渲染、导入器选择/自动识别 UI、内联补全接受按键、后台快捷命令完成通知、主题模糊/动画/调色应用、触发器高亮/保险库参数/Instant 语义、DECSCUSR 渲染、内联图片回滚清理等。测试通过不代表这些用户可见闭环已完成。
 
 ## 2. 常用命令
 
@@ -89,7 +91,7 @@ dotnet test Attoy.slnx --no-build --nologo \
 | `PerformanceBaselineTests.Config_store_commit_baseline_is_sane` | 100 次带乐观并发校验的主机记录提交 | 耗时 < 15,000 ms | 4 ms |
 | `S30PerformanceBaselineTests.Main_window_view_model_construction_stays_bounded` | 构造 `AppServices` + `MainWindowViewModel`（不启动窗口/不恢复会话） | 耗时 < 10,000 ms | 112 ms |
 
-Headless UI 冒烟覆盖真实窗口渲染 + 导航 + 设置 + 命令面板 + 截图帧；该测试未设置独立耗时门槛，不计入上面的 3 个性能用例。
+Headless UI 冒烟覆盖真实窗口渲染 + 导航 + 设置 + 命令面板 + 截图帧；该测试未设置独立耗时门槛，不计入上面的 3 个性能用例。`S4BaselinesTests` 的三页“视觉基线”只保存 `1180x760` 尺寸文本而非图像；性能计时为 VM 构造、大文件替换、本地文件复制和终端吞吐，不含启动到首窗口、SFTP 小文件、转发吞吐/内存；新页面/对话框/快捷键/焦点仍缺 Headless 断言。
 
 当前性能基线只覆盖终端解析/回滚、SQLite 提交与主窗口 VM 构造；尚未建立帧时间、启动到首窗口、SFTP 吞吐、转发吞吐、内存占用、加解密耗时等自动化基准。
 
