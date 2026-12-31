@@ -90,6 +90,8 @@ public sealed record SyncResult(
     string? Error)
 {
     public bool Success => Error is null;
+    /// <summary>Number of new note conflict-copy records created while reconciling incoming note edits.</summary>
+    public int NoteConflicts { get; init; }
 }
 
 public sealed class SyncBackendException : Exception
@@ -122,6 +124,7 @@ public sealed class SyncService
         var pulled = 0;
         var applied = 0;
         var refused = 0;
+        var noteConflicts = 0;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -145,9 +148,11 @@ public sealed class SyncService
                 pulled = records.Count;
                 if (records.Count > 0)
                 {
+                    var pendingNotes = NoteSyncReconciler.Prepare(_store, records);
                     var merge = _store.Merge(records);
                     applied += merge.Applied.Count;
                     refused += merge.Refused;
+                    noteConflicts += NoteSyncReconciler.Apply(_store, pendingNotes);
                 }
             }
 
@@ -179,10 +184,10 @@ public sealed class SyncService
             var encrypted = EnvelopeCodec.Encrypt(plaintextOut, _password, Format, _options.Kdf);
             var push = await _backend.PushAsync(remote, encrypted, cancellationToken).ConfigureAwait(false);
             if (push.Success)
-                return new SyncResult(pulled, applied, refused, localRecords.Count, false, null);
+                return new SyncResult(pulled, applied, refused, localRecords.Count, false, null) { NoteConflicts = noteConflicts };
             if (push.Conflict && attempt == 0) continue;
-            return new SyncResult(pulled, applied, refused, 0, push.Conflict, push.Error ?? Localization.TCurrent("i18n.sync.push_failed"));
+            return new SyncResult(pulled, applied, refused, 0, push.Conflict, push.Error ?? Localization.TCurrent("i18n.sync.push_failed")) { NoteConflicts = noteConflicts };
         }
-        return new SyncResult(pulled, applied, refused, 0, true, Localization.TCurrent("i18n.sync.conflict_retry_failed"));
+        return new SyncResult(pulled, applied, refused, 0, true, Localization.TCurrent("i18n.sync.conflict_retry_failed")) { NoteConflicts = noteConflicts };
     }
 }

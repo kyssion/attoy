@@ -6,6 +6,7 @@ using Attoy.Core.Settings;
 using Attoy.Infrastructure.Storage;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -41,6 +42,14 @@ public sealed class S5Batch19NotesHeadlessTests
                     var page = (NotesPanelViewModel)vm.CurrentPage;
                     page.NewFolderName = "Work";
                     page.CreateFolderCommand.Execute(null);
+                    var workFolder = page.FolderNodes.Single();
+                    page.NewFolderName = "Child";
+                    page.CreateFolderCommand.Execute(null);
+                    Assert.IsTrue(page.MoveFolderOnDrop(page.FolderNodes.Single(node => node.Name == "Child"), workFolder));
+                    var folderList = window.GetVisualDescendants().OfType<ListBox>()
+                        .FirstOrDefault(list => ReferenceEquals(list.ItemsSource, page.FolderNodes));
+                    Assert.IsNotNull(folderList);
+                    Assert.IsTrue(DragDrop.GetAllowDrop(folderList));
                     page.NewNoteCommand.Execute(null);
                     page.NoteTitle = "UI Note";
                     page.Content = "# Heading\n\nBody **bold**\n\n| A | B |\n|---|---|\n| 1 | 2 |";

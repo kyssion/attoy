@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Attoy.Core\Attoy.Core.csproj" />
+    <ProjectReference Include="..\Attoy.Notes\Attoy.Notes.csproj" />
     <ProjectReference Include="..\Attoy.Infrastructure\Attoy.Infrastructure.csproj" />
   </ItemGroup>
 

@@ -36,9 +36,11 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="6">
             <TextBlock Text="{loc:Loc notes.folder.title}" FontSize="11" FontWeight="SemiBold" Opacity="0.75" />
-            <Button Content="{loc:Loc notes.folder.all}" Command="{Binding SelectAllNotesCommand}" FontSize="11" Padding="6,2" HorizontalAlignment="Stretch" />
-            <ListBox ItemsSource="{Binding FolderNodes}" SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
+            <Button x:Name="AllNotesButton" Content="{loc:Loc notes.folder.all}" Command="{Binding SelectAllNotesCommand}" FontSize="11" Padding="6,2" HorizontalAlignment="Stretch"
+                    DragDrop.AllowDrop="True" />
+            <ListBox x:Name="FolderList" ItemsSource="{Binding FolderNodes}" SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
                      Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="160"
+                     DragDrop.AllowDrop="True"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:NoteFolderNode">
@@ -120,7 +122,8 @@
           <StackPanel Grid.Row="2" Spacing="3" Margin="0,0,0,4">
             <Expander Header="{loc:Loc notes.host.section}" FontSize="11">
               <StackPanel Spacing="4">
-                <ItemsControl ItemsSource="{Binding HostOptions}" IsVisible="{Binding HasHostOptions}">
+                <TextBox Text="{Binding HostPickerQuery, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.host.search_placeholder}" FontSize="11" />
+                <ItemsControl ItemsSource="{Binding FilteredHostOptions}" IsVisible="{Binding HasHostOptions}">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:NoteHostOption">

@@ -366,4 +366,75 @@ public sealed class S5Batch19NotesCoreTests
         Assert.IsNotNull(vm2.SaveCore());
         Assert.Contains("prod", repo.GetNote(zeta.Id)!.HostGroups);
     }
+
+    [TestMethod]
+    public void Notes_panel_save_detects_revision_conflict_creates_copy_and_folder_move_host_filter_work()
+    {
+        var repo = new NoteRepository(_store);
+        var hosts = new HostCatalog(_store);
+        var prod = hosts.Add(new Host { Label = "ProdBox", Address = "10.0.0.1", Port = 22, User = "root", Group = "edge", Tags = ["web"] });
+        var db = hosts.Add(new Host { Label = "DBServer", Address = "10.0.0.2", Port = 22, User = "deploy", Group = "data", Tags = ["sql"] });
+        var vm = new NotesPanelViewModel(repo, hosts, dataDirectory: _dir);
+
+        var folderA = vm.NewFolder("Folder A")!;
+        var folderB = vm.NewFolder("Folder B")!;
+        Assert.IsTrue(vm.MoveFolder(folderB.Id, folderA.Id));
+        Assert.AreEqual(folderA.Id, repo.GetFolder(folderB.Id)!.ParentId);
+        Assert.IsFalse(vm.MoveFolder(folderA.Id, folderB.Id));
+        StringAssert.Contains(vm.StatusMessage, "文件夹");
+        var moving = vm.FolderNodes.Single(node => node.Id == folderB.Id);
+        Assert.IsTrue(vm.MoveFolderOnDrop(moving, null));
+        Assert.AreEqual(string.Empty, repo.GetFolder(folderB.Id)!.ParentId);
+
+        vm.HostPickerQuery = "10.0.0.2";
+        Assert.HasCount(1, vm.FilteredHostOptions);
+        Assert.AreEqual(db.Id, vm.FilteredHostOptions[0].Id);
+        vm.HostPickerQuery = "edge";
+        Assert.HasCount(1, vm.FilteredHostOptions);
+        Assert.AreEqual(prod.Id, vm.FilteredHostOptions[0].Id);
+        vm.HostPickerQuery = "sql";
+        Assert.HasCount(1, vm.FilteredHostOptions);
+        Assert.AreEqual(db.Id, vm.FilteredHostOptions[0].Id);
+        vm.HostPickerQuery = string.Empty;
+        Assert.HasCount(2, vm.FilteredHostOptions);
+
+        vm.NewNoteCommand.Execute(null);
+        vm.NoteTitle = "Local Base";
+        vm.Content = "base body";
+        vm.TagsText = "tag1";
+        vm.SetHostLinked(prod.Id, true);
+        vm.SaveCommand.Execute(null);
+        var noteId = vm.SelectedNote!.Id;
+
+        // Concurrent remote edit changes the stored revision; the stale editor save must keep remote and create a conflict copy.
+        var remoteEdit = repo.Save(repo.GetNote(noteId)! with { Title = "Remote Title", Content = "remote body" });
+        vm.NoteTitle = "Local Title";
+        vm.Content = "local draft body";
+        Assert.IsTrue(vm.IsDirty);
+        Assert.IsNull(vm.SaveCore());
+        StringAssert.Contains(vm.StatusMessage, "冲突");
+        var stored = repo.GetNote(noteId)!;
+        Assert.AreEqual("Remote Title", stored.Title);
+        Assert.AreEqual("remote body", stored.Content);
+        Assert.AreEqual(remoteEdit.RevisionId, stored.RevisionId);
+        var notes = repo.ListNotes();
+        Assert.HasCount(2, notes);
+        var copy = notes.Single(note => note.Id != noteId);
+        StringAssert.Contains(copy.Title, "冲突副本");
+        Assert.AreEqual("local draft body", copy.Content);
+        CollectionAssert.AreEqual(new[] { "tag1" }, copy.Tags.ToList());
+        CollectionAssert.AreEqual(new[] { prod.Id }, copy.HostIds.ToList());
+        Assert.AreEqual("remote body", vm.Content);
+        Assert.IsFalse(vm.IsDirty);
+        Assert.IsNull(new NoteLocalStateStore(_store).GetDraft(noteId));
+
+        // Remote deletion while editing also preserves the draft as a new note.
+        vm.Content = "draft after remote delete";
+        Assert.IsTrue(repo.Delete(noteId));
+        Assert.IsNull(vm.SaveCore());
+        Assert.IsNull(repo.GetNote(noteId));
+        var preserved = repo.ListNotes().FirstOrDefault(note => note.Content == "draft after remote delete");
+        Assert.IsNotNull(preserved);
+        StringAssert.Contains(preserved.Title, "冲突副本");
+    }
 }

@@ -20,6 +20,7 @@ public partial class NotesPanelView : UserControl
 {
     private const double EditorLineHeight = 18;
     private static readonly DataFormat<NoteListItem> NoteDragFormat = DataFormat.CreateInProcessFormat<NoteListItem>("attoy-note-item");
+    private static readonly DataFormat<NoteFolderNode> FolderDragFormat = DataFormat.CreateInProcessFormat<NoteFolderNode>("attoy-note-folder-item");
     private static readonly IBrush[] TokenBrushes = BuildBrushes();
     private readonly CodeSyntaxHighlighter.IncrementalSyntaxCache _syntaxCache = new();
     private NotesPanelViewModel? _viewModel;
@@ -33,6 +34,9 @@ public partial class NotesPanelView : UserControl
     private NoteListItem? _dragItem;
     private PointerPressedEventArgs? _dragArgs;
     private Point _dragStart;
+    private NoteFolderNode? _dragFolder;
+    private PointerPressedEventArgs? _dragFolderArgs;
+    private Point _dragFolderStart;
     private static readonly FilePickerFileType MarkdownFileType = AppFileDialogService.FileType("Markdown", "*.md", "*.markdown");
     private static readonly FilePickerFileType ImageFileType = AppFileDialogService.FileType("Images", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp");
 
@@ -52,6 +56,13 @@ public partial class NotesPanelView : UserControl
         NoteList.AddHandler(DragDrop.DragOverEvent, OnNoteDragOver);
         NoteList.AddHandler(DragDrop.DropEvent, OnNoteDrop);
         NoteList.AddHandler(PointerPressedEvent, OnNoteClickSelect, RoutingStrategies.Tunnel);
+        FolderList.AddHandler(PointerPressedEvent, OnFolderPointerPressed, RoutingStrategies.Tunnel);
+        FolderList.PointerMoved += OnFolderPointerMoved;
+        FolderList.PointerReleased += OnFolderPointerReleased;
+        FolderList.AddHandler(DragDrop.DragOverEvent, OnFolderDragOver);
+        FolderList.AddHandler(DragDrop.DropEvent, OnFolderDrop);
+        AllNotesButton.AddHandler(DragDrop.DragOverEvent, OnFolderDragOver);
+        AllNotesButton.AddHandler(DragDrop.DropEvent, OnFolderRootDrop);
     }
 
     private static IBrush[] BuildBrushes() =>
@@ -378,6 +389,67 @@ public partial class NotesPanelView : UserControl
         var item = ItemAt(e.Source);
         if (item is not null && e.GetCurrentPoint(NoteList).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
             _viewModel.SelectedNote = item;
+    }
+
+    private void OnFolderPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(FolderList).Properties.IsLeftButtonPressed) return;
+        _dragFolderStart = e.GetPosition(FolderList);
+        _dragFolderArgs = e;
+        _dragFolder = FolderAt(e.Source);
+    }
+
+    private async void OnFolderPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragFolder is null || _dragFolderArgs is null) return;
+        if (!e.GetCurrentPoint(FolderList).Properties.IsLeftButtonPressed) { _dragFolder = null; _dragFolderArgs = null; return; }
+        var position = e.GetPosition(FolderList);
+        if (Math.Abs(position.X - _dragFolderStart.X) < 8 && Math.Abs(position.Y - _dragFolderStart.Y) < 8) return;
+        var folder = _dragFolder;
+        var args = _dragFolderArgs;
+        _dragFolder = null;
+        _dragFolderArgs = null;
+        try
+        {
+            var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(FolderDragFormat, folder));
+            await DragDrop.DoDragDropAsync(args, data, DragDropEffects.Move);
+        }
+        catch (Exception) { }
+    }
+
+    private void OnFolderPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        _dragFolder = null;
+        _dragFolderArgs = null;
+    }
+
+    private void OnFolderDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Contains(FolderDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnFolderDrop(object? sender, DragEventArgs e)
+    {
+        if (_viewModel is null || e.DataTransfer.TryGetValue(FolderDragFormat) is not { } dragged) return;
+        var target = FolderAt(e.Source);
+        _viewModel.MoveFolderOnDrop(dragged, target);
+        e.Handled = true;
+    }
+
+    private void OnFolderRootDrop(object? sender, DragEventArgs e)
+    {
+        if (_viewModel is null || e.DataTransfer.TryGetValue(FolderDragFormat) is not { } dragged) return;
+        _viewModel.MoveFolderOnDrop(dragged, null);
+        e.Handled = true;
+    }
+
+    private static NoteFolderNode? FolderAt(object? source)
+    {
+        if (source is not Visual visual) return null;
+        return visual.DataContext as NoteFolderNode ??
+               visual.GetVisualAncestors().Select(ancestor => (ancestor as Control)?.DataContext as NoteFolderNode).FirstOrDefault(folder => folder is not null);
     }
 
     private static NoteListItem? ItemAt(object? source)

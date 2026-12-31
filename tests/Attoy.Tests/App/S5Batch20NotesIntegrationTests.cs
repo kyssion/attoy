@@ -209,6 +209,61 @@ public sealed class S5Batch20NotesIntegrationTests
         }
     }
 
+
+    [TestMethod]
+    public async Task Note_sync_merges_non_overlapping_edits_and_creates_conflict_copies()
+    {
+        using var other = ConfigStore.Open(Path.Combine(_dir, "sync-b.db"));
+        var backend = new MemorySyncBackend();
+        var options = new SyncOptions { Scopes = SyncScope.Notes, Kdf = BackupKdfOptions.TestFast };
+        var repoA = new NoteRepository(_store);
+        var repoB = new NoteRepository(other);
+        var syncA = new SyncService(_store, backend, "sync-password", options);
+        var syncB = new SyncService(other, backend, "sync-password", options);
+        var baseNote = repoA.Save(new Note { Title = "Sync Note", Content = "a\nb\nc" });
+        Assert.IsTrue((await syncA.SyncAsync()).Success);
+        Assert.IsTrue((await syncB.SyncAsync()).Success);
+        Assert.AreEqual("a\nb\nc", repoB.GetNote(baseNote.Id)!.Content);
+
+        // Non-overlapping concurrent edits merge cleanly without conflict copies.
+        repoA.Save(repoA.GetNote(baseNote.Id)! with { Content = "A\nb\nc" });
+        Assert.IsTrue((await syncA.SyncAsync()).Success);
+        repoB.Save(repoB.GetNote(baseNote.Id)! with { Content = "a\nb\nC" });
+        var cleanMerge = await syncB.SyncAsync();
+        Assert.IsTrue(cleanMerge.Success, cleanMerge.Error);
+        Assert.AreEqual(0, cleanMerge.NoteConflicts);
+        Assert.AreEqual("A\nb\nC", repoB.GetNote(baseNote.Id)!.Content);
+        Assert.HasCount(1, repoB.ListNotes());
+        Assert.IsTrue((await syncA.SyncAsync()).Success);
+        Assert.AreEqual("A\nb\nC", repoA.GetNote(baseNote.Id)!.Content);
+        Assert.HasCount(1, repoA.ListNotes());
+
+        // Overlapping concurrent edits keep the HLC winner as the original note and save the losing side as a conflict copy.
+        repoA.Save(repoA.GetNote(baseNote.Id)! with { Content = "AAA\nb\nC" });
+        Assert.IsTrue((await syncA.SyncAsync()).Success);
+        repoB.Save(repoB.GetNote(baseNote.Id)! with { Content = "BBB\nb\nC" });
+        var conflictResult = await syncB.SyncAsync();
+        Assert.IsTrue(conflictResult.Success, conflictResult.Error);
+        Assert.IsGreaterThan(0, conflictResult.NoteConflicts);
+        var notesB = repoB.ListNotes();
+        Assert.HasCount(2, notesB);
+        Assert.IsTrue(notesB.Any(note => note.Content.Contains("AAA", StringComparison.Ordinal)));
+        Assert.IsTrue(notesB.Any(note => note.Content.Contains("BBB", StringComparison.Ordinal)));
+        Assert.IsTrue(notesB.Any(note => note.Title.Contains("冲突副本", StringComparison.Ordinal)));
+
+        Assert.IsTrue((await syncA.SyncAsync()).Success);
+        Assert.IsTrue((await syncB.SyncAsync()).Success);
+        var notesA = repoA.ListNotes();
+        Assert.HasCount(2, notesA);
+        CollectionAssert.AreEquivalent(
+            notesA.Select(note => note.Id + "|" + note.Title + "|" + note.Content).ToList(),
+            repoB.ListNotes().Select(note => note.Id + "|" + note.Title + "|" + note.Content).ToList());
+        var converge = await syncA.SyncAsync();
+        Assert.IsTrue(converge.Success, converge.Error);
+        Assert.AreEqual(0, converge.NoteConflicts);
+        Assert.HasCount(2, repoA.ListNotes());
+    }
+
     [TestMethod]
     public void Note_host_association_inline_markers_and_resolution_work()
     {

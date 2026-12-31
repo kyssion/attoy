@@ -1,9 +1,9 @@
-# ADR-005：笔记数据模型、版本合并与同步（规划）
+# ADR-005：笔记数据模型、版本合并与同步（已实现）
 
-- 状态：已实现（S5-0 批次 19/20：`Attoy.Notes` + `NotesPanelViewModel`/`NotesPanelView` + `NotesWindow` + `NoteFileLinkService` + `NoteQueryTool`/`NoteEditTool`；测试 `S5Batch19NotesCoreTests`/`S5Batch19NotesHeadlessTests`/`S5Batch20NotesIntegrationTests`）
+- 状态：已实现（S5-0 批次 19/20；批次 21 修补并发保存/同步融合/交互：`Attoy.Notes` + `NotesPanelViewModel`/`NotesPanelView` + `NotesWindow` + `NoteFileLinkService` + `NoteQueryTool`/`NoteEditTool`；测试 `S5Batch19NotesCoreTests`/`S5Batch19NotesHeadlessTests`/`S5Batch20NotesIntegrationTests`）
 - 日期：2026-12-27
 - 相关路线图：S5-0（NOTE-01/02）、S5-3 AI/MCP 笔记工具
-- 实现证据：`src/Attoy.Notes/NoteModels.cs`、`NoteMergeService.cs`、`NoteLocalState.cs`；`src/Attoy.App/Services/NoteFileLinkService.cs`、`NoteMarkdownServices.cs`、`NoteTools.cs`；`src/Attoy.App/ViewModels/NotesPanelViewModel.cs`、`Views/NotesPanelView.axaml(.cs)`、`MarkdownPreviewView.axaml(.cs)`、`NotesWindow.cs`
+- 实现证据：`src/Attoy.Notes/NoteModels.cs`、`NoteMergeService.cs`、`NoteLocalState.cs`；`src/Attoy.App/Services/NoteFileLinkService.cs`、`NoteMarkdownServices.cs`、`NoteTools.cs`；`src/Attoy.App/ViewModels/NotesPanelViewModel.cs`、`Views/NotesPanelView.axaml(.cs)`、`MarkdownPreviewView.axaml(.cs)`、`NotesWindow.cs`；`src/Attoy.Sync/NoteSyncReconciler.cs`
 
 ## 背景
 
@@ -23,9 +23,9 @@ Attoy 已具备记录级配置存储（HLC/墓碑/合并）、加密备份/云�
 
 ### 编辑与版本合并
 
-1. 编辑先写工作草稿（内存/本机草稿），显式保存时以 `expectedRevision` 提交；冲突时保留本地草稿为冲突副本（新 `note` id 或草稿区），不静默覆盖远端较新版本。实现：VM 每次编辑自动保存本地草稿并在重新打开笔记/重启后恢复（提示“已从本机存储恢复”）；`SaveChecked(note, expectedRevisionId)` 对陈旧版本抛 `NoteRevisionConflictException`；MCP `note_edit` 强制要求 `expectedRevision` 并返回当前 `revisionId`。
-2. 合并规则：若本机基于的 revision 是远端 revision 的祖先，则应用新 revision；若并发修改，进入冲突副本策略（保留两边文本，提示用户选择/合并），并在同步/保存结果中报告冲突而不是丢内容。实现：`NoteMergeService.Merge` 用共享修订映射找最近公共祖先，单边变更快进，双方非重叠行变更做有界 LCS 三路合并，重叠/字段冲突时主笔记保留合并结果（正文冲突带 `<<<<<<< local`/`=======`/`>>>>>>> remote` 标记）并新建标题带“冲突副本”的新 `note` 保存远端文本；`NoteRepository.MergeIncoming` 持久化缺失远端修订快照。
-3. 记录级同步仍由 HLC 合并决定记录胜负；祖先链解决同一笔记的编辑并发，避免“后写覆盖”丢数据。
+1. 编辑先写工作草稿（内存/本机草稿），显式保存时以 `expectedRevision` 提交；冲突时保留本地草稿为冲突副本（新 `note` id 或草稿区），不静默覆盖远端较新版本。实现：VM 每次编辑自动保存本地草稿并在重新打开笔记/重启后恢复（提示“已从本机存储恢复”）；面板 `SaveCore` 读取加载时 `RevisionId` 并调用 `SaveChecked(note, expectedRevisionId)`，陈旧版本保留远端内容、将本地草稿保存为冲突副本并重载编辑器；MCP `note_edit` 强制要求 `expectedRevision` 并返回当前 `revisionId`。
+2. 合并规则：若本机基于的 revision 是远端 revision 的祖先，则应用新 revision；若并发修改，进入冲突副本策略（保留两边文本，提示用户选择/合并），并在同步/保存结果中报告冲突而不是丢内容。实现：`NoteMergeService.Merge` 用共享修订映射找最近公共祖先，单边变更快进，双方非重叠行变更做有界 LCS 三路合并，重叠/字段冲突时返回冲突计数、合并结果与冲突副本候选；`NoteRepository.MergeIncoming` 持久化缺失远端修订快照并在显式合并时输出主笔记+冲突副本；`SyncService` 的自动同步路径用 `NoteSyncReconciler` 采用非重叠合并、冲突时保留 HLC 胜者原笔记并把败者作为新冲突副本（避免冲突标记在多端间反复扩散）。
+3. 记录级同步仍由 HLC 合并决定记录胜负；祖先链解决同一笔记的编辑并发，避免“后写覆盖”丢数据。实现补充（批次 21）：`SyncService` 在 `_store.Merge` 前由 `NoteSyncReconciler.Prepare` 对账本地/远端笔记修订并使用 `NoteMergeService.Merge`，合并后 `Apply` 将非重叠合并结果保存为新修订；冲突时保留 HLC 胜者原笔记并将败者保存为冲突副本（标题带“冲突副本”后缀，按标题+正文去重），冲突副本与合并修订随本次推送同步到其他设备。
 4. 链接本机 Markdown：保存后原子替换（保留 BOM/换行/权限）；写回前比对基线指纹，外部修改返回 `file_conflict` 并保留磁盘内容，不自动覆盖；草稿与外部文件同时修改时保留冲突副本。实现：磁盘原始字节 SHA-256 与归一化文本基线双指纹；写回用同目录临时文件+`File.Move(overwrite)` 并在 Unix 保留原文件权限；`file_conflict` 时磁盘不动、当前笔记正文改回磁盘内容、草稿保存为新冲突副本并返回副本 id；MCP 编辑同样触发该流程。
 5. 修订/时间线可选展示，先确保数据模型可回溯，不提前承诺无限历史存储；清理策略随记录墓碑/备份策略评审。
 

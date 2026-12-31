@@ -1,6 +1,6 @@
 # Attoy 待办清单（TODO）
 
-> 快照：2026-12-31（批次 20 / S5-0 NOTE-01/02 完成后）。
+> 快照：2026-12-31（批次 21 / NOTE-01/02 并发与同步修补后）。
 > 口径：`[ ]` 表示源码/证据尚未闭环，不得因“已有测试”或“文档已写”勾选；完成时必须写入实际命令、结果与提交证据。
 > 当前事实源：功能边界见 [`docs/features.md`](docs/features.md)，阶段与差距矩阵见 [`docs/roadmap.md`](docs/roadmap.md)，构建/测试基线见 [`docs/testing.md`](docs/testing.md)。
 > 本文件只列出**尚未完成或不能在本机验证**的事项；已完成项不要在此重复勾选。
@@ -8,11 +8,11 @@
 ## 0. 当前验证基线（供后续批次对照）
 
 - `dotnet build Attoy.slnx --nologo`：0 警告 0 错误。
-- 默认测试：**646 通过 + 33 跳过 = 679**（31 个 e2esshd gated + 1 个 Windows DPAPI + 1 个 Windows `.cmd/.bat` CLI shim）。
-- e2esshd 夹具测试：**677 通过 + 2 跳过 = 679**（Windows DPAPI + Windows CLI shim 跳过）；`tools/e2esshd go test ./...` 通过。
-- i18n：三语各 **4,181 key**；`python3 scripts/i18n-audit.py` 仅余 **59 处 / 43 个唯一**非 UI 逻辑/协议/检测中文字面量。
+- 默认测试：**648 通过 + 33 跳过 = 681**（31 个 e2esshd gated + 1 个 Windows DPAPI + 1 个 Windows `.cmd/.bat` CLI shim）。
+- e2esshd 夹具测试：**679 通过 + 2 跳过 = 681**（Windows DPAPI + Windows CLI shim 跳过）；`tools/e2esshd go test ./...` 通过。
+- i18n：三语各 **4,187 key**；`python3 scripts/i18n-audit.py` 仅余 **59 处 / 43 个唯一**非 UI 逻辑/协议/检测中文字面量。
 - 已完成但仍有外部边界的 S4 项：PLAT-04 代码拆分、组合根/调度器、i18n 代码迁移、ADR/文档/安全、RDP spike、WB-01/02/03/04/06、TERM-02/03/06/07、FILE-01/02/03/04、AI-01、IMP-01、SEC-03（各自细节见 `docs/roadmap.md`）。
-- 已完成 S5-0：NOTE-01/02 笔记核心产品与集成（见 `docs/roadmap.md` 3.4 S5-0 与批次 19/20）；真实外部 MCP 客户端 e2e、真实三设备/云盘外部同步行为保留在 S9-EXT-06/07。
+- 已完成 S5-0：NOTE-01/02 笔记核心产品与集成（见 `docs/roadmap.md` 3.4 S5-0 与批次 19–21；批次 21 补齐面板 SaveChecked 冲突保存/冲突副本、同步 NoteSyncReconciler 三路合并/冲突副本、文件夹拖拽移动与可搜索主机选择器）；真实外部 MCP 客户端 e2e、真实三设备/云盘外部同步行为保留在 S9-EXT-06/07。
 
 ---
 
@@ -42,7 +42,7 @@
 - [ ] 真实 Windows 脚本化 CLI 进程（`.cmd/.bat` shim）在 Windows CI/真机的实际通过结果；本机 macOS 仅编译并跳过。
 
 ### EXT-04 i18n 母语人工校对
-- [ ] en / zh-CN / zh-TW 各 4,181 key 的母语人工审校：术语一致性、长度（按钮/菜单/窄面板截断）、语气、占位符顺序/复数/标点、zh-TW 台湾用语；机器/代理翻译仅完成 key/非空/占位符自动化校验。
+- [ ] en / zh-CN / zh-TW 各 4,187 key 的母语人工审校：术语一致性、长度（按钮/菜单/窄面板截断）、语气、占位符顺序/复数/标点、zh-TW 台湾用语；机器/代理翻译仅完成 key/非空/占位符自动化校验。
 - [ ] 记录人工校对版本与范围；校对前不把“翻译质量”标为完全验收。
 
 ### EXT-05 CI 夹具与跨平台视觉稳定性观察
@@ -147,7 +147,7 @@
 - [ ] **PLAT-02（剩余）**：WSL 完整文件集成/路径映射、系统代理跟随/本地终端代理、三平台真机 IME 验证（含 Windows 拼音、macOS、Linux）、Wayland/X11/托盘/通知点击聚焦/文件管理器集成细节。
 - [ ] **CONN-08 ET**：按 S6 评估结论实现或记录有据差异/替代方案。
 - [ ] **CONN-09（内置 X 服务端）**：核心/SHAPE/RENDER/XKEYBOARD/EWMH/XIM 与窗口呈现；按资源与真实需求评审后实施。
-- [ ] **WB-07（完整无障碍）/PLAT-04（剩余）**：Automation 全角色/状态/高对比/缩放/键盘导航三平台真机验证；i18n 用户可见文案迁移与三语一致/占位符自动化已完成（4,181 key），母语人工校对仍为发布前边界；性能/内存/启动/终端/SFTP/转发/远程桌面基准扩展；Kitty/协议 fuzz 语料已扩至 24 个 checked-in + 1,200 轮，仍可继续扩展；Windows CI 夹具受 Unix PTY 限制，保留明确手工清单。
+- [ ] **WB-07（完整无障碍）/PLAT-04（剩余）**：Automation 全角色/状态/高对比/缩放/键盘导航三平台真机验证；i18n 用户可见文案迁移与三语一致/占位符自动化已完成（4,187 key），母语人工校对仍为发布前边界；性能/内存/启动/终端/SFTP/转发/远程桌面基准扩展；Kitty/协议 fuzz 语料已扩至 24 个 checked-in + 1,200 轮，仍可继续扩展；Windows CI 夹具受 Unix PTY 限制，保留明确手工清单。
 - [ ] **PLAT-03**：ASP.NET Core relay（静态页面 + WebSocket/HTTP 会话代理 + `/sync` 同步 relay/数据目录）；浏览器前端（先 SSH 终端 + SFTP 文件 + 监控/AI 最小闭环）；`MOTTY_PASSWORD`/`MOTTY_SECURE_COOKIES`/TLS 反代/登录会话安全/容器 `/data` 卷；Docker linux/amd64+arm64；Web 能力边界文档（不含本机文件功能/桌面专属功能/MCP 限制等）；真实浏览器/容器冒烟与安全测试。
 - [ ] **全量回归**：默认/夹具/三平台 CI/打包冒烟；性能基线对比；安全威胁模型/审批绕过/MCP/桌面/同步/备份；文档与路线图全部勾选与证据；无占位页/假按钮/死设置；发布候选与发布说明。
 

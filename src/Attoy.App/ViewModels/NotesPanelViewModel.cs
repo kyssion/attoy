@@ -105,6 +105,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
     private bool _loading;
     private bool _suppressDraftRestore;
     private string? _editingId;
+    private string? _loadedRevisionId;
     private string? _pendingFolderId;
     private string _savedTagsRaw = string.Empty;
     private int _findCursor;
@@ -144,6 +145,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
     public ObservableCollection<NoteTagFilter> TagFilters { get; } = [];
     public ObservableCollection<NoteRevisionItem> Revisions { get; } = [];
     public ObservableCollection<NoteHostOption> HostOptions { get; } = [];
+    public ObservableCollection<NoteHostOption> FilteredHostOptions { get; } = [];
     public ObservableCollection<NoteHostGroupOption> HostGroupOptions { get; } = [];
     public ObservableCollection<InlineHostReferenceItem> InlineHostReferences { get; } = [];
     public IReadOnlyList<NoteSortOption> SortOptions { get; }
@@ -176,6 +178,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
     [ObservableProperty] private string _localLinkStatus = string.Empty;
     [ObservableProperty] private string _draftLabel = string.Empty;
     [ObservableProperty] private string _linkedHostsSummary = string.Empty;
+    [ObservableProperty] private string _hostPickerQuery = string.Empty;
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasNotes => FilteredNotes.Count > 0;
@@ -189,6 +192,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
     public bool HasTagFilters => TagFilters.Count > 0;
     public bool HasRevisions => Revisions.Count > 0;
     public bool HasHostOptions => HostOptions.Count > 0;
+    public bool HasFilteredHostOptions => FilteredHostOptions.Count > 0;
     public bool HasInlineHostReferences => InlineHostReferences.Count > 0;
     public bool HasLocalLink => !string.IsNullOrWhiteSpace(LocalLinkPath);
     public bool HasLocalLinkStatus => !string.IsNullOrWhiteSpace(LocalLinkStatus);
@@ -223,6 +227,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
     partial void OnLocalLinkStatusChanged(string value) => OnPropertyChanged(nameof(HasLocalLinkStatus));
     partial void OnDraftLabelChanged(string value) => OnPropertyChanged(nameof(HasDraftLabel));
     partial void OnLinkedHostsSummaryChanged(string value) => OnPropertyChanged(nameof(HasLinkedHostsSummary));
+    partial void OnHostPickerQueryChanged(string value) => ApplyHostFilter();
     partial void OnFindTextChanged(string value)
     {
         _findCursor = 0;
@@ -277,7 +282,26 @@ public sealed partial class NotesPanelViewModel : PageViewModel
                 HostGroupOptions.Add(option);
             }
         }
+        ApplyHostFilter();
         OnPropertyChanged(nameof(HasHostOptions));
+    }
+
+    private void ApplyHostFilter()
+    {
+        var query = (HostPickerQuery ?? string.Empty).Trim();
+        FilteredHostOptions.Clear();
+        foreach (var option in HostOptions)
+        {
+            if (query.Length == 0 ||
+                option.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                option.Id.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                option.Detail.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                option.Host.Address.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                option.Host.Group.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                option.Host.Tags.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                FilteredHostOptions.Add(option);
+        }
+        OnPropertyChanged(nameof(HasFilteredHostOptions));
     }
 
     private void LoadLists()
@@ -508,6 +532,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
     {
         _loading = true;
         _editingId = note.Id;
+        _loadedRevisionId = note.RevisionId ?? string.Empty;
         _pendingFolderId = null;
         var draft = restoreDraft ? _localState.GetDraft(note.Id) : null;
         var draftDiffers = draft is not null && DraftDiffers(draft, note);
@@ -591,6 +616,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
     {
         _loading = true;
         _editingId = null;
+        _loadedRevisionId = null;
         _pendingFolderId = null;
         NoteTitle = string.Empty;
         Content = string.Empty;
@@ -642,6 +668,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
         if (draft is null) return;
         _loading = true;
         _editingId = null;
+        _loadedRevisionId = null;
         _pendingFolderId = string.IsNullOrWhiteSpace(draft.FolderId) ? null : draft.FolderId;
         SelectedNote = null;
         NoteTitle = draft.Title;
@@ -691,13 +718,34 @@ public sealed partial class NotesPanelViewModel : PageViewModel
             CreatedAt = existing?.CreatedAt ?? string.Empty,
             UpdatedAt = string.Empty,
         };
+        var draftKey = _editingId ?? NoteLocalStateStore.NewDraftId;
+        Note saved;
         try
         {
-            var draftKey = _editingId ?? NoteLocalStateStore.NewDraftId;
-            var saved = _repository.Save(note);
+            saved = _editingId is null
+                ? _repository.Save(note)
+                : _repository.SaveChecked(note, _loadedRevisionId ?? existing?.RevisionId ?? string.Empty);
+        }
+        catch (NoteRevisionConflictException ex)
+        {
+            return ResolveSaveConflict(ex, existing, draftKey);
+        }
+        catch (NoteValidationException ex)
+        {
+            StatusMessage = Localization.FormatCurrent("notes.saved_failed_format", string.Join("；", ex.Errors));
+            return null;
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigConflictException or Attoy.Core.Records.ConfigStoreException or System.Text.Json.JsonException)
+        {
+            StatusMessage = Localization.FormatCurrent("notes.saved_failed_format", ex.Message);
+            return null;
+        }
+        try
+        {
             _localState.DeleteDraft(draftKey);
             _localState.DeleteDraft(saved.Id);
             _editingId = saved.Id;
+            _loadedRevisionId = saved.RevisionId;
             _pendingFolderId = null;
             _suppressDraftRestore = true;
             _loading = true;
@@ -723,6 +771,53 @@ public sealed partial class NotesPanelViewModel : PageViewModel
             StatusMessage = Localization.FormatCurrent("notes.saved_failed_format", ex.Message);
         }
         return null;
+    }
+
+    /// <summary>Keeps the remotely updated note intact, persists the local draft as a conflict copy and reloads the editor.</summary>
+    private Note? ResolveSaveConflict(NoteRevisionConflictException conflict, Note? loadedExisting, string draftKey)
+    {
+        try
+        {
+            SaveDraftCore();
+            var remote = conflict.Current;
+            var titleBase = string.IsNullOrWhiteSpace(NoteTitle) ? Localization.TCurrent("notes.untitled") : NoteTitle.Trim();
+            var copyTitle = titleBase + " " + Localization.TCurrent("i18n.notes.conflict_copy_suffix");
+            if (copyTitle.Length > Note.MaxTitleLength) copyTitle = copyTitle[..Note.MaxTitleLength];
+            var copy = _repository.Save(new Note
+            {
+                Title = copyTitle,
+                Content = Content,
+                FolderId = _pendingFolderId ?? (remote?.FolderId is { Length: > 0 } remoteFolder ? remoteFolder : CurrentNoteFolderId()),
+                Tags = ParseTags(TagsText),
+                HostIds = GatherHostIds(loadedExisting),
+                HostGroups = GatherHostGroups(loadedExisting),
+                IsPinned = IsPinned,
+            });
+            _localState.DeleteDraft(draftKey);
+            _localState.DeleteDraft(_editingId ?? string.Empty);
+            _suppressDraftRestore = true;
+            _loading = true;
+            LoadLists();
+            ApplyFilter();
+            var original = remote is null ? null : _repository.GetNote(remote.Id);
+            var selectedItem = original is null
+                ? Notes.FirstOrDefault(item => item.Id == copy.Id)
+                : Notes.FirstOrDefault(item => item.Id == original.Id) ?? Notes.FirstOrDefault(item => item.Id == copy.Id);
+            SelectedNote = selectedItem;
+            _loading = false;
+            if (original is not null) LoadNote(original, restoreDraft: false);
+            else if (selectedItem is not null) LoadNote(selectedItem.Note, restoreDraft: false);
+            _suppressDraftRestore = false;
+            IsDirty = false;
+            DraftLabel = string.Empty;
+            StatusMessage = Localization.FormatCurrent("notes.save_conflict_format", copy.Title);
+            return null;
+        }
+        catch (Exception ex) when (ex is NoteValidationException or Attoy.Core.Records.ConfigConflictException or Attoy.Core.Records.ConfigStoreException or System.Text.Json.JsonException)
+        {
+            StatusMessage = Localization.FormatCurrent("notes.saved_failed_format", string.Join("；", (ex as NoteValidationException)?.Errors ?? [ex.Message]));
+            return null;
+        }
     }
 
     [RelayCommand]
@@ -918,6 +1013,37 @@ public sealed partial class NotesPanelViewModel : PageViewModel
         if (_editingId == moved.Id) LoadNote(moved, restoreDraft: false);
         StatusMessage = Localization.FormatCurrent("notes.folder.moved_format", moved.Title, _repository.GetFolder(folderId ?? string.Empty)?.Name ?? Localization.TCurrent("notes.folder.all"));
     }
+
+    public bool MoveFolder(string folderId, string? parentId)
+    {
+        try
+        {
+            var moved = _repository.MoveFolder(folderId, parentId);
+            if (moved is null) { StatusMessage = Localization.TCurrent("notes.folder.move_folder_failed"); return false; }
+            _loading = true;
+            LoadLists();
+            ApplyFilter();
+            _loading = false;
+            var targetName = string.IsNullOrWhiteSpace(parentId)
+                ? Localization.TCurrent("notes.folder.root")
+                : _repository.GetFolder(parentId)?.Name ?? Localization.TCurrent("notes.folder.root");
+            StatusMessage = Localization.FormatCurrent("notes.folder.moved_folder_format", moved.Name, targetName);
+            return true;
+        }
+        catch (NoteValidationException ex)
+        {
+            StatusMessage = Localization.FormatCurrent("notes.folder.failed_format", string.Join("；", ex.Errors));
+            return false;
+        }
+        catch (Exception ex) when (ex is Attoy.Core.Records.ConfigConflictException or Attoy.Core.Records.ConfigStoreException)
+        {
+            StatusMessage = Localization.FormatCurrent("notes.folder.failed_format", ex.Message);
+            return false;
+        }
+    }
+
+    public bool MoveFolderOnDrop(NoteFolderNode source, NoteFolderNode? targetParent) =>
+        MoveFolder(source.Id, targetParent?.Id);
 
     // ---- Tags ----
 

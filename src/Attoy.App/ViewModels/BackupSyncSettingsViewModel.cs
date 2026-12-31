@@ -428,7 +428,9 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                 var result = await service.SyncAsync();
                 if (result.Success)
                 {
-                    SyncStatusMessage = Localization.FormatCurrent("i18n.settings_vm.sync_success_format", result.Pulled, result.Applied, result.Pushed);
+                    SyncStatusMessage = result.NoteConflicts > 0
+                        ? Localization.FormatCurrent("i18n.settings_vm.sync_success_note_conflicts_format", result.Pulled, result.Applied, result.Pushed, result.NoteConflicts)
+                        : Localization.FormatCurrent("i18n.settings_vm.sync_success_format", result.Pulled, result.Applied, result.Pushed);
                     SyncCompleted?.Invoke();
                 }
                 else

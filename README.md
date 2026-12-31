@@ -4,16 +4,16 @@ Attoy 是一个 .NET 10 / Avalonia 12 的跨平台桌面 SSH 终端工作区（m
 
 当前实现状态与完整边界以 [`docs/features.md`](docs/features.md) 为准。
 
-## 当前快照（2026-12-31，批次 20 / S5-0）
+## 当前快照（2026-12-31，批次 21）
 
 | 指标 | 当前值 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx`：0 警告 0 错误（`TreatWarningsAsErrors=true`） |
-| 默认测试 | 646 通过 + 33 跳过 = **679**（跳过项为 31 个 e2esshd gated 测试、1 个 Windows-only 测试与 1 个 Windows 脚本化 CLI 测试） |
-| e2esshd 夹具测试 | 677 通过 + 2 跳过（Windows DPAPI + Windows 脚本化 CLI 测试）= **679**；`go test ./...` 通过 |
-| 代码规模 | `src` 79,948 行 + `tests` 28,833 行 = **108,781 行**（C# + AXAML，不含 bin/obj） |
-| 工程规模 | 13 个源码项目 + 1 个测试项目（118 个测试源码文件、679 个 `[TestMethod]`） |
-| 界面与设置 | 13 个可见真实页面（含完整笔记产品）；131 项设置（33 共享 / 98 设备级）、13 个设置分类；三语资源 4,181 key |
+| 默认测试 | 648 通过 + 33 跳过 = **681**（跳过项为 31 个 e2esshd gated 测试、1 个 Windows-only 测试与 1 个 Windows 脚本化 CLI 测试） |
+| e2esshd 夹具测试 | 679 通过 + 2 跳过（Windows DPAPI + Windows 脚本化 CLI 测试）= **681**；`go test ./...` 通过 |
+| 代码规模 | `src` 80,315 行 + `tests` 28,968 行 = **109,283 行**（C# + AXAML，不含 bin/obj） |
+| 工程规模 | 13 个源码项目 + 1 个测试项目（118 个测试源码文件、681 个 `[TestMethod]`） |
+| 界面与设置 | 13 个可见真实页面（含完整笔记产品）；131 项设置（33 共享 / 98 设备级）、13 个设置分类；三语资源 4,187 key |
 
 ## 快速开始
 
@@ -57,8 +57,8 @@ cd tools/e2esshd && go test ./...
 
 - 远程连接后端目前只有 SSH（以及本地 PTY）；Telnet、串口、ADB、FTP、Mosh、ET、RDP、VNC、SPICE、X11 转发通道等未实现。
 - 远程桌面运行时、容器管理、S5 其余服务器工具/SYNC-02 剩余/MCP 长尾、CNB 同步后端、Web/relay 浏览器版与真实三平台签名/公证未实现或未验证（笔记 Web 端边界见 ADR-005/features；真实外部 MCP 客户端 e2e 与真实三设备/云盘同步属 S9）；RDP 仅有 `spikes/rdp-poc/` 的真实 FreeRDP TLS+NLA+位图/输入本机 PoC 与 ADR-007，未接入应用。
-- 批次 14–20 已闭环大部分 S4 审计缺口与 S5-0 笔记产品（批次 19/20：NOTE-01/02 文件夹树/修订合并/冲突副本/Markdown 编辑器/预览分屏/图片/导入导出/独立窗口/主机关联/本机 Markdown 与文件夹双向同步/AI 提及/MCP `note_query`/`note_edit`/同步备份搜索接入）；仍未完成/未验证的外部边界以 [`docs/roadmap.md`](docs/roadmap.md) 批次 20 为准（Windows/WSL/PowerShell/ConPTY/IME 真机、其余第三方 CLI、三平台无障碍/高对比/缩放真机、Windows CI e2esshd 夹具、真实外部 MCP 客户端 e2e、ZMODEM 等）。
-- i18n：全部 XAML 视图/对话框与 C#/域项目用户可见动态文案已资源化（4,181 个三语 key；`scripts/i18n-audit.py` 显示仅余 59 个/43 个唯一逻辑/协议/检测用中文字面量，详见 `docs/i18n-inventory.md`；AI 辅助翻译已做三语占位符/空值校验，正式发布前仍建议人工校对术语与长度）。
+- 批次 14–21 已闭环大部分 S4 审计缺口与 S5-0 笔记产品（批次 19/20：NOTE-01/02 文件夹树/修订合并/冲突副本/Markdown 编辑器/预览分屏/图片/导入导出/独立窗口/主机关联/本机 Markdown 与文件夹双向同步/AI 提及/MCP `note_query`/`note_edit`/同步备份搜索接入；批次 21：面板 `SaveChecked` 冲突保存与冲突副本、同步 `NoteSyncReconciler` 三路合并/冲突副本、文件夹拖拽移动、可搜索主机选择器）；仍未完成/未验证的外部边界以 [`docs/roadmap.md`](docs/roadmap.md) 批次 21 为准（Windows/WSL/PowerShell/ConPTY/IME 真机、其余第三方 CLI、三平台无障碍/高对比/缩放真机、Windows CI e2esshd 夹具、真实外部 MCP 客户端 e2e、ZMODEM 等）。
+- i18n：全部 XAML 视图/对话框与 C#/域项目用户可见动态文案已资源化（4,187 个三语 key；`scripts/i18n-audit.py` 显示仅余 59 个/43 个唯一逻辑/协议/检测用中文字面量，详见 `docs/i18n-inventory.md`；AI 辅助翻译已做三语占位符/空值校验，正式发布前仍建议人工校对术语与长度）。
 - 其余长尾限制见 [`docs/features.md`](docs/features.md) 的「未实现 / 边界」章节。
 
 ## 文档

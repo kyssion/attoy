@@ -1,22 +1,22 @@
 # 构建、测试与性能基线
 
-> 快照日期：2026-12-31（批次 20 / S5-0 后实测）。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
+> 快照日期：2026-12-31（批次 21 后实测）。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
 
 ## 1. 当前验证结果
 
 | 项 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | **646 通过 + 33 跳过 = 679**（跳过为 31 个 e2esshd gated 测试、1 个 Windows DPAPI 测试与 1 个 Windows scripted CLI 测试） |
-| e2esshd 夹具测试 | **677 通过 + 2 跳过 = 679**（仅 Windows DPAPI 与 Windows scripted CLI 测试跳过）；`go test ./...` 通过 |
-| 测试源码 | 118 个 `.cs` 文件（含 AssemblyInfo），679 个 `[TestMethod]` |
-| 代码规模 | `src` 79,948 行 + `tests` 28,833 行 = **108,781 行**（C# + AXAML，不含 bin/obj；`spikes/rdp-poc` 不计入） |
-| 源码文件 | `src` 363 个 C#/AXAML 文件 + 118 个测试 `.cs` = 481 文件；13 个源码项目（含 `Attoy.Notes`） |
-| 设置/资源 | 131 项设置（33 共享 / 98 设备）；三语资源 4,181 key；13 个设置分类；46 AXAML / 1,043 处 `{loc:Loc}` |
+| 默认测试 | **648 通过 + 33 跳过 = 681**（跳过为 31 个 e2esshd gated 测试、1 个 Windows DPAPI 测试与 1 个 Windows scripted CLI 测试） |
+| e2esshd 夹具测试 | **679 通过 + 2 跳过 = 681**（仅 Windows DPAPI 与 Windows scripted CLI 测试跳过）；`go test ./...` 通过 |
+| 测试源码 | 118 个 `.cs` 文件（含 AssemblyInfo），681 个 `[TestMethod]` |
+| 代码规模 | `src` 80,315 行 + `tests` 28,968 行 = **109,283 行**（C# + AXAML，不含 bin/obj；`spikes/rdp-poc` 不计入） |
+| 源码文件 | `src` 364 个 C#/AXAML 文件 + 118 个测试 `.cs` = 482 文件；13 个源码项目（含 `Attoy.Notes`） |
+| 设置/资源 | 131 项设置（33 共享 / 98 设备）；三语资源 4,187 key；13 个设置分类；46 AXAML / 1,044 处 `{loc:Loc}` |
 
 默认跳过的 33 项 = 31 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行，含批次 15–16 SFTP 上传/下载吞吐、转发吞吐与连接复用）+ 1 项 Windows-only DPAPI 测试 + 1 项 Windows `.cmd/.bat` CLI shim 测试（均在 macOS 上跳过）。
 
-> 测试覆盖边界（批次 20 更新）：批次 19/20 新增 `S5Batch19NotesCoreTests`（4 项：笔记 CRUD/文件夹树/标签/固定/排序/批量删除/重排/上限、修订/快进/三路合并/冲突副本/恢复/上限 50/`SaveChecked`、Markdown 编解码/1MiB/原子导出、`NotesPanelViewModel` 文件夹/排序/批量删除/重排/草稿恢复/工具栏/查找替换/预览/滚动同步/图片/主机选择器/修订恢复）、`S5Batch20NotesIntegrationTests`（5 项：本机 Markdown 同步 BOM/CRLF/权限/原子/`file_conflict` 冲突副本、文件夹双向同步/本地路径不入记录/备份/同步、三端记录同步收敛与修订恢复、主机关联与失效标记、AI 提及上下文/MCP `note_query`/`note_edit` 版本冲突与 all-only/本机指纹冲突、命令面板搜索/远程与本地图片/表格图片/语法高亮）、`S5Batch19NotesHeadlessTests`（1 项分屏预览/Markdown 视图/语法高亮控件/独立笔记窗口/关闭保护）；批次 14 覆盖隐私掩码、主机三态、内联图片、DECSCUSR、触发器/高亮、Remembered Directory、命令历史、`.mottyrec`、语法缓存、实时 diff/三方合并/原子上传、Markdown 锚点、AI UI/模型保留、导入器识别/GB18030 等；批次 15 新增 `S4Batch15ClosureTests`（14 项）+ `S4Batch15HeadlessTests`（7 项）+ `S4Batch15FixtureTests`（3 项 gated）：Notes CRUD/校验/搜索/脏关闭确认/同步映射、三作用域工具栏持久化/执行/错误、窗格多标签/嵌套会话状态恢复、折叠隐藏行搜索/选区/复制、字符集工厂/运行时切换/网络 RTT、拼音 Ext-A/多音词、全语言缩进折叠、AI hooks 校验/保存/真实子进程/助手事件、工作区草稿、取色器/文件选择器辅助、组合根/后台任务事件/监控任务 UI、8 类导入 fixture 与识别、7 适配器脚本化真实子进程探测；Headless 覆盖笔记语言切换刷新、AI 面板真实鼠标点击发送、取色器/文件面板工具栏/独立窗口回收、导入 UI 列表刷新、系统通知点击回调聚焦、焦点循环/递归菜单助记/各页面按钮可访问名称/快捷键打开命令面板聚焦搜索框+Esc 关闭/设置页可见文本语言切换刷新；批次 16 新增 `S4Batch16ClosureTests`（Kitty 多 id 分块/放置/删除/格式上限、终端+Kitty 确定性 fuzz、后台任务 running/completed/canceled 事件、MCP/BackupSync 子 VM 与设置选项目录）；批次 17 新增 `S4Batch17ClosureTests`（8 个设置分类子 VM 与 Automation 剩余边界、全局后台任务中心状态/取消/打开监控、`AppServiceFactory` 完整服务图与任务事件）；e2esshd 覆盖 SFTP 512KiB 上传/下载吞吐、本地转发吞吐与复制会话连接复用。 批次 18 新增 `RealCliInteropTests`（真实 opencode 本地 mock 互调 + Windows `.cmd` shim 7 适配器测试）+ `S4Batch18ClosureTests`（Automation 子 VM、后台调度器、任务中心按任务取消、WSL UTF-16 解析、Kitty zlib/查询/放置/裁剪/删除与 1200 轮 fuzz、24 个 checked-in Kitty fuzz 语料、定位 key 与占位符校验、命令注册表快捷键）+ `S4Batch18HeadlessTests`（全页面与设置分类可访问名称、Tab 遍历、明暗主题与 900×600/1180×760 帧、三语可见文本与设置选项实时刷新、主题/选项语言切换）。
+> 测试覆盖边界（批次 21 更新）：批次 21 在 `S5Batch19NotesCoreTests` 增加面板 `RevisionId` 冲突保存/冲突副本/远程删除保留草稿、文件夹移动/顶层回收/主机搜索过滤测试；在 `S5Batch20NotesIntegrationTests` 增加同步三路合并（非重叠合并、重叠冲突副本、跨设备收敛、`NoteConflicts` 统计）测试；`S5Batch19NotesHeadlessTests` 增加文件夹列表 `AllowDrop`/移动断言；`NoteSyncReconciler` 接入同步调用。批次 19/20 新增 `S5Batch19NotesCoreTests`（4 项：笔记 CRUD/文件夹树/标签/固定/排序/批量删除/重排/上限、修订/快进/三路合并/冲突副本/恢复/上限 50/`SaveChecked`、Markdown 编解码/1MiB/原子导出、`NotesPanelViewModel` 文件夹/排序/批量删除/重排/草稿恢复/工具栏/查找替换/预览/滚动同步/图片/主机选择器/修订恢复）、`S5Batch20NotesIntegrationTests`（5 项：本机 Markdown 同步 BOM/CRLF/权限/原子/`file_conflict` 冲突副本、文件夹双向同步/本地路径不入记录/备份/同步、三端记录同步收敛与修订恢复、主机关联与失效标记、AI 提及上下文/MCP `note_query`/`note_edit` 版本冲突与 all-only/本机指纹冲突、命令面板搜索/远程与本地图片/表格图片/语法高亮）、`S5Batch19NotesHeadlessTests`（1 项分屏预览/Markdown 视图/语法高亮控件/独立笔记窗口/关闭保护）；批次 14 覆盖隐私掩码、主机三态、内联图片、DECSCUSR、触发器/高亮、Remembered Directory、命令历史、`.mottyrec`、语法缓存、实时 diff/三方合并/原子上传、Markdown 锚点、AI UI/模型保留、导入器识别/GB18030 等；批次 15 新增 `S4Batch15ClosureTests`（14 项）+ `S4Batch15HeadlessTests`（7 项）+ `S4Batch15FixtureTests`（3 项 gated）：Notes CRUD/校验/搜索/脏关闭确认/同步映射、三作用域工具栏持久化/执行/错误、窗格多标签/嵌套会话状态恢复、折叠隐藏行搜索/选区/复制、字符集工厂/运行时切换/网络 RTT、拼音 Ext-A/多音词、全语言缩进折叠、AI hooks 校验/保存/真实子进程/助手事件、工作区草稿、取色器/文件选择器辅助、组合根/后台任务事件/监控任务 UI、8 类导入 fixture 与识别、7 适配器脚本化真实子进程探测；Headless 覆盖笔记语言切换刷新、AI 面板真实鼠标点击发送、取色器/文件面板工具栏/独立窗口回收、导入 UI 列表刷新、系统通知点击回调聚焦、焦点循环/递归菜单助记/各页面按钮可访问名称/快捷键打开命令面板聚焦搜索框+Esc 关闭/设置页可见文本语言切换刷新；批次 16 新增 `S4Batch16ClosureTests`（Kitty 多 id 分块/放置/删除/格式上限、终端+Kitty 确定性 fuzz、后台任务 running/completed/canceled 事件、MCP/BackupSync 子 VM 与设置选项目录）；批次 17 新增 `S4Batch17ClosureTests`（8 个设置分类子 VM 与 Automation 剩余边界、全局后台任务中心状态/取消/打开监控、`AppServiceFactory` 完整服务图与任务事件）；e2esshd 覆盖 SFTP 512KiB 上传/下载吞吐、本地转发吞吐与复制会话连接复用。 批次 18 新增 `RealCliInteropTests`（真实 opencode 本地 mock 互调 + Windows `.cmd` shim 7 适配器测试）+ `S4Batch18ClosureTests`（Automation 子 VM、后台调度器、任务中心按任务取消、WSL UTF-16 解析、Kitty zlib/查询/放置/裁剪/删除与 1200 轮 fuzz、24 个 checked-in Kitty fuzz 语料、定位 key 与占位符校验、命令注册表快捷键）+ `S4Batch18HeadlessTests`（全页面与设置分类可访问名称、Tab 遍历、明暗主题与 900×600/1180×760 帧、三语可见文本与设置选项实时刷新、主题/选项语言切换）。
 >
 > 仍未自动化覆盖/未验证边界：真实第三方 CLI（本机仅 opencode；批次 18 已用真实 `opencode v2.5.1` + 本地 loopback OpenAI-compatible mock provider 验证 Attoy Runner 的隔离探测/stdio/JSON 流解析与外层清理，其余 6 个适配器仅 Unix 脚本化模型与 Windows `.cmd` 测试计划，未安装真实二进制）、真实 Windows/WSL/PowerShell/ConPTY/IME（`docs/windows-validation.md` 手工清单未在真实主机执行）、真实第三方云端点与签名公证、三平台无障碍/高对比/缩放真机、全应用逐控件焦点/快捷键穷举（已覆盖全部页面/设置分类可见可访问名称、Top-level Tab 循环与分页 Tab 遍历、递归菜单助记、命令注册表快捷键解析/唯一性）、真实平台通知中心点击；Windows CI 运行默认套件（含 DPAPI 与 Windows `.cmd/.bat` CLI 测试），因 e2esshd 依赖 Unix PTY 不启动该夹具；macOS/Linux CI 额外执行 `go test ./...` 与 e2esshd 夹具。视觉基线已统一 Headless 使用内置 Inter 字体并重生成 PNG/签名，跨平台仍有抗锯齿差异，需 CI 观察。
 
