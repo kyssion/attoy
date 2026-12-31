@@ -70,3 +70,4 @@ cd tools/e2esshd && go test ./...
 - [打包与分发](docs/packaging.md)
 - [架构决策记录](docs/adr/README.md)
 - [Windows 手工验证清单](docs/windows-validation.md)
+- [待办清单（TODO）](TODO.md)
