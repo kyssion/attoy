@@ -52,7 +52,7 @@ public sealed partial class MainWindowViewModel
         {
             try { existing.Close(); } catch (Exception) { }
         }
-        var title = _terminalWorkspace.SidePanels.Definition(id)?.Title ?? "侧边面板";
+        var title = _terminalWorkspace.SidePanels.Definition(id)?.Title ?? Localization.TCurrent("main.side_panel.fallback_title");
         var window = new DetachedPanelWindow(title, content, () => _terminalWorkspace.SidePanels.Redock(id));
         window.Closed += (_, _) =>
         {

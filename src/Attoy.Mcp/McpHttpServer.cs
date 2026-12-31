@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Attoy.Core.I18n;
 
 namespace Attoy.Mcp;
 
@@ -31,14 +32,14 @@ public sealed class McpHttpServer : IDisposable
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         if (string.IsNullOrWhiteSpace(options.BearerToken))
-            throw new ArgumentException("MCP HTTP 服务需要 bearer token", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.mcp.http.bearer_token_required"), nameof(options));
         var address = ParseHost(options.ListenHost);
         var loopback = address.Equals(IPAddress.Loopback) || address.Equals(IPAddress.IPv6Loopback);
         if (!loopback && !options.AllowRemote)
-            throw new InvalidOperationException("MCP HTTP 默认只允许监听回环地址；如确需非回环监听请显式允许并配置命名令牌");
+            throw new InvalidOperationException(Localization.TCurrent("i18n.mcp.http.loopback_only"));
         if (!loopback && options.BearerToken.Length < 16)
-            throw new InvalidOperationException("非回环监听至少需要 16 个字符的 bearer token");
-        if (options.Port is < 0 or > 65535) throw new ArgumentOutOfRangeException(nameof(options), "端口必须在 0..65535 之间");
+            throw new InvalidOperationException(Localization.TCurrent("i18n.mcp.http.remote_token_too_short"));
+        if (options.Port is < 0 or > 65535) throw new ArgumentOutOfRangeException(nameof(options), Localization.TCurrent("i18n.mcp.http.port_out_of_range"));
         _listener = new TcpListener(address, options.Port);
         _expectedAuthorization = "Bearer " + options.BearerToken.Trim();
     }
@@ -295,7 +296,7 @@ public sealed class McpHttpServer : IDisposable
         if (value == "::") return IPAddress.IPv6Any;
         return IPAddress.TryParse(value, out var parsed)
             ? parsed
-            : throw new ArgumentException("MCP 监听地址无效", nameof(host));
+            : throw new ArgumentException(Localization.TCurrent("i18n.mcp.http.listen_host_invalid"), nameof(host));
     }
 
     private static string FormatHost(string host)

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Attoy.Core.I18n;
 using Konscious.Security.Cryptography;
 
 namespace Attoy.Sync;
@@ -73,8 +74,8 @@ public static class EnvelopeCodec
         DateTimeOffset? createdAt = null, string? appVersion = null)
     {
         ArgumentNullException.ThrowIfNull(plaintext);
-        if (string.IsNullOrEmpty(password)) throw new BackupException("备份密码不能为空");
-        if (plaintext.Length > MaxPlaintextBytes) throw new BackupException("备份载荷超过 64 MiB 上限");
+        if (string.IsNullOrEmpty(password)) throw new BackupException(Localization.TCurrent("i18n.sync.envelope.password_required"));
+        if (plaintext.Length > MaxPlaintextBytes) throw new BackupException(Localization.TCurrent("i18n.sync.envelope.payload_too_large"));
         options ??= new BackupKdfOptions();
         ValidateKdf(options);
         var salt = RandomNumberGenerator.GetBytes(options.SaltBytes);
@@ -113,7 +114,7 @@ public static class EnvelopeCodec
     public static byte[] Decrypt(byte[] envelopeBytes, string password, string expectedFormat)
     {
         ArgumentNullException.ThrowIfNull(envelopeBytes);
-        if (string.IsNullOrEmpty(password)) throw new BackupException("备份密码不能为空");
+        if (string.IsNullOrEmpty(password)) throw new BackupException(Localization.TCurrent("i18n.sync.envelope.password_required"));
         Envelope? envelope;
         try
         {
@@ -121,26 +122,26 @@ public static class EnvelopeCodec
         }
         catch (JsonException ex)
         {
-            throw new BackupException("备份文件不是有效的加密信封", ex);
+            throw new BackupException(Localization.TCurrent("i18n.sync.envelope.invalid_envelope"), ex);
         }
-        if (envelope is null) throw new BackupException("备份文件为空");
+        if (envelope is null) throw new BackupException(Localization.TCurrent("i18n.sync.envelope.file_empty"));
         if (!string.Equals(envelope.Format, expectedFormat, StringComparison.Ordinal))
-            throw new BackupException($"不支持的备份格式：{envelope.Format}");
+            throw new BackupException(Localization.FormatCurrent("i18n.sync.envelope.unsupported_format", envelope.Format));
         if (envelope.Version != EnvelopeVersion)
-            throw new BackupException($"不支持的备份版本：{envelope.Version}");
+            throw new BackupException(Localization.FormatCurrent("i18n.sync.envelope.unsupported_version", envelope.Version));
         if (envelope.Kdf is null || envelope.Cipher is null)
-            throw new BackupException("备份信封缺少加密参数");
+            throw new BackupException(Localization.TCurrent("i18n.sync.envelope.missing_crypto_params"));
         if (!string.Equals(envelope.Kdf.Algorithm, "argon2id", StringComparison.Ordinal) ||
             !string.Equals(envelope.Cipher.Algorithm, "aes-256-gcm", StringComparison.Ordinal))
-            throw new BackupException("不支持的备份加密算法");
+            throw new BackupException(Localization.TCurrent("i18n.sync.envelope.unsupported_algorithm"));
         if (envelope.Kdf.Salt.Length is < 8 or > 64 ||
             envelope.Kdf.MemoryKiB is < 1024 or > 1024 * 1024 ||
             envelope.Kdf.Iterations is < 1 or > 20 ||
             envelope.Kdf.Parallelism is < 1 or > 64)
-            throw new BackupException("备份 KDF 参数超出范围");
+            throw new BackupException(Localization.TCurrent("i18n.sync.envelope.kdf_out_of_range"));
         if (envelope.Cipher.Nonce.Length != NonceBytes || envelope.Cipher.Tag.Length != TagBytes ||
             envelope.Ciphertext.Length > MaxPlaintextBytes)
-            throw new BackupException("备份密文参数无效");
+            throw new BackupException(Localization.TCurrent("i18n.sync.envelope.invalid_cipher_params"));
         var key = DeriveKey(password, envelope.Kdf.Salt, envelope.Kdf.MemoryKiB, envelope.Kdf.Iterations, envelope.Kdf.Parallelism);
         try
         {
@@ -151,7 +152,7 @@ public static class EnvelopeCodec
         }
         catch (CryptographicException ex)
         {
-            throw new BackupException("密码错误或备份文件已损坏", ex);
+            throw new BackupException(Localization.TCurrent("i18n.sync.envelope.bad_password_or_corrupt"), ex);
         }
         finally
         {
@@ -161,10 +162,10 @@ public static class EnvelopeCodec
 
     private static void ValidateKdf(BackupKdfOptions options)
     {
-        if (options.SaltBytes is < 8 or > 64) throw new BackupException("KDF salt 长度无效");
-        if (options.MemoryKiB is < 1024 or > 1024 * 1024) throw new BackupException("KDF 内存参数超出范围");
-        if (options.Iterations is < 1 or > 20) throw new BackupException("KDF 迭代次数超出范围");
-        if (options.Parallelism is < 1 or > 64) throw new BackupException("KDF 并行度超出范围");
+        if (options.SaltBytes is < 8 or > 64) throw new BackupException(Localization.TCurrent("i18n.sync.kdf.salt_length_invalid"));
+        if (options.MemoryKiB is < 1024 or > 1024 * 1024) throw new BackupException(Localization.TCurrent("i18n.sync.kdf.memory_out_of_range"));
+        if (options.Iterations is < 1 or > 20) throw new BackupException(Localization.TCurrent("i18n.sync.kdf.iterations_out_of_range"));
+        if (options.Parallelism is < 1 or > 64) throw new BackupException(Localization.TCurrent("i18n.sync.kdf.parallelism_out_of_range"));
     }
 
     private static byte[] DeriveKey(string password, byte[] salt, int memoryKiB, int iterations, int parallelism)

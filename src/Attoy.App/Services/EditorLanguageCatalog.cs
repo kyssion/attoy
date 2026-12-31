@@ -7,7 +7,7 @@ public static class EditorLanguageCatalog
 {
     public static readonly IReadOnlyList<EditorLanguageOption> All =
     [
-        new("plain", "纯文本"), new("csharp", "C#"), new("c", "C/C++"), new("javascript", "JavaScript"),
+        new("plain", Localization.TCurrent("i18n.service.editor.language_plain")), new("csharp", "C#"), new("c", "C/C++"), new("javascript", "JavaScript"),
         new("typescript", "TypeScript"), new("json", "JSON"), new("markup", "XML/HTML"), new("css", "CSS"),
         new("sql", "SQL"), new("shell", "Shell"), new("python", "Python"), new("go", "Go"),
         new("rust", "Rust"), new("java", "Java"), new("kotlin", "Kotlin"), new("swift", "Swift"),
@@ -48,5 +48,5 @@ public static class EditorLanguageCatalog
     }
 
     public static string Label(string id) =>
-        All.FirstOrDefault(option => option.Id == id)?.Label ?? "纯文本";
+        All.FirstOrDefault(option => option.Id == id)?.Label ?? Localization.TCurrent("i18n.service.editor.language_plain");
 }

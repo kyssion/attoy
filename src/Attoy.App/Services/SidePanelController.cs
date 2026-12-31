@@ -22,13 +22,13 @@ public sealed class SidePanelController : System.ComponentModel.INotifyPropertyC
 {
     public static readonly IReadOnlyList<SidePanelDefinition> Definitions =
     [
-        new("hosts", "主机", "🖥"),
-        new("files", "文件", "📁"),
-        new("ai", "AI 助手", "🤖"),
-        new("monitor", "监控", "📈"),
-        new("notes", "笔记", "📝"),
-        new("transfer", "传输中心", "🔁"),
-        new("session-logs", "会话日志", "🧾"),
+        new("hosts", Localization.TCurrent("i18n.service.side_panel.hosts"), "🖥"),
+        new("files", Localization.TCurrent("i18n.service.side_panel.files"), "📁"),
+        new("ai", Localization.TCurrent("i18n.service.side_panel.ai"), "🤖"),
+        new("monitor", Localization.TCurrent("i18n.service.side_panel.monitor"), "📈"),
+        new("notes", Localization.TCurrent("i18n.service.side_panel.notes"), "📝"),
+        new("transfer", Localization.TCurrent("i18n.service.side_panel.transfer"), "🔁"),
+        new("session-logs", Localization.TCurrent("i18n.service.side_panel.session_logs"), "🧾"),
     ];
 
     private readonly SettingsService? _settings;
@@ -165,7 +165,7 @@ public sealed class SidePanelController : System.ComponentModel.INotifyPropertyC
         }
         catch (Exception)
         {
-            LastError = "侧边面板布局配置损坏，已恢复默认。";
+            LastError = Localization.TCurrent("i18n.service.side_panel.layout_corrupt");
             foreach (var panel in Panels) { panel.IsOpen = false; panel.IsDetached = false; panel.Side = "right"; panel.Width = 360; }
         }
     }
@@ -183,7 +183,7 @@ public sealed class SidePanelController : System.ComponentModel.INotifyPropertyC
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            LastError = "保存侧边面板布局失败：" + ex.Message;
+            LastError = Localization.FormatCurrent("i18n.service.side_panel.layout_save_failed", ex.Message);
         }
     }
 }

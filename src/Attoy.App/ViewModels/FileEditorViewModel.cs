@@ -45,7 +45,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     public string FilePath => _entry.FullPath;
     public string FileName => _entry.Name;
-    public string Title => "编辑 · " + FileName + (_backend.IsRemote ? "（远程）" : "（本地）");
+    public string Title => _backend.IsRemote
+        ? Localization.FormatCurrent("i18n.file_editor.title_remote", FileName)
+        : Localization.FormatCurrent("i18n.file_editor.title_local", FileName);
     public IReadOnlyList<string> EncodingOptions => TextFileCodec.EncodingNames;
 
     [ObservableProperty] private string _text = string.Empty;
@@ -104,15 +106,15 @@ public sealed partial class FileEditorViewModel : ObservableObject
         ".swift" or ".scala" or ".dart" or ".css" or ".scss" or ".less" or ".php" or ".m" or ".mm" or ".groovy";
     public bool IsFormattable => IsJson || IsXml || IsYaml || IsToml || IsCss || IsSql || IsBraceFormattable;
     public string IndentUnit => _indentUnit;
-    public string IndentStyleLabel => _indentUnit == "\t" ? "Tab" : $"{_indentUnit.Length} 空格";
+    public string IndentStyleLabel => _indentUnit == "\t" ? "Tab" : Localization.FormatCurrent("i18n.file_editor.indent_spaces", _indentUnit.Length);
     partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(TabTitle));
     partial void OnIsReadOnlyChanged(bool value) => OnPropertyChanged(nameof(IsEditorReadOnly));
     public Avalonia.Media.TextWrapping TextWrappingMode => WordWrap
         ? Avalonia.Media.TextWrapping.Wrap
         : Avalonia.Media.TextWrapping.NoWrap;
     partial void OnWordWrapChanged(bool value) => OnPropertyChanged(nameof(TextWrappingMode));
-    public string LineCountText => $"{Text.Count(ch => ch == '\n') + 1} 行 · {EncodingName} · {NewLineLabel}";
-    public string CaretStatusText { get; private set; } = "第 1 行，第 1 列";
+    public string LineCountText => Localization.FormatCurrent("i18n.file_editor.line_count_format", Text.Count(ch => ch == '\n') + 1, EncodingName, NewLineLabel);
+    public string CaretStatusText { get; private set; } = Localization.TCurrent("i18n.file_editor.caret_initial");
     public string CommentPrefix => Path.GetExtension(FileName).ToLowerInvariant() switch
     {
         ".cs" or ".c" or ".h" or ".cpp" or ".hpp" or ".java" or ".js" or ".ts" or ".tsx" or ".jsx" or ".go" or ".rs" or ".kt" or ".swift" or ".json" => "//",
@@ -226,7 +228,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
                 output.Add(line);
                 var indentLength = 0;
                 while (indentLength < line.Length && (line[indentLength] == ' ' || line[indentLength] == '\t')) indentLength++;
-                output.Add(line[..indentLength] + $"… ({range.EndLine - range.StartLine} 行已折叠)");
+                output.Add(line[..indentLength] + Localization.FormatCurrent("i18n.file_editor.folded_lines_marker", range.EndLine - range.StartLine));
                 index = range.EndLine;
                 continue;
             }
@@ -260,13 +262,13 @@ public sealed partial class FileEditorViewModel : ObservableObject
         if (HasFolds)
         {
             UnfoldAllCore();
-            StatusMessage = "已展开全部折叠区域。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.unfolded_all_status");
             return;
         }
         var ranges = EditorTextOperations.FindAllFoldRanges(Text, LanguageId);
         if (ranges.Count == 0)
         {
-            StatusMessage = "当前文档没有可折叠的代码块。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.no_foldable_blocks");
             return;
         }
         var caretLine = EditorTextOperations.GetLineBounds(Text, CaretIndex).LineNumber;
@@ -277,7 +279,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
             .FirstOrDefault();
         if (candidate is null)
         {
-            StatusMessage = "当前行不在可折叠代码块内。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.caret_not_in_foldable_block");
             return;
         }
         _foldedRanges.Add(candidate);
@@ -291,7 +293,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         var ranges = EditorTextOperations.FindAllFoldRanges(Text, LanguageId);
         if (ranges.Count == 0)
         {
-            StatusMessage = "当前文档没有可折叠代码块。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.no_foldable_blocks");
             return;
         }
         var outer = ranges
@@ -309,11 +311,11 @@ public sealed partial class FileEditorViewModel : ObservableObject
     {
         if (!HasFolds)
         {
-            StatusMessage = "当前没有折叠区域。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.no_folded_regions");
             return;
         }
         UnfoldAllCore();
-        StatusMessage = "已展开全部折叠区域。";
+        StatusMessage = Localization.TCurrent("i18n.file_editor.unfolded_all_status");
     }
 
     public bool InputReadyForFoldTest(int lineNumber) => _foldedRanges.Any(range => range.StartLine == lineNumber);
@@ -323,7 +325,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         SyncDisplayText();
         NotifyFoldState();
         UpdateCaretStatus();
-        StatusMessage = $"已折叠 {FoldedRangeCount} 个区域（只读；展开全部后可继续编辑）。";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.folded_regions_status_format", FoldedRangeCount);
     }
 
     private void UnfoldAllCore()
@@ -365,11 +367,11 @@ public sealed partial class FileEditorViewModel : ObservableObject
             IsDirty = false;
             HasConflict = false;
             ErrorMessage = string.Empty;
-            StatusMessage = $"已按 {detected.EncodingName} 重新解码。";
+            StatusMessage = Localization.FormatCurrent("i18n.file_editor.redecoded_status_format", detected.EncodingName);
         }
         catch (Exception ex)
         {
-            ErrorMessage = "切换编码失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.switch_encoding_failed_format", ex.Message);
             _syncingEncoding = true;
             SelectedEncoding = EncodingName;
             _syncingEncoding = false;
@@ -389,13 +391,13 @@ public sealed partial class FileEditorViewModel : ObservableObject
         var sourceText = HasFolds ? DisplayText : Text;
         var line = EditorTextOperations.GetLineBounds(sourceText, CaretIndex);
         var column = Math.Clamp(CaretIndex - line.Start, 0, line.End - line.Start) + 1;
-        var builder = new StringBuilder($"第 {line.LineNumber} 行，第 {column} 列");
+        var builder = new StringBuilder(Localization.FormatCurrent("i18n.file_editor.caret_position_format", line.LineNumber, column));
         var selectionLength = Math.Abs(SelectionEnd - SelectionStart);
-        if (selectionLength > 0) builder.Append($" · 选中 {selectionLength} 字符");
+        if (selectionLength > 0) builder.Append(Localization.FormatCurrent("i18n.file_editor.caret_selection_suffix_format", selectionLength));
         if (EditorTextOperations.TryFindMatchingBracket(sourceText, CaretIndex, out var open, out var close))
-            builder.Append($" · 匹配 {sourceText[open]}{sourceText[close]}");
+            builder.Append(Localization.FormatCurrent("i18n.file_editor.caret_match_suffix_format", sourceText[open], sourceText[close]));
         else if (EditorTextOperations.HasBracketAtCaret(sourceText, CaretIndex))
-            builder.Append(" · 括号未匹配");
+            builder.Append(Localization.TCurrent("i18n.file_editor.caret_unmatched_bracket_suffix"));
         var next = builder.ToString();
         if (next == CaretStatusText) return;
         CaretStatusText = next;
@@ -407,7 +409,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     {
         _loading = true;
         ErrorMessage = string.Empty;
-        StatusMessage = "正在读取文件…";
+        StatusMessage = Localization.TCurrent("i18n.file_editor.loading_status");
         HasConflict = false;
         try
         {
@@ -422,7 +424,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
                     Text = string.Empty;
                     _savedText = string.Empty;
                     IsDirty = false;
-                    ErrorMessage = $"文件过大（{info.Length / 1024.0 / 1024.0:0.#} MB），超过编辑上限 {_maxBytes / 1024 / 1024} MB。";
+                    ErrorMessage = Localization.FormatCurrent("i18n.file_editor.file_too_large_format", (info.Length / 1024.0 / 1024.0).ToString("0.#"), _maxBytes / 1024 / 1024);
                     StatusMessage = string.Empty;
                     return;
                 }
@@ -443,8 +445,8 @@ public sealed partial class FileEditorViewModel : ObservableObject
                     _savedText = string.Empty;
                     IsDirty = false;
                     StatusMessage = unsupported is not null
-                        ? $"检测到 {unsupported}，不支持文本编辑（仅支持只读/下载）。"
-                        : "二进制文件仅支持只读/下载，不提供文本编辑。";
+                        ? Localization.FormatCurrent("i18n.file_editor.unsupported_kind_status_format", unsupported)
+                        : Localization.TCurrent("i18n.file_editor.binary_status");
                     ErrorMessage = string.Empty;
                     return;
                 }
@@ -458,13 +460,13 @@ public sealed partial class FileEditorViewModel : ObservableObject
                 IsReadOnly = false;
                 IsDirty = false;
                 HasConflict = false;
-                StatusMessage = $"已加载 {bytes.Length} 字节（{EncodingName}，{NewLineLabel}）。";
+                StatusMessage = Localization.FormatCurrent("i18n.file_editor.loaded_status_format", bytes.Length, EncodingName, NewLineLabel);
             }
             finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
         }
         catch (Exception ex)
         {
-            ErrorMessage = "读取文件失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.read_failed_format", ex.Message);
             StatusMessage = string.Empty;
         }
         finally
@@ -482,7 +484,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     private async Task SaveCoreAsync(bool force)
     {
-        if (IsReadOnly) { ErrorMessage = "当前文件为只读，无法保存。"; return; }
+        if (IsReadOnly) { ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_cannot_save"); return; }
         if (_loading) return;
         ErrorMessage = string.Empty;
         var temp = Path.Combine(Path.GetTempPath(), "attoy-editor-save-" + Guid.NewGuid().ToString("N"));
@@ -499,7 +501,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
                     if (!string.Equals(currentHash, _originalHash, StringComparison.Ordinal))
                     {
                         HasConflict = true;
-                        ErrorMessage = "保存冲突：文件已被其他程序修改。可重新载入或选择强制覆盖。";
+                        ErrorMessage = Localization.TCurrent("i18n.file_editor.save_conflict_error");
                         return;
                     }
                 }
@@ -538,15 +540,15 @@ public sealed partial class FileEditorViewModel : ObservableObject
             SaveRecoveryHint = string.Empty;
             HasDiskChanges = false;
             AutoDiffStatus = string.Empty;
-            StatusMessage = $"已保存 {bytes.Length} 字节（{EncodingName}，{NewLineLabel}）。";
+            StatusMessage = Localization.FormatCurrent("i18n.file_editor.saved_status_format", bytes.Length, EncodingName, NewLineLabel);
         }
         catch (EncoderFallbackException ex)
         {
-            ErrorMessage = "保存失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.save_failed_format", ex.Message);
         }
         catch (Exception ex)
         {
-            ErrorMessage = "保存失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.save_failed_format", ex.Message);
             if (_backend.IsRemote)
             {
                 CanRetrySave = true;
@@ -566,13 +568,13 @@ public sealed partial class FileEditorViewModel : ObservableObject
             text.Contains("只读", StringComparison.Ordinal) ||
             text.Contains("权限", StringComparison.Ordinal) ||
             text.Contains("拒绝", StringComparison.Ordinal))
-            return "远程拒绝写入（权限不足或文件只读）：草稿仍保留在编辑器中，请调整权限、使用「另存为」或重新加载磁盘版本。";
+            return Localization.TCurrent("i18n.file_editor.remote_permission_error");
         if (text.Contains("space", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("No space", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("空间", StringComparison.Ordinal))
-            return "远程磁盘空间不足：草稿仍保留在编辑器中，清理空间后可点击「重试保存」，或使用「另存为」。";
-        return "远程连接可能已断开：草稿仍保留在编辑器中，可重新连接后点击「重试保存」，或使用「另存为」。";
+            return Localization.TCurrent("i18n.file_editor.remote_disk_full_error");
+        return Localization.TCurrent("i18n.file_editor.remote_connection_error");
     }
 
     [RelayCommand]
@@ -620,7 +622,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         }
         catch (ArgumentException ex)
         {
-            ErrorMessage = "查找表达式无效：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.invalid_find_expression_format", ex.Message);
             return [];
         }
     }
@@ -631,14 +633,14 @@ public sealed partial class FileEditorViewModel : ObservableObject
         if (HasFolds) UnfoldAllCore();
         if (string.IsNullOrEmpty(FindText))
         {
-            StatusMessage = "请输入查找内容。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.find_required");
             return false;
         }
         var matches = FindAllMatches();
         if (HasError) return false;
         if (matches.Count == 0)
         {
-            StatusMessage = "没有找到匹配项。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.no_matches");
             return false;
         }
         var nextIndex = -1;
@@ -652,7 +654,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         var next = matches[nextIndex];
         _findCursor = next.Index + next.Length;
         if (_findCursor >= Text.Length) _findCursor = 0;
-        StatusMessage = $"匹配 {nextIndex + 1}/{matches.Count}（第 {next.Line} 行）";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.match_status_format", nextIndex + 1, matches.Count, next.Line);
         SelectRequested?.Invoke(next.Index, next.Length);
         return true;
     }
@@ -662,14 +664,14 @@ public sealed partial class FileEditorViewModel : ObservableObject
         ErrorMessage = string.Empty;
         if (string.IsNullOrEmpty(FindText))
         {
-            StatusMessage = "请输入查找内容。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.find_required");
             return 0;
         }
         var matches = FindAllMatches();
         if (HasError) return 0;
         if (matches.Count == 0)
         {
-            StatusMessage = "没有找到匹配项。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.no_matches");
             return 0;
         }
         string result;
@@ -696,13 +698,13 @@ public sealed partial class FileEditorViewModel : ObservableObject
         }
         catch (ArgumentException ex)
         {
-            ErrorMessage = "替换表达式无效：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.invalid_replace_expression_format", ex.Message);
             return 0;
         }
         var count = matches.Count;
         Text = result;
         _findCursor = 0;
-        StatusMessage = $"已替换 {count} 处。";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.replaced_count_status_format", count);
         return count;
     }
 
@@ -723,9 +725,9 @@ public sealed partial class FileEditorViewModel : ObservableObject
         ErrorMessage = string.Empty;
         var preview = BuildReplaceAllPreview();
         ReplacePreviewCount = preview.Count;
-        ReplacePreviewText = preview.Count == 0 ? "没有匹配项。" : preview.Preview;
+        ReplacePreviewText = preview.Count == 0 ? Localization.TCurrent("i18n.file_editor.no_matches_short") : preview.Preview;
         ShowReplacePreview = true;
-        StatusMessage = preview.Count == 0 ? "没有匹配项。" : $"替换预览：{preview.Count} 处匹配。";
+        StatusMessage = preview.Count == 0 ? Localization.TCurrent("i18n.file_editor.no_matches_short") : Localization.FormatCurrent("i18n.file_editor.replace_preview_status_format", preview.Count);
     }
 
     [RelayCommand]
@@ -749,14 +751,14 @@ public sealed partial class FileEditorViewModel : ObservableObject
 
     private void ResolveConflicts(ConflictMergeChoice choice)
     {
-        if (IsReadOnly) { ErrorMessage = "当前文件为只读。"; return; }
-        if (!ConflictMergeService.HasConflicts(Text)) { StatusMessage = "当前文档没有冲突标记。"; return; }
+        if (IsReadOnly) { ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_status"); return; }
+        if (!ConflictMergeService.HasConflicts(Text)) { StatusMessage = Localization.TCurrent("i18n.file_editor.no_conflict_markers"); return; }
         Text = ConflictMergeService.Resolve(Text, choice);
         StatusMessage = choice switch
         {
-            ConflictMergeChoice.KeepLeft => "已保留冲突左侧内容。",
-            ConflictMergeChoice.KeepRight => "已保留冲突右侧内容。",
-            _ => "已保留冲突双方内容。",
+            ConflictMergeChoice.KeepLeft => Localization.TCurrent("i18n.file_editor.conflict_kept_left"),
+            ConflictMergeChoice.KeepRight => Localization.TCurrent("i18n.file_editor.conflict_kept_right"),
+            _ => Localization.TCurrent("i18n.file_editor.conflict_kept_both"),
         };
     }
 
@@ -768,20 +770,20 @@ public sealed partial class FileEditorViewModel : ObservableObject
         var totalLines = EditorTextOperations.CountLines(Text);
         if (!int.TryParse(raw, out var line) || line < 1)
         {
-            ErrorMessage = $"行号无效（当前共 {totalLines} 行）。";
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.invalid_line_number_format", totalLines);
             return false;
         }
         var index = EditorTextOperations.GetLineStartIndex(Text, line);
         if (index < 0)
         {
-            ErrorMessage = $"行号超出范围（当前共 {totalLines} 行）。";
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.line_number_out_of_range_format", totalLines);
             return false;
         }
         CaretIndex = index;
         SelectionStart = index;
         SelectionEnd = index;
         CaretRequested?.Invoke(index);
-        StatusMessage = $"已跳转到第 {line} 行。";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.jumped_to_line_status_format", line);
         return true;
     }
 
@@ -794,7 +796,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         var start = SelectionEnd > SelectionStart ? SelectionStart : CaretIndex;
         var end = SelectionEnd > SelectionStart ? SelectionEnd : CaretIndex;
         ApplyLineChange(EditorTextOperations.IndentSelection(Text, start, end, 4, outdent, _indentUnit),
-            outdent ? "已减少缩进。" : "已增加缩进。");
+            outdent ? Localization.TCurrent("i18n.file_editor.outdent_status") : Localization.TCurrent("i18n.file_editor.indent_status"));
     }
 
     public void OutdentSelection() => IndentSelection(outdent: true);
@@ -831,7 +833,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
             SelectionStart = newStart;
             SelectionEnd = newEnd;
             SelectRequested?.Invoke(newStart, selected.Length);
-            StatusMessage = $"已用 {opening}{closing} 包裹选中内容。";
+            StatusMessage = Localization.FormatCurrent("i18n.file_editor.wrapped_selection_status_format", opening, closing);
             return true;
         }
         var index = Math.Clamp(CaretIndex, 0, Text.Length);
@@ -841,7 +843,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         SelectionStart = caret;
         SelectionEnd = caret;
         CaretRequested?.Invoke(caret);
-        StatusMessage = $"已插入配对 {opening}{closing}。";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.inserted_pair_status_format", opening, closing);
         return true;
     }
 
@@ -872,7 +874,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         SelectionStart = caret;
         SelectionEnd = caret;
         CaretRequested?.Invoke(caret);
-        StatusMessage = $"已删除配对 {opening}{closing}。";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.deleted_pair_status_format", opening, closing);
         return true;
     }
 
@@ -899,31 +901,31 @@ public sealed partial class FileEditorViewModel : ObservableObject
         }
         if (!IsBraceFormattable)
         {
-            ErrorMessage = "当前文件类型不支持格式化。";
+            ErrorMessage = Localization.TCurrent("i18n.file_editor.format_unsupported");
             return;
         }
         if (IsReadOnly)
         {
-            ErrorMessage = "当前文件为只读，无法格式化。";
+            ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_cannot_format");
             return;
         }
         ErrorMessage = string.Empty;
         var formatted = EditorTextOperations.FormatIndentation(Text, 4);
         if (string.Equals(formatted, Text, StringComparison.Ordinal))
         {
-            StatusMessage = "文档缩进已符合花括号层级。";
+            StatusMessage = Localization.TCurrent("i18n.file_editor.indent_already_formatted");
             return;
         }
         Text = formatted;
         _findCursor = 0;
-        StatusMessage = "已按花括号层级格式化缩进。";
+        StatusMessage = Localization.TCurrent("i18n.file_editor.indent_formatted_status");
     }
 
     private void FormatStructuredCore()
     {
         if (IsReadOnly)
         {
-            ErrorMessage = "当前文件为只读，无法格式化。";
+            ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_cannot_format");
             return;
         }
         bool ok;
@@ -935,17 +937,17 @@ public sealed partial class FileEditorViewModel : ObservableObject
         else { ok = EditorTextOperations.TryFormatSql(Text, out formatted, out error); label = "SQL"; }
         if (!ok) { ErrorMessage = error; return; }
         ErrorMessage = string.Empty;
-        if (string.Equals(formatted, Text, StringComparison.Ordinal)) { StatusMessage = $"{label} 格式已规范。"; return; }
+        if (string.Equals(formatted, Text, StringComparison.Ordinal)) { StatusMessage = Localization.FormatCurrent("i18n.file_editor.structured_format_normalized_format", label); return; }
         Text = formatted;
         _findCursor = 0;
-        StatusMessage = $"已格式化 {label}。";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.structured_formatted_format", label);
     }
 
     private void FormatJsonCore()
     {
         if (IsReadOnly)
         {
-            ErrorMessage = "当前文件为只读，无法格式化。";
+            ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_cannot_format");
             return;
         }
         if (!EditorTextOperations.TryFormatJson(Text, out var formatted, out var error))
@@ -956,14 +958,14 @@ public sealed partial class FileEditorViewModel : ObservableObject
         ErrorMessage = string.Empty;
         Text = formatted;
         _findCursor = 0;
-        StatusMessage = "已格式化 JSON。";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.structured_formatted_format", "JSON");
     }
 
     private void FormatXmlCore()
     {
         if (IsReadOnly)
         {
-            ErrorMessage = "当前文件为只读，无法格式化。";
+            ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_cannot_format");
             return;
         }
         if (!EditorTextOperations.TryFormatXml(Text, out var formatted, out var error))
@@ -974,35 +976,35 @@ public sealed partial class FileEditorViewModel : ObservableObject
         ErrorMessage = string.Empty;
         Text = formatted;
         _findCursor = 0;
-        StatusMessage = "已格式化 XML。";
+        StatusMessage = Localization.FormatCurrent("i18n.file_editor.structured_formatted_format", "XML");
     }
 
     [RelayCommand]
     private void DuplicateLine()
     {
         if (IsReadOnly) return;
-        ApplyLineChange(EditorTextOperations.DuplicateLine(Text, CaretIndex), "已复制当前行。");
+        ApplyLineChange(EditorTextOperations.DuplicateLine(Text, CaretIndex), Localization.TCurrent("i18n.file_editor.duplicated_line_status"));
     }
 
     [RelayCommand]
     private void DeleteLine()
     {
         if (IsReadOnly) return;
-        ApplyLineChange(EditorTextOperations.DeleteLine(Text, CaretIndex), "已删除当前行。");
+        ApplyLineChange(EditorTextOperations.DeleteLine(Text, CaretIndex), Localization.TCurrent("i18n.file_editor.deleted_line_status"));
     }
 
     [RelayCommand]
     private void MoveLineUp()
     {
         if (IsReadOnly) return;
-        ApplyLineChange(EditorTextOperations.MoveLine(Text, CaretIndex, -1), "已上移当前行。");
+        ApplyLineChange(EditorTextOperations.MoveLine(Text, CaretIndex, -1), Localization.TCurrent("i18n.file_editor.moved_line_up_status"));
     }
 
     [RelayCommand]
     private void MoveLineDown()
     {
         if (IsReadOnly) return;
-        ApplyLineChange(EditorTextOperations.MoveLine(Text, CaretIndex, 1), "已下移当前行。");
+        ApplyLineChange(EditorTextOperations.MoveLine(Text, CaretIndex, 1), Localization.TCurrent("i18n.file_editor.moved_line_down_status"));
     }
 
     [RelayCommand]
@@ -1011,7 +1013,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         if (IsReadOnly) return;
         var start = SelectionEnd > SelectionStart ? SelectionStart : CaretIndex;
         var end = SelectionEnd > SelectionStart ? SelectionEnd : CaretIndex;
-        ApplyLineChange(EditorTextOperations.ToggleComment(Text, start, end, CommentPrefix), "已切换行注释。");
+        ApplyLineChange(EditorTextOperations.ToggleComment(Text, start, end, CommentPrefix), Localization.TCurrent("i18n.file_editor.toggled_comment_status"));
     }
 
     private void ApplyLineChange(EditorTextChange change, string status)
@@ -1040,7 +1042,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
     {
         if (IsReadOnly)
         {
-            ErrorMessage = "当前文件为只读，无法外部编辑。";
+            ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_cannot_external_edit");
             return false;
         }
         if (IsDirty)
@@ -1056,14 +1058,14 @@ public sealed partial class FileEditorViewModel : ObservableObject
             _externalCts = new CancellationTokenSource();
             await ExternalEditorService.LaunchAsync(choice, session.TempFilePath, cancellationToken);
             ErrorMessage = string.Empty;
-            StatusMessage = $"外部编辑器已启动（{choice.Trim()}），正在监视临时文件…";
+            StatusMessage = Localization.FormatCurrent("i18n.file_editor.external_editor_started_format", choice.Trim());
             _ = MonitorExternalAsync(session, _externalCts.Token);
             return true;
         }
         catch (Exception ex)
         {
             StopExternalEdit();
-            ErrorMessage = "启动外部编辑失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.external_edit_start_failed_format", ex.Message);
             return false;
         }
     }
@@ -1083,7 +1085,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
                 }
                 else if (result.Kind == ExternalApplyKind.Conflict)
                 {
-                    ErrorMessage = "外部编辑冲突：" + result.Message + " 可使用“重新载入”或“强制覆盖”处理。";
+                    ErrorMessage = Localization.FormatCurrent("i18n.file_editor.external_edit_conflict_format", result.Message);
                     break;
                 }
             }
@@ -1092,7 +1094,7 @@ public sealed partial class FileEditorViewModel : ObservableObject
         catch (ObjectDisposedException) { }
         catch (Exception ex)
         {
-            ErrorMessage = "外部编辑监视失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.external_edit_monitor_failed_format", ex.Message);
         }
         finally
         {
@@ -1161,14 +1163,14 @@ public sealed partial class FileEditorViewModel : ObservableObject
             var diff = TextDiffService.Compute(Text, diskText);
             HasDiskChanges = true;
             AutoDiffStatus = diff.Error is not null
-                ? "磁盘文件已变更：" + diff.Error
-                : $"磁盘已变更：本地草稿与磁盘 +{diff.Added}/-{diff.Removed} 行差异（自动检测）";
+                ? Localization.FormatCurrent("i18n.file_editor.disk_changed_with_error_format", diff.Error)
+                : Localization.FormatCurrent("i18n.file_editor.disk_changed_status_format", diff.Added, diff.Removed);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             HasDiskChanges = false;
-            AutoDiffStatus = "自动检测磁盘变更失败：" + ex.Message;
+            AutoDiffStatus = Localization.FormatCurrent("i18n.file_editor.auto_diff_failed_format", ex.Message);
         }
         finally
         {
@@ -1181,15 +1183,15 @@ public sealed partial class FileEditorViewModel : ObservableObject
     public async Task AutoMergeFromDiskAsync()
     {
         ErrorMessage = string.Empty;
-        if (_detected.IsBinary) { ErrorMessage = "二进制文件不支持自动合并。"; return; }
-        if (IsReadOnly) { ErrorMessage = "当前文件为只读，无法合并。"; return; }
+        if (_detected.IsBinary) { ErrorMessage = Localization.TCurrent("i18n.file_editor.binary_cannot_auto_merge"); return; }
+        if (IsReadOnly) { ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_cannot_merge"); return; }
         var temp = Path.Combine(Path.GetTempPath(), "attoy-editor-merge-" + Guid.NewGuid().ToString("N"));
         try
         {
             await _backend.DownloadAsync(_entry.FullPath, temp, null);
             var bytes = await File.ReadAllBytesAsync(temp);
             var detected = TextFileCodec.Detect(bytes);
-            if (detected.IsBinary) { ErrorMessage = "磁盘文件是二进制内容，不支持合并。"; return; }
+            if (detected.IsBinary) { ErrorMessage = Localization.TCurrent("i18n.file_editor.disk_binary_cannot_merge"); return; }
             var diskText = TextFileCodec.DecodeText(bytes, detected);
             var baseline = _savedText;
             var merge = ConflictMergeService.ThreeWayMerge(baseline, Text, diskText);
@@ -1199,12 +1201,12 @@ public sealed partial class FileEditorViewModel : ObservableObject
             HasDiskChanges = false;
             AutoDiffStatus = string.Empty;
             StatusMessage = merge.Conflicts > 0
-                ? $"自动合并发现 {merge.Conflicts} 处冲突，已插入冲突标记，请使用左/右/双合并按钮处理。"
-                : "已自动合并磁盘更改（无冲突）。";
+                ? Localization.FormatCurrent("i18n.file_editor.auto_merge_conflicts_status_format", merge.Conflicts)
+                : Localization.TCurrent("i18n.file_editor.auto_merged_clean_status");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            ErrorMessage = "自动合并失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.auto_merge_failed_format", ex.Message);
         }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
     }
@@ -1215,12 +1217,12 @@ public sealed partial class FileEditorViewModel : ObservableObject
         ErrorMessage = string.Empty;
         if (_detected.IsBinary)
         {
-            ErrorMessage = "二进制文件不支持文本差异比较。";
+            ErrorMessage = Localization.TCurrent("i18n.file_editor.binary_cannot_compare_text");
             return;
         }
         if (IsReadOnly)
         {
-            ErrorMessage = "当前文件为只读，无法比较。";
+            ErrorMessage = Localization.TCurrent("i18n.file_editor.read_only_cannot_compare");
             return;
         }
         var temp = Path.Combine(Path.GetTempPath(), "attoy-editor-diff-" + Guid.NewGuid().ToString("N"));
@@ -1230,29 +1232,29 @@ public sealed partial class FileEditorViewModel : ObservableObject
             var length = new FileInfo(temp).Length;
             if (length > TextDiffService.MaxBytes)
             {
-                ErrorMessage = $"差异内容超过 {TextDiffService.MaxBytes / 1024} KiB 上限。";
+                ErrorMessage = Localization.FormatCurrent("i18n.file_editor.diff_too_large_kib_format", TextDiffService.MaxBytes / 1024);
                 return;
             }
             var bytes = await File.ReadAllBytesAsync(temp);
             var detected = TextFileCodec.Detect(bytes);
             if (detected.IsBinary)
             {
-                ErrorMessage = "磁盘文件是二进制内容，不支持文本差异比较。";
+                ErrorMessage = Localization.TCurrent("i18n.file_editor.disk_binary_cannot_compare");
                 return;
             }
             var diskText = TextFileCodec.DecodeText(bytes, detected);
             var diff = TextDiffService.Compute(diskText, Text);
             if (diff.Truncated)
             {
-                ErrorMessage = diff.Error ?? "差异内容超过上限。";
+                ErrorMessage = diff.Error ?? Localization.TCurrent("i18n.file_editor.diff_too_large");
                 return;
             }
-            StatusMessage = $"与磁盘比较：新增 {diff.Added} 行，删除 {diff.Removed} 行。";
+            StatusMessage = Localization.FormatCurrent("i18n.file_editor.compare_with_disk_status_format", diff.Added, diff.Removed);
             DiffRequested?.Invoke(diff);
         }
         catch (Exception ex)
         {
-            ErrorMessage = "比较差异失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.file_editor.compare_diff_failed_format", ex.Message);
         }
         finally
         {

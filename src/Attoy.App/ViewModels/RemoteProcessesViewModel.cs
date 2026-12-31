@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Attoy.App.Services;
 using Attoy.Remote;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -22,7 +23,8 @@ public sealed record RemoteProcessItem(RemoteProcessInfo Process)
     public string Elapsed => Process.Elapsed;
     public string Command => Process.Command;
     public string SummaryLine =>
-        $"PID {PidText} · 父 PID {ParentPidText} · 用户 {User} · 状态 {State} · CPU {CpuText} · 内存 {MemoryText}（RSS {ResidentText} / VSZ {VirtualText}） · 运行 {Elapsed}";
+        Localization.FormatCurrent("i18n.terminal_vm.process_summary_line",
+            PidText, ParentPidText, User, State, CpuText, MemoryText, ResidentText, VirtualText, Elapsed);
 }
 
 /// <summary>
@@ -68,10 +70,10 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
     public string SessionTitle { get; }
     public IReadOnlyList<RemoteProcessSortOption> SortOptions { get; } =
     [
-        new("cpu", "CPU 降序"),
-        new("memory", "内存降序"),
-        new("pid", "PID 升序"),
-        new("command", "命令名称"),
+        new("cpu", Localization.TCurrent("i18n.terminal_vm.process_sort_cpu_desc")),
+        new("memory", Localization.TCurrent("i18n.terminal_vm.process_sort_memory_desc")),
+        new("pid", Localization.TCurrent("i18n.terminal_vm.process_sort_pid_asc")),
+        new("command", Localization.TCurrent("i18n.terminal_vm.process_sort_command_name")),
     ];
     public ObservableCollection<RemoteProcessItem> Processes { get; } = [];
 
@@ -79,7 +81,7 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
     [ObservableProperty] private RemoteProcessSortOption _selectedSort;
     [ObservableProperty] private RemoteProcessItem? _selectedProcess;
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private string _statusMessage = "点击刷新加载远程进程。";
+    [ObservableProperty] private string _statusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_initial");
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _niceInput = "10";
     [ObservableProperty] private bool _isConfirming;
@@ -91,8 +93,8 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
     public bool HasSelection => SelectedProcess is not null;
     public bool CanAct => SelectedProcess is not null && !IsLoading && !IsConfirming;
     public bool CanRefresh => !IsLoading && !IsConfirming;
-    public string CountText => $"{Processes.Count} / {_all.Count} 个进程";
-    public string SelectedCommand => SelectedProcess?.Command ?? "选择一行查看完整命令。";
+    public string CountText => Localization.FormatCurrent("i18n.terminal_vm.process_count_format", Processes.Count, _all.Count);
+    public string SelectedCommand => SelectedProcess?.Command ?? Localization.TCurrent("i18n.terminal_vm.process_selected_command_empty");
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnIsLoadingChanged(bool value)
@@ -126,7 +128,7 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
         var generation = ++_refreshGeneration;
         ErrorMessage = string.Empty;
         IsLoading = true;
-        StatusMessage = "正在读取远程进程…";
+        StatusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_loading");
 
         try
         {
@@ -140,7 +142,9 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
                 LastRefreshedText = DateTimeOffset.Now.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
                 RebuildView();
                 IsLoading = false;
-                StatusMessage = completionStatus ?? (list.Count == 0 ? "服务器未返回进程。" : $"已加载 {list.Count} 个进程。");
+                StatusMessage = completionStatus ?? (list.Count == 0
+                    ? Localization.TCurrent("i18n.terminal_vm.process_status_empty")
+                    : Localization.FormatCurrent("i18n.terminal_vm.process_status_loaded_format", list.Count));
             });
         }
         catch (OperationCanceledException)
@@ -150,7 +154,7 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
                 {
                     if (generation != _refreshGeneration) return;
                     IsLoading = false;
-                    StatusMessage = "已取消读取进程列表。";
+                    StatusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_load_canceled");
                 });
         }
         catch (Exception ex) when (ex is RemoteProcessException or IOException or ObjectDisposedException)
@@ -160,7 +164,7 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
             {
                 if (_disposed || generation != _refreshGeneration) return;
                 ErrorMessage = ex.Message;
-                StatusMessage = "读取进程列表失败";
+                StatusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_load_failed");
                 IsLoading = false;
             });
         }
@@ -227,15 +231,16 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
         var process = item.Process;
         if (!RemoteProcessCommands.IsActionPid(process.Pid))
         {
-            ErrorMessage = "拒绝向 PID 0/1 发送信号。";
+            ErrorMessage = Localization.TCurrent("i18n.terminal_vm.process_error_signal_blocked");
             return;
         }
         ErrorMessage = string.Empty;
-        var description = $"向 PID {process.Pid} 发送 {label}";
+        var description = Localization.FormatCurrent("i18n.terminal_vm.process_action_signal_description", process.Pid, label);
         _pending = new PendingAction(PendingKind.Signal, process, signal, 0, description);
-        ConfirmMessage = $"确认{description}？\n{process.User} · {Shorten(process.Command, 120)}";
+        ConfirmMessage = Localization.FormatCurrent("i18n.terminal_vm.process_confirm_format",
+            description, process.User, Shorten(process.Command, 120));
         IsConfirming = true;
-        StatusMessage = "等待确认进程操作。";
+        StatusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_await_confirm");
     }
 
     [RelayCommand]
@@ -245,21 +250,22 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
         var process = item.Process;
         if (!RemoteProcessCommands.IsActionPid(process.Pid))
         {
-            ErrorMessage = "拒绝调整 PID 0/1 的优先级。";
+            ErrorMessage = Localization.TCurrent("i18n.terminal_vm.process_error_renice_blocked");
             return;
         }
         if (!int.TryParse(NiceInput.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var nice) ||
             !RemoteProcessCommands.IsValidNice(nice))
         {
-            ErrorMessage = "nice 必须是 -20 到 19 之间的整数。";
+            ErrorMessage = Localization.TCurrent("i18n.terminal_vm.process_error_nice_invalid");
             return;
         }
         ErrorMessage = string.Empty;
-        var description = $"将 PID {process.Pid} 的 nice 调整为 {nice}";
+        var description = Localization.FormatCurrent("i18n.terminal_vm.process_action_renice_description", process.Pid, nice);
         _pending = new PendingAction(PendingKind.Renice, process, RemoteProcessSignal.Terminate, nice, description);
-        ConfirmMessage = $"确认{description}？\n{process.User} · {Shorten(process.Command, 120)}";
+        ConfirmMessage = Localization.FormatCurrent("i18n.terminal_vm.process_confirm_format",
+            description, process.User, Shorten(process.Command, 120));
         IsConfirming = true;
-        StatusMessage = "等待确认进程操作。";
+        StatusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_await_confirm");
     }
 
     [RelayCommand]
@@ -270,7 +276,7 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
         IsConfirming = false;
         ErrorMessage = string.Empty;
         IsLoading = true;
-        StatusMessage = "正在执行：" + pending.Description + "…";
+        StatusMessage = Localization.FormatCurrent("i18n.terminal_vm.process_status_executing_format", pending.Description);
         try
         {
             string result;
@@ -280,19 +286,20 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
                 result = await _client.ReniceAsync(pending.Process.Pid, pending.Nice);
             if (_disposed) return;
             var message = result == "成功"
-                ? "已执行：" + pending.Description
-                : $"已执行：{pending.Description}（{Shorten(result.Replace('\n', ' '), 160)}）";
+                ? Localization.FormatCurrent("i18n.terminal_vm.process_status_executed_format", pending.Description)
+                : Localization.FormatCurrent("i18n.terminal_vm.process_status_executed_detail_format",
+                    pending.Description, Shorten(result.Replace('\n', ' '), 160));
             await LoadAsync(message);
         }
         catch (Exception ex) when (ex is RemoteProcessException or IOException or OperationCanceledException or ObjectDisposedException)
         {
             if (_disposed) return;
-            var message = ex is OperationCanceledException ? "操作已取消。" : ex.Message;
+            var message = ex is OperationCanceledException ? Localization.TCurrent("i18n.terminal_vm.process_status_action_canceled") : ex.Message;
             _dispatch(() =>
             {
                 if (_disposed) return;
                 ErrorMessage = message;
-                StatusMessage = "进程操作失败";
+                StatusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_action_failed");
                 IsLoading = false;
             });
         }
@@ -303,7 +310,7 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
     {
         _pending = null;
         IsConfirming = false;
-        StatusMessage = "已取消进程操作。";
+        StatusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_action_canceled_confirmed");
     }
 
     public void ReportStatus(string message)
@@ -315,7 +322,7 @@ public sealed partial class RemoteProcessesViewModel : ObservableObject, IDispos
     public void ReportError(string message)
     {
         ErrorMessage = message;
-        StatusMessage = "操作提示";
+        StatusMessage = Localization.TCurrent("i18n.terminal_vm.process_status_hint");
     }
 
     private static string Shorten(string text, int max)

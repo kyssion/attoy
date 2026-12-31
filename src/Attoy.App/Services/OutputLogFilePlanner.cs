@@ -9,7 +9,7 @@ public static class OutputLogFilePlanner
         var trimmed = (configured ?? string.Empty).Trim();
         if (trimmed.Length == 0) return Path.Combine(Path.GetFullPath(dataDirectory), "logs");
         if (trimmed.Length > 1024 || trimmed.Any(char.IsControl))
-            throw new ArgumentException("输出日志目录无效", nameof(configured));
+            throw new ArgumentException(Localization.TCurrent("i18n.service.output_log.invalid_directory"), nameof(configured));
         return Path.GetFullPath(Path.IsPathRooted(trimmed) ? trimmed : Path.Combine(dataDirectory, trimmed));
     }
 

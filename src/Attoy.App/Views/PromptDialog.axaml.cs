@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Attoy.App.Services;
 using Attoy.Protocols.Ssh;
 
 namespace Attoy.App.Views;
@@ -12,7 +13,7 @@ public partial class PromptDialog : Window
     public PromptDialog(SshPrompt prompt)
     {
         InitializeComponent();
-        HeaderText.Text = $"{prompt.User}@{prompt.Host}:{prompt.Port}" + (prompt.Attempt > 1 ? $"（第 {prompt.Attempt} 次尝试）" : "");
+        HeaderText.Text = $"{prompt.User}@{prompt.Host}:{prompt.Port}" + (prompt.Attempt > 1 ? Localization.FormatCurrent("i18n.view.prompt_attempt_suffix_format", prompt.Attempt) : "");
         PromptText.Text = string.IsNullOrWhiteSpace(prompt.Title)
             ? prompt.Prompt
             : $"{prompt.Title}\n{prompt.Prompt}";

@@ -1,4 +1,5 @@
 using Attoy.Core.Hosts;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Import;
@@ -56,7 +57,7 @@ public sealed class HostImportService
         if (importer is IUnlockableHostImporter unlockable && unlockable.RequiresPassword(path))
         {
             if (string.IsNullOrEmpty(masterPassword))
-                return new HostImportApplyResult(0, 0, 0, ["需要解锁密码才能读取保存的登录信息。"], ["需要解锁密码"]);
+                return new HostImportApplyResult(0, 0, 0, [Localization.TCurrent("i18n.import.service.password_required_message")], [Localization.TCurrent("i18n.import.service.password_required_warning")]);
             parsed = unlockable.ParseWithPassword(path, masterPassword);
         }
         else parsed = importer.Parse(path);
@@ -72,18 +73,18 @@ public sealed class HostImportService
         var plainCount = parsed.Entries.Count(entry => !string.IsNullOrEmpty(entry.PasswordCandidate));
         if (plainCount > 0 && !confirmPlaintext)
         {
-            messages.Add($"检测到 {plainCount} 个保存的密码；未经确认已跳过密码，仅导入主机。");
+            messages.Add(Localization.FormatCurrent("i18n.import.service.plaintext_skipped", plainCount));
             parsed = parsed with { Entries = parsed.Entries.Select(e => e with { PasswordCandidate = null }).ToList() };
         }
         else if (plainCount > 0 && confirmPlaintext && saveCredential is null)
         {
-            messages.Add("保险库未解锁或不可用，无法安全保存密码；已仅导入主机并丢弃明文密码。");
+            messages.Add(Localization.TCurrent("i18n.import.service.vault_unavailable"));
             parsed = parsed with { Entries = parsed.Entries.Select(e => e with { PasswordCandidate = null }).ToList() };
         }
         var applied = ApplyInternal(parsed, confirmPlaintext ? saveCredential : null);
         messages.AddRange(applied.Messages);
         if (applied.StoredCredentials > 0)
-            messages.Add($"已将 {applied.StoredCredentials} 个导入密码存入保险库（主机记录仅保存引用）。");
+            messages.Add(Localization.FormatCurrent("i18n.import.service.credentials_stored", applied.StoredCredentials));
         return applied with { Messages = messages };
     }
 
@@ -129,14 +130,14 @@ public sealed class HostImportService
                             }
                             catch (Exception ex) when (ex is HostValidationException or ConfigConflictException or HostNotFoundException)
                             {
-                                messages.Add($"密码已存入保险库，但无法更新主机 {saved.Label} 的凭据引用：{ex.Message}");
+                                messages.Add(Localization.FormatCurrent("i18n.import.service.credential_ref_update_failed", saved.Label, ex.Message));
                             }
                         }
-                        else messages.Add($"无法将 {saved.Label} 的密码写入保险库，已保留主机但不保存密码。");
+                        else messages.Add(Localization.FormatCurrent("i18n.import.service.credential_store_failed", saved.Label));
                     }
                     catch (Exception ex)
                     {
-                        messages.Add($"保存 {saved.Label} 的导入密码失败：{ex.Message}");
+                        messages.Add(Localization.FormatCurrent("i18n.import.service.credential_save_error", saved.Label, ex.Message));
                     }
                 }
                 if (!string.IsNullOrWhiteSpace(entry.ProxyJumpAlias))
@@ -149,7 +150,7 @@ public sealed class HostImportService
             catch (HostValidationException ex)
             {
                 skipped++;
-                messages.Add($"跳过 {candidate.Label}: {string.Join("；", ex.Errors)}");
+                messages.Add(Localization.FormatCurrent("i18n.import.service.skip_invalid_host", candidate.Label, string.Join(Localization.TCurrent("i18n.import.common.list_separator"), ex.Errors)));
             }
         }
         foreach (var (host, alias) in pendingJump)
@@ -164,7 +165,7 @@ public sealed class HostImportService
             }
             catch (Exception ex) when (ex is HostValidationException or ConfigConflictException or HostNotFoundException)
             {
-                messages.Add($"无法为 {host.Label} 设置跳板 {alias}: {ex.Message}");
+                messages.Add(Localization.FormatCurrent("i18n.import.service.jump_host_set_failed", host.Label, alias, ex.Message));
             }
         }
         return new HostImportApplyResult(added, skipped, updated, messages, parsed.Warnings, storedCredentials);

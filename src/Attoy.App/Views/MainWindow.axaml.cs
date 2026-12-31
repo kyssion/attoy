@@ -248,7 +248,7 @@ public partial class MainWindow : Window
         if (e.DataTransfer.TryGetValue(WindowToolbarDragFormat) is not { Length: > 0 } id || Vm is not { } vm) return;
         var zone = (sender as Control)?.Tag as string ?? "top-left";
         if (!vm.Workspace.Toolbar.Move(id, zone))
-            vm.Workspace.ReportToolbarError(vm.Workspace.Toolbar.LastError.Length > 0 ? vm.Workspace.Toolbar.LastError : "无法移动到该区域。");
+            vm.Workspace.ReportToolbarError(vm.Workspace.Toolbar.LastError.Length > 0 ? vm.Workspace.Toolbar.LastError : Localization.TCurrent("i18n.view.main_cannot_move_to_zone"));
         e.Handled = true;
     }
 
@@ -282,7 +282,7 @@ public partial class MainWindow : Window
     private void OnMenuPreviousTab(object? sender, RoutedEventArgs e) => Vm?.PreviousTabShortcut();
     private void OnMenuLockApp(object? sender, RoutedEventArgs e) => Vm?.LockAppShortcut();
     private void OnMenuAbout(object? sender, RoutedEventArgs e) =>
-        Vm?.ShowToast("关于 Attoy", $"Attoy {Vm.Version} · .NET 10 / Avalonia 12");
+        Vm?.ShowToast(Localization.TCurrent("i18n.view.main_about_title"), $"Attoy {Vm.Version} · .NET 10 / Avalonia 12");
 
     private void OnUnlockAppClick(object? sender, RoutedEventArgs e)
     {

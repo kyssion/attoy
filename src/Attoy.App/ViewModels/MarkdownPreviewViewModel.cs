@@ -32,7 +32,7 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<int> _blockSourceLines = [];
 
     public string FileName { get; }
-    public string Title => "Markdown 预览 · " + FileName;
+    public string Title => Localization.FormatCurrent("i18n.vm.markdown_preview.title_format", FileName);
     public bool HasImageLoader => _imageLoader is not null;
     public event Action? Rendered;
     public event Action? SearchChanged;
@@ -58,19 +58,19 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
     {
         get
         {
-            var parts = new List<string> { $"{Blocks.Count} 个块" };
-            if (ImageCount > 0) parts.Add($"{ImageCount} 张图片");
-            if (TableCount > 0) parts.Add($"{TableCount} 个表格");
-            if (TaskCount > 0) parts.Add($"{TaskCount} 个任务");
-            if (FootnoteCount > 0) parts.Add($"{FootnoteCount} 条脚注");
-            parts.Add($"{MarkdownText.Length} 字符");
+            var parts = new List<string> { Localization.FormatCurrent("i18n.vm.markdown_preview.summary_blocks_format", Blocks.Count) };
+            if (ImageCount > 0) parts.Add(Localization.FormatCurrent("i18n.vm.markdown_preview.summary_images_format", ImageCount));
+            if (TableCount > 0) parts.Add(Localization.FormatCurrent("i18n.vm.markdown_preview.summary_tables_format", TableCount));
+            if (TaskCount > 0) parts.Add(Localization.FormatCurrent("i18n.vm.markdown_preview.summary_tasks_format", TaskCount));
+            if (FootnoteCount > 0) parts.Add(Localization.FormatCurrent("i18n.vm.markdown_preview.summary_footnotes_format", FootnoteCount));
+            parts.Add(Localization.FormatCurrent("i18n.vm.markdown_preview.summary_chars_format", MarkdownText.Length));
             return string.Join(" · ", parts);
         }
     }
 
     public async Task<ImagePreviewData?> LoadImageAsync(string url, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(url)) throw new ArgumentException("图片地址为空。", nameof(url));
+        if (string.IsNullOrWhiteSpace(url)) throw new ArgumentException(Localization.TCurrent("i18n.vm.markdown_preview.empty_image_url"), nameof(url));
         if (_imageLoader is null) return null;
         if (_imageCache.TryGetValue(url, out var cached)) return cached;
         var data = await _imageLoader(url, cancellationToken);
@@ -208,8 +208,8 @@ public sealed partial class MarkdownPreviewViewModel : ObservableObject
         SearchStatus = !HasSearchQuery
             ? string.Empty
             : SearchMatchCount == 0
-                ? "没有匹配"
-                : $"第 {_currentMatchIndex + 1} / {SearchMatchCount} 个匹配";
+                ? Localization.TCurrent("i18n.vm.markdown_preview.search_no_match")
+                : Localization.FormatCurrent("i18n.vm.markdown_preview.search_match_status_format", _currentMatchIndex + 1, SearchMatchCount);
     }
 
     public void UpdateMarkdown(string markdown)

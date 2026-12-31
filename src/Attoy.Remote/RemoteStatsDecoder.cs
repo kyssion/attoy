@@ -1,4 +1,5 @@
 using System.Globalization;
+using Attoy.Core.I18n;
 
 namespace Attoy.Remote;
 
@@ -37,7 +38,7 @@ public sealed class RemoteStatsDecoder
         error = null;
         if (line.Length > MaxLineChars)
         {
-            error = "监控输出行超过上限。";
+            error = Localization.TCurrent("i18n.remote.stats_line_too_long");
             return false;
         }
         var text = line.Trim();
@@ -47,7 +48,7 @@ public sealed class RemoteStatsDecoder
         {
             var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var platform = parts.Length == 2 ? parts[1] : "unknown";
-            error = $"服务器平台不受支持：{platform}";
+            error = Localization.FormatCurrent("i18n.remote.stats_unsupported_platform", platform);
             return false;
         }
         if (text.StartsWith("gop-stats-v2", StringComparison.Ordinal))
@@ -58,7 +59,7 @@ public sealed class RemoteStatsDecoder
         if (text.StartsWith("gop-core ", StringComparison.Ordinal))
         {
             if (!TryParseCore(text, out var core, out error)) return false;
-            if (_cores.Count >= MaxCores) { error = "CPU 核心数量超过上限。"; return false; }
+            if (_cores.Count >= MaxCores) { error = Localization.TCurrent("i18n.remote.stats_too_many_cores"); return false; }
             _cores.Add(core);
             return true;
         }
@@ -68,7 +69,7 @@ public sealed class RemoteStatsDecoder
             if (name == "-") name = string.Empty;
             if (name.Length > 64 || name.Any(char.IsControl) || name.Any(char.IsWhiteSpace))
             {
-                error = "网络接口名称无效。";
+                error = Localization.TCurrent("i18n.remote.stats_invalid_network_interface");
                 return false;
             }
             _primary = name;
@@ -82,7 +83,7 @@ public sealed class RemoteStatsDecoder
                 !ulong.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var free) ||
                 free > total || total > ulong.MaxValue >> 10)
             {
-                error = "Swap 采样格式无效。";
+                error = Localization.TCurrent("i18n.remote.stats_invalid_swap");
                 return false;
             }
             _swapTotalKiB = total;
@@ -98,7 +99,7 @@ public sealed class RemoteStatsDecoder
                 !TryParseFinite(parts[2], out var fifteen) ||
                 one < 0 || five < 0 || fifteen < 0)
             {
-                error = "负载采样格式无效。";
+                error = Localization.TCurrent("i18n.remote.stats_invalid_load");
                 return false;
             }
             _load = new RemoteLoadAverage(one, five, fifteen);
@@ -108,16 +109,16 @@ public sealed class RemoteStatsDecoder
         {
             if (!TryParseDisk(text["attoy-disk ".Length..], out var disk))
             {
-                error = "磁盘采样格式无效。";
+                error = Localization.TCurrent("i18n.remote.stats_invalid_disk");
                 return false;
             }
-            if (_disks.Count >= MaxDisks) { error = "磁盘挂载点数量超过上限。"; return false; }
+            if (_disks.Count >= MaxDisks) { error = Localization.TCurrent("i18n.remote.stats_too_many_disks"); return false; }
             _disks.Add(disk);
             return true;
         }
         if (text.StartsWith("gop-gpu-nvidia ", StringComparison.Ordinal))
         {
-            if (_gpus.Count >= MaxGpus) { error = "GPU 数量超过上限。"; return false; }
+            if (_gpus.Count >= MaxGpus) { error = Localization.TCurrent("i18n.remote.stats_too_many_gpus"); return false; }
             var gpu = ParseNvidiaGpu(text["gop-gpu-nvidia ".Length..]);
             if (gpu is not null) _gpus.Add(gpu);
             return true;
@@ -132,7 +133,7 @@ public sealed class RemoteStatsDecoder
             // Forward-compatible optional fields from newer samplers.
             return true;
         }
-        error = "监控输出包含无法识别的行。";
+        error = Localization.TCurrent("i18n.remote.stats_unrecognized_line");
         return false;
     }
 
@@ -228,7 +229,7 @@ public sealed class RemoteStatsDecoder
         var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length != 8 || parts[0] != "gop-stats-v2")
         {
-            error = "监控读数格式无效。";
+            error = Localization.TCurrent("i18n.remote.stats_invalid_reading");
             return false;
         }
         var values = new ulong[6];
@@ -236,18 +237,18 @@ public sealed class RemoteStatsDecoder
         {
             if (!ulong.TryParse(parts[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out values[i]))
             {
-                error = "监控读数包含无效数值。";
+                error = Localization.TCurrent("i18n.remote.stats_invalid_number");
                 return false;
             }
         }
         if (!TryParseFinite(parts[7], out var uptime) || uptime < 0)
         {
-            error = "监控 uptime 无效。";
+            error = Localization.TCurrent("i18n.remote.stats_invalid_uptime");
             return false;
         }
         if (values[4] == 0 || values[5] > values[4] || values[4] > ulong.MaxValue >> 10)
         {
-            error = "监控内存读数无效。";
+            error = Localization.TCurrent("i18n.remote.stats_invalid_memory");
             return false;
         }
         counters = new RemoteStatsCounters(values[0], values[1], values[2], values[3], values[4], values[5], uptime);
@@ -261,20 +262,20 @@ public sealed class RemoteStatsDecoder
         var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length != 4 || parts[0] != "gop-core")
         {
-            error = "CPU 核心读数格式无效。";
+            error = Localization.TCurrent("i18n.remote.stats_invalid_core_reading");
             return false;
         }
         var id = parts[1];
         if (id.Length is 0 or > 8 || id.Any(c => !char.IsAsciiLetterOrDigit(c)))
         {
-            error = "CPU 核心编号无效。";
+            error = Localization.TCurrent("i18n.remote.stats_invalid_core_id");
             return false;
         }
         if (!ulong.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var busy) ||
             !ulong.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out var total) ||
             busy > total)
         {
-            error = "CPU 核心计数器无效。";
+            error = Localization.TCurrent("i18n.remote.stats_invalid_core_counters");
             return false;
         }
         core = new CoreCounters(id, busy, total);

@@ -17,14 +17,14 @@ public partial class SnippetsPageView : UserControl
     {
         if (DataContext is not SnippetsPageViewModel vm) return;
         var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this),
-            "导入快捷命令（Motty JSON / Netcatty / 裸 JSON / Xshell / 纯文本）");
+            Localization.TCurrent("i18n.view.snippets_import_dialog_title"));
         if (!string.IsNullOrEmpty(path)) vm.ImportFile(path);
     }
 
     private async void OnExportJsonClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SnippetsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出快捷命令 JSON",
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("i18n.view.snippets_export_json"),
             "attoy-snippets.json", "json");
         if (!string.IsNullOrEmpty(path)) vm.ExportJson(path);
     }
@@ -32,7 +32,7 @@ public partial class SnippetsPageView : UserControl
     private async void OnExportTextClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SnippetsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出快捷命令纯文本",
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("i18n.view.snippets_export_text"),
             "attoy-snippets.txt", "txt");
         if (!string.IsNullOrEmpty(path)) vm.ExportPlainText(path);
     }

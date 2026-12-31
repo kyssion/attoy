@@ -9,7 +9,7 @@ public sealed record ThemeEditorItem(AppTheme Theme, bool IsCustom)
 {
     public string Id => Theme.Id;
     public string Name => Theme.Name;
-    public string Summary => $"{Theme.Terminal.Name} · {(Theme.IsDark ? "深色" : "浅色")} · {(IsCustom ? "自定义" : "内置")}";
+    public string Summary => $"{Theme.Terminal.Name} · {(Theme.IsDark ? Localization.TCurrent("i18n.settings_vm.theme_summary_dark") : Localization.TCurrent("i18n.settings_vm.theme_summary_light"))} · {(IsCustom ? Localization.TCurrent("i18n.settings_vm.theme_summary_custom") : Localization.TCurrent("i18n.settings_vm.theme_summary_builtin"))}";
 }
 
 /// <summary>Dedicated settings category view-model for appearance, theme editor and terminal color schemes.</summary>
@@ -88,23 +88,48 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _terminalLigatures = true;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _predictiveEcho;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _scrollBarWidthText = "12";
-    public IReadOnlyList<ThemeOption> CursorTrailOptions { get; } =
+    public IReadOnlyList<ThemeOption> CursorTrailOptions { get; private set; } =
     [
-        new("off", "关闭"), new("fast", "快速"), new("smooth", "平滑"),
+        new("off", Localization.TCurrent("i18n.settings_vm.theme_cursor_trail_off")), new("fast", Localization.TCurrent("i18n.settings_vm.theme_cursor_trail_fast")), new("smooth", Localization.TCurrent("i18n.settings_vm.theme_cursor_trail_smooth")),
     ];
+
+    public void NotifyLocalizationChanged()
+    {
+        var trail = SelectedCursorTrail?.Value;
+        var dark = SelectedDarkScheme?.Value;
+        var light = SelectedLightScheme?.Value;
+        _loading = true;
+        try
+        {
+            CursorTrailOptions =
+            [
+                new("off", Localization.TCurrent("i18n.settings_vm.theme_cursor_trail_off")),
+                new("fast", Localization.TCurrent("i18n.settings_vm.theme_cursor_trail_fast")),
+                new("smooth", Localization.TCurrent("i18n.settings_vm.theme_cursor_trail_smooth")),
+            ];
+            OnPropertyChanged(nameof(CursorTrailOptions));
+            SelectedCursorTrail = CursorTrailOptions.FirstOrDefault(o => o.Value == trail) ?? CursorTrailOptions[0];
+            RefreshThemeEditorItems();
+            RebuildTerminalSchemeOptions();
+            SelectedDarkScheme = FindSchemeOption(dark ?? _settings.GetString("terminal_scheme_dark"));
+            SelectedLightScheme = FindSchemeOption(light ?? _settings.GetString("terminal_scheme_light"));
+        }
+        finally { _loading = false; }
+        RecomputeThemePreview();
+    }
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private ThemeOption _selectedCursorTrail = null!;
-    partial void OnTerminalLigaturesChanged(bool value) { if (!_loading) SaveThemeSetting("terminal_ligatures", value, "已保存连字字体设置。"); }
-    partial void OnPredictiveEchoChanged(bool value) { if (!_loading) SaveThemeSetting("terminal_predictive_echo", value, "已保存预测式回显设置。"); }
+    partial void OnTerminalLigaturesChanged(bool value) { if (!_loading) SaveThemeSetting("terminal_ligatures", value, Localization.TCurrent("i18n.settings_vm.theme_saved_ligatures")); }
+    partial void OnPredictiveEchoChanged(bool value) { if (!_loading) SaveThemeSetting("terminal_predictive_echo", value, Localization.TCurrent("i18n.settings_vm.theme_saved_predictive_echo")); }
     partial void OnScrollBarWidthTextChanged(string value)
     {
         if (_loading) return;
-        if (!int.TryParse(value, out var width) || width is < 4 or > 24) { ThemeEditorStatus = "滚动条宽度必须在 4–24 之间。"; return; }
-        SaveThemeSetting("terminal_scrollbar_width", width, "已保存滚动条宽度。");
+        if (!int.TryParse(value, out var width) || width is < 4 or > 24) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_scrollbar_width_invalid"); return; }
+        SaveThemeSetting("terminal_scrollbar_width", width, Localization.TCurrent("i18n.settings_vm.theme_saved_scrollbar_width"));
     }
     partial void OnSelectedCursorTrailChanged(ThemeOption value)
     {
         if (_loading || value is null) return;
-        SaveThemeSetting("terminal_cursor_trail", value.Value, "已保存光标拖尾设置。");
+        SaveThemeSetting("terminal_cursor_trail", value.Value, Localization.TCurrent("i18n.settings_vm.theme_saved_cursor_trail"));
     }
 
     public bool HasThemeEditorStatus => !string.IsNullOrWhiteSpace(ThemeEditorStatus);
@@ -118,48 +143,48 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
     partial void OnUiFontFamilyChanged(string value)
     {
         if (_loading) return;
-        SaveThemeSetting("ui_font_family", (value ?? string.Empty).Trim(), "已保存界面字体。");
+        SaveThemeSetting("ui_font_family", (value ?? string.Empty).Trim(), Localization.TCurrent("i18n.settings_vm.theme_saved_ui_font_family"));
     }
 
     partial void OnUiFontSizeTextChanged(string value)
     {
         if (_loading) return;
-        if (!int.TryParse(value, out var size) || size is < 10 or > 20) { ThemeEditorStatus = "界面字号必须在 10–20 之间。"; return; }
-        SaveThemeSetting("ui_font_size", size, "已保存界面字号。");
+        if (!int.TryParse(value, out var size) || size is < 10 or > 20) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_ui_font_size_invalid"); return; }
+        SaveThemeSetting("ui_font_size", size, Localization.TCurrent("i18n.settings_vm.theme_saved_ui_font_size"));
     }
 
     partial void OnThemeCornerRadiusTextChanged(string value)
     {
         if (_loading) return;
-        if (!int.TryParse(value, out var radius) || radius is < 0 or > 20) { ThemeEditorStatus = "圆角必须在 0–20 之间。"; return; }
-        SaveThemeSetting("theme_corner_radius", radius, "已保存界面圆角。");
+        if (!int.TryParse(value, out var radius) || radius is < 0 or > 20) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_corner_radius_invalid"); return; }
+        SaveThemeSetting("theme_corner_radius", radius, Localization.TCurrent("i18n.settings_vm.theme_saved_corner_radius"));
     }
 
     partial void OnTerminalBackgroundBlurTextChanged(string value)
     {
         if (_loading) return;
-        if (!int.TryParse(value, out var blur) || blur is < 0 or > 30) { ThemeEditorStatus = "终端背景模糊必须在 0–30 之间。"; return; }
-        SaveThemeSetting("terminal_background_blur", blur, "已保存终端背景模糊。");
+        if (!int.TryParse(value, out var blur) || blur is < 0 or > 30) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_terminal_blur_invalid"); return; }
+        SaveThemeSetting("terminal_background_blur", blur, Localization.TCurrent("i18n.settings_vm.theme_saved_terminal_blur"));
     }
 
     partial void OnLogoColorChanged(string value)
     {
         if (_loading) return;
-        if (!ThemeCatalog.TryParseHex(value, out _)) { ThemeEditorStatus = "Logo 颜色必须是 #RRGGBB。"; return; }
-        SaveThemeSetting("logo_color", value.Trim(), "已保存 Logo 颜色。");
+        if (!ThemeCatalog.TryParseHex(value, out _)) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_logo_color_invalid"); return; }
+        SaveThemeSetting("logo_color", value.Trim(), Localization.TCurrent("i18n.settings_vm.theme_saved_logo_color"));
     }
 
     partial void OnLogoSizeTextChanged(string value)
     {
         if (_loading) return;
-        if (!int.TryParse(value, out var size) || size is < 18 or > 48) { ThemeEditorStatus = "Logo 尺寸必须在 18–48 之间。"; return; }
-        SaveThemeSetting("logo_size", size, "已保存 Logo 尺寸。");
+        if (!int.TryParse(value, out var size) || size is < 18 or > 48) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_logo_size_invalid"); return; }
+        SaveThemeSetting("logo_size", size, Localization.TCurrent("i18n.settings_vm.theme_saved_logo_size"));
     }
 
     partial void OnFollowTerminalSchemeChanged(bool value)
     {
         if (_loading) return;
-        SaveThemeSetting("follow_terminal_scheme", value, "已保存外观跟随终端配色。");
+        SaveThemeSetting("follow_terminal_scheme", value, Localization.TCurrent("i18n.settings_vm.theme_saved_follow_terminal_scheme"));
     }
 
     private void SaveThemeSetting(string key, object value, string message)
@@ -177,7 +202,7 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            ThemeEditorStatus = "保存外观设置失败：" + ex.Message;
+            ThemeEditorStatus = Localization.FormatCurrent("i18n.settings_vm.theme_save_settings_failed_format", ex.Message);
         }
     }
 
@@ -207,7 +232,7 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         }
         catch (Exception)
         {
-            ThemeEditorStatus = "读取主题设置失败。";
+            ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_read_settings_failed");
         }
         finally
         {
@@ -235,7 +260,7 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         var selectedDark = SelectedDarkScheme?.Value;
         var selectedLight = SelectedLightScheme?.Value;
         TerminalSchemeOptions.Clear();
-        TerminalSchemeOptions.Add(new TerminalSchemeOption(string.Empty, "默认（跟随外观）"));
+        TerminalSchemeOptions.Add(new TerminalSchemeOption(string.Empty, Localization.TCurrent("i18n.settings_vm.theme_default_terminal_scheme")));
         foreach (var option in TerminalSchemes.BuiltIn.Select(scheme => new TerminalSchemeOption(scheme.Id, scheme.Name)))
             TerminalSchemeOptions.Add(option);
         var custom = ThemeCatalog.LoadCustomThemes(_settings);
@@ -243,7 +268,7 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         foreach (var theme in ThemeCatalog.All.Where(theme => !customIds.Contains(theme.Id) && !TerminalSchemes.BuiltIn.Any(b => b.Id == theme.Id) && theme.Id != TerminalSchemes.DefaultId))
             TerminalSchemeOptions.Add(new TerminalSchemeOption(theme.Id, theme.Name));
         foreach (var theme in custom)
-            TerminalSchemeOptions.Add(new TerminalSchemeOption(theme.Id, theme.Name + " · 自定义"));
+            TerminalSchemeOptions.Add(new TerminalSchemeOption(theme.Id, Localization.FormatCurrent("i18n.settings_vm.theme_custom_scheme_format", theme.Name)));
         if (!_loading)
         {
             _loading = true;
@@ -295,19 +320,19 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void BeginNewTheme()
     {
-        LoadThemeEditor(ThemeCatalog.FromTerminalScheme(TerminalSchemes.DefaultDark, "我的主题", "custom-" + Guid.NewGuid().ToString("N")[..8]));
-        ThemeEditorName = "我的主题";
-        ThemeEditorStatus = "已新建主题草稿，保存后生效。";
+        LoadThemeEditor(ThemeCatalog.FromTerminalScheme(TerminalSchemes.DefaultDark, Localization.TCurrent("i18n.settings_vm.theme_default_name"), "custom-" + Guid.NewGuid().ToString("N")[..8]));
+        ThemeEditorName = Localization.TCurrent("i18n.settings_vm.theme_default_name");
+        ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_draft_created");
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void DuplicateTheme()
     {
-        if (SelectedThemeEditorItem is not { } item) { ThemeEditorStatus = "请选择要复制的主题。"; return; }
+        if (SelectedThemeEditorItem is not { } item) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_duplicate_select"); return; }
         LoadThemeEditor(item.Theme);
-        ThemeEditorName = item.Theme.Name + " 副本";
+        ThemeEditorName = Localization.FormatCurrent("i18n.settings_vm.theme_duplicate_name_format", item.Theme.Name);
         ThemeEditorIsDark = item.Theme.IsDark;
-        ThemeEditorStatus = "已复制为主题草稿，修改 ID 后保存会创建新主题。";
+        ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_duplicated");
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
@@ -315,14 +340,14 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
     {
         if (SelectedThemeEditorItem is { } item) LoadThemeEditor(item.Theme);
         else BeginNewTheme();
-        ThemeEditorStatus = "已重置编辑内容。";
+        ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_editor_reset");
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void SaveTheme()
     {
         var name = (ThemeEditorName ?? string.Empty).Trim();
-        if (name.Length == 0) { ThemeEditorStatus = "主题名称不能为空。"; return; }
+        if (name.Length == 0) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_name_required"); return; }
         if (!TryBuildEditorTheme(name, out var theme, out var error))
         {
             ThemeEditorStatus = error;
@@ -335,12 +360,12 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         if (custom.Count > 64) custom = custom.TakeLast(64).ToList();
         if (!ThemeCatalog.SaveCustomThemes(_settings, custom))
         {
-            ThemeEditorStatus = "保存主题失败。";
+            ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_save_failed");
             return;
         }
         RefreshThemeEditorItems();
         SelectedThemeEditorItem = ThemeEditorItems.FirstOrDefault(item => item.Id == theme.Id);
-        ThemeEditorStatus = "已保存自定义主题：" + theme.Name;
+        ThemeEditorStatus = Localization.FormatCurrent("i18n.settings_vm.theme_saved_custom_format", theme.Name);
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
@@ -348,7 +373,7 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
     {
         if (SelectedThemeEditorItem is not { } item || !item.IsCustom)
         {
-            ThemeEditorStatus = "只能删除自定义主题。";
+            ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_delete_custom_only");
             return;
         }
         var custom = ThemeCatalog.LoadCustomThemes(_settings).Where(theme => theme.Id != item.Id).ToList();
@@ -356,14 +381,14 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         if (string.Equals(_settings.GetString("custom_theme_active"), item.Id, StringComparison.Ordinal))
             _setSetting("custom_theme_active", string.Empty);
         RefreshThemeEditorItems();
-        ThemeEditorStatus = "已删除自定义主题：" + item.Theme.Name;
+        ThemeEditorStatus = Localization.FormatCurrent("i18n.settings_vm.theme_deleted_custom_format", item.Theme.Name);
         ThemeChanged?.Invoke();
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void ApplyThemeEditor()
     {
-        if (SelectedThemeEditorItem is not { } item) { ThemeEditorStatus = "请选择要应用的主题。"; return; }
+        if (SelectedThemeEditorItem is not { } item) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_apply_select"); return; }
         try
         {
             if (item.IsCustom)
@@ -383,42 +408,39 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
             SelectedDarkScheme = FindSchemeOption(_settings.GetString("terminal_scheme_dark"));
             SelectedLightScheme = FindSchemeOption(_settings.GetString("terminal_scheme_light"));
             _loading = false;
-            ThemeEditorStatus = "已应用主题：" + item.Theme.Name;
+            ThemeEditorStatus = Localization.FormatCurrent("i18n.settings_vm.theme_applied_format", item.Theme.Name);
             ThemeChanged?.Invoke();
             TerminalSchemeChanged?.Invoke();
             _applyTheme(_settings.GetString("theme"));
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            ThemeEditorStatus = "应用主题失败：" + ex.Message;
+            ThemeEditorStatus = Localization.FormatCurrent("i18n.settings_vm.theme_apply_failed_format", ex.Message);
         }
     }
 
-    [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private void ImportThemeFromXresources(string path)
+    private bool ImportThemeFromXresources(string path)
     {
         try
         {
-            if (!File.Exists(path)) { ThemeEditorStatus = "找不到配色文件。"; return; }
+            if (!File.Exists(path)) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_import_file_not_found"); return false; }
             var content = File.ReadAllText(path);
             var scheme = XresourcesPaletteImporter.Parse(content, Path.GetFileNameWithoutExtension(path));
-            if (scheme is null) { ThemeEditorStatus = "无法解析 .xresources（需要 background/foreground 与 color0–15）。"; return; }
+            if (scheme is null) { ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_import_parse_failed"); return false; }
             var theme = ThemeCatalog.FromTerminalScheme(scheme, scheme.Name, scheme.Id);
             LoadThemeEditor(theme with { Terminal = theme.Terminal });
             ThemeEditorName = scheme.Name;
-            ThemeEditorStatus = "已导入配色，请点击保存创建自定义主题。";
+            ThemeEditorStatus = Localization.TCurrent("i18n.settings_vm.theme_imported");
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ThemeEditorStatus = "导入失败：" + ex.Message;
+            ThemeEditorStatus = Localization.FormatCurrent("i18n.settings_vm.theme_import_failed_format", ex.Message);
+            return false;
         }
     }
 
-    public bool ImportThemeFile(string path)
-    {
-        ImportThemeFromXresources(path);
-        return HasThemeEditorStatus && !ThemeEditorStatus.Contains("失败", StringComparison.Ordinal) && !ThemeEditorStatus.Contains("无法", StringComparison.Ordinal);
-    }
+    public bool ImportThemeFile(string path) => ImportThemeFromXresources(path);
 
     private bool TryBuildEditorTheme(string name, out AppTheme theme, out string error)
     {
@@ -427,13 +449,13 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         var id = "custom-" + Guid.NewGuid().ToString("N")[..8];
         if (SelectedThemeEditorItem is { IsCustom: true } existing && string.Equals(existing.Theme.Name, name, StringComparison.Ordinal))
             id = existing.Id;
-        if (!ThemeCatalog.TryParseHex(ThemeEditorBackground, out var background)) { error = "背景色必须是 #RRGGBB。"; return false; }
-        if (!ThemeCatalog.TryParseHex(ThemeEditorForeground, out var foreground)) { error = "前景色必须是 #RRGGBB。"; return false; }
-        if (!ThemeCatalog.TryParseHex(ThemeEditorCursor, out var cursor)) { error = "光标色必须是 #RRGGBB。"; return false; }
+        if (!ThemeCatalog.TryParseHex(ThemeEditorBackground, out var background)) { error = Localization.TCurrent("i18n.settings_vm.theme_error_background_hex"); return false; }
+        if (!ThemeCatalog.TryParseHex(ThemeEditorForeground, out var foreground)) { error = Localization.TCurrent("i18n.settings_vm.theme_error_foreground_hex"); return false; }
+        if (!ThemeCatalog.TryParseHex(ThemeEditorCursor, out var cursor)) { error = Localization.TCurrent("i18n.settings_vm.theme_error_cursor_hex"); return false; }
         TerminalRgb? selection = null;
         if (!string.IsNullOrWhiteSpace(ThemeEditorSelection))
         {
-            if (!ThemeCatalog.TryParseHex(ThemeEditorSelection, out var parsedSelection)) { error = "选区颜色必须是 #RRGGBB。"; return false; }
+            if (!ThemeCatalog.TryParseHex(ThemeEditorSelection, out var parsedSelection)) { error = Localization.TCurrent("i18n.settings_vm.theme_error_selection_hex"); return false; }
             selection = parsedSelection;
         }
         var ansiValues = ParseColorLines(ThemeEditorAnsiText, 16, out error);
@@ -458,13 +480,13 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
             .ToList();
         if (tokens.Count != expected)
         {
-            error = $"需要 {expected} 个 ANSI 颜色（当前 {tokens.Count} 个）。";
+            error = Localization.FormatCurrent("i18n.settings_vm.theme_error_ansi_count_format", expected, tokens.Count);
             return null;
         }
         var colors = new List<TerminalRgb>(expected);
         foreach (var token in tokens)
         {
-            if (!ThemeCatalog.TryParseHex(token, out var color)) { error = $"无效颜色：{token}"; return null; }
+            if (!ThemeCatalog.TryParseHex(token, out var color)) { error = Localization.FormatCurrent("i18n.settings_vm.theme_error_invalid_color_format", token); return null; }
             colors.Add(color);
         }
         return colors;
@@ -489,12 +511,12 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         }
         if (!values.ContainsKey("background") || !values.ContainsKey("foreground"))
         {
-            error = "界面颜色至少需要 background 与 foreground。";
+            error = Localization.TCurrent("i18n.settings_vm.theme_error_ui_missing_keys");
             return null;
         }
         if (!ThemeCatalog.TryParseHex(values["background"], out var bg) || !ThemeCatalog.TryParseHex(values["foreground"], out var fg))
         {
-            error = "界面颜色 background/foreground 无效。";
+            error = Localization.TCurrent("i18n.settings_vm.theme_error_ui_invalid_colors");
             return null;
         }
         return new UiThemePalette(
@@ -508,12 +530,12 @@ public sealed partial class ThemeSettingsViewModel : CommunityToolkit.Mvvm.Compo
         try
         {
             _setSetting(key, option.Value);
-            _setStatus($"已保存终端配色：{option.Label}");
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.theme_terminal_scheme_saved_format", option.Label));
             TerminalSchemeChanged?.Invoke();
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("保存终端配色失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.theme_terminal_scheme_save_failed_format", ex.Message));
         }
     }
 

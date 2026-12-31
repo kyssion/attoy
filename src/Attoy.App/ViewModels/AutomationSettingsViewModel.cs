@@ -72,7 +72,7 @@ public sealed partial class AutomationSettingsViewModel : ObservableObject
     [ObservableProperty] private string _highlightStatusMessage = string.Empty;
     public bool HasHighlightStatus => !string.IsNullOrWhiteSpace(HighlightStatusMessage);
     public ObservableCollection<BuiltInHighlightItem> HighlightBuiltins { get; } = [];
-    public IReadOnlyList<ThemeOption> HighlightColorOptions { get; } =
+    public IReadOnlyList<ThemeOption> HighlightColorOptions { get; private set; } =
     [
         new("yellow", Localization.TCurrent("settings.automation.color_yellow")),
         new("red", Localization.TCurrent("settings.automation.color_red")),
@@ -109,7 +109,7 @@ public sealed partial class AutomationSettingsViewModel : ObservableObject
     [ObservableProperty] private HostOption? _selectedTriggerHost;
     [ObservableProperty] private string _triggerStatusMessage = string.Empty;
     public bool HasTriggerStatus => !string.IsNullOrWhiteSpace(TriggerStatusMessage);
-    public IReadOnlyList<TriggerActionOption> TriggerActionOptions { get; } =
+    public IReadOnlyList<TriggerActionOption> TriggerActionOptions { get; private set; } =
     [
         new(TriggerActionKind.Notify, Localization.TCurrent("settings.automation.action_notify")),
         new(TriggerActionKind.Alert, Localization.TCurrent("settings.automation.action_alert")),
@@ -146,7 +146,7 @@ public sealed partial class AutomationSettingsViewModel : ObservableObject
     [ObservableProperty] private string _autofillPriorityText = "10";
     [ObservableProperty] private string _autofillStatusMessage = string.Empty;
     public bool HasAutofillStatus => !string.IsNullOrWhiteSpace(AutofillStatusMessage);
-    public IReadOnlyList<AutofillActionOption> AutofillActionOptions { get; } =
+    public IReadOnlyList<AutofillActionOption> AutofillActionOptions { get; private set; } =
     [
         new(AutofillActionKind.Password, Localization.TCurrent("settings.automation.autofill_action_password")),
         new(AutofillActionKind.Text, Localization.TCurrent("settings.automation.autofill_action_text")),
@@ -158,6 +158,61 @@ public sealed partial class AutomationSettingsViewModel : ObservableObject
 
     public void NotifyLocalizationChanged()
     {
+        var color = SelectedHighlightColorOption?.Value;
+        var triggerAction = SelectedTriggerAction?.Value;
+        var autofillAction = SelectedAutofillAction?.Value;
+        var highlightId = SelectedHighlightRule?.Id;
+        var triggerId = SelectedTriggerRule?.Id;
+        var autofillId = SelectedAutofillRule?.Id;
+        _loading = true;
+        try
+        {
+            HighlightColorOptions =
+            [
+                new("yellow", Localization.TCurrent("settings.automation.color_yellow")),
+                new("red", Localization.TCurrent("settings.automation.color_red")),
+                new("green", Localization.TCurrent("settings.automation.color_green")),
+                new("cyan", Localization.TCurrent("settings.automation.color_cyan")),
+                new("blue", Localization.TCurrent("settings.automation.color_blue")),
+                new("magenta", Localization.TCurrent("settings.automation.color_magenta")),
+                new("orange", Localization.TCurrent("settings.automation.color_orange")),
+                new("white", Localization.TCurrent("settings.automation.color_white")),
+            ];
+            TriggerActionOptions =
+            [
+                new(TriggerActionKind.Notify, Localization.TCurrent("settings.automation.action_notify")),
+                new(TriggerActionKind.Alert, Localization.TCurrent("settings.automation.action_alert")),
+                new(TriggerActionKind.SendText, Localization.TCurrent("settings.automation.action_send_text")),
+                new(TriggerActionKind.RingBell, Localization.TCurrent("settings.automation.action_ring_bell")),
+                new(TriggerActionKind.SetTitle, Localization.TCurrent("settings.automation.action_set_title")),
+                new(TriggerActionKind.RunCommand, Localization.TCurrent("settings.automation.action_run_command")),
+                new(TriggerActionKind.HighlightText, Localization.TCurrent("settings.automation.action_highlight_text")),
+                new(TriggerActionKind.HighlightLine, Localization.TCurrent("settings.automation.action_highlight_line")),
+                new(TriggerActionKind.Hyperlink, Localization.TCurrent("settings.automation.action_hyperlink")),
+                new(TriggerActionKind.InjectData, Localization.TCurrent("settings.automation.action_inject_data")),
+                new(TriggerActionKind.ReportDirectory, Localization.TCurrent("settings.automation.action_report_directory")),
+                new(TriggerActionKind.StopProcessing, Localization.TCurrent("settings.automation.action_stop_processing")),
+            ];
+            AutofillActionOptions =
+            [
+                new(AutofillActionKind.Password, Localization.TCurrent("settings.automation.autofill_action_password")),
+                new(AutofillActionKind.Text, Localization.TCurrent("settings.automation.autofill_action_text")),
+                new(AutofillActionKind.Totp, Localization.TCurrent("settings.automation.autofill_action_totp")),
+            ];
+            OnPropertyChanged(nameof(HighlightColorOptions));
+            OnPropertyChanged(nameof(TriggerActionOptions));
+            OnPropertyChanged(nameof(AutofillActionOptions));
+            SelectedHighlightColorOption = HighlightColorOptions.FirstOrDefault(o => o.Value == color) ?? HighlightColorOptions.FirstOrDefault(o => o.Value == HighlightColor);
+            SelectedTriggerAction = TriggerActionOptions.FirstOrDefault(o => o.Value == triggerAction) ?? TriggerActionOptions[0];
+            SelectedAutofillAction = AutofillActionOptions.FirstOrDefault(o => o.Value == autofillAction) ?? AutofillActionOptions[0];
+            RefreshHighlightRules();
+            SelectedHighlightRule = HighlightRules.FirstOrDefault(r => r.Id == highlightId);
+            RefreshTriggerRules();
+            SelectedTriggerRule = TriggerRules.FirstOrDefault(r => r.Id == triggerId);
+            RefreshIdentityAndAutofill();
+            SelectedAutofillRule = AutofillRules.FirstOrDefault(r => r.Id == autofillId);
+        }
+        finally { _loading = false; }
         OnPropertyChanged(nameof(BuiltInHighlightDescription));
     }
 

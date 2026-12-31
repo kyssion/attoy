@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Core.Identities;
@@ -33,10 +34,10 @@ public static class IdentityValidator
     public static IReadOnlyList<string> Validate(Identity identity)
     {
         var errors = new List<string>();
-        if (identity.Version != Identity.CurrentModelVersion) errors.Add("不支持的密码身份版本");
-        if (string.IsNullOrWhiteSpace(identity.Name)) errors.Add("名称不能为空");
-        else if (identity.Name.Length > 256 || identity.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (identity.Username.Length > 256 || identity.Username.Any(char.IsControl)) errors.Add("用户名无效");
+        if (identity.Version != Identity.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.identity.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(identity.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (identity.Name.Length > 256 || identity.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (identity.Username.Length > 256 || identity.Username.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.identity.username_invalid"));
         return errors;
     }
 
@@ -97,7 +98,7 @@ public sealed class IdentityCatalog
         if (string.IsNullOrEmpty(normalized.VaultName)) normalized = normalized with { VaultName = IdentityValidator.VaultSecretName(normalized.Id) };
         Validate(normalized);
         var existing = _store.GetRecord(RecordKinds.Identity, normalized.Id);
-        if (existing is { Deleted: false }) throw new IdentityValidationException(["密码身份 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new IdentityValidationException([Localization.TCurrent("i18n.core.identity.id_exists")]);
         var change = new Change { Writer = "identity-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.Identity, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.Identity, normalized.Id)] = null;
@@ -173,20 +174,20 @@ public static class AutofillValidator
     public static IReadOnlyList<string> Validate(AutofillRule rule)
     {
         var errors = new List<string>();
-        if (rule.Version != AutofillRule.CurrentModelVersion) errors.Add("不支持的自动填充规则版本");
-        if (string.IsNullOrWhiteSpace(rule.Name)) errors.Add("名称不能为空");
-        else if (rule.Name.Length > 256 || rule.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (rule.Pattern.Length > MaxPatternLength) errors.Add($"匹配模式不能超过 {MaxPatternLength} 个字符");
+        if (rule.Version != AutofillRule.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.autofill.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(rule.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (rule.Name.Length > 256 || rule.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (rule.Pattern.Length > MaxPatternLength) errors.Add(Localization.FormatCurrent("i18n.core.autofill.pattern_too_long", MaxPatternLength));
         if (rule.IsRegex && !string.IsNullOrEmpty(rule.Pattern))
         {
             try { _ = new Regex(rule.Pattern, RegexOptions.None, TimeSpan.FromMilliseconds(50)); }
-            catch (ArgumentException ex) { errors.Add("正则表达式无效：" + ex.Message); }
+            catch (ArgumentException ex) { errors.Add(Localization.FormatCurrent("i18n.core.common.invalid_regex_format", ex.Message)); }
         }
         if (rule.Action == AutofillActionKind.Text && string.IsNullOrEmpty(rule.Text) && string.IsNullOrEmpty(rule.IdentityId))
-            errors.Add("固定文本动作需要填写文本");
+            errors.Add(Localization.TCurrent("i18n.core.autofill.text_required"));
         if (rule.Action != AutofillActionKind.Text && string.IsNullOrEmpty(rule.IdentityId))
-            errors.Add("密码/TOTP 动作需要选择密码身份");
-        if (rule.Priority is < -1000 or > 1000) errors.Add("优先级超出范围");
+            errors.Add(Localization.TCurrent("i18n.core.autofill.identity_required"));
+        if (rule.Priority is < -1000 or > 1000) errors.Add(Localization.TCurrent("i18n.core.autofill.priority_out_of_range"));
         return errors;
     }
 
@@ -251,9 +252,9 @@ public sealed class AutofillCatalog
         var normalized = AutofillValidator.Normalize(rule);
         if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = AutofillValidator.NewId() };
         Validate(normalized);
-        if (List().Count >= AutofillValidator.MaxRules) throw new AutofillValidationException([$"最多 {AutofillValidator.MaxRules} 条自动填充规则"]);
+        if (List().Count >= AutofillValidator.MaxRules) throw new AutofillValidationException([Localization.FormatCurrent("i18n.core.autofill.max_rules", AutofillValidator.MaxRules)]);
         var existing = _store.GetRecord(RecordKinds.AutofillRule, normalized.Id);
-        if (existing is { Deleted: false }) throw new AutofillValidationException(["自动填充规则 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new AutofillValidationException([Localization.TCurrent("i18n.core.autofill.id_exists")]);
         var change = new Change { Writer = "autofill-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.AutofillRule, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.AutofillRule, normalized.Id)] = null;

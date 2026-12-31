@@ -27,11 +27,13 @@ public sealed partial class ForwardRuleItem : ObservableObject
     public string BindSummary => $"{Rule.BindAddress}:{Rule.BindPort}";
     public string TargetSummary => Rule.Type is ForwardType.Local or ForwardType.Remote
         ? $"{Rule.TargetHost}:{Rule.TargetPort}"
-        : (Rule.Type == ForwardType.Socks5 ? "SOCKS5 动态代理" : "HTTP CONNECT 代理");
+        : (Rule.Type == ForwardType.Socks5
+            ? Localization.TCurrent("i18n.page_vm.forwards.target_socks5_proxy")
+            : Localization.TCurrent("i18n.page_vm.forwards.target_http_connect_proxy"));
     public string Summary => $"{HostLabel} · {BindSummary} → {TargetSummary}";
     [ObservableProperty] private ForwardState _state = ForwardState.Stopped;
     [ObservableProperty] private string _error = string.Empty;
-    [ObservableProperty] private string _statusText = "已停止";
+    [ObservableProperty] private string _statusText = Localization.TCurrent("i18n.page_vm.forwards.status_stopped");
     [ObservableProperty] private string _statsText = string.Empty;
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool IsRunning => State == ForwardState.Running;
@@ -45,15 +47,17 @@ public sealed partial class ForwardRuleItem : ObservableObject
         Error = info?.Error ?? string.Empty;
         StatusText = State switch
         {
-            ForwardState.Waiting => "等待 SSH 连接",
-            ForwardState.Starting => "启动中",
-            ForwardState.Running => info is { BoundPort: > 0 } ? $"运行中 · 端口 {info.BoundPort}" : "运行中",
-            ForwardState.Failed => "启动失败",
-            _ => "已停止",
+            ForwardState.Waiting => Localization.TCurrent("i18n.page_vm.forwards.status_waiting_ssh"),
+            ForwardState.Starting => Localization.TCurrent("i18n.page_vm.forwards.status_starting"),
+            ForwardState.Running => info is { BoundPort: > 0 }
+                ? Localization.FormatCurrent("i18n.page_vm.forwards.status_running_port_format", info.BoundPort)
+                : Localization.TCurrent("i18n.page_vm.forwards.status_running"),
+            ForwardState.Failed => Localization.TCurrent("i18n.page_vm.forwards.status_failed"),
+            _ => Localization.TCurrent("i18n.page_vm.forwards.status_stopped"),
         };
         if (State == ForwardState.Running && info?.Stats is { } stats)
         {
-            StatsText = $"连接 {stats.Active}/{stats.Accepted} · ↑{FormatBytes(stats.BytesUp)} ↓{FormatBytes(stats.BytesDown)}";
+            StatsText = Localization.FormatCurrent("i18n.page_vm.forwards.stats_format", stats.Active, stats.Accepted, FormatBytes(stats.BytesUp), FormatBytes(stats.BytesDown));
         }
         else
         {
@@ -86,18 +90,18 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
         _manager = manager;
         TypeOptions =
         [
-            new ForwardTypeOption(ForwardType.Local, "本地转发（-L）"),
-            new ForwardTypeOption(ForwardType.Remote, "远程转发（-R）"),
-            new ForwardTypeOption(ForwardType.Socks5, "SOCKS5 动态代理"),
-            new ForwardTypeOption(ForwardType.HttpConnect, "HTTP CONNECT 代理"),
+            new ForwardTypeOption(ForwardType.Local, Localization.TCurrent("i18n.page_vm.forwards.type_option_local")),
+            new ForwardTypeOption(ForwardType.Remote, Localization.TCurrent("i18n.page_vm.forwards.type_option_remote")),
+            new ForwardTypeOption(ForwardType.Socks5, Localization.TCurrent("i18n.page_vm.forwards.target_socks5_proxy")),
+            new ForwardTypeOption(ForwardType.HttpConnect, Localization.TCurrent("i18n.page_vm.forwards.target_http_connect_proxy")),
         ];
         _selectedType = TypeOptions[0];
         if (_manager is not null) _manager.StateChanged += OnStateChanged;
         Reload();
     }
 
-    public override string Title => "端口转发";
-    public override string Subtitle => "保存的转发规则：显式启停、状态与流量统计（默认仅监听回环地址）。";
+    public override string Title => Localization.TCurrent("i18n.page_vm.forwards.title");
+    public override string Subtitle => Localization.TCurrent("i18n.page_vm.forwards.subtitle");
     public IReadOnlyList<ForwardTypeOption> TypeOptions { get; }
     public ObservableCollection<ForwardHostOption> HostOptions { get; } = [];
     public ObservableCollection<ForwardRuleItem> Rules { get; } = [];
@@ -107,7 +111,7 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
     [ObservableProperty] private ForwardRuleItem? _selectedRule;
     [ObservableProperty] private bool _isEditorOpen;
     [ObservableProperty] private bool _isNewRule;
-    [ObservableProperty] private string _editorTitle = "新建转发规则";
+    [ObservableProperty] private string _editorTitle = Localization.TCurrent("i18n.page_vm.forwards.editor_title_new");
     [ObservableProperty] private string _name = string.Empty;
     [ObservableProperty] private ForwardHostOption? _selectedHost;
     [ObservableProperty] private ForwardTypeOption _selectedType;
@@ -122,10 +126,12 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasRules => FilteredRules.Count > 0;
     public bool HasSelection => SelectedRule is not null;
-    public string EmptyListText => Rules.Count == 0 ? "还没有保存的端口转发规则。点击「新建规则」创建，规则不会自动启动。" : "没有匹配的转发规则。";
+    public string EmptyListText => Rules.Count == 0
+        ? Localization.TCurrent("i18n.page_vm.forwards.empty_list")
+        : Localization.TCurrent("i18n.page_vm.forwards.empty_list_no_match");
     public bool ShowTargetFields => SelectedType.Value is ForwardType.Local or ForwardType.Remote;
     public string BindWarning => BindAddress.Trim() is "0.0.0.0" or "::"
-        ? "监听 0.0.0.0 会暴露给其他机器，请确认防火墙与访问控制。"
+        ? Localization.TCurrent("i18n.page_vm.forwards.bind_warning")
         : string.Empty;
     public bool HasBindWarning => !string.IsNullOrEmpty(BindWarning);
 
@@ -162,8 +168,8 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
 
     public static string TypeLabel(ForwardType type) => type switch
     {
-        ForwardType.Local => "本地转发",
-        ForwardType.Remote => "远程转发",
+        ForwardType.Local => Localization.TCurrent("i18n.page_vm.forwards.type_local"),
+        ForwardType.Remote => Localization.TCurrent("i18n.page_vm.forwards.type_remote"),
         ForwardType.Socks5 => "SOCKS5",
         ForwardType.HttpConnect => "HTTP CONNECT",
         _ => type.ToString(),
@@ -177,7 +183,7 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
         SelectedRule = null;
         IsNewRule = true;
         IsEditorOpen = true;
-        EditorTitle = "新建转发规则";
+        EditorTitle = Localization.TCurrent("i18n.page_vm.forwards.editor_title_new");
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = string.Empty;
@@ -196,19 +202,19 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
         ErrorMessage = string.Empty;
         if (!int.TryParse(BindPortText.Trim(), out var bindPort) || bindPort is < 1 or > 65535)
         {
-            ErrorMessage = "监听端口必须在 1–65535 之间。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.forwards.error_bind_port_range");
             return;
         }
         var needsTarget = SelectedType.Value is ForwardType.Local or ForwardType.Remote;
         var targetPort = 0;
         if (needsTarget && (!int.TryParse(TargetPortText.Trim(), out targetPort) || targetPort is < 1 or > 65535))
         {
-            ErrorMessage = "目标端口必须在 1–65535 之间。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.forwards.error_target_port_range");
             return;
         }
         if (SelectedHost is null)
         {
-            ErrorMessage = "请先创建并选择所属主机。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.forwards.error_select_host");
             return;
         }
         var rule = new ForwardRule
@@ -226,23 +232,23 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
         try
         {
             if (IsNewRule) _catalog.Add(rule);
-            else _catalog.Update(rule, _editingRevision ?? throw new ForwardValidationException(["缺少编辑版本，请重新选择规则。"]));
+            else _catalog.Update(rule, _editingRevision ?? throw new ForwardValidationException([Localization.TCurrent("i18n.page_vm.forwards.error_missing_edit_revision")]));
             Reload();
             IsEditorOpen = false;
             IsDeleteConfirming = false;
         }
         catch (ForwardValidationException ex)
         {
-            ErrorMessage = string.Join("；", ex.Errors);
+            ErrorMessage = string.Join(Localization.TCurrent("i18n.page_vm.common.list_separator"), ex.Errors);
         }
         catch (ConfigConflictException)
         {
-            ErrorMessage = "转发规则已被其他窗口修改，请重新选择后再编辑。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.forwards.error_rule_conflict");
             Reload();
         }
         catch (ForwardNotFoundException)
         {
-            ErrorMessage = "转发规则已不存在，可能已被删除。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.forwards.error_rule_not_found");
             Reload();
         }
     }
@@ -259,7 +265,7 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
     private void RequestDelete()
     {
         if (SelectedRule is null) return;
-        DeleteConfirmText = $"确认删除转发规则「{SelectedRule.Name}」？运行中的隧道也会停止。";
+        DeleteConfirmText = Localization.FormatCurrent("i18n.page_vm.forwards.delete_confirm_format", SelectedRule.Name);
         IsDeleteConfirming = true;
     }
 
@@ -287,7 +293,7 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
         }
         catch (ConfigConflictException)
         {
-            ErrorMessage = "删除时发现规则已被修改，请重试。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.forwards.error_delete_conflict");
             IsDeleteConfirming = false;
             Reload();
         }
@@ -320,7 +326,8 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
     {
         HostOptions.Clear();
         foreach (var host in _hosts.List())
-            HostOptions.Add(new ForwardHostOption(host.Id, $"{host.Label}（{host.User}@{host.Address}:{host.Port}）"));
+            HostOptions.Add(new ForwardHostOption(host.Id,
+                Localization.FormatCurrent("i18n.page_vm.forwards.host_option_format", host.Label, host.User, host.Address, host.Port)));
         IReadOnlyList<ForwardRule> rules;
         try { rules = _catalog.List(); }
         catch (ConfigStoreException ex)
@@ -334,7 +341,7 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
         Rules.Clear();
         foreach (var rule in rules)
         {
-            var label = hostLabels.TryGetValue(rule.HostId, out var hostLabel) ? hostLabel : "（主机已删除）";
+            var label = hostLabels.TryGetValue(rule.HostId, out var hostLabel) ? hostLabel : Localization.TCurrent("i18n.page_vm.forwards.host_deleted_label");
             var item = new ForwardRuleItem(rule, label);
             if (_manager is not null) item.UpdateRuntime(_manager.GetInfo(rule.Id));
             Rules.Add(item);
@@ -374,7 +381,7 @@ public sealed partial class ForwardsPageViewModel : PageViewModel
         _editingRevision = _catalog.GetRevision(rule.Id);
         IsEditorOpen = true;
         IsNewRule = false;
-        EditorTitle = $"编辑转发规则 · {rule.Name}";
+        EditorTitle = Localization.FormatCurrent("i18n.page_vm.forwards.editor_title_edit_format", rule.Name);
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = rule.Name;

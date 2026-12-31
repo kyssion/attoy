@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Net.Sockets;
+using Attoy.App.Services;
 using Attoy.Core.Proxies;
 using Attoy.Core.Settings;
 using Attoy.Core.Records;
@@ -35,7 +36,7 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         _vault = vault;
         _settings = settings;
         _probe = probe ?? DefaultProbeAsync;
-        GlobalProxyOptions.Add(new ProxyGlobalOption(string.Empty, "直连（未设置全局代理）"));
+        GlobalProxyOptions.Add(new ProxyGlobalOption(string.Empty, Localization.TCurrent("i18n.page_vm.proxies.global_proxy_direct")));
         _selectedGlobalProxy = GlobalProxyOptions[0];
         TypeOptions =
         [
@@ -46,8 +47,8 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         Reload();
     }
 
-    public override string Title => "代理配置";
-    public override string Subtitle => "命名出站代理（SOCKS5 / HTTP CONNECT）；在主机编辑中填写代理配置 ID 或在共享设置 outbound_proxy_profile 中指定默认代理，密码保存在保险库。";
+    public override string Title => Localization.TCurrent("i18n.page_vm.proxies.title");
+    public override string Subtitle => Localization.TCurrent("i18n.page_vm.proxies.subtitle");
     public IReadOnlyList<ProxyTypeOption> TypeOptions { get; }
     public ObservableCollection<ProxyProfileItem> Profiles { get; } = [];
     public ObservableCollection<ProxyGlobalOption> GlobalProxyOptions { get; } = [];
@@ -56,7 +57,7 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
     [ObservableProperty] private ProxyGlobalOption _selectedGlobalProxy;
     [ObservableProperty] private bool _isEditorOpen;
     [ObservableProperty] private bool _isNewProfile;
-    [ObservableProperty] private string _editorTitle = "新建代理配置";
+    [ObservableProperty] private string _editorTitle = Localization.TCurrent("i18n.page_vm.proxies.editor_title_new");
     [ObservableProperty] private string _name = string.Empty;
     [ObservableProperty] private ProxyTypeOption _selectedType;
     [ObservableProperty] private string _address = string.Empty;
@@ -70,7 +71,7 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasProfiles => Profiles.Count > 0;
     public bool HasVault => _vault is { IsUnlocked: true };
-    public string EmptyListText => "还没有代理配置。点击「新建代理配置」添加。";
+    public string EmptyListText => Localization.TCurrent("i18n.page_vm.proxies.empty_list");
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnSelectedProfileChanged(ProxyProfileItem? value)
@@ -85,12 +86,14 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         try
         {
             _settings.Set("outbound_proxy_profile", value.Value);
-            StatusMessage = value.Value.Length == 0 ? "已清除全局默认代理（主机未指定时直连）。" : $"已设置全局默认代理：{value.Label}";
+            StatusMessage = value.Value.Length == 0
+                ? Localization.TCurrent("i18n.page_vm.proxies.status_global_proxy_cleared")
+                : Localization.FormatCurrent("i18n.page_vm.proxies.status_global_proxy_set_format", value.Label);
             OnPropertyChanged(nameof(HasStatus));
         }
         catch (Exception ex) when (ex is SettingException or ConfigConflictException)
         {
-            StatusMessage = "保存全局代理失败：" + ex.Message;
+            StatusMessage = Localization.TCurrent("i18n.page_vm.proxies.error_save_global_proxy_failed_prefix") + ex.Message;
         }
     }
 
@@ -117,29 +120,29 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         }
         else if (!int.TryParse(PortText.Trim(), out port) || port is < 1 or > 65535)
         {
-            StatusMessage = "测试连接失败：代理端口必须在 1–65535 之间。";
+            StatusMessage = Localization.TCurrent("i18n.page_vm.proxies.error_test_port_range");
             OnPropertyChanged(nameof(StatusMessage));
             OnPropertyChanged(nameof(HasStatus));
             return;
         }
         if (string.IsNullOrWhiteSpace(address))
         {
-            StatusMessage = "测试连接失败：请填写代理地址。";
+            StatusMessage = Localization.TCurrent("i18n.page_vm.proxies.error_test_address_required");
             OnPropertyChanged(nameof(StatusMessage));
             OnPropertyChanged(nameof(HasStatus));
             return;
         }
         try
         {
-            StatusMessage = $"正在测试 {address}:{port}…";
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.proxies.status_testing_format", address, port);
             OnPropertyChanged(nameof(StatusMessage));
             OnPropertyChanged(nameof(HasStatus));
             await _probe(address, port, CancellationToken.None);
-            StatusMessage = $"代理端点可连接：{address}:{port}（TCP 可达；完整 SOCKS5/HTTP 握手在连接主机时验证）";
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.proxies.status_test_success_format", address, port);
         }
         catch (Exception ex)
         {
-            StatusMessage = $"测试连接失败：{address}:{port} 不可达（{ex.Message}）";
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.proxies.status_test_failed_format", address, port, ex.Message);
         }
         OnPropertyChanged(nameof(StatusMessage));
         OnPropertyChanged(nameof(HasStatus));
@@ -153,7 +156,7 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         SelectedProfile = null;
         IsNewProfile = true;
         IsEditorOpen = true;
-        EditorTitle = "新建代理配置";
+        EditorTitle = Localization.TCurrent("i18n.page_vm.proxies.editor_title_new");
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = string.Empty;
@@ -171,7 +174,7 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         ErrorMessage = string.Empty;
         if (!int.TryParse(PortText.Trim(), out var port) || port is < 1 or > 65535)
         {
-            ErrorMessage = "代理端口必须在 1–65535 之间。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.proxies.error_port_range");
             return;
         }
         var profile = new ProxyProfile
@@ -187,7 +190,7 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         {
             ProxyProfile saved;
             if (IsNewProfile) saved = _catalog.Add(profile);
-            else saved = _catalog.Update(profile, _editingRevision ?? throw new ProxyValidationException(["缺少编辑版本，请重新选择配置。"]));
+            else saved = _catalog.Update(profile, _editingRevision ?? throw new ProxyValidationException([Localization.TCurrent("i18n.page_vm.proxies.error_missing_edit_revision")]));
             if (_vault is { IsUnlocked: true })
             {
                 if (!string.IsNullOrEmpty(Password))
@@ -202,21 +205,21 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         }
         catch (ProxyValidationException ex)
         {
-            ErrorMessage = string.Join("；", ex.Errors);
+            ErrorMessage = string.Join(Localization.TCurrent("i18n.page_vm.common.list_separator"), ex.Errors);
         }
         catch (ConfigConflictException)
         {
-            ErrorMessage = "代理配置已被其他窗口修改，请重新选择后再编辑。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.proxies.error_conflict");
             Reload();
         }
         catch (ProxyNotFoundException)
         {
-            ErrorMessage = "代理配置已不存在。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.proxies.error_not_found");
             Reload();
         }
         catch (VaultException ex)
         {
-            ErrorMessage = "保存代理密码失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.proxies.error_save_password_failed_prefix") + ex.Message;
         }
     }
 
@@ -232,7 +235,7 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
     private void RequestDelete()
     {
         if (SelectedProfile is null) return;
-        DeleteConfirmText = $"确认删除代理配置「{SelectedProfile.Name}」及其保险库密码？";
+        DeleteConfirmText = Localization.FormatCurrent("i18n.page_vm.proxies.delete_confirm_format", SelectedProfile.Name);
         IsDeleteConfirming = true;
     }
 
@@ -268,13 +271,13 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         }
         catch (ConfigConflictException)
         {
-            ErrorMessage = "删除时代理配置已被修改，请重试。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.proxies.error_delete_conflict");
             IsDeleteConfirming = false;
             Reload();
         }
         catch (VaultException ex)
         {
-            ErrorMessage = "删除代理密码失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.proxies.error_delete_password_failed_prefix") + ex.Message;
         }
     }
 
@@ -288,9 +291,10 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         Profiles.Clear();
         foreach (var profile in _catalog.List()) Profiles.Add(new ProxyProfileItem(profile));
         GlobalProxyOptions.Clear();
-        GlobalProxyOptions.Add(new ProxyGlobalOption(string.Empty, "直连（未设置全局代理）"));
+        GlobalProxyOptions.Add(new ProxyGlobalOption(string.Empty, Localization.TCurrent("i18n.page_vm.proxies.global_proxy_direct")));
         foreach (var item in Profiles)
-            GlobalProxyOptions.Add(new ProxyGlobalOption(item.Id, $"{item.Name}（{item.Summary}）"));
+            GlobalProxyOptions.Add(new ProxyGlobalOption(item.Id,
+                Localization.FormatCurrent("i18n.page_vm.proxies.global_proxy_option_format", item.Name, item.Summary)));
         var globalId = string.Empty;
         if (_settings is not null)
         {
@@ -310,7 +314,7 @@ public sealed partial class ProxyProfilesPageViewModel : PageViewModel
         _editingRevision = _catalog.GetRevision(profile.Id);
         IsEditorOpen = true;
         IsNewProfile = false;
-        EditorTitle = $"编辑代理配置 · {profile.Name}";
+        EditorTitle = Localization.FormatCurrent("i18n.page_vm.proxies.editor_title_edit_format", profile.Name);
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = profile.Name;

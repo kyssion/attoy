@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Core.Forwards;
@@ -36,18 +37,18 @@ public static class ForwardValidator
     public static IReadOnlyList<string> Validate(ForwardRule rule)
     {
         var errors = new List<string>();
-        if (rule.Version != ForwardRule.CurrentModelVersion) errors.Add($"不支持的转发规则版本：{rule.Version}");
-        if (string.IsNullOrWhiteSpace(rule.Name)) errors.Add("名称不能为空");
-        else if (rule.Name.Length > 256 || rule.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (string.IsNullOrWhiteSpace(rule.HostId)) errors.Add("必须选择所属主机");
-        if (string.IsNullOrWhiteSpace(rule.BindAddress)) errors.Add("监听地址不能为空");
-        else if (!ValidBindAddress(rule.BindAddress)) errors.Add("监听地址必须是 IP 地址或 localhost");
-        if (rule.BindPort is < 1 or > 65535) errors.Add("监听端口必须在 1–65535 之间");
+        if (rule.Version != ForwardRule.CurrentModelVersion) errors.Add(Localization.FormatCurrent("i18n.core.forward.unsupported_version_format", rule.Version));
+        if (string.IsNullOrWhiteSpace(rule.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (rule.Name.Length > 256 || rule.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (string.IsNullOrWhiteSpace(rule.HostId)) errors.Add(Localization.TCurrent("i18n.core.forward.host_required"));
+        if (string.IsNullOrWhiteSpace(rule.BindAddress)) errors.Add(Localization.TCurrent("i18n.core.forward.bind_address_required"));
+        else if (!ValidBindAddress(rule.BindAddress)) errors.Add(Localization.TCurrent("i18n.core.forward.bind_address_invalid"));
+        if (rule.BindPort is < 1 or > 65535) errors.Add(Localization.TCurrent("i18n.core.forward.bind_port_range"));
         if (rule.Type is ForwardType.Local or ForwardType.Remote)
         {
-            if (string.IsNullOrWhiteSpace(rule.TargetHost)) errors.Add("目标主机不能为空");
-            else if (rule.TargetHost.Any(char.IsWhiteSpace) || rule.TargetHost.Any(char.IsControl)) errors.Add("目标主机无效");
-            if (rule.TargetPort is < 1 or > 65535) errors.Add("目标端口必须在 1–65535 之间");
+            if (string.IsNullOrWhiteSpace(rule.TargetHost)) errors.Add(Localization.TCurrent("i18n.core.forward.target_host_required"));
+            else if (rule.TargetHost.Any(char.IsWhiteSpace) || rule.TargetHost.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.forward.target_host_invalid"));
+            if (rule.TargetPort is < 1 or > 65535) errors.Add(Localization.TCurrent("i18n.core.forward.target_port_range"));
         }
         return errors;
     }
@@ -72,7 +73,7 @@ public static class ForwardValidator
 
 public sealed class ForwardValidationException : Exception
 {
-    public ForwardValidationException(IReadOnlyList<string> errors) : base(string.Join("；", errors)) => Errors = errors;
+    public ForwardValidationException(IReadOnlyList<string> errors) : base(string.Join(Localization.TCurrent("i18n.core.common.list_separator"), errors)) => Errors = errors;
     public IReadOnlyList<string> Errors { get; }
 }
 
@@ -161,7 +162,7 @@ public sealed class ForwardCatalog
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(expectedPayload);
-        if (string.IsNullOrEmpty(rule.Id)) throw new ForwardValidationException(["缺少转发规则 ID"]);
+        if (string.IsNullOrEmpty(rule.Id)) throw new ForwardValidationException([Localization.TCurrent("i18n.core.forward.id_missing")]);
         var normalized = ForwardValidator.Normalize(rule);
         ValidateOrThrow(normalized);
         var current = _store.GetRecord(RecordKinds.Forward, normalized.Id);

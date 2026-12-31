@@ -95,6 +95,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _services = services;
         _launch = launch;
+        try { LocalizationManager.Instance.SetLanguage(services.Settings.GetString("language")); }
+        catch (Exception) { LocalizationManager.Instance.SetLanguage("zh-CN"); }
         TaskCenter = new BackgroundTaskCenterViewModel(services.BackgroundTasks, () => Select("monitor"), action =>
         {
             if (Application.Current is null || Dispatcher.UIThread.CheckAccess()) action();
@@ -108,19 +110,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         DataDirectory = services.DataDirectory;
         NavItems =
         [
-            new NavItem { Id = "hosts", Title = "主机", Glyph = "🖥" },
-            new NavItem { Id = "terminal", Title = "终端", Glyph = ">_" },
-            new NavItem { Id = "workspaces", Title = "工作区", Glyph = "🗂" },
-            new NavItem { Id = "monitor", Title = "监控台", Glyph = "📈" },
-            new NavItem { Id = "session-logs", Title = "会话日志", Glyph = "🧾" },
-            new NavItem { Id = "keychain", Title = "密钥链", Glyph = "🔑" },
-            new NavItem { Id = "proxies", Title = "跳板路由", Glyph = "🧭" },
-            new NavItem { Id = "proxy-profiles", Title = "代理配置", Glyph = "🌐" },
-            new NavItem { Id = "forwards", Title = "端口转发", Glyph = "🔀" },
-            new NavItem { Id = "known-hosts", Title = "已知主机", Glyph = "🛡" },
-            new NavItem { Id = "snippets", Title = "快捷命令", Glyph = "⚡" },
-            new NavItem { Id = "notes", Title = "笔记", Glyph = "📝" },
-            new NavItem { Id = "settings", Title = "设置", Glyph = "⚙" },
+            new NavItem { Id = "hosts", Title = Localization.TCurrent("nav.hosts"), Glyph = "🖥" },
+            new NavItem { Id = "terminal", Title = Localization.TCurrent("nav.terminal"), Glyph = ">_" },
+            new NavItem { Id = "workspaces", Title = Localization.TCurrent("nav.workspaces"), Glyph = "🗂" },
+            new NavItem { Id = "monitor", Title = Localization.TCurrent("nav.monitor"), Glyph = "📈" },
+            new NavItem { Id = "session-logs", Title = Localization.TCurrent("nav.session-logs"), Glyph = "🧾" },
+            new NavItem { Id = "keychain", Title = Localization.TCurrent("nav.keychain"), Glyph = "🔑" },
+            new NavItem { Id = "proxies", Title = Localization.TCurrent("nav.proxies"), Glyph = "🧭" },
+            new NavItem { Id = "proxy-profiles", Title = Localization.TCurrent("nav.proxy-profiles"), Glyph = "🌐" },
+            new NavItem { Id = "forwards", Title = Localization.TCurrent("nav.forwards"), Glyph = "🔀" },
+            new NavItem { Id = "known-hosts", Title = Localization.TCurrent("nav.known-hosts"), Glyph = "🛡" },
+            new NavItem { Id = "snippets", Title = Localization.TCurrent("nav.snippets"), Glyph = "⚡" },
+            new NavItem { Id = "notes", Title = Localization.TCurrent("nav.notes"), Glyph = "📝" },
+            new NavItem { Id = "settings", Title = Localization.TCurrent("nav.settings"), Glyph = "⚙" },
         ];
         _navigation = new NavigationController(NavItems,
             () => ReadSettingBool("local_only_mode", false),
@@ -218,7 +220,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _workspaceTemplates = new MainWindowWorkspaceTemplateCoordinator(services, _terminalWorkspace, _workspacesPage, () => _window, _dialogs,
             CreateHostSessionAsync, ShowToast, ShowStatus, FocusTerminalWorkspace);
         _terminalWorkspace.SidePanels.PropertyChanged += (_, _) => SyncSidePanelState();
-        _terminalWorkspace.ToolbarError += message => ShowToast("工具栏布局", message);
+        _terminalWorkspace.ToolbarError += message => ShowToast(Localization.TCurrent("main.toast.toolbar_layout"), message);
         _mcpServerHost = new McpServerHost(services, CreateAiToolHost, () => new UiThreadApprovalPrompt(() => _window));
         _mcpServerHost.StatusChanged += message => _settingsPage.SetMcpStatus(message, _mcpServerHost.IsRunning);
         try { _terminalWorkspace.FilePanel.PanelWidth = Math.Clamp(services.Settings.GetInt("sftp_panel_width"), 260, 900); }
@@ -279,9 +281,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _terminalWorkspace.NewTabPickerRequested += () => _ = ShowNewTabPickerAsync();
         _terminalWorkspace.BellRequested += _notifications.OnBellRequested;
         _terminalWorkspace.CloseBlocked += tab =>
-            ShowToast("标签已锁定", $"标签「{tab.TabTitle}」已锁定，请先解锁再关闭。");
+            ShowToast(Localization.TCurrent("main.toast.tab_locked"), Localization.FormatCurrent("main.toast.tab_locked_body_format", tab.TabTitle));
         _terminalWorkspace.TabLimitReached += () =>
-            ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签，可在设置中调整。");
+            ShowToast(Localization.TCurrent("main.toast.tab_limit"), Localization.FormatCurrent("main.toast.tab_limit_settings_format", _terminalWorkspace.MaxTabs));
         _terminalWorkspace.MoveTabToNewWindowRequested += state => MoveTabToNewWindowRequested?.Invoke(state);
         _settingsPage.WorkspaceSettingsChanged += ApplyWorkspaceTabSettings;
         _settingsPage.LanguageChanged += ApplyLanguage;
@@ -344,7 +346,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string DataDirectory { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     [ObservableProperty] private PageViewModel _currentPage;
-    [ObservableProperty] private string _currentPageTitle = "主机";
+    [ObservableProperty] private string _currentPageTitle = Localization.TCurrent("nav.hosts");
     [ObservableProperty] private string _currentPageSubtitle = string.Empty;
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private bool _isDarkTheme;
@@ -405,7 +407,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             : null,
         () => _terminalWorkspace.SelectedSession is SshTerminalViewModel ssh
             ? $"{ssh.HostLabel} · {ssh.Subtitle}"
-            : "无活动 SSH 会话",
+            : Localization.TCurrent("main.no_active_ssh"),
         () => _terminalWorkspace.SelectedSession is SshTerminalViewModel { IsConnected: true } ssh
             ? new SshRemoteCommandRunner(ssh.Session)
             : null,
@@ -440,7 +442,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
         {
             _mcpServerHost.Apply(false, "127.0.0.1", 17890, Attoy.Mcp.McpAccessLevel.Observe, false, null);
-            _settingsPage.SetMcpStatus("MCP 配置读取失败：" + ex.Message, false);
+            _settingsPage.SetMcpStatus(Localization.FormatCurrent("main.status.mcp_read_failed_format", ex.Message), false);
         }
     }
 
@@ -497,13 +499,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnBackupImported()
     {
         RefreshAfterDataChange();
-        ShowToast("备份已导入", "已恢复记录并保留 .before-restore 副本。");
+        ShowToast(Localization.TCurrent("main.toast.backup_imported"), Localization.TCurrent("main.toast.backup_imported_body"));
     }
 
     private void OnSyncCompleted()
     {
         RefreshAfterDataChange();
-        ShowStatus("同步完成，已刷新本地页面。");
+        ShowStatus(Localization.TCurrent("main.status.sync_completed"));
     }
 
     /// <summary>Reloads pages and re-applies restored settings after backup import or sync merge.</summary>
@@ -562,7 +564,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.SetUpdateStatus(result.Message);
         if (result.HasUpdate && result.Latest is { } latest)
         {
-            ShowToast("发现新版本", $"{latest.Tag} 已发布（当前 {Version}）。");
+            ShowToast(Localization.TCurrent("main.toast.update_available"), Localization.FormatCurrent("main.toast.update_available_body_format", latest.Tag, Version));
             if (!silent) _notifications.LastNotificationText = result.Message;
         }
         else if (!silent)
@@ -704,11 +706,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnTransferFailed(TransferItem item)
     {
-        var body = $"{item.DirectionText}「{item.Name}」失败：{item.ErrorMessage}";
+        var body = Localization.FormatCurrent("main.transfer.failed_body_format", item.DirectionText, item.Name, item.ErrorMessage);
         _notifications.LastNotificationText = body;
-        ShowToast("传输失败", body);
+        ShowToast(Localization.TCurrent("main.toast.transfer_failed"), body);
         if (ReadSettingBool("notifications_enabled", true))
-            _notifications.NotifyWithFocus("Attoy · 传输失败", body, null);
+            _notifications.NotifyWithFocus(Localization.TCurrent("main.notify.transfer_failed_title"), body, null);
     }
 
     private void OpenFileDualPane()
@@ -756,19 +758,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var ssh = _terminalWorkspace.SelectedSession as SshTerminalViewModel;
         if (ssh is not { IsConnected: true })
         {
-            ShowToast("部署公钥", "请先切换到已连接的 SSH 会话标签，再部署 authorized_keys。");
+            ShowToast(Localization.TCurrent("main.toast.deploy_key"), Localization.TCurrent("main.toast.deploy_key_no_ssh"));
             return;
         }
         try
         {
             var sftp = await ssh.GetSftpAsync();
             var count = await AuthorizedKeysDeployer.AppendAsync(sftp, item.PublicKey);
-            _keychainPage.StatusMessage = $"已部署公钥到 {ssh.Subtitle} 的 ~/.ssh/authorized_keys（共 {count} 行）。";
-            ShowToast("部署公钥成功", $"已写入 {ssh.Subtitle} 的 authorized_keys。");
+            _keychainPage.StatusMessage = Localization.FormatCurrent("main.keychain.deployed_format", ssh.Subtitle, count);
+            ShowToast(Localization.TCurrent("main.toast.deploy_key_success"), Localization.FormatCurrent("main.toast.deploy_key_success_body_format", ssh.Subtitle));
         }
         catch (Exception ex)
         {
-            _keychainPage.ErrorMessage = "部署公钥失败：" + ex.Message;
+            _keychainPage.ErrorMessage = Localization.FormatCurrent("main.keychain.deploy_failed_format", ex.Message);
         }
     }
 
@@ -777,7 +779,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var session = FindConnectedSsh(rule.HostId);
         if (session is null)
         {
-            _forwardManager.MarkWaiting(rule.Id, "等待 SSH 连接（请先连接所属主机）");
+            _forwardManager.MarkWaiting(rule.Id, Localization.TCurrent("main.forward.waiting_ssh"));
             return;
         }
         await _forwardManager.StartAsync(rule, session.Session);
@@ -817,7 +819,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         while (true)
         {
             var mode = hasPassword ? VaultPasswordDialogMode.Change : VaultPasswordDialogMode.Set;
-            var dialog = new VaultPasswordDialog(mode, error, "应用锁");
+            var dialog = new VaultPasswordDialog(mode, error, Localization.TCurrent("main.dialog.app_lock"));
             var result = await dialog.ShowDialog<VaultPasswordSubmission?>(window);
             if (result is null) return;
             try
@@ -826,7 +828,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 {
                     if (!_services.Lock.ChangePassword(result.CurrentPassword ?? string.Empty, result.NewPassword!))
                     {
-                        error = "当前应用锁密码不正确，请重试。";
+                        error = Localization.TCurrent("main.error.app_lock_wrong");
                         continue;
                     }
                 }
@@ -835,7 +837,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     _services.Lock.SetPassword(result.NewPassword!);
                 }
                 _settingsPage.RefreshAppLockState();
-                _settingsPage.StatusMessage = hasPassword ? "应用锁密码已修改。" : "应用锁密码已设置。";
+                _settingsPage.StatusMessage = Localization.TCurrent(hasPassword ? "main.status.app_lock_changed" : "main.status.app_lock_set");
                 return;
             }
             catch (ArgumentException ex)
@@ -848,11 +850,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task ClearAppLockAsync()
     {
         if (_window is null || !_services.Lock.HasPassword) return;
-        if (!await _dialogs.ConfirmAsync("移除应用锁", "确认移除应用锁密码？移除后启动与锁定时不再要求输入密码。", "移除", "取消")) return;
+        if (!await _dialogs.ConfirmAsync(Localization.TCurrent("main.dialog.remove_app_lock"), Localization.TCurrent("main.dialog.remove_app_lock_message"), Localization.TCurrent("main.dialog.remove_action"), Localization.TCurrent("common.cancel"))) return;
         _services.Lock.ClearPassword();
         IsAppLocked = false;
         _settingsPage.RefreshAppLockState();
-        _settingsPage.StatusMessage = "应用锁已移除。";
+        _settingsPage.StatusMessage = Localization.TCurrent("main.status.app_lock_removed");
     }
 
     public void LockApp()
@@ -878,14 +880,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (_window is null) return null;
         if (_terminalWorkspace.SelectedSession is not SshTerminalViewModel { IsConnected: true } ssh)
-            throw new InvalidOperationException("请先连接并激活一个 SSH 终端。");
+            throw new InvalidOperationException(Localization.TCurrent("main.ai_attachment.need_ssh"));
         var attachment = item.Attachment;
-        var remoteDir = await _dialogs.PromptTextAsync("上传到 SSH 主机 · 远程目录", "./attoy-uploads");
+        var remoteDir = await _dialogs.PromptTextAsync(Localization.TCurrent("main.ai_attachment.prompt_dir"), "./attoy-uploads");
         if (remoteDir is null) return null;
         remoteDir = remoteDir.Trim();
-        if (remoteDir.Length == 0) throw new InvalidOperationException("远程目录不能为空。");
-        var confirmed = await _dialogs.ConfirmAsync("上传附件到 SSH 主机",
-            $"将附件「{attachment.Name}」（{attachment.SizeBytes} 字节）上传到 {remoteDir}？同名文件不会被覆盖。", "上传", "取消");
+        if (remoteDir.Length == 0) throw new InvalidOperationException(Localization.TCurrent("main.ai_attachment.dir_required"));
+        var confirmed = await _dialogs.ConfirmAsync(Localization.TCurrent("main.ai_attachment.confirm_title"),
+            Localization.FormatCurrent("main.ai_attachment.confirm_message_format", attachment.Name, attachment.SizeBytes, remoteDir),
+            Localization.TCurrent("main.ai_attachment.upload_action"), Localization.TCurrent("common.cancel"));
         if (!confirmed) return null;
         var temp = Path.Combine(Path.GetTempPath(), "attoy-ai-upload-" + Guid.NewGuid().ToString("N"));
         try
@@ -901,7 +904,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             var uploaded = await service.UploadAsync(plan,
                 new Dictionary<string, string> { [plan[0].TempId] = temp }, backend, remoteDir, allowOverwrite: false);
             var remotePath = backend.Combine(backend.Normalize(remoteDir), uploaded[0]);
-            return $"已上传附件「{attachment.Name}」到 {remotePath}（模型仅获知临时 ID 与文件名/大小）。";
+            return Localization.FormatCurrent("main.ai_attachment.uploaded_format", attachment.Name, remotePath);
         }
         finally
         {
@@ -946,13 +949,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             _services.CommandHistory.Clear();
-            _settingsPage.StatusMessage = "已清除本地命令历史（不同步/备份文件不受影响）。";
+            _settingsPage.StatusMessage = Localization.TCurrent("main.status.command_history_cleared");
             ShowStatus(_settingsPage.StatusMessage);
         }
         catch (Exception ex)
         {
             AppLog.RecordException("privacy", ex);
-            _settingsPage.StatusMessage = "清除命令历史失败：" + ex.Message;
+            _settingsPage.StatusMessage = Localization.FormatCurrent("main.status.command_history_clear_failed_format", ex.Message);
         }
     }
 
@@ -962,13 +965,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _services.SessionLogs.Clear();
             _sessionLogsPage.Refresh();
-            _settingsPage.StatusMessage = "已清空本机会话日志与输入时间线。";
+            _settingsPage.StatusMessage = Localization.TCurrent("main.status.session_logs_cleared");
             ShowStatus(_settingsPage.StatusMessage);
         }
         catch (Exception ex)
         {
             AppLog.RecordException("privacy", ex);
-            _settingsPage.StatusMessage = "清空会话日志失败：" + ex.Message;
+            _settingsPage.StatusMessage = Localization.FormatCurrent("main.status.session_logs_clear_failed_format", ex.Message);
         }
     }
 
@@ -977,13 +980,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             _terminalWorkspace.FilePanel.TransferQueue.ClearFinished();
-            _settingsPage.StatusMessage = "已清理已结束的传输记录（不会删除已传输的文件）。";
+            _settingsPage.StatusMessage = Localization.TCurrent("main.status.transfer_history_cleared");
             ShowStatus(_settingsPage.StatusMessage);
         }
         catch (Exception ex)
         {
             AppLog.RecordException("privacy", ex);
-            _settingsPage.StatusMessage = "清理传输记录失败：" + ex.Message;
+            _settingsPage.StatusMessage = Localization.FormatCurrent("main.status.transfer_history_clear_failed_format", ex.Message);
         }
     }
 
@@ -992,13 +995,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             var path = DiagnosticsService.WriteReport(_services);
-            _settingsPage.StatusMessage = $"诊断包已导出：{path}";
-            ShowStatus($"诊断包已导出：{path}");
+            _settingsPage.StatusMessage = Localization.FormatCurrent("main.status.diagnostics_exported_format", path);
+            ShowStatus(Localization.FormatCurrent("main.status.diagnostics_exported_format", path));
         }
         catch (Exception ex)
         {
             AppLog.RecordException("diagnostics", ex);
-            _settingsPage.StatusMessage = "导出诊断包失败：" + ex.Message;
+            _settingsPage.StatusMessage = Localization.FormatCurrent("main.status.diagnostics_export_failed_format", ex.Message);
         }
     }
 
@@ -1011,7 +1014,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _settingsPage.RefreshAppLockState();
             return true;
         }
-        AppLockError = "应用锁密码不正确，请重试。";
+        AppLockError = Localization.TCurrent("main.error.app_lock_wrong_short");
         return false;
     }
 
@@ -1067,14 +1070,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (selection is null) return;
         switch (selection.Kind)
         {
-            case "快速连接" when selection.QuickHost is not null:
+            case NewTabSelectionKind.QuickConnect when selection.QuickHost is not null:
                 await ConnectToHostAsync(selection.QuickHost);
                 break;
-            case "主机" when selection.Host is not null:
+            case NewTabSelectionKind.Host when selection.Host is not null:
                 await ConnectToHostAsync(selection.Host);
                 break;
             default:
-                if (!_terminalWorkspace.CanAddTab) { ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签，可在设置中调整。"); break; }
+                if (!_terminalWorkspace.CanAddTab) { ShowToast(Localization.TCurrent("main.toast.tab_limit"), Localization.FormatCurrent("main.toast.tab_limit_settings_format", _terminalWorkspace.MaxTabs)); break; }
                 _terminalWorkspace.AddLocalTab(selection.ShellId);
                 FocusTerminalWorkspace();
                 break;
@@ -1084,7 +1087,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public void ToggleBroadcastInput()
     {
         _terminalWorkspace.IsBroadcastInput = !_terminalWorkspace.IsBroadcastInput;
-        ShowToast("分屏输入广播", _terminalWorkspace.IsBroadcastInput ? "已开启：输入将发送到当前标签的全部窗格。" : "已关闭输入广播。");
+        ShowToast(Localization.TCurrent("main.toast.broadcast_title"), Localization.TCurrent(_terminalWorkspace.IsBroadcastInput ? "main.toast.broadcast_on" : "main.toast.broadcast_off"));
     }
 
     public void ToggleSelectedTabLocked()
@@ -1092,7 +1095,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_terminalWorkspace.SelectedTab is not { } tab) return;
         var next = !tab.IsLocked;
         _terminalWorkspace.SetTabLocked(tab, next);
-        ShowToast(next ? "标签已锁定" : "标签已解锁", tab.TabTitle);
+        ShowToast(Localization.TCurrent(next ? "main.toast.tab_locked" : "main.toast.tab_unlocked"), tab.TabTitle);
     }
 
     public void ToggleSelectedTabBellCleared()
@@ -1104,14 +1107,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (_terminalWorkspace.SelectedTab is not { } tab) return;
         var closed = _terminalWorkspace.CloseOtherTabs(tab);
-        ShowStatus($"已关闭 {closed} 个其他标签。");
+        ShowStatus(Localization.FormatCurrent("main.status.closed_other_tabs_format", closed));
     }
 
     public void CloseTabsToRight()
     {
         if (_terminalWorkspace.SelectedTab is not { } tab) return;
         var closed = _terminalWorkspace.CloseTabsToRight(tab);
-        ShowStatus($"已关闭右侧 {closed} 个标签。");
+        ShowStatus(Localization.FormatCurrent("main.status.closed_right_tabs_format", closed));
     }
 
     public void SetSelectedTabColor(string? color)
@@ -1151,10 +1154,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             .Select(item => new AiMentionTarget(
                 item.session.SessionKey,
                 item.session.Title,
-                item.session is SshTerminalViewModel ? "SSH" : "本地"))
+                item.session is SshTerminalViewModel ? Localization.TCurrent("main.ai_context.ssh") : Localization.TCurrent("main.ai_context.local")))
             .ToList();
         foreach (var title in AiNoteContextProvider.ListNoteTitles(_services.Store))
-            list.Add(new AiMentionTarget("note:" + title, "note:" + title, "笔记"));
+            list.Add(new AiMentionTarget("note:" + title, "note:" + title, Localization.TCurrent("main.ai_context.note")));
         return list;
     }
 
@@ -1167,7 +1170,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var result = await _settingsPage.Ai.RefreshCliAuthAsync(adapterId, executablePath);
         var name = AiCliAdapters.Find(adapterId)?.Name ?? adapterId;
-        ShowToast($"{name} 登录状态", result.Message);
+        ShowToast(Localization.FormatCurrent("main.toast.cli_login_status_format", name), result.Message);
     }
 
     public async Task OpenCliLoginTerminalAsync(string adapterId, string executablePath)
@@ -1175,19 +1178,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var adapter = AiCliAdapters.Find(adapterId);
         if (adapter is null || string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
         {
-            _settingsPage.Ai.AiCliStatusMessage = "无法打开 CLI 登录终端：适配器或可执行文件不可用。";
+            _settingsPage.Ai.AiCliStatusMessage = Localization.TCurrent("main.ai.cli_login_no_binary");
             return;
         }
         if (adapter.LoginClearsCredentials &&
-            !await _dialogs.ConfirmAsync("CLI 登录会清除已有凭据",
-                $"{adapter.Name} 的登录流程会先删除现有凭据并尝试撤销令牌；确定要打开敏感登录终端吗？", "继续登录", "取消"))
+            !await _dialogs.ConfirmAsync(Localization.TCurrent("main.dialog.cli_login_clear_credentials"),
+                Localization.FormatCurrent("main.dialog.cli_login_clear_credentials_message_format", adapter.Name),
+                Localization.TCurrent("main.dialog.continue_login"), Localization.TCurrent("common.cancel")))
         {
-            _settingsPage.Ai.AiCliStatusMessage = $"已取消 {adapter.Name} 登录。";
+            _settingsPage.Ai.AiCliStatusMessage = Localization.FormatCurrent("main.ai.cli_login_cancelled_format", adapter.Name);
             return;
         }
         if (!_terminalWorkspace.CanAddTab)
         {
-            ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签。");
+            ShowToast(Localization.TCurrent("main.toast.tab_limit"), Localization.FormatCurrent("main.toast.tab_limit_simple_format", _terminalWorkspace.MaxTabs));
             return;
         }
         var launch = new AppLaunchOptions
@@ -1199,8 +1203,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         };
         _terminalWorkspace.AddLocalTabWithOptions(launch, takePendingLaunch: false);
         FocusTerminalWorkspace();
-        _settingsPage.Ai.AiCliStatusMessage = $"{adapter.Name}：已打开敏感登录终端（不记录日志/AI上下文/录制/会话恢复）。";
-        ShowToast("CLI 登录终端", $"{adapter.Name} 登录终端不会进入日志、AI 上下文、录制或会话恢复。");
+        _settingsPage.Ai.AiCliStatusMessage = Localization.FormatCurrent("main.ai.cli_login_opened_format", adapter.Name);
+        ShowToast(Localization.TCurrent("main.toast.cli_login_terminal"), Localization.FormatCurrent("main.toast.cli_login_terminal_body_format", adapter.Name));
     }
 
     public void ToggleOutputLogging() => _terminalActions.ToggleOutputLogging();
@@ -1218,7 +1222,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_window is null) return;
         if (_terminalWorkspace.SelectedSession is not SshTerminalViewModel { IsConnected: true } ssh)
         {
-            ShowToast("远程进程", "请先连接并激活一个 SSH 终端标签。");
+            ShowToast(Localization.TCurrent("main.toast.remote_processes"), Localization.TCurrent("main.toast.remote_processes_no_ssh"));
             return;
         }
         if (_processWindows.TryGetValue(ssh.SessionKey, out var existing) && existing.IsVisible)
@@ -1259,7 +1263,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void ReloadCommandCatalog()
     {
         _commandCatalogCommands = CommandCatalogStore.Load(CommandCatalogStore.PathFor(_services.DataDirectory)).ToArray();
-        ShowStatus($"已加载在线命令库 {_commandCatalogCommands.Length} 条。");
+        ShowStatus(Localization.FormatCurrent("main.status.command_catalog_loaded_format", _commandCatalogCommands.Length));
     }
 
     public Task ReplayRecordingFileAsync(string path) => _terminalActions.ReplayRecordingFileAsync(path);
@@ -1276,7 +1280,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public void NewLocalTerminalShortcut()
     {
-        if (!_terminalWorkspace.CanAddTab) { ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签，可在设置中调整。"); return; }
+        if (!_terminalWorkspace.CanAddTab) { ShowToast(Localization.TCurrent("main.toast.tab_limit"), Localization.FormatCurrent("main.toast.tab_limit_settings_format", _terminalWorkspace.MaxTabs)); return; }
         _terminalWorkspace.AddLocalTab();
         FocusTerminalWorkspace();
     }
@@ -1309,7 +1313,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (!_terminalWorkspace.CanAddTab)
         {
-            ShowToast("标签数量已达上限", $"当前窗口最多打开 {_terminalWorkspace.MaxTabs} 个标签，可在设置中调整。");
+            ShowToast(Localization.TCurrent("main.toast.tab_limit"), Localization.FormatCurrent("main.toast.tab_limit_settings_format", _terminalWorkspace.MaxTabs));
             return;
         }
         await CreateHostSessionAsync(host, addTab: true, navigateToTerminal: true);
@@ -1321,7 +1325,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (window is null) return null;
         if (host.Protocol != HostProtocol.Ssh)
         {
-            _hostsPage.ErrorMessage = $"协议 {host.Protocol} 的连接后端尚未接入，目前仅支持 SSH。";
+            _hostsPage.ErrorMessage = Localization.FormatCurrent("main.error.protocol_unsupported_format", host.Protocol);
             return null;
         }
         var vault = _services.Vault;
@@ -1354,18 +1358,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string? certificateData = null;
         if (!string.IsNullOrEmpty(credentials.KeychainEntryId))
         {
-            if (!vaultAvailable) { _hostsPage.ErrorMessage = "保险库已锁定，无法读取密钥链私钥。"; return null; }
+            if (!vaultAvailable) { _hostsPage.ErrorMessage = Localization.TCurrent("main.error.vault_locked_keychain"); return null; }
             try
             {
                 var secret = KeychainValidator.ParseSecret(vault!.GetSecret(KeychainValidator.VaultName(credentials.KeychainEntryId)));
-                if (secret is null) { _hostsPage.ErrorMessage = "无法读取密钥链中的私钥。"; return null; }
+                if (secret is null) { _hostsPage.ErrorMessage = Localization.TCurrent("main.error.keychain_private_key_missing"); return null; }
                 privateKeyData = secret.PrivateKey;
                 keyPassphrase = secret.Passphrase;
                 certificateData = _services.Keychain.Get(credentials.KeychainEntryId)?.Certificate;
             }
             catch (Attoy.Security.VaultException ex)
             {
-                _hostsPage.ErrorMessage = "读取密钥链私钥失败：" + ex.Message;
+                _hostsPage.ErrorMessage = Localization.FormatCurrent("main.error.keychain_read_failed_format", ex.Message);
                 return null;
             }
         }
@@ -1452,12 +1456,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 vault.UnlockWithMasterPassword(password);
                 _settingsPage.RefreshVaultState();
-                _settingsPage.StatusMessage = "保险库已使用主密码解锁。";
+                _settingsPage.StatusMessage = Localization.TCurrent("main.status.vault_unlocked_master");
                 return;
             }
             catch (Attoy.Security.VaultLockedException)
             {
-                error = "主密码不正确，请重试。";
+                error = Localization.TCurrent("main.error.master_password_wrong");
             }
             catch (Attoy.Security.VaultException ex)
             {
@@ -1486,18 +1490,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     vault.SetMasterPassword(result.NewPassword!);
                 _settingsPage.RefreshVaultState();
                 _settingsPage.StatusMessage = change
-                    ? "主密码已修改。"
-                    : "主密码已设置；锁定后需使用主密码解锁。";
+                    ? Localization.TCurrent("main.status.master_password_changed")
+                    : Localization.TCurrent("main.status.master_password_set");
                 return;
             }
             catch (Attoy.Security.VaultLockedException)
             {
-                error = change ? "当前主密码不正确，请重试。" : "保险库未解锁，无法设置主密码。";
+                error = Localization.TCurrent(change ? "main.error.current_master_password_wrong" : "main.error.vault_not_unlocked_master");
                 if (!change) return;
             }
             catch (Exception ex) when (ex is Attoy.Security.VaultException or ArgumentException or IOException or UnauthorizedAccessException)
             {
-                error = "操作失败：" + ex.Message;
+                error = Localization.FormatCurrent("main.error.operation_failed_format", ex.Message);
             }
         }
     }
@@ -1510,12 +1514,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             vault.RemoveMasterPassword();
             _settingsPage.RefreshVaultState();
-            _settingsPage.StatusMessage = "已移除主密码；之后通过系统凭据存储解锁保险库。";
+            _settingsPage.StatusMessage = Localization.TCurrent("main.status.master_password_removed");
         }
         catch (Exception ex) when (ex is Attoy.Security.VaultException or IOException or UnauthorizedAccessException)
         {
             _settingsPage.RefreshVaultState();
-            _settingsPage.StatusMessage = "移除主密码失败：" + ex.Message;
+            _settingsPage.StatusMessage = Localization.FormatCurrent("main.status.master_password_remove_failed_format", ex.Message);
         }
         return Task.CompletedTask;
     }

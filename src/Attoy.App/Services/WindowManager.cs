@@ -91,7 +91,7 @@ public sealed class WindowManager : IDisposable
         LogWindowEvent($"open window count={_windows.Count} ownsSession={ownsSessionState} page={vm.CurrentPageTitle}");
         var maximized = ReadBool("window_maximized", false);
         if (maximized) window.WindowState = WindowState.Maximized;
-        if (!string.IsNullOrWhiteSpace(launch.Error)) vm.ShowToast("启动参数提示", launch.Error!);
+        if (!string.IsNullOrWhiteSpace(launch.Error)) vm.ShowToast(Localization.TCurrent("i18n.service.window.launch_args_title"), launch.Error!);
         return new WindowEntryView(window, vm);
     }
 
@@ -228,7 +228,7 @@ public sealed class WindowManager : IDisposable
         try
         {
             var show = _services.Settings.GetBool("tray_show_status");
-            _tray.ToolTipText = show ? $"Attoy {AppVersion.Value} · 会话 {_activeSessionCount}" : "Attoy";
+            _tray.ToolTipText = show ? Localization.FormatCurrent("i18n.service.window.tray_status", AppVersion.Value, _activeSessionCount) : "Attoy";
         }
         catch (Exception) { }
     }
@@ -245,27 +245,27 @@ public sealed class WindowManager : IDisposable
                 IsVisible = ReadBool("tray_enabled", true),
             };
             var menu = new NativeMenu();
-            var show = new NativeMenuItem("显示 Attoy");
+            var show = new NativeMenuItem(Localization.TCurrent("i18n.service.window.tray_show"));
             show.Click += (_, _) => Dispatcher.UIThread.Post(ShowLastWindow);
             menu.Add(show);
-            var newTab = new NativeMenuItem("新建标签");
+            var newTab = new NativeMenuItem(Localization.TCurrent("i18n.service.window.tray_new_tab"));
             newTab.Click += (_, _) =>
             {
                 Dispatcher.UIThread.Post(ShowLastWindow);
                 Dispatcher.UIThread.Post(() => _ = LastViewModel?.ShowNewTabPickerAsync());
             };
             menu.Add(newTab);
-            var newWindow = new NativeMenuItem("新建窗口");
+            var newWindow = new NativeMenuItem(Localization.TCurrent("i18n.service.window.tray_new_window"));
             newWindow.Click += (_, _) => Dispatcher.UIThread.Post(() => OpenWindow(new AppLaunchOptions(), ownsSessionState: false));
             menu.Add(newWindow);
-            var settings = new NativeMenuItem("设置");
+            var settings = new NativeMenuItem(Localization.TCurrent("i18n.service.window.tray_settings"));
             settings.Click += (_, _) =>
             {
                 Dispatcher.UIThread.Post(ShowLastWindow);
                 Dispatcher.UIThread.Post(() => LastViewModel?.SelectCommand.Execute("settings"));
             };
             menu.Add(settings);
-            var lockApp = new NativeMenuItem("锁定应用");
+            var lockApp = new NativeMenuItem(Localization.TCurrent("i18n.service.window.tray_lock"));
             lockApp.Click += (_, _) =>
             {
                 Dispatcher.UIThread.Post(ShowLastWindow);
@@ -273,7 +273,7 @@ public sealed class WindowManager : IDisposable
             };
             menu.Add(lockApp);
             menu.Add(new NativeMenuItemSeparator());
-            var exit = new NativeMenuItem("退出 Attoy");
+            var exit = new NativeMenuItem(Localization.TCurrent("i18n.service.window.tray_exit"));
             exit.Click += (_, _) => Dispatcher.UIThread.Post(ExitApplication);
             menu.Add(exit);
             tray.Menu = menu;

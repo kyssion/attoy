@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Attoy.App.ViewModels;
@@ -15,7 +16,7 @@ public sealed class PlaceholderPageViewModel : PageViewModel
     {
         Title = title;
         Subtitle = subtitle;
-        Note = note ?? "此页面尚未实现。";
+        Note = note ?? Localization.TCurrent("i18n.vm.page.not_implemented");
     }
 
     public override string Title { get; }

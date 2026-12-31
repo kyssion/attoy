@@ -57,7 +57,7 @@ public sealed class SshRemoteCommandRunner : IRemoteCommandRunner
                     else
                     {
                         if (line.Length >= maxLineBytes)
-                            throw new RemoteStatsException($"监控输出单行超过 {maxLineBytes} 字节上限。");
+                            throw new RemoteStatsException(Localization.FormatCurrent("i18n.service.ssh_runner.line_too_long", maxLineBytes));
                         line.WriteByte(value);
                     }
                 }

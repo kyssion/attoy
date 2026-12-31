@@ -189,7 +189,7 @@ public sealed record AsciicastEvent(double Time, string Type, string Data);
 public sealed record AsciicastRecording(int Width, int Height, string Title, double Timestamp, IReadOnlyList<AsciicastEvent> Events)
 {
     public double Duration => Events.Count == 0 ? 0 : Events[^1].Time;
-    public string Summary => $"{(string.IsNullOrWhiteSpace(Title) ? "未命名录制" : Title)} · {Width}×{Height} · {Events.Count} 个事件 · {Duration:0.0}s";
+    public string Summary => Localization.FormatCurrent("i18n.service.asciicast.summary", string.IsNullOrWhiteSpace(Title) ? Localization.TCurrent("i18n.service.asciicast.unnamed") : Title, Width, Height, Events.Count, Duration);
 }
 
 public static class AsciicastPlayer
@@ -202,7 +202,7 @@ public static class AsciicastPlayer
     {
         if (!File.Exists(path)) throw new FileNotFoundException("recording not found", path);
         var info = new FileInfo(path);
-        if (info.Length > MaxFileBytes) throw new InvalidDataException("录制文件超过 64 MiB 上限");
+        if (info.Length > MaxFileBytes) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.file_too_large"));
         var bytes = File.ReadAllBytes(path);
         if (bytes.Length >= LegacyMagic.Length && bytes.AsSpan(0, LegacyMagic.Length).SequenceEqual(LegacyMagic))
             return LoadLegacy(bytes);
@@ -241,36 +241,36 @@ public static class AsciicastPlayer
 
     private static AsciicastRecording LoadLegacy(byte[] data)
     {
-        if (data.Length < 16) throw new InvalidDataException("mottyrec 文件头不完整");
+        if (data.Length < 16) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.header_incomplete"));
         var version = BitConverter.ToUInt16(data, 8);
-        if (version != 1) throw new InvalidDataException($"不支持的 mottyrec 版本：{version}");
+        if (version != 1) throw new InvalidDataException(Localization.FormatCurrent("i18n.service.asciicast.unsupported_version", version));
         var flags = BitConverter.ToUInt16(data, 10);
-        if ((flags & ~1) != 0) throw new InvalidDataException("mottyrec 包含不支持的标志");
+        if ((flags & ~1) != 0) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.unsupported_flags"));
         var count = BitConverter.ToUInt32(data, 12);
-        if (count > MaxEvents) throw new InvalidDataException("mottyrec 事件数量超过上限");
+        if (count > MaxEvents) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.too_many_events"));
         var events = new List<AsciicastEvent>();
         var offset = 16;
         long payloadBytes = 0;
         var previousAt = 0UL;
         for (var index = 0; index < count; index++)
         {
-            if (data.Length - offset < 16) throw new InvalidDataException("mottyrec 事件头被截断");
+            if (data.Length - offset < 16) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.event_header_truncated"));
             var atMicros = BitConverter.ToUInt64(data, offset);
-            if (atMicros < previousAt) throw new InvalidDataException("mottyrec 时间戳不是单调递增");
+            if (atMicros < previousAt) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.timestamp_not_monotonic"));
             previousAt = atMicros;
             var direction = data[offset + 8];
-            if (direction is not (1 or 2)) throw new InvalidDataException("mottyrec 方向无效");
-            if (data[offset + 9] != 0 || data[offset + 10] != 0 || data[offset + 11] != 0) throw new InvalidDataException("mottyrec 保留字节非零");
+            if (direction is not (1 or 2)) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.invalid_direction"));
+            if (data[offset + 9] != 0 || data[offset + 10] != 0 || data[offset + 11] != 0) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.reserved_bytes_nonzero"));
             var length = BitConverter.ToUInt32(data, offset + 12);
             offset += 16;
-            if (length > 64 * 1024 || length > (uint)(data.Length - offset)) throw new InvalidDataException("mottyrec 负载长度无效");
-            if (payloadBytes + length > 64 * 1024 * 1024) throw new InvalidDataException("mottyrec 负载超过上限");
+            if (length > 64 * 1024 || length > (uint)(data.Length - offset)) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.invalid_payload_length"));
+            if (payloadBytes + length > 64 * 1024 * 1024) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.payload_too_large"));
             payloadBytes += length;
             var text = System.Text.Encoding.UTF8.GetString(data, offset, (int)length);
             offset += (int)length;
             events.Add(new AsciicastEvent(atMicros / 1_000_000.0, direction == 1 ? "i" : "o", text));
         }
-        if (offset != data.Length) throw new InvalidDataException("mottyrec 文件尾部有多余数据");
-        return new AsciicastRecording(80, 24, (flags & 1) != 0 ? "mottyrec（已截断）" : "mottyrec", 0, events);
+        if (offset != data.Length) throw new InvalidDataException(Localization.TCurrent("i18n.service.asciicast.trailing_data"));
+        return new AsciicastRecording(80, 24, (flags & 1) != 0 ? Localization.TCurrent("i18n.service.asciicast.truncated_label") : "mottyrec", 0, events);
     }
 }

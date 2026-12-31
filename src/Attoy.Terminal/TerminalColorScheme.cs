@@ -1,3 +1,5 @@
+using Attoy.Core.I18n;
+
 namespace Attoy.Terminal;
 
 public readonly record struct TerminalRgb(byte R, byte G, byte B)
@@ -32,7 +34,7 @@ public static class TerminalSchemes
     public const string DefaultId = "default";
 
     public static TerminalColorScheme DefaultDark { get; } = Scheme(
-        DefaultId, "默认", true,
+        DefaultId, Localization.TCurrent("i18n.terminal_core.color_scheme.default"), true,
         0x0C0C0C, 0xD4D4D4, 0xE5E5E5,
         [
             0x000000, 0xCD3131, 0x0DBC79, 0xE5E510,
@@ -42,7 +44,7 @@ public static class TerminalSchemes
         ]);
 
     public static TerminalColorScheme DefaultLight { get; } = Scheme(
-        DefaultId, "默认", false,
+        DefaultId, Localization.TCurrent("i18n.terminal_core.color_scheme.default"), false,
         0xFFFFFF, 0x24292F, 0x0969DA,
         [
             0x24292F, 0xCF222E, 0x116329, 0x4D2D00,

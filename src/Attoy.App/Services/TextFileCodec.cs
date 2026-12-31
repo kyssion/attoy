@@ -53,7 +53,7 @@ public static class TextFileCodec
     public static DetectedTextFile Detect(byte[] bytes)
     {
         if (LooksBinary(bytes))
-            return new DetectedTextFile(new UTF8Encoding(false, true), 0, "二进制", "\n", false, true);
+            return new DetectedTextFile(new UTF8Encoding(false, true), 0, Localization.TCurrent("i18n.service.text_codec.binary"), "\n", false, true);
         if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0 && bytes[3] == 0)
             return Build(CreateEncoding(FindChoice("UTF-32 LE")), 4, "UTF-32 LE", bytes);
         if (bytes.Length >= 4 && bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0xFE && bytes[3] == 0xFF)
@@ -171,11 +171,11 @@ public static class TextFileCodec
         }
         catch (EncoderFallbackException ex)
         {
-            throw new EncoderFallbackException($"当前编码 {detected.EncodingName} 无法表示部分字符（{ex.Message}）", ex);
+            throw new EncoderFallbackException(Localization.FormatCurrent("i18n.service.text_codec.encode_unrepresentable", detected.EncodingName, ex.Message), ex);
         }
         var roundtrip = detected.Encoding.GetString(body);
         if (!string.Equals(roundtrip, normalized, StringComparison.Ordinal))
-            throw new EncoderFallbackException($"当前编码 {detected.EncodingName} 无法无损往返，已取消保存。");
+            throw new EncoderFallbackException(Localization.FormatCurrent("i18n.service.text_codec.encode_roundtrip", detected.EncodingName));
         if (!detected.HasBom && detected.BomLength == 0) return body;
         var preamble = detected.Encoding.GetPreamble();
         if (preamble.Length == 0) preamble = BomForName(detected.EncodingName);
@@ -208,15 +208,15 @@ public static class TextFileCodec
     public static string? DetectUnsupportedKind(byte[] bytes)
     {
         if (bytes.Length >= 16 && bytes.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8))
-            return "SQLite 数据库";
+            return Localization.TCurrent("i18n.service.text_codec.kind_sqlite");
         if (bytes.Length >= 4 && bytes[0] == 'P' && bytes[1] == 'K' && bytes[2] == 3 && bytes[3] == 4)
-            return "ZIP/Office 压缩包";
+            return Localization.TCurrent("i18n.service.text_codec.kind_zip_office");
         if (bytes.Length >= 4 && bytes[0] == 0x7F && bytes[1] == 'E' && bytes[2] == 'L' && bytes[3] == 'F')
-            return "ELF 可执行文件";
+            return Localization.TCurrent("i18n.service.text_codec.kind_elf");
         if (bytes.Length >= 2 && ((bytes[0] == 0x1F && bytes[1] == 0x8B) || (bytes[0] == 'B' && bytes[1] == 'Z')))
-            return "压缩文件";
+            return Localization.TCurrent("i18n.service.text_codec.kind_compressed");
         if (bytes.Length >= 4 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F')
-            return "PDF 文档";
+            return Localization.TCurrent("i18n.service.text_codec.kind_pdf");
         return null;
     }
 

@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Attoy.Core.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -35,7 +36,7 @@ public sealed partial class McpSettingsViewModel : ObservableObject
     public IReadOnlyList<ThemeOption> McpAccessOptions { get; private set; } = [];
     public System.Collections.ObjectModel.ObservableCollection<McpNamedTokenItem> McpNamedTokens { get; } = [];
     [ObservableProperty] private string _mcpTokenName = string.Empty;
-    [ObservableProperty] private ThemeOption _selectedMcpNamedTokenAccess = new("observe", "只读 observe");
+    [ObservableProperty] private ThemeOption _selectedMcpNamedTokenAccess = new("observe", Localization.TCurrent("i18n.settings_vm.mcp_access_observe_short"));
     [ObservableProperty] private McpNamedTokenItem? _selectedMcpNamedToken;
     [ObservableProperty] private string _mcpNewToken = string.Empty;
     [ObservableProperty] private string _mcpNamedTokenStatus = string.Empty;
@@ -47,10 +48,10 @@ public sealed partial class McpSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _mcpEnabled;
     [ObservableProperty] private string _mcpHost = "127.0.0.1";
     [ObservableProperty] private string _mcpPortText = "17890";
-    [ObservableProperty] private ThemeOption _selectedMcpAccess = new("observe", "只读 observe");
+    [ObservableProperty] private ThemeOption _selectedMcpAccess = new("observe", Localization.TCurrent("i18n.settings_vm.mcp_access_observe_short"));
     [ObservableProperty] private bool _mcpAllowRemote;
     [ObservableProperty] private string _mcpToken = string.Empty;
-    [ObservableProperty] private string _mcpStatusMessage = "MCP 未启用";
+    [ObservableProperty] private string _mcpStatusMessage = Localization.TCurrent("i18n.settings_vm.mcp_status_disabled");
     public IReadOnlyList<Attoy.Mcp.McpClientPreset> McpClientPresets => Attoy.Mcp.McpClientPresets.All;
     [ObservableProperty] private Attoy.Mcp.McpClientPreset? _selectedMcpPreset;
     [ObservableProperty] private string _mcpPresetConfig = string.Empty;
@@ -68,9 +69,9 @@ public sealed partial class McpSettingsViewModel : ObservableObject
     {
         McpAccessOptions =
         [
-            new ThemeOption("observe", "只读 observe（仅 Low 风险工具）"),
-            new ThemeOption("ask", "审批 ask（Medium/High 弹窗审批）"),
-            new ThemeOption("all", "全部允许 all（Critical 仍需确认）"),
+            new ThemeOption("observe", Localization.TCurrent("i18n.settings_vm.mcp_access_observe")),
+            new ThemeOption("ask", Localization.TCurrent("i18n.settings_vm.mcp_access_ask")),
+            new ThemeOption("all", Localization.TCurrent("i18n.settings_vm.mcp_access_all")),
         ];
         RefreshControls();
         SelectedMcpPreset ??= McpClientPresets.FirstOrDefault();
@@ -96,18 +97,18 @@ public sealed partial class McpSettingsViewModel : ObservableObject
     [RelayCommand]
     private void CreateMcpNamedToken()
     {
-        if (_mcpTokens is null) { McpNamedTokenStatus = "命名令牌存储不可用。"; return; }
+        if (_mcpTokens is null) { McpNamedTokenStatus = Localization.TCurrent("i18n.settings_vm.mcp_named_token_store_unavailable"); return; }
         try
         {
             var created = _mcpTokens.Create(McpTokenName, ParseAccess(SelectedMcpNamedTokenAccess?.Value));
             McpNewToken = created.Plaintext;
             McpTokenName = string.Empty;
-            McpNamedTokenStatus = $"已创建命名令牌「{created.Token.Name}」，明文令牌仅显示一次，请立即复制保存。";
+            McpNamedTokenStatus = Localization.FormatCurrent("i18n.settings_vm.mcp_named_token_created_format", created.Token.Name);
             RefreshMcpTokens();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            McpNamedTokenStatus = "创建命名令牌失败：" + ex.Message;
+            McpNamedTokenStatus = Localization.FormatCurrent("i18n.settings_vm.mcp_named_token_create_failed_format", ex.Message);
         }
     }
 
@@ -116,11 +117,11 @@ public sealed partial class McpSettingsViewModel : ObservableObject
     {
         if (_mcpTokens is null || SelectedMcpNamedToken is null)
         {
-            McpNamedTokenStatus = "请选择要撤销的命名令牌。";
+            McpNamedTokenStatus = Localization.TCurrent("i18n.settings_vm.mcp_named_token_revoke_select");
             return;
         }
         _mcpTokens.Revoke(SelectedMcpNamedToken.Id);
-        McpNamedTokenStatus = $"已撤销命名令牌「{SelectedMcpNamedToken.Name}」。";
+        McpNamedTokenStatus = Localization.FormatCurrent("i18n.settings_vm.mcp_named_token_revoked_format", SelectedMcpNamedToken.Name);
         SelectedMcpNamedToken = null;
         RefreshMcpTokens();
     }
@@ -169,17 +170,17 @@ public sealed partial class McpSettingsViewModel : ObservableObject
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(McpHost)) throw new InvalidOperationException("监听地址不能为空。");
+            if (string.IsNullOrWhiteSpace(McpHost)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.mcp_error_host_required"));
             if (!int.TryParse(McpPortText, out var port) || port is < 1 or > 65535)
-                throw new InvalidOperationException("端口必须在 1..65535 之间。");
+                throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.mcp_error_port_invalid"));
             var access = SelectedMcpAccess?.Value ?? "observe";
             if (!string.IsNullOrEmpty(McpToken) && _vault is not { IsUnlocked: true })
-                throw new InvalidOperationException("请先解锁保险库再保存 MCP 令牌。");
+                throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.mcp_error_vault_locked_token"));
             var savedToken = !string.IsNullOrEmpty(McpToken) ? McpToken : _readVaultSecret(McpTokenSecret);
             if (McpEnabled && string.IsNullOrEmpty(savedToken))
-                throw new InvalidOperationException("启用 MCP 前请设置 MCP 令牌（写入保险库）。");
+                throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.mcp_error_token_required"));
             if (McpAllowRemote && (savedToken?.Length ?? 0) < 16)
-                throw new InvalidOperationException("允许非回环监听时 MCP 令牌至少需要 16 个字符。");
+                throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.mcp_error_token_too_short"));
             _setSetting("mcp_enabled", McpEnabled);
             _setSetting("mcp_host", McpHost.Trim());
             _setSetting("mcp_port", port);
@@ -191,12 +192,12 @@ public sealed partial class McpSettingsViewModel : ObservableObject
                 McpToken = string.Empty;
             }
             RefreshMcpPresetConfig();
-            McpStatusMessage = McpEnabled ? "MCP 配置已保存，正在应用…" : "MCP 配置已保存（已关闭）。";
+            McpStatusMessage = McpEnabled ? Localization.TCurrent("i18n.settings_vm.mcp_saved_applying") : Localization.TCurrent("i18n.settings_vm.mcp_saved_disabled");
             SettingsChanged?.Invoke();
         }
         catch (Exception ex) when (ex is InvalidOperationException or SettingException or Attoy.Core.Records.ConfigConflictException or Attoy.Security.VaultException)
         {
-            McpStatusMessage = "保存 MCP 配置失败：" + ex.Message;
+            McpStatusMessage = Localization.FormatCurrent("i18n.settings_vm.mcp_save_failed_format", ex.Message);
         }
     }
 }

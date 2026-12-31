@@ -33,8 +33,8 @@ public sealed partial class HostListItem : ObservableObject
     public string Label => PrivacyMask ? PrivacyMasking.Mask(Host.Label) : Host.Label;
     public string AddressLine => PrivacyMask ? "••••••" : Host.Port > 0 ? $"{Host.Address}:{Host.Port}" : Host.Address;
     public string UserLine => PrivacyMask ? "•••" : string.IsNullOrEmpty(Host.User) ? Host.Protocol.ToString().ToUpperInvariant() : $"{Host.User} · {Host.Protocol.ToString().ToUpperInvariant()}";
-    public string GroupLine => string.IsNullOrEmpty(Host.Group) ? "未分组" : Host.Group;
-    public string TagsLine => Host.Tags.Count == 0 ? "" : "标签: " + string.Join(", ", Host.Tags);
+    public string GroupLine => string.IsNullOrEmpty(Host.Group) ? Localization.TCurrent("i18n.hosts_page.ungrouped") : Host.Group;
+    public string TagsLine => Host.Tags.Count == 0 ? "" : Localization.FormatCurrent("i18n.hosts_page.tags_line", string.Join(", ", Host.Tags));
     public bool HasTags => Host.Tags.Count > 0;
     public string Summary => $"{AddressLine}   {UserLine}";
 }
@@ -72,7 +72,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         [
             new ProtocolOption(HostProtocol.Ssh, "SSH"),
             new ProtocolOption(HostProtocol.Telnet, "Telnet"),
-            new ProtocolOption(HostProtocol.Serial, "串口"),
+            new ProtocolOption(HostProtocol.Serial, Localization.TCurrent("i18n.hosts_page.protocol_serial")),
             new ProtocolOption(HostProtocol.Adb, "ADB"),
             new ProtocolOption(HostProtocol.Mosh, "Mosh"),
             new ProtocolOption(HostProtocol.Et, "ET"),
@@ -83,29 +83,29 @@ public sealed partial class HostsPageViewModel : PageViewModel
         ];
         FileProtocolOptions =
         [
-            new FileProtocolOption(HostFileProtocol.Auto, "自动（优先 SFTP，失败回退 SCP）"),
-            new FileProtocolOption(HostFileProtocol.Sftp, "仅 SFTP"),
-            new FileProtocolOption(HostFileProtocol.Scp, "仅 SCP"),
+            new FileProtocolOption(HostFileProtocol.Auto, Localization.TCurrent("i18n.hosts_page.file_protocol_auto")),
+            new FileProtocolOption(HostFileProtocol.Sftp, Localization.TCurrent("i18n.hosts_page.file_protocol_sftp")),
+            new FileProtocolOption(HostFileProtocol.Scp, Localization.TCurrent("i18n.hosts_page.file_protocol_scp")),
         ];
         AutoLinksOverrideOptions =
         [
-            new HostTriStateOption(string.Empty, "跟随全局设置"),
-            new HostTriStateOption("on", "始终启用"),
-            new HostTriStateOption("off", "始终关闭"),
+            new HostTriStateOption(string.Empty, Localization.TCurrent("i18n.hosts_page.tri_state_follow_global")),
+            new HostTriStateOption("on", Localization.TCurrent("i18n.hosts_page.tri_state_always_on")),
+            new HostTriStateOption("off", Localization.TCurrent("i18n.hosts_page.tri_state_always_off")),
         ];
         SixelOverrideOptions =
         [
-            new HostTriStateOption(string.Empty, "跟随全局设置"),
-            new HostTriStateOption("on", "启用（含 DA1 广告）"),
-            new HostTriStateOption("off", "关闭（不广告/不解码）"),
+            new HostTriStateOption(string.Empty, Localization.TCurrent("i18n.hosts_page.tri_state_follow_global")),
+            new HostTriStateOption("on", Localization.TCurrent("i18n.hosts_page.sixel_on")),
+            new HostTriStateOption("off", Localization.TCurrent("i18n.hosts_page.sixel_off")),
         ];
         _selectedAutoLinksOverride = AutoLinksOverrideOptions[0];
         _selectedSixelOverride = SixelOverrideOptions[0];
         AuthOptions =
         [
-            new AuthOption(HostAuthMethod.Auto, "自动"),
-            new AuthOption(HostAuthMethod.Password, "密码"),
-            new AuthOption(HostAuthMethod.PrivateKey, "私钥"),
+            new AuthOption(HostAuthMethod.Auto, Localization.TCurrent("i18n.hosts_page.auth_auto")),
+            new AuthOption(HostAuthMethod.Password, Localization.TCurrent("i18n.hosts_page.auth_password")),
+            new AuthOption(HostAuthMethod.PrivateKey, Localization.TCurrent("i18n.hosts_page.auth_private_key")),
             new AuthOption(HostAuthMethod.Agent, "SSH agent"),
             new AuthOption(HostAuthMethod.KerberosGssapi, "Kerberos (GSSAPI)"),
         ];
@@ -113,15 +113,15 @@ public sealed partial class HostsPageViewModel : PageViewModel
         _selectedAuth = AuthOptions[0];
         _selectedFileProtocol = FileProtocolOptions[0];
         _selectedSortOption = SortOptions[0];
-        _selectedImporterOption = new ImporterOption(string.Empty, "自动识别（按文件名/内容）");
-        _selectedGroupFilter = new HostOption(string.Empty, "全部分组");
-        _selectedTagFilter = new HostOption(string.Empty, "全部标签");
-        _selectedProtocolFilter = new HostOption(string.Empty, "全部协议");
+        _selectedImporterOption = new ImporterOption(string.Empty, Localization.TCurrent("i18n.hosts_page.importer_auto"));
+        _selectedGroupFilter = new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.filter_all_groups"));
+        _selectedTagFilter = new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.filter_all_tags"));
+        _selectedProtocolFilter = new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.filter_all_protocols"));
         Reload();
     }
 
-    public override string Title => "主机";
-    public override string Subtitle => "管理保存的连接：新建、编辑、分组与搜索。";
+    public override string Title => Localization.TCurrent("i18n.hosts_page.title");
+    public override string Subtitle => Localization.TCurrent("i18n.hosts_page.subtitle");
     public IReadOnlyList<ProtocolOption> ProtocolOptions { get; }
     public IReadOnlyList<AuthOption> AuthOptions { get; }
     public IReadOnlyList<FileProtocolOption> FileProtocolOptions { get; }
@@ -129,11 +129,11 @@ public sealed partial class HostsPageViewModel : PageViewModel
     public IReadOnlyList<HostTriStateOption> SixelOverrideOptions { get; }
     public IReadOnlyList<HostSortOption> SortOptions { get; } =
     [
-        new HostSortOption("name", "按名称"),
-        new HostSortOption("group", "按分组"),
-        new HostSortOption("address", "按地址"),
-        new HostSortOption("port", "按端口"),
-        new HostSortOption("protocol", "按协议"),
+        new HostSortOption("name", Localization.TCurrent("i18n.hosts_page.sort_name")),
+        new HostSortOption("group", Localization.TCurrent("i18n.hosts_page.sort_group")),
+        new HostSortOption("address", Localization.TCurrent("i18n.hosts_page.sort_address")),
+        new HostSortOption("port", Localization.TCurrent("i18n.hosts_page.sort_port")),
+        new HostSortOption("protocol", Localization.TCurrent("i18n.hosts_page.sort_protocol")),
     ];
     public ObservableCollection<HostOption> GroupFilterOptions { get; } = [];
     public ObservableCollection<HostOption> TagFilterOptions { get; } = [];
@@ -156,7 +156,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private HostListItem? _selectedHost;
     [ObservableProperty] private bool _isEditorOpen;
     [ObservableProperty] private bool _isNewHost;
-    [ObservableProperty] private string _editorTitle = "新建主机";
+    [ObservableProperty] private string _editorTitle = Localization.TCurrent("i18n.hosts_page.editor_title_new");
     [ObservableProperty] private string _label = string.Empty;
     [ObservableProperty] private ProtocolOption _selectedProtocol;
     [ObservableProperty] private string _address = string.Empty;
@@ -197,18 +197,18 @@ public sealed partial class HostsPageViewModel : PageViewModel
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
     [ObservableProperty] private string _deleteConfirmText = string.Empty;
-    [ObservableProperty] private string _emptyHint = "还没有保存的主机。点击「新建主机」开始。";
+    [ObservableProperty] private string _emptyHint = Localization.TCurrent("i18n.hosts_page.empty_hint");
     [ObservableProperty] private string _importStatusMessage = string.Empty;
     public bool HasImportStatus => !string.IsNullOrWhiteSpace(ImportStatusMessage);
     partial void OnImportStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasImportStatus));
     public IReadOnlyList<IHostImporter> Importers => HostImportService.BuiltIn;
     public IReadOnlyList<ImporterOption> ImporterOptions =>
-        [new ImporterOption(string.Empty, "自动识别（按文件名/内容）"), .. HostImportService.BuiltIn.Select(i => new ImporterOption(i.Id, i.DisplayName))];
+        [new ImporterOption(string.Empty, Localization.TCurrent("i18n.hosts_page.importer_auto")), .. HostImportService.BuiltIn.Select(i => new ImporterOption(i.Id, i.DisplayName))];
     [ObservableProperty] private ImporterOption _selectedImporterOption;
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasHosts => FilteredHosts.Count > 0;
-    public string EmptyListText => Hosts.Count == 0 ? EmptyHint : "没有匹配的主机。";
+    public string EmptyListText => Hosts.Count == 0 ? EmptyHint : Localization.TCurrent("i18n.hosts_page.empty_list_no_match");
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
 
@@ -275,23 +275,23 @@ public sealed partial class HostsPageViewModel : PageViewModel
         try
         {
             JumpOptions.Clear();
-            JumpOptions.Add(new HostOption(string.Empty, "无（直接连接）"));
+            JumpOptions.Add(new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.jump_none")));
             foreach (var host in _catalog.List().Where(host => host.Id != currentHostId).OrderBy(host => host.Label, StringComparer.OrdinalIgnoreCase))
-                JumpOptions.Add(new HostOption(host.Id, $"主机 · {host.Label} ({host.Address}:{host.Port})"));
+                JumpOptions.Add(new HostOption(host.Id, Localization.FormatCurrent("i18n.hosts_page.jump_host_format", host.Label, host.Address, host.Port)));
             if (_routes is not null)
             {
                 try
                 {
                     foreach (var route in _routes.List().OrderBy(route => route.Name, StringComparer.OrdinalIgnoreCase))
-                        JumpOptions.Add(new HostOption(route.Id, $"路由 · {route.Name}（{route.HostIds.Count} 跳）"));
+                        JumpOptions.Add(new HostOption(route.Id, Localization.FormatCurrent("i18n.hosts_page.jump_route_format", route.Name, route.HostIds.Count)));
                 }
                 catch (Exception) { }
             }
-            SelectedJump = EnsureOption(JumpOptions, jumpId, "自定义跳板 ID");
+            SelectedJump = EnsureOption(JumpOptions, jumpId, Localization.TCurrent("i18n.hosts_page.jump_custom"));
 
             ProxyOptions.Clear();
-            ProxyOptions.Add(new HostOption(string.Empty, "继承全局默认代理"));
-            ProxyOptions.Add(new HostOption("direct", "直连（不使用代理）"));
+            ProxyOptions.Add(new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.proxy_inherit_global")));
+            ProxyOptions.Add(new HostOption("direct", Localization.TCurrent("i18n.hosts_page.proxy_direct")));
             if (_proxies is not null)
             {
                 try
@@ -301,18 +301,18 @@ public sealed partial class HostsPageViewModel : PageViewModel
                 }
                 catch (Exception) { }
             }
-            SelectedProxy = EnsureOption(ProxyOptions, proxyId, "自定义代理 ID");
+            SelectedProxy = EnsureOption(ProxyOptions, proxyId, Localization.TCurrent("i18n.hosts_page.proxy_custom"));
 
             CredentialOptions.Clear();
-            CredentialOptions.Add(new HostOption(string.Empty, "无（使用连接对话框输入）"));
+            CredentialOptions.Add(new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.credential_none")));
             FillVaultOptions(CredentialOptions);
-            SelectedCredential = EnsureOption(CredentialOptions, credentialId, "自定义凭据 ID");
+            SelectedCredential = EnsureOption(CredentialOptions, credentialId, Localization.TCurrent("i18n.hosts_page.credential_custom"));
 
-            var loginOptions = new List<HostOption> { new(string.Empty, "无（不自动应答登录后提示）") };
+            var loginOptions = new List<HostOption> { new(string.Empty, Localization.TCurrent("i18n.hosts_page.login_credential_none")) };
             FillVaultOptions(loginOptions);
             LoginCredentialOptions.Clear();
             foreach (var item in loginOptions) LoginCredentialOptions.Add(item);
-            SelectedLoginCredential = EnsureOption(LoginCredentialOptions, loginCredentialId, "自定义登录凭据 ID");
+            SelectedLoginCredential = EnsureOption(LoginCredentialOptions, loginCredentialId, Localization.TCurrent("i18n.hosts_page.login_credential_custom"));
         }
         finally { _loadingEditor = false; }
     }
@@ -325,7 +325,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         try
         {
             foreach (var name in _vault.ListNames().OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
-                options.Add(new HostOption(name, "保险库 · " + name));
+                options.Add(new HostOption(name, Localization.FormatCurrent("i18n.hosts_page.vault_option_format", name)));
         }
         catch (Exception) { }
     }
@@ -348,7 +348,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         SelectedHost = null;
         IsNewHost = true;
         IsEditorOpen = true;
-        EditorTitle = "新建主机";
+        EditorTitle = Localization.TCurrent("i18n.hosts_page.editor_title_new");
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Label = string.Empty;
@@ -388,7 +388,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         ErrorMessage = string.Empty;
         if (!int.TryParse(PortText.Trim(), out var port) || port < 1 || port > 65535)
         {
-            ErrorMessage = "端口必须是 1–65535 的整数。";
+            ErrorMessage = Localization.TCurrent("i18n.hosts_page.port_validation");
             return;
         }
         Dictionary<string, string> environment;
@@ -416,7 +416,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         {
             if (!int.TryParse(KeepAliveSecondsText.Trim(), out var parsed) || parsed < 0 || parsed > 86400)
             {
-                ErrorMessage = "保活间隔必须为 0–86400 的整数。";
+                ErrorMessage = Localization.TCurrent("i18n.hosts_page.keepalive_seconds_validation");
                 return;
             }
             keepAliveSeconds = parsed;
@@ -426,7 +426,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         {
             if (!int.TryParse(KeepAliveCountMaxText.Trim(), out var parsed) || parsed < 0 || parsed > 100)
             {
-                ErrorMessage = "保活次数必须为 0–100 的整数。";
+                ErrorMessage = Localization.TCurrent("i18n.hosts_page.keepalive_count_validation");
                 return;
             }
             keepAliveCountMax = parsed;
@@ -478,9 +478,9 @@ public sealed partial class HostsPageViewModel : PageViewModel
             }
             else
             {
-                if (SelectedHost is null) { ErrorMessage = "请选择要保存的主机。"; return; }
+                if (SelectedHost is null) { ErrorMessage = Localization.TCurrent("i18n.hosts_page.save_select_host"); return; }
                 saved = _catalog.Update(host, _editingRevision
-                    ?? throw new HostValidationException(["缺少编辑版本，请重新选择主机。"]));
+                    ?? throw new HostValidationException([Localization.TCurrent("i18n.hosts_page.missing_edit_revision")]));
             }
             Reload();
             IsEditorOpen = false;
@@ -488,20 +488,20 @@ public sealed partial class HostsPageViewModel : PageViewModel
         }
         catch (HostValidationException ex)
         {
-            ErrorMessage = string.Join("；", ex.Errors);
+            ErrorMessage = string.Join(Localization.TCurrent("i18n.hosts_page.list_separator"), ex.Errors);
         }
         catch (HostAlreadyExistsException)
         {
-            ErrorMessage = "相同连接目标的主机已经存在。";
+            ErrorMessage = Localization.TCurrent("i18n.hosts_page.duplicate_host");
         }
         catch (ConfigConflictException)
         {
-            ErrorMessage = "主机已被其他窗口修改，请重新选择后再编辑。";
+            ErrorMessage = Localization.TCurrent("i18n.hosts_page.concurrent_edit_conflict");
             Reload();
         }
         catch (HostNotFoundException)
         {
-            ErrorMessage = "主机已不存在，可能已被删除。";
+            ErrorMessage = Localization.TCurrent("i18n.hosts_page.host_not_found");
             Reload();
         }
     }
@@ -514,7 +514,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         if (SelectedHost is null) return;
         if (SelectedHost.Host.Protocol != HostProtocol.Ssh)
         {
-            ErrorMessage = $"协议 {SelectedHost.Host.Protocol} 的连接后端尚未接入，目前仅支持 SSH。";
+            ErrorMessage = Localization.FormatCurrent("i18n.hosts_page.protocol_unsupported_format", SelectedHost.Host.Protocol);
             return;
         }
         ErrorMessage = string.Empty;
@@ -533,7 +533,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
     private void RequestDelete()
     {
         if (SelectedHost is null) return;
-        DeleteConfirmText = $"确认删除主机「{SelectedHost.Label}」？";
+        DeleteConfirmText = Localization.FormatCurrent("i18n.hosts_page.delete_confirm_format", SelectedHost.Label);
         IsDeleteConfirming = true;
     }
 
@@ -559,7 +559,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         }
         catch (ConfigConflictException)
         {
-            ErrorMessage = "删除时发现主机已被修改，请重试。";
+            ErrorMessage = Localization.TCurrent("i18n.hosts_page.delete_conflict");
             IsDeleteConfirming = false;
             Reload();
         }
@@ -588,7 +588,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
     {
         ErrorMessage = string.Empty;
         var selected = Hosts.Where(h => h.IsSelected).ToList();
-        if (selected.Count == 0) { ErrorMessage = "请先勾选要移动的主机。"; return; }
+        if (selected.Count == 0) { ErrorMessage = Localization.TCurrent("i18n.hosts_page.batch_move_select_required"); return; }
         var normalizedGroup = Attoy.Core.Snippets.SnippetValidator.NormalizeGroup(BatchGroup);
         var moved = 0;
         var conflicts = 0;
@@ -600,11 +600,11 @@ public sealed partial class HostsPageViewModel : PageViewModel
                 moved++;
             }
             catch (Attoy.Core.Records.ConfigConflictException) { conflicts++; }
-            catch (HostValidationException ex) { ErrorMessage = string.Join("；", ex.Errors); }
+            catch (HostValidationException ex) { ErrorMessage = string.Join(Localization.TCurrent("i18n.hosts_page.list_separator"), ex.Errors); }
         }
         Reload();
-        ImportStatusMessage = $"已移动 {moved} 台主机到分组「{(normalizedGroup.Length == 0 ? "未分组" : normalizedGroup)}」" +
-            (conflicts > 0 ? $"，{conflicts} 台冲突已跳过" : string.Empty);
+        ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.batch_move_status", moved, normalizedGroup.Length == 0 ? Localization.TCurrent("i18n.hosts_page.ungrouped") : normalizedGroup) +
+            (conflicts > 0 ? Localization.FormatCurrent("i18n.hosts_page.batch_move_conflicts_suffix", conflicts) : string.Empty);
         BatchGroup = string.Empty;
     }
 
@@ -612,8 +612,8 @@ public sealed partial class HostsPageViewModel : PageViewModel
     private void RequestBatchDelete()
     {
         var selected = Hosts.Where(h => h.IsSelected).ToList();
-        if (selected.Count == 0) { ErrorMessage = "请先勾选要删除的主机。"; return; }
-        BatchDeleteConfirmText = $"确认删除选中的 {selected.Count} 台主机？此操作不可撤销。";
+        if (selected.Count == 0) { ErrorMessage = Localization.TCurrent("i18n.hosts_page.batch_delete_select_required"); return; }
+        BatchDeleteConfirmText = Localization.FormatCurrent("i18n.hosts_page.batch_delete_confirm_format", selected.Count);
         IsBatchDeleteConfirming = true;
     }
 
@@ -633,7 +633,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         }
         IsBatchDeleteConfirming = false;
         Reload();
-        ImportStatusMessage = $"已删除 {deleted} 台主机" + (failed > 0 ? $"，{failed} 台失败" : string.Empty);
+        ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.batch_delete_status", deleted) + (failed > 0 ? Localization.FormatCurrent("i18n.hosts_page.batch_delete_failed_suffix", failed) : string.Empty);
     }
 
     [RelayCommand]
@@ -645,24 +645,24 @@ public sealed partial class HostsPageViewModel : PageViewModel
     /// <summary>Import hosts from a file or folder, choosing a parser from the file name/extension/content.</summary>
     public void ImportFile(string path)
     {
-        if (_imports is null) { ImportStatusMessage = "导入服务不可用。"; return; }
+        if (_imports is null) { ImportStatusMessage = Localization.TCurrent("i18n.hosts_page.import_service_unavailable"); return; }
         var importerId = DetectImporter(path);
         ImportWith(importerId, path);
     }
 
     public void ImportWith(string importerId, string path)
     {
-        if (_imports is null) { ImportStatusMessage = "导入服务不可用。"; return; }
+        if (_imports is null) { ImportStatusMessage = Localization.TCurrent("i18n.hosts_page.import_service_unavailable"); return; }
         try
         {
             var result = _imports.Import(importerId, path);
             Reload();
-            ImportStatusMessage = $"{result.Summary}" + (result.Messages.Count > 0 ? " · " + string.Join("；", result.Messages.Take(3)) : string.Empty);
+            ImportStatusMessage = $"{result.Summary}" + (result.Messages.Count > 0 ? " · " + string.Join(Localization.TCurrent("i18n.hosts_page.list_separator"), result.Messages.Take(3)) : string.Empty);
             ErrorMessage = string.Empty;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Text.Json.JsonException)
         {
-            ImportStatusMessage = "导入失败：" + ex.Message;
+            ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.import_failed_format", ex.Message);
         }
     }
 
@@ -671,43 +671,43 @@ public sealed partial class HostsPageViewModel : PageViewModel
         try
         {
             ExcelHostDirectory.Export(_catalog.List(), path);
-            ImportStatusMessage = $"已导出主机目录 Excel：{path}";
+            ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.export_excel_status_format", path);
             ErrorMessage = string.Empty;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ImportStatusMessage = "导出 Excel 失败：" + ex.Message;
+            ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.export_excel_failed_format", ex.Message);
         }
     }
 
     public void SyncSshConfig(string? path = null)
     {
-        if (_sshConfigSync is null) { ImportStatusMessage = "SSH Config 同步不可用。"; return; }
+        if (_sshConfigSync is null) { ImportStatusMessage = Localization.TCurrent("i18n.hosts_page.ssh_sync_unavailable"); return; }
         var configPath = string.IsNullOrWhiteSpace(path)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "config")
             : path;
         if (!File.Exists(configPath))
         {
-            ImportStatusMessage = $"未找到 SSH config：{configPath}";
+            ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.ssh_config_not_found_format", configPath);
             return;
         }
         try
         {
             var result = _sshConfigSync.Sync(configPath);
             Reload();
-            ImportStatusMessage = "SSH Config 同步完成：" + result.Summary +
-                (result.Messages.Count > 0 ? " · " + string.Join("；", result.Messages.Take(3)) : string.Empty);
+            ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.ssh_sync_complete_format", result.Summary) +
+                (result.Messages.Count > 0 ? " · " + string.Join(Localization.TCurrent("i18n.hosts_page.list_separator"), result.Messages.Take(3)) : string.Empty);
             ErrorMessage = string.Empty;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            ImportStatusMessage = "SSH Config 同步失败：" + ex.Message;
+            ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.ssh_sync_failed_format", ex.Message);
         }
     }
 
     public void ImportWithOptions(string importerId, string path, string? masterPassword = null, bool confirmPlaintext = false)
     {
-        if (_imports is null) { ImportStatusMessage = "导入服务不可用。"; return; }
+        if (_imports is null) { ImportStatusMessage = Localization.TCurrent("i18n.hosts_page.import_service_unavailable"); return; }
         try
         {
             Func<Host, string, bool>? saveCredential = null;
@@ -722,12 +722,12 @@ public sealed partial class HostsPageViewModel : PageViewModel
             }
             var result = _imports.ImportWithPassword(importerId, path, masterPassword, confirmPlaintext, saveCredential);
             Reload();
-            ImportStatusMessage = result.Summary + (result.Messages.Count > 0 ? " · " + string.Join("；", result.Messages.Take(4)) : string.Empty);
+            ImportStatusMessage = result.Summary + (result.Messages.Count > 0 ? " · " + string.Join(Localization.TCurrent("i18n.hosts_page.list_separator"), result.Messages.Take(4)) : string.Empty);
             ErrorMessage = string.Empty;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException)
         {
-            ImportStatusMessage = "导入失败：" + ex.Message;
+            ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.import_failed_format", ex.Message);
             ErrorMessage = ImportStatusMessage;
         }
     }
@@ -736,11 +736,11 @@ public sealed partial class HostsPageViewModel : PageViewModel
 
     public (int Count, string? Error) PreviewPlaintextPasswords(string importerId, string path, string? masterPassword = null)
     {
-        if (_imports is null) return (0, "导入服务不可用。");
+        if (_imports is null) return (0, Localization.TCurrent("i18n.hosts_page.import_service_unavailable"));
         try
         {
             var importer = _imports.FindImporter(importerId);
-            if (importer is null) return (0, "未知的导入器。");
+            if (importer is null) return (0, Localization.TCurrent("i18n.hosts_page.unknown_importer"));
             var parsed = importer is IUnlockableHostImporter unlockable && unlockable.RequiresPassword(path)
                 ? unlockable.ParseWithPassword(path, masterPassword ?? string.Empty)
                 : importer.Parse(path);
@@ -754,7 +754,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
 
     public void ReportImportFailure(string message)
     {
-        ImportStatusMessage = "导入失败：" + message;
+        ImportStatusMessage = Localization.FormatCurrent("i18n.hosts_page.import_failed_format", message);
         ErrorMessage = ImportStatusMessage;
     }
 
@@ -869,7 +869,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
             for (var i = 1; i <= parts.Length; i++) groups.Add(string.Join('/', parts.Take(i)));
         }
         GroupFilterOptions.Clear();
-        GroupFilterOptions.Add(new HostOption(string.Empty, "全部分组"));
+        GroupFilterOptions.Add(new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.filter_all_groups")));
         foreach (var group in groups) GroupFilterOptions.Add(new HostOption(group, group));
         SelectedGroupFilter = GroupFilterOptions.FirstOrDefault(o => o.Value.Equals(previousGroup, StringComparison.OrdinalIgnoreCase)) ?? GroupFilterOptions[0];
 
@@ -877,12 +877,12 @@ public sealed partial class HostsPageViewModel : PageViewModel
         foreach (var item in Hosts)
             foreach (var tag in item.Host.Tags) tags.Add(tag);
         TagFilterOptions.Clear();
-        TagFilterOptions.Add(new HostOption(string.Empty, "全部标签"));
+        TagFilterOptions.Add(new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.filter_all_tags")));
         foreach (var tag in tags) TagFilterOptions.Add(new HostOption(tag, tag));
         SelectedTagFilter = TagFilterOptions.FirstOrDefault(o => o.Value.Equals(previousTag, StringComparison.OrdinalIgnoreCase)) ?? TagFilterOptions[0];
 
         ProtocolFilterOptions.Clear();
-        ProtocolFilterOptions.Add(new HostOption(string.Empty, "全部协议"));
+        ProtocolFilterOptions.Add(new HostOption(string.Empty, Localization.TCurrent("i18n.hosts_page.filter_all_protocols")));
         foreach (var protocol in Hosts.Select(h => h.Host.Protocol).Distinct().OrderBy(p => p.ToString(), StringComparer.OrdinalIgnoreCase))
             ProtocolFilterOptions.Add(new HostOption(protocol.ToString(), protocol.ToString().ToUpperInvariant()));
         SelectedProtocolFilter = ProtocolFilterOptions.FirstOrDefault(o => o.Value.Equals(previousProtocol, StringComparison.OrdinalIgnoreCase)) ?? ProtocolFilterOptions[0];
@@ -940,7 +940,7 @@ public sealed partial class HostsPageViewModel : PageViewModel
         _editingRevision = _catalog.GetRevision(host.Id);
         IsEditorOpen = true;
         IsNewHost = false;
-        EditorTitle = $"编辑主机 · {host.Label}";
+        EditorTitle = Localization.FormatCurrent("i18n.hosts_page.editor_title_edit_format", host.Label);
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Label = host.Label;
@@ -993,13 +993,13 @@ public sealed partial class HostsPageViewModel : PageViewModel
             if (line.Length == 0 || line.StartsWith('#')) continue;
             var separator = line.IndexOf("=>", StringComparison.Ordinal);
             if (separator < 0)
-                throw new FormatException($"登录步骤第 {lineNumber} 行格式应为 expect => send。");
+                throw new FormatException(Localization.FormatCurrent("i18n.hosts_page.login_steps_line_format", lineNumber));
             var expect = line[..separator].Trim();
             var send = line[(separator + 2)..].Trim();
             if (expect.Length == 0)
-                throw new FormatException($"登录步骤第 {lineNumber} 行缺少期望文本。");
+                throw new FormatException(Localization.FormatCurrent("i18n.hosts_page.login_steps_missing_expect_format", lineNumber));
             if (send.Length == 0)
-                throw new FormatException($"登录步骤第 {lineNumber} 行缺少发送内容。");
+                throw new FormatException(Localization.FormatCurrent("i18n.hosts_page.login_steps_missing_send_format", lineNumber));
             result.Add(new HostLoginStep(expect, send));
         }
         return result;
@@ -1019,10 +1019,10 @@ public sealed partial class HostsPageViewModel : PageViewModel
             if (line.Length == 0) continue;
             var index = line.IndexOf('=');
             if (index <= 0)
-                throw new FormatException("环境变量格式应为 KEY=VALUE（每行一个）。");
+                throw new FormatException(Localization.TCurrent("i18n.hosts_page.env_format_error"));
             var key = line[..index].Trim();
             var value = line[(index + 1)..].Trim();
-            if (key.Length == 0) throw new FormatException("环境变量名不能为空。");
+            if (key.Length == 0) throw new FormatException(Localization.TCurrent("i18n.hosts_page.env_key_empty"));
             result[key] = value;
         }
         return result;

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Attoy.Core.Highlights;
 using Attoy.Core.Hosts;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 using Attoy.Core.Snippets;
 using Microsoft.Data.Sqlite;
@@ -63,15 +64,15 @@ public static class MottyDataImporter
             {
                 case RecordKinds.Host:
                     if (TryReadData(record.Payload, out _)) hosts++;
-                    else warnings.Add($"跳过无法解析的主机记录 {record.Id}");
+                    else warnings.Add(Localization.FormatCurrent("i18n.sync.motty.skip_unreadable_host", record.Id));
                     break;
                 case RecordKinds.Snippet:
                     if (TryReadData(record.Payload, out _)) snippets++;
-                    else warnings.Add($"跳过无法解析的快捷命令记录 {record.Id}");
+                    else warnings.Add(Localization.FormatCurrent("i18n.sync.motty.skip_unreadable_snippet", record.Id));
                     break;
                 case RecordKinds.Highlight:
                     if (TryReadData(record.Payload, out _)) highlights++;
-                    else warnings.Add($"跳过无法解析的高亮规则记录 {record.Id}");
+                    else warnings.Add(Localization.FormatCurrent("i18n.sync.motty.skip_unreadable_highlight", record.Id));
                     break;
                 default:
                     unsupported++;
@@ -79,7 +80,7 @@ public static class MottyDataImporter
             }
         }
         if (unsupported > 0)
-            warnings.Add($"有 {unsupported} 条记录类型暂不导入（设置/触发器/转发/笔记/服务商等）；当前仅导入主机、快捷命令与高亮规则。");
+            warnings.Add(Localization.FormatCurrent("i18n.sync.motty.unsupported_records", unsupported));
         var knownHosts = Path.Combine(mottyDataDirectory, "known_hosts");
         var schemes = Path.Combine(mottyDataDirectory, "schemes");
         var schemeCount = Directory.Exists(schemes)
@@ -150,7 +151,7 @@ public static class MottyDataImporter
                     if (existingHighlightIds.Contains(highlight.Id)) { skipped++; continue; }
                     if (highlightCatalog.List().Count >= HighlightValidator.MaxRules)
                     {
-                        warnings.Add("高亮规则已达到 64 条上限，剩余规则跳过。");
+                        warnings.Add(Localization.TCurrent("i18n.sync.motty.highlight_limit_reached"));
                         skipped++;
                         continue;
                     }
@@ -166,7 +167,7 @@ public static class MottyDataImporter
             catch (Exception ex) when (ex is HostValidationException or SnippetValidationException or HighlightValidationException or ConfigStoreException or ConfigConflictException or JsonException)
             {
                 skipped++;
-                warnings.Add($"跳过记录 {record.Kind}/{record.Id}：{ex.Message}");
+                warnings.Add(Localization.FormatCurrent("i18n.sync.motty.skip_record", record.Kind, record.Id, ex.Message));
             }
         }
 
@@ -202,9 +203,9 @@ public static class MottyDataImporter
     private static List<RawRecord> ReadRecords(string mottyDataDirectory)
     {
         if (string.IsNullOrWhiteSpace(mottyDataDirectory) || !Directory.Exists(mottyDataDirectory))
-            throw new MottyImportException("Motty 数据目录不存在");
+            throw new MottyImportException(Localization.TCurrent("i18n.sync.motty.dir_missing"));
         var dbPath = Path.Combine(mottyDataDirectory, "config.db");
-        if (!File.Exists(dbPath)) throw new MottyImportException("Motty 数据目录中没有 config.db");
+        if (!File.Exists(dbPath)) throw new MottyImportException(Localization.TCurrent("i18n.sync.motty.db_missing"));
         try
         {
             var builder = new SqliteConnectionStringBuilder
@@ -230,7 +231,7 @@ public static class MottyDataImporter
         }
         catch (SqliteException ex)
         {
-            throw new MottyImportException("无法读取 Motty config.db：" + ex.Message, ex);
+            throw new MottyImportException(Localization.FormatCurrent("i18n.sync.motty.db_read_failed", ex.Message), ex);
         }
     }
 
@@ -277,7 +278,7 @@ public static class MottyDataImporter
             };
             if (protocolText is "wsl" or "web")
             {
-                warnings.Add($"跳过不支持的 Motty 主机协议 {protocolText}（{id}）");
+                warnings.Add(Localization.FormatCurrent("i18n.sync.motty.unsupported_protocol", protocolText, id));
                 return null;
             }
         }
@@ -322,7 +323,7 @@ public static class MottyDataImporter
         var errors = HostValidator.Validate(HostValidator.Normalize(host));
         if (errors.Count > 0)
         {
-            warnings.Add($"跳过无效主机 {id}：{string.Join("; ", errors)}");
+            warnings.Add(Localization.FormatCurrent("i18n.sync.motty.invalid_host", id, string.Join("; ", errors)));
             return null;
         }
         return HostValidator.Normalize(host);
@@ -334,7 +335,7 @@ public static class MottyDataImporter
         var command = GetString(data, "command");
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(command))
         {
-            warnings.Add($"跳过缺少名称或命令的快捷命令 {id}");
+            warnings.Add(Localization.FormatCurrent("i18n.sync.motty.snippet_missing_fields", id));
             return null;
         }
         var sendEnter = !data.TryGetProperty("run", out var run) || (run.ValueKind == JsonValueKind.True);
@@ -351,7 +352,7 @@ public static class MottyDataImporter
         var errors = SnippetValidator.Validate(SnippetValidator.Normalize(snippet));
         if (errors.Count > 0)
         {
-            warnings.Add($"跳过无效快捷命令 {id}：{string.Join("; ", errors)}");
+            warnings.Add(Localization.FormatCurrent("i18n.sync.motty.invalid_snippet", id, string.Join("; ", errors)));
             return null;
         }
         return SnippetValidator.Normalize(snippet);
@@ -362,7 +363,7 @@ public static class MottyDataImporter
         var pattern = GetString(data, "pattern");
         if (string.IsNullOrWhiteSpace(pattern))
         {
-            warnings.Add($"跳过缺少匹配内容的高亮规则 {id}");
+            warnings.Add(Localization.FormatCurrent("i18n.sync.motty.highlight_missing_pattern", id));
             return null;
         }
         var color = GetString(data, "color");
@@ -381,7 +382,7 @@ public static class MottyDataImporter
         var errors = HighlightValidator.Validate(HighlightValidator.Normalize(rule));
         if (errors.Count > 0)
         {
-            warnings.Add($"跳过无效高亮规则 {id}：{string.Join("; ", errors)}");
+            warnings.Add(Localization.FormatCurrent("i18n.sync.motty.invalid_highlight", id, string.Join("; ", errors)));
             return null;
         }
         return HighlightValidator.Normalize(rule);

@@ -8,6 +8,13 @@ namespace Attoy.App.ViewModels;
 
 public sealed record NewTabPickerEntry(string Title, string Subtitle, string Kind, Host? Host = null, string? ShellId = null, Host? QuickHost = null, string Glyph = "");
 
+public static class NewTabSelectionKind
+{
+    public const string QuickConnect = "quick";
+    public const string Host = "host";
+    public const string LocalShell = "local";
+}
+
 public sealed record NewTabSelection(string Kind, Host? Host = null, string? ShellId = null, Host? QuickHost = null);
 
 /// <summary>New-tab picker model: saved hosts by group, local shells and quick-connect URL detection.</summary>
@@ -23,17 +30,17 @@ public sealed partial class NewTabPickerViewModel : ObservableObject
             .ThenBy(host => host.Label, StringComparer.OrdinalIgnoreCase)
             .Select(host => new NewTabPickerEntry(
                 host.Label,
-                $"{(string.IsNullOrEmpty(host.Group) ? "未分组" : host.Group)} · {host.User}@{host.Address}:{host.Port}",
-                "主机",
+                $"{(string.IsNullOrEmpty(host.Group) ? Localization.TCurrent("i18n.new_tab_picker.ungrouped") : host.Group)} · {host.User}@{host.Address}:{host.Port}",
+                Localization.TCurrent("i18n.new_tab_picker.kind_host"),
                 Host: host,
                 Glyph: "🖥"));
         _all.AddRange(hostEntries);
         foreach (var shell in shells)
         {
-            _all.Add(new NewTabPickerEntry(shell.Name, shell.Path, "本地 Shell", ShellId: shell.Id, Glyph: shell.Glyph));
+            _all.Add(new NewTabPickerEntry(shell.Name, shell.Path, Localization.TCurrent("i18n.new_tab_picker.kind_local_shell"), ShellId: shell.Id, Glyph: shell.Glyph));
         }
         if (shells.Count == 0)
-            _all.Add(new NewTabPickerEntry("本地终端", "默认本地 Shell", "本地 Shell", ShellId: null));
+            _all.Add(new NewTabPickerEntry(Localization.TCurrent("i18n.new_tab_picker.local_terminal"), Localization.TCurrent("i18n.new_tab_picker.default_local_shell"), Localization.TCurrent("i18n.new_tab_picker.kind_local_shell"), ShellId: null));
         RefreshFilter();
     }
 
@@ -51,9 +58,9 @@ public sealed partial class NewTabPickerViewModel : ObservableObject
         if (query.Length > 0 && QuickConnectParser.TryParse(query, out var quickHost))
         {
             quick = new NewTabPickerEntry(
-                $"快速连接：{quickHost.User}@{quickHost.Address}:{quickHost.Port}",
-                "ssh:// 临时连接（不保存主机）",
-                "快速连接",
+                Localization.FormatCurrent("i18n.new_tab_picker.quick_title_format", $"{quickHost.User}@{quickHost.Address}:{quickHost.Port}"),
+                Localization.TCurrent("i18n.new_tab_picker.quick_subtitle"),
+                Localization.TCurrent("i18n.new_tab_picker.kind_quick"),
                 QuickHost: quickHost,
                 Glyph: "⚡");
             FilteredEntries.Add(quick);
@@ -75,8 +82,8 @@ public sealed partial class NewTabPickerViewModel : ObservableObject
     {
         var entry = SelectedEntry;
         if (entry is null) return null;
-        if (entry.QuickHost is not null) return new NewTabSelection("快速连接", QuickHost: entry.QuickHost);
-        if (entry.Host is not null) return new NewTabSelection("主机", Host: entry.Host);
-        return new NewTabSelection("本地 Shell", ShellId: entry.ShellId);
+        if (entry.QuickHost is not null) return new NewTabSelection(NewTabSelectionKind.QuickConnect, QuickHost: entry.QuickHost);
+        if (entry.Host is not null) return new NewTabSelection(NewTabSelectionKind.Host, Host: entry.Host);
+        return new NewTabSelection(NewTabSelectionKind.LocalShell, ShellId: entry.ShellId);
     }
 }

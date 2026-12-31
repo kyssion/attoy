@@ -16,7 +16,7 @@ public partial class SessionLogsPageView : UserControl
     private async void OnExportJsonClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SessionLogsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出会话日志（JSON）",
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("i18n.view.session_logs_export_json"),
             $"attoy-session-logs-{DateTime.Now:yyyyMMdd-HHmmss}.json", "json");
         if (!string.IsNullOrEmpty(path)) vm.ExportJson(path);
     }
@@ -24,7 +24,7 @@ public partial class SessionLogsPageView : UserControl
     private async void OnExportCsvClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SessionLogsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出会话日志（CSV）",
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("i18n.view.session_logs_export_csv"),
             $"attoy-session-logs-{DateTime.Now:yyyyMMdd-HHmmss}.csv", "csv");
         if (!string.IsNullOrEmpty(path)) vm.ExportCsv(path);
     }

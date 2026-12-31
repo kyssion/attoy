@@ -9,8 +9,8 @@ public sealed class FileDiffViewModel
     {
         ArgumentNullException.ThrowIfNull(result);
         Lines = result.Lines;
-        Title = "差异 · " + fileName;
-        Summary = $"新增 {result.Added} 行 · 删除 {result.Removed} 行 · 共 {Lines.Count} 行";
+        Title = Localization.FormatCurrent("i18n.vm.file_diff.title_format", fileName);
+        Summary = Localization.FormatCurrent("i18n.vm.file_diff.summary_format", result.Added, result.Removed, Lines.Count);
     }
 
     public string Title { get; }

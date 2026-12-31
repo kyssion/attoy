@@ -342,7 +342,7 @@ public partial class MarkdownPreviewWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
-                Text = string.IsNullOrWhiteSpace(alt) ? "图片…" : "图片：" + alt,
+                Text = string.IsNullOrWhiteSpace(alt) ? Localization.TCurrent("i18n.view.markdown_image_placeholder") : Localization.FormatCurrent("i18n.view.markdown_image_label_format", alt),
                 FontSize = 11,
                 Opacity = 0.65,
                 Foreground = LinkBrush,
@@ -362,7 +362,7 @@ public partial class MarkdownPreviewWindow : Window
             if (!ReferenceEquals(_viewModel, vm)) return;
             if (data is null)
             {
-                container.Child = CreateInlineImageError(url, alt, "未配置图片加载器。");
+                container.Child = CreateInlineImageError(url, alt, Localization.TCurrent("i18n.view.markdown_image_loader_missing"));
                 return;
             }
             using var stream = new MemoryStream(data.Bytes);
@@ -387,7 +387,7 @@ public partial class MarkdownPreviewWindow : Window
 
     private static Control CreateInlineImageError(string url, string alt, string message) => new TextBlock
     {
-        Text = $"无法加载图片：{(string.IsNullOrWhiteSpace(alt) ? url : alt)}（{message}）",
+        Text = Localization.FormatCurrent("i18n.view.markdown_image_load_failed_format", string.IsNullOrWhiteSpace(alt) ? url : alt, message),
         FontSize = 11,
         Foreground = new SolidColorBrush(Color.Parse("#DC2626")),
         TextWrapping = TextWrapping.Wrap,
@@ -481,7 +481,7 @@ public partial class MarkdownPreviewWindow : Window
         var panel = new StackPanel { Spacing = 4 };
         var status = new TextBlock
         {
-            Text = $"正在加载图片：{image.Url}",
+            Text = Localization.FormatCurrent("i18n.view.markdown_image_loading_format", image.Url),
             Opacity = 0.6,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
@@ -509,7 +509,7 @@ public partial class MarkdownPreviewWindow : Window
             if (!ReferenceEquals(_viewModel, vm)) return;
             if (data is null)
             {
-                ShowImageError(status, image, "当前预览未配置图片加载器。");
+                ShowImageError(status, image, Localization.TCurrent("i18n.view.markdown_preview_image_loader_missing"));
                 return;
             }
             using var stream = new MemoryStream(data.Bytes);
@@ -534,7 +534,7 @@ public partial class MarkdownPreviewWindow : Window
     private static void ShowImageError(TextBlock status, MarkdownImage image, string message)
     {
         var label = string.IsNullOrWhiteSpace(image.Alt) ? image.Url : image.Alt;
-        status.Text = $"无法加载图片：{label}（{image.Url}）：{message}";
+        status.Text = Localization.FormatCurrent("i18n.view.markdown_image_load_failed_detail_format", label, image.Url, message);
         status.Opacity = 1;
         status.Foreground = new SolidColorBrush(Color.Parse("#DC2626"));
     }
@@ -620,14 +620,14 @@ public partial class MarkdownPreviewWindow : Window
     private void OnReplaceCurrentClick(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is null) return;
-        _viewModel.StatusMessage = _viewModel.ReplaceCurrent() ? "已替换当前匹配。" : "没有可替换的匹配。";
+        _viewModel.StatusMessage = _viewModel.ReplaceCurrent() ? Localization.TCurrent("i18n.view.markdown_replaced_current") : Localization.TCurrent("i18n.view.markdown_no_matches_to_replace");
     }
 
     private void OnReplaceAllClick(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is null) return;
         var count = _viewModel.ReplaceAllMatches();
-        _viewModel.StatusMessage = count > 0 ? $"已替换 {count} 处。" : "没有可替换的匹配。";
+        _viewModel.StatusMessage = count > 0 ? Localization.FormatCurrent("i18n.view.markdown_replaced_count_format", count) : Localization.TCurrent("i18n.view.markdown_no_matches_to_replace");
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close(_viewModel is { HasChanges: true } ? _viewModel.MarkdownText : null);

@@ -84,15 +84,14 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
     public void RefreshDiagnosticsAuditItems()
     {
         DiagnosticsAuditItems.Clear();
-        string T(string key, string fallback) => Localization.T(Localization.CurrentLanguage, key, fallback);
-        DiagnosticsAuditItems.Add(T("settings.diagnostics.item1", "包含：版本、操作系统、.NET 运行时、数据目录/日志路径、配置与记录数量、保险库锁定摘要、主机/转发/代理数量。"));
-        DiagnosticsAuditItems.Add(T("settings.diagnostics.item2", "包含：最近日志与错误文本（已对私钥、URL 凭据、password/token/api_key 赋值与 Bearer 令牌脱敏）。"));
-        DiagnosticsAuditItems.Add(T("settings.diagnostics.item3", "不包含：保险库主密码/明文密钥、主机密码、AI API Key、会话终端输出、文件内容。"));
-        DiagnosticsAuditItems.Add(T("settings.diagnostics.item4", "导出仅写入本地数据目录 diagnostics/，不会自动上传；可在导出前预览以下脱敏报告。"));
+        DiagnosticsAuditItems.Add(Localization.TCurrent("settings.diagnostics.item1"));
+        DiagnosticsAuditItems.Add(Localization.TCurrent("settings.diagnostics.item2"));
+        DiagnosticsAuditItems.Add(Localization.TCurrent("settings.diagnostics.item3"));
+        DiagnosticsAuditItems.Add(Localization.TCurrent("settings.diagnostics.item4"));
     }
     public bool HasRecentErrors => Attoy.App.Services.AppLog.RecentErrors.Count > 0;
     public string RecentErrorsText => Attoy.App.Services.AppLog.RecentErrors.Count == 0
-        ? "最近没有错误记录。"
+        ? Localization.TCurrent("i18n.settings_vm.about_no_recent_errors")
         : string.Join("\n", Attoy.App.Services.AppLog.RecentErrors.TakeLast(50));
     public bool HasDiagnosticsPreview => !string.IsNullOrWhiteSpace(DiagnosticsPreviewText);
     public bool HasDiagnosticsCopyStatus => !string.IsNullOrWhiteSpace(DiagnosticsCopyStatus);
@@ -104,7 +103,7 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
     public void SetDiagnosticsPreview(string text)
     {
         DiagnosticsPreviewText = text ?? string.Empty;
-        DiagnosticsCopyStatus = "诊断预览已生成（脱敏）。";
+        DiagnosticsCopyStatus = Localization.TCurrent("i18n.settings_vm.about_diagnostics_preview_generated");
     }
 
     public void ClearDiagnosticsPreview()
@@ -116,27 +115,27 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
     partial void OnPrivacyMaskChanged(bool value)
     {
         if (_loading) return;
-        try { _setSetting("privacy_mask", value); SettingsResetAll?.Invoke(); _setStatus(value ? "已开启主机隐私掩码。" : "已关闭主机隐私掩码。"); }
-        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException) { _setStatus("保存隐私掩码失败：" + ex.Message); }
+        try { _setSetting("privacy_mask", value); SettingsResetAll?.Invoke(); _setStatus(value ? Localization.TCurrent("i18n.settings_vm.about_privacy_mask_enabled") : Localization.TCurrent("i18n.settings_vm.about_privacy_mask_disabled")); }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException) { _setStatus(Localization.FormatCurrent("i18n.settings_vm.about_privacy_mask_save_failed_format", ex.Message)); }
     }
 
     partial void OnLogRetentionDaysTextChanged(string value)
     {
         if (_loading) return;
-        if (!int.TryParse(value, out var days) || days is < 0 or > 3650) { _setStatus("日志保留天数必须在 0–3650 之间（0 表示不清理）。"); return; }
+        if (!int.TryParse(value, out var days) || days is < 0 or > 3650) { _setStatus(Localization.TCurrent("i18n.settings_vm.about_log_retention_invalid")); return; }
         try
         {
             _setSetting("log_retention_days", days);
             var pruned = LogRetentionService.Prune(LogDirectory, days);
-            _setStatus(days == 0 ? "应用日志不自动清理。" : $"应用日志保留 {days} 天，已立即清理 {pruned} 个过期日志文件。");
+            _setStatus(days == 0 ? Localization.TCurrent("i18n.settings_vm.about_log_retention_disabled") : Localization.FormatCurrent("i18n.settings_vm.about_log_retention_saved_format", days, pruned));
         }
-        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException) { _setStatus("保存日志保留天数失败：" + ex.Message); }
+        catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException) { _setStatus(Localization.FormatCurrent("i18n.settings_vm.about_log_retention_save_failed_format", ex.Message)); }
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void PreviewDiagnostics()
     {
-        DiagnosticsCopyStatus = "正在生成脱敏诊断预览…";
+        DiagnosticsCopyStatus = Localization.TCurrent("i18n.settings_vm.about_diagnostics_generating");
         DiagnosticsPreviewRequested?.Invoke();
     }
 
@@ -149,7 +148,7 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
         AppLog.ClearRecentErrors();
         OnPropertyChanged(nameof(RecentErrorsText));
         OnPropertyChanged(nameof(HasRecentErrors));
-        DiagnosticsCopyStatus = "已清空最近错误列表。";
+        DiagnosticsCopyStatus = Localization.TCurrent("i18n.settings_vm.about_recent_errors_cleared");
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
@@ -162,7 +161,7 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
     public void ClearApplicationLogsLocal()
     {
         var removed = LogRetentionService.Clear(LogDirectory);
-        DiagnosticsCopyStatus = $"已清理 {removed} 个应用日志文件（当前会话仍可继续记录）。";
+        DiagnosticsCopyStatus = Localization.FormatCurrent("i18n.settings_vm.about_logs_cleared_format", removed);
         _setStatus(DiagnosticsCopyStatus);
     }
 
@@ -181,7 +180,7 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
                 }
             }
             catch (Exception) { }
-            return $"Attoy 版本说明\n- 当前版本：{AppVersion.Value}\n- 更新日志资源暂不可用。";
+            return Localization.FormatCurrent("i18n.settings_vm.about_release_notes_fallback_format", AppVersion.Value);
         }
     }
 
@@ -192,8 +191,8 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
             var id = _selectedCategoryId() ?? string.Empty;
             var keys = OverriddenSettingKeys(id);
             return keys.Count == 0
-                ? "当前分类全部为默认值。"
-                : $"当前分类有 {keys.Count} 项已修改：{string.Join("、", keys.Take(6))}" + (keys.Count > 6 ? "…" : string.Empty);
+                ? Localization.TCurrent("i18n.settings_vm.about_override_all_default")
+                : Localization.FormatCurrent("i18n.settings_vm.about_override_modified_format", keys.Count, string.Join("、", keys.Take(6))) + (keys.Count > 6 ? "…" : string.Empty);
         }
     }
 
@@ -225,13 +224,13 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
             _syncAllControls();
             if (key == "theme") _applyTheme(_settings.GetString("theme"));
             OnPropertyChanged(nameof(SettingOverrideSummary));
-            _setStatus($"已恢复单项默认值：{key}");
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.about_reset_single_saved_format", key));
             SettingsResetAll?.Invoke();
             return true;
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("恢复单项默认值失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.about_reset_single_failed_format", ex.Message));
             return false;
         }
     }
@@ -252,7 +251,7 @@ public sealed partial class AboutSettingsViewModel : CommunityToolkit.Mvvm.Compo
     public string ExportLogBundle(string destinationPath, string diagnosticsText)
     {
         var path = LogBundleService.ExportZip(LogDirectory, diagnosticsText, destinationPath);
-        _setStatus("已导出日志包：" + path);
+        _setStatus(Localization.FormatCurrent("i18n.settings_vm.about_log_bundle_exported_format", path));
         return path;
     }
 

@@ -62,7 +62,7 @@ public sealed class ExternalEditorSession : IDisposable
             await backend.DownloadAsync(entry.FullPath, tempFilePath, null, cancellationToken);
             var info = new FileInfo(tempFilePath);
             if (info.Length > MaxStageBytes)
-                throw new IOException($"文件过大（{info.Length / 1024.0 / 1024.0:0.#} MB），超过外部编辑上限 {MaxStageBytes / 1024 / 1024} MB。");
+                throw new IOException(Localization.FormatCurrent("i18n.service.external_editor.file_too_large", info.Length / 1024.0 / 1024.0, MaxStageBytes / 1024 / 1024));
             if (!OperatingSystem.IsWindows())
             {
                 try { File.SetUnixFileMode(tempFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
@@ -70,7 +70,7 @@ public sealed class ExternalEditorSession : IDisposable
             }
             var bytes = await File.ReadAllBytesAsync(tempFilePath, cancellationToken);
             if (TextFileCodec.LooksBinary(bytes))
-                throw new InvalidDataException("二进制文件不支持外部文本编辑。");
+                throw new InvalidDataException(Localization.TCurrent("i18n.service.external_editor.binary_unsupported"));
             var hash = Hash(bytes);
             return new ExternalEditorSession(backend, entry, directory, tempFilePath, hash);
         }
@@ -117,11 +117,11 @@ public sealed class ExternalEditorSession : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!File.Exists(TempFilePath))
-            throw new FileNotFoundException("外部编辑临时文件不存在。", TempFilePath);
+            throw new FileNotFoundException(Localization.TCurrent("i18n.service.external_editor.temp_missing"), TempFilePath);
         var bytes = await File.ReadAllBytesAsync(TempFilePath, cancellationToken);
         var hash = Hash(bytes);
         if (string.Equals(hash, _baselineHash, StringComparison.Ordinal))
-            return new ExternalApplyResult(ExternalApplyKind.NoChanges, 0, "没有需要写回的外部修改。");
+            return new ExternalApplyResult(ExternalApplyKind.NoChanges, 0, Localization.TCurrent("i18n.service.external_editor.no_changes"));
         if (!force)
         {
             var current = Path.Combine(TempDirectory, ".attoy-remote-check-" + Guid.NewGuid().ToString("N")[..8]);
@@ -130,7 +130,7 @@ public sealed class ExternalEditorSession : IDisposable
                 await Backend.DownloadAsync(Entry.FullPath, current, null, cancellationToken);
                 var remoteBytes = await File.ReadAllBytesAsync(current, cancellationToken);
                 if (!string.Equals(Hash(remoteBytes), _baselineHash, StringComparison.Ordinal))
-                    return new ExternalApplyResult(ExternalApplyKind.Conflict, 0, "远端文件已被其他程序修改，未写回。");
+                    return new ExternalApplyResult(ExternalApplyKind.Conflict, 0, Localization.TCurrent("i18n.service.external_editor.conflict"));
             }
             finally
             {
@@ -140,7 +140,7 @@ public sealed class ExternalEditorSession : IDisposable
         await Backend.UploadAsync(TempFilePath, Entry.FullPath, null, cancellationToken);
         _baselineHash = hash;
         _lastKnownHash = hash;
-        return new ExternalApplyResult(ExternalApplyKind.Applied, bytes.Length, $"已写回外部修改（{bytes.Length} 字节）。");
+        return new ExternalApplyResult(ExternalApplyKind.Applied, bytes.Length, Localization.FormatCurrent("i18n.service.external_editor.applied", bytes.Length));
     }
 
     private async Task<string?> TryHashAsync(CancellationToken cancellationToken)
@@ -190,7 +190,7 @@ public static class ExternalEditorService
         if (value.Equals("zed", StringComparison.OrdinalIgnoreCase))
             return new ExternalEditorCommand("zed", [filePath]);
         var parts = SplitCommandLine(value);
-        if (parts.Count == 0) throw new ArgumentException("外部编辑器命令为空。");
+        if (parts.Count == 0) throw new ArgumentException(Localization.TCurrent("i18n.service.external_editor.command_empty"));
         var arguments = new List<string>();
         var replaced = false;
         for (var i = 1; i < parts.Count; i++)
@@ -217,12 +217,12 @@ public static class ExternalEditorService
         foreach (var argument in command.Arguments) info.ArgumentList.Add(argument);
         try
         {
-            using var process = Process.Start(info) ?? throw new InvalidOperationException("无法启动外部编辑器：" + command.FileName);
+            using var process = Process.Start(info) ?? throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.external_editor.launch_failed", command.FileName));
             return Task.CompletedTask;
         }
         catch (Win32Exception ex)
         {
-            throw new InvalidOperationException($"无法启动外部编辑器「{command.FileName}」：{ex.Message}", ex);
+            throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.external_editor.launch_failed_detail", command.FileName, ex.Message), ex);
         }
     }
 

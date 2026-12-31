@@ -25,10 +25,10 @@ public sealed record FileEntryItem(FileEntry Entry, string? ParentFolder = null)
     public string SizeText => IsDirectory ? "<DIR>" : FormatSize(Entry.Size);
     public string TypeText => Entry.Kind switch
     {
-        FileEntryKind.Directory => "目录",
-        FileEntryKind.Link => "链接",
-        FileEntryKind.File => "文件",
-        _ => "其他",
+        FileEntryKind.Directory => Localization.TCurrent("i18n.file_ui.type_directory"),
+        FileEntryKind.Link => Localization.TCurrent("i18n.file_ui.type_link"),
+        FileEntryKind.File => Localization.TCurrent("i18n.file_ui.type_file"),
+        _ => Localization.TCurrent("i18n.file_ui.type_other"),
     };
     public string Permissions => Entry.Permissions;
     public string ModifiedText => Entry.Modified?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "";

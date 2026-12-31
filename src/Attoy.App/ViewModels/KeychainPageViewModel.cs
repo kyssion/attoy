@@ -17,7 +17,9 @@ public sealed record KeychainEntryItem(KeychainEntry Entry)
     public bool HasComment => !string.IsNullOrEmpty(Entry.Comment);
     public string Summary => string.IsNullOrEmpty(Entry.Comment) ? Entry.KeyType : $"{Entry.KeyType} · {Entry.Comment}";
     public bool HasCertificate => !string.IsNullOrEmpty(Entry.Certificate);
-    public string CertificateSummary => HasCertificate ? "已关联 OpenSSH 用户证书" : "未关联证书";
+    public string CertificateSummary => HasCertificate
+        ? Localization.TCurrent("i18n.page_vm.keychain.certificate_associated")
+        : Localization.TCurrent("i18n.page_vm.keychain.certificate_not_associated");
 }
 
 public sealed partial class KeychainPageViewModel : PageViewModel
@@ -32,8 +34,8 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         Reload();
     }
 
-    public override string Title => "密钥链";
-    public override string Subtitle => "管理 SSH 密钥：私钥保存在加密保险库，公钥可复制/导出；支持生成 Ed25519、粘贴或从文件导入。";
+    public override string Title => Localization.TCurrent("i18n.page_vm.keychain.title");
+    public override string Subtitle => Localization.TCurrent("i18n.page_vm.keychain.subtitle");
     public ObservableCollection<KeychainEntryItem> Entries { get; } = [];
 
     [ObservableProperty] private KeychainEntryItem? _selectedEntry;
@@ -53,7 +55,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasStatus => !string.IsNullOrEmpty(StatusMessage);
     public bool HasEntries => Entries.Count > 0;
-    public string EmptyListText => "还没有保存的密钥。";
+    public string EmptyListText => Localization.TCurrent("i18n.page_vm.keychain.empty_list");
     public bool HasSelection => SelectedEntry is not null;
     public bool HasVault => _vault is { IsUnlocked: true };
     public event Action<KeychainEntryItem>? DeployRequested;
@@ -68,13 +70,15 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         OnPropertyChanged(nameof(RevealButtonText));
     }
 
-    public string RevealButtonText => IsPrivateKeyVisible ? "隐藏私钥" : "显示私钥";
+    public string RevealButtonText => IsPrivateKeyVisible
+        ? Localization.TCurrent("i18n.page_vm.keychain.reveal_hide_private_key")
+        : Localization.TCurrent("i18n.page_vm.keychain.reveal_show_private_key");
     partial void OnIsPrivateKeyVisibleChanged(bool value)
     {
         OnPropertyChanged(nameof(RevealButtonText));
         if (value && SelectedEntry is { } entry)
         {
-            SelectedPrivateKeyText = GetPrivateKey(entry) ?? "（保险库已锁定，无法读取私钥）";
+            SelectedPrivateKeyText = GetPrivateKey(entry) ?? Localization.TCurrent("i18n.page_vm.keychain.private_key_vault_locked");
         }
         else
         {
@@ -90,7 +94,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         try
         {
             var (privateKey, publicKey) = await SshKeyTools.GenerateEd25519Async("attoy");
-            var name = string.IsNullOrWhiteSpace(NewName) ? "Ed25519 密钥" : NewName.Trim();
+            var name = string.IsNullOrWhiteSpace(NewName) ? Localization.TCurrent("i18n.page_vm.keychain.default_name_ed25519") : NewName.Trim();
             AddEntry(name, privateKey, publicKey);
         }
         catch (Exception ex)
@@ -107,7 +111,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         try
         {
             var publicKey = await SshKeyTools.DerivePublicKeyAsync(PrivateKeyInput, PrivateKeyPassphrase);
-            var name = string.IsNullOrWhiteSpace(NewName) ? "导入的密钥" : NewName.Trim();
+            var name = string.IsNullOrWhiteSpace(NewName) ? Localization.TCurrent("i18n.page_vm.keychain.default_name_imported") : NewName.Trim();
             AddEntry(name, PrivateKeyInput, publicKey);
             PrivateKeyInput = string.Empty;
             PrivateKeyPassphrase = string.Empty;
@@ -128,11 +132,11 @@ public sealed partial class KeychainPageViewModel : PageViewModel
             var publicKey = await SshKeyTools.DerivePublicKeyAsync(text, PrivateKeyPassphrase);
             var name = string.IsNullOrWhiteSpace(NewName) ? Path.GetFileName(path) : NewName.Trim();
             AddEntry(name, text, publicKey.Trim());
-            StatusMessage = $"已导入密钥：{name}";
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.keychain.status_imported_format", name);
         }
         catch (Exception ex)
         {
-            ErrorMessage = "导入密钥失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.keychain.error_import_failed_prefix") + ex.Message;
         }
     }
 
@@ -147,7 +151,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         });
         _vault!.SetSecret(KeychainValidator.VaultName(entry.Id), KeychainValidator.SerializeSecret(privateKey, PrivateKeyPassphrase));
         NewName = string.Empty;
-        StatusMessage = $"已保存密钥：{entry.Name}";
+        StatusMessage = Localization.FormatCurrent("i18n.page_vm.keychain.status_saved_format", entry.Name);
         Reload();
     }
 
@@ -173,7 +177,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         if (input.Length == 0)
         {
             OtpCode = string.Empty;
-            OtpStatus = "请输入 Base32 密钥或 otpauth:// URI";
+            OtpStatus = Localization.TCurrent("i18n.page_vm.keychain.otp_enter_input");
             return;
         }
         try
@@ -183,12 +187,12 @@ public sealed partial class KeychainPageViewModel : PageViewModel
                 : new OtpSecret { Base32Secret = input.Replace(" ", string.Empty).ToUpperInvariant() };
             var now = DateTimeOffset.UtcNow;
             OtpCode = OtpGenerator.ComputeTotp(secret, now);
-            OtpStatus = $"{secret.Digits} 位 · 剩余 {OtpGenerator.RemainingSeconds(secret, now)} 秒";
+            OtpStatus = Localization.FormatCurrent("i18n.page_vm.keychain.otp_status_format", secret.Digits, OtpGenerator.RemainingSeconds(secret, now));
         }
         catch (Exception ex) when (ex is FormatException or ArgumentException)
         {
             OtpCode = string.Empty;
-            OtpStatus = "OTP 密钥无效：" + ex.Message;
+            OtpStatus = Localization.TCurrent("i18n.page_vm.keychain.otp_invalid_prefix") + ex.Message;
         }
     }
 
@@ -196,7 +200,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
     private void RequestDelete()
     {
         if (SelectedEntry is null) return;
-        DeleteConfirmText = $"确认删除密钥「{SelectedEntry.Name}」？私钥与公钥记录将被移除，且不可恢复。";
+        DeleteConfirmText = Localization.FormatCurrent("i18n.page_vm.keychain.delete_confirm_format", SelectedEntry.Name);
         IsDeleteConfirming = true;
     }
 
@@ -213,13 +217,13 @@ public sealed partial class KeychainPageViewModel : PageViewModel
             _catalog.Delete(id);
             if (_vault is { IsUnlocked: true }) _vault.DeleteSecret(KeychainValidator.VaultName(id));
             IsDeleteConfirming = false;
-            StatusMessage = "已删除密钥。";
+            StatusMessage = Localization.TCurrent("i18n.page_vm.keychain.status_deleted");
             Reload();
         }
         catch (Exception ex)
         {
             IsDeleteConfirming = false;
-            ErrorMessage = "删除密钥失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.keychain.error_delete_failed_prefix") + ex.Message;
         }
     }
 
@@ -230,11 +234,11 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         {
             _catalog.Update(selected.Entry with { Name = newName.Trim() });
             Reload();
-            StatusMessage = $"已重命名密钥：{newName.Trim()}";
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.keychain.status_renamed_format", newName.Trim());
         }
         catch (Exception ex)
         {
-            ErrorMessage = "重命名密钥失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.keychain.error_rename_failed_prefix") + ex.Message;
         }
     }
 
@@ -243,7 +247,7 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         if (SelectedEntry is not { } selected) return;
         if (string.IsNullOrWhiteSpace(certificateText))
         {
-            ErrorMessage = "证书内容不能为空。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.keychain.error_certificate_empty");
             return;
         }
         try
@@ -251,11 +255,11 @@ public sealed partial class KeychainPageViewModel : PageViewModel
             var text = certificateText.Trim();
             _catalog.Update(selected.Entry with { Certificate = text });
             Reload();
-            StatusMessage = "已保存 OpenSSH 用户证书。";
+            StatusMessage = Localization.TCurrent("i18n.page_vm.keychain.status_certificate_saved");
         }
         catch (Exception ex)
         {
-            ErrorMessage = "导入证书失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.keychain.error_certificate_import_failed_prefix") + ex.Message;
         }
     }
 
@@ -266,11 +270,11 @@ public sealed partial class KeychainPageViewModel : PageViewModel
         {
             _catalog.Update(selected.Entry with { Certificate = null });
             Reload();
-            StatusMessage = "已清除关联证书。";
+            StatusMessage = Localization.TCurrent("i18n.page_vm.keychain.status_certificate_cleared");
         }
         catch (Exception ex)
         {
-            ErrorMessage = "清除证书失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.keychain.error_certificate_clear_failed_prefix") + ex.Message;
         }
     }
 
@@ -283,13 +287,13 @@ public sealed partial class KeychainPageViewModel : PageViewModel
     private void Refresh()
     {
         Reload();
-        StatusMessage = "已刷新密钥链。";
+        StatusMessage = Localization.TCurrent("i18n.page_vm.keychain.status_refreshed");
     }
 
     private bool RequireVault()
     {
         if (_vault is { IsUnlocked: true }) return true;
-        ErrorMessage = "保险库已锁定或不可用，请先在设置页解锁保险库后再保存密钥。";
+        ErrorMessage = Localization.TCurrent("i18n.page_vm.keychain.error_vault_locked");
         return false;
     }
 

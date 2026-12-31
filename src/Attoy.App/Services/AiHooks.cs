@@ -42,20 +42,20 @@ public sealed class AiHookDispatcher
             {
                 var eventName = (item.Event ?? string.Empty).Trim().ToLowerInvariant();
                 var command = (item.Command ?? string.Empty).Trim();
-                if (!EventNames.Contains(eventName, StringComparer.OrdinalIgnoreCase)) { error = "不支持的 hook 事件：" + item.Event; return []; }
+                if (!EventNames.Contains(eventName, StringComparer.OrdinalIgnoreCase)) { error = Localization.FormatCurrent("i18n.service.ai_hooks.unsupported_event", item.Event); return []; }
                 if (command.Length is 0 or > MaxCommandLength || command.Any(char.IsControl))
                 {
-                    error = "hook 命令不能为空、不能含控制字符且不超过 2000 字符。";
+                    error = Localization.TCurrent("i18n.service.ai_hooks.command_invalid");
                     return [];
                 }
                 clean.Add(new AiHookDefinition(eventName, command, item.Enabled));
-                if (clean.Count > MaxHooks) { error = $"hook 数量不能超过 {MaxHooks} 个。"; return []; }
+                if (clean.Count > MaxHooks) { error = Localization.FormatCurrent("i18n.service.ai_hooks.too_many", MaxHooks); return []; }
             }
             return clean;
         }
         catch (JsonException ex)
         {
-            error = "hooks JSON 格式无效：" + ex.Message;
+            error = Localization.FormatCurrent("i18n.service.ai_hooks.json_invalid", ex.Message);
             return [];
         }
     }
@@ -132,17 +132,17 @@ public sealed class AiHookDispatcher
             catch (OperationCanceledException)
             {
                 try { process.Kill(entireProcessTree: true); } catch (Exception) { }
-                LastError = "hook 执行超时：" + eventName;
+                LastError = Localization.FormatCurrent("i18n.service.ai_hooks.timeout", eventName);
                 return;
             }
             _ = await stdoutTask;
             var stderr = await stderrTask;
-            if (process.ExitCode != 0) LastError = $"hook 退出码 {process.ExitCode}：{AppLog.Redact(stderr.Trim())}";
+            if (process.ExitCode != 0) LastError = Localization.FormatCurrent("i18n.service.ai_hooks.exit_code", process.ExitCode, AppLog.Redact(stderr.Trim()));
             else LastError = string.Empty;
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            LastError = "hook 执行失败：" + ex.Message;
+            LastError = Localization.FormatCurrent("i18n.service.ai_hooks.failed", ex.Message);
         }
         finally
         {

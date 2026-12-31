@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Ai;
 
@@ -54,7 +55,7 @@ public sealed record AiApprovalOutcome(bool Approved, string ArgumentsJson, stri
 /// </summary>
 public sealed class AiApprovalGate
 {
-    public const string CriticalConfirmationText = "我确认执行该高风险操作";
+    public static string CriticalConfirmationText => Localization.TCurrent("i18n.ai_core.critical_confirmation_text");
 
     private readonly IAiApprovalPrompt? _prompt;
     private readonly HashSet<string> _sessionAllowed = new(StringComparer.Ordinal);
@@ -68,7 +69,7 @@ public sealed class AiApprovalGate
     public async Task<AiApprovalOutcome> EvaluateAsync(AiApprovalRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(request.ToolName)) return AiApprovalOutcome.Deny("工具名称为空。");
+        if (string.IsNullOrWhiteSpace(request.ToolName)) return AiApprovalOutcome.Deny(Localization.TCurrent("i18n.ai_core.approval_tool_name_empty"));
         if (!TryResolveArguments(request.ArgumentsJson, out var argumentsJson, out var argsError))
             return AiApprovalOutcome.Deny(argsError!);
 
@@ -77,14 +78,14 @@ public sealed class AiApprovalGate
 
         if (request.Risk == AiRiskLevel.Critical)
         {
-            if (_prompt is null) return AiApprovalOutcome.Deny("高风险操作需要审批界面，当前不可用。");
+            if (_prompt is null) return AiApprovalOutcome.Deny(Localization.TCurrent("i18n.ai_core.approval_critical_prompt_unavailable"));
             var result = await _prompt.RequestAsync(request, cancellationToken);
             if (result is null || result.Decision == AiApprovalDecision.Reject)
-                return AiApprovalOutcome.Deny(result?.Reason ?? "用户拒绝执行高风险操作。");
+                return AiApprovalOutcome.Deny(result?.Reason ?? Localization.TCurrent("i18n.ai_core.approval_critical_user_denied"));
             if (result.Decision == AiApprovalDecision.AllowForSession)
-                return AiApprovalOutcome.Deny("高风险操作不允许「始终允许」，需要每次确认。");
+                return AiApprovalOutcome.Deny(Localization.TCurrent("i18n.ai_core.approval_critical_allow_for_session_denied"));
             if (!string.Equals(result.ConfirmationText?.Trim(), CriticalConfirmationText, StringComparison.Ordinal))
-                return AiApprovalOutcome.Deny("高风险操作确认文字不匹配。");
+                return AiApprovalOutcome.Deny(Localization.TCurrent("i18n.ai_core.approval_critical_confirmation_mismatch"));
             var resolved = ResolveApprovalArguments(result, request.ArgumentsJson, out var editedError);
             return editedError is null
                 ? AiApprovalOutcome.Allow(resolved!)
@@ -93,10 +94,10 @@ public sealed class AiApprovalGate
 
         if (_sessionAllowed.Contains(request.ToolName))
             return AiApprovalOutcome.Allow(argumentsJson);
-        if (_prompt is null) return AiApprovalOutcome.Deny("该工具需要审批，当前未配置审批界面。");
+        if (_prompt is null) return AiApprovalOutcome.Deny(Localization.TCurrent("i18n.ai_core.approval_prompt_not_configured"));
         var approval = await _prompt.RequestAsync(request, cancellationToken);
         if (approval is null || approval.Decision == AiApprovalDecision.Reject)
-            return AiApprovalOutcome.Deny(approval?.Reason ?? "用户拒绝执行工具。");
+            return AiApprovalOutcome.Deny(approval?.Reason ?? Localization.TCurrent("i18n.ai_core.approval_user_denied"));
         var finalArguments = ResolveApprovalArguments(approval, request.ArgumentsJson, out var error);
         if (error is not null) return AiApprovalOutcome.Deny(error);
         if (approval.Decision == AiApprovalDecision.AllowForSession)
@@ -109,7 +110,7 @@ public sealed class AiApprovalGate
         error = null;
         if (result.Decision == AiApprovalDecision.EditAndAllow && result.EditedArgumentsJson is null)
         {
-            error = "编辑后的工具参数为空。";
+            error = Localization.TCurrent("i18n.ai_core.approval_edited_arguments_empty");
             return null;
         }
         if (result.EditedArgumentsJson is null)
@@ -130,7 +131,7 @@ public sealed class AiApprovalGate
             using var doc = JsonDocument.Parse(argumentsJson);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
-                error = "工具参数必须是 JSON 对象。";
+                error = Localization.TCurrent("i18n.ai_core.approval_arguments_not_object");
                 return false;
             }
             normalized = argumentsJson.Trim();
@@ -138,7 +139,7 @@ public sealed class AiApprovalGate
         }
         catch (JsonException ex)
         {
-            error = "工具参数不是合法 JSON：" + ex.Message;
+            error = Localization.FormatCurrent("i18n.ai_core.approval_arguments_invalid_json", ex.Message);
             return false;
         }
     }

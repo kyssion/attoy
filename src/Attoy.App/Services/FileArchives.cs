@@ -49,27 +49,27 @@ public static class FileArchiveSupport
         var value = name ?? string.Empty;
         if (string.IsNullOrWhiteSpace(value) || value is "." or ".." ||
             value.IndexOfAny(['/', '\\', '\0']) >= 0 || value.Any(char.IsControl))
-            throw new ArgumentException(label + "无效");
+            throw new ArgumentException(Localization.FormatCurrent("i18n.service.common.invalid_label", label));
         return value;
     }
 
     public static (string Directory, string ArchiveName, IReadOnlyList<string> EntryNames) ValidateCreate(
         IFileBackend backend, string archivePath, IReadOnlyList<FileEntry> entries)
     {
-        if (entries.Count == 0) throw new ArgumentException("没有选择要压缩的条目");
+        if (entries.Count == 0) throw new ArgumentException(Localization.TCurrent("i18n.service.archive.no_entries"));
         var archive = backend.Normalize(archivePath);
         var archiveName = backend.IsRemote ? RemotePath.FileName(archive) : Path.GetFileName(archive);
-        ValidateEntryName(archiveName, "压缩包名称");
+        ValidateEntryName(archiveName, Localization.TCurrent("i18n.service.archive.label_archive_name"));
         var directory = backend.Parent(archive);
         var names = new List<string>(entries.Count);
         foreach (var entry in entries)
         {
             if (entry.Kind == FileEntryKind.Link)
-                throw new NotSupportedException("出于安全考虑不支持压缩符号链接：" + entry.Name);
+                throw new NotSupportedException(Localization.FormatCurrent("i18n.service.archive.link_unsupported", entry.Name));
             var parent = backend.Parent(backend.Normalize(entry.FullPath));
             if (!string.Equals(parent, directory, StringComparison.Ordinal))
-                throw new ArgumentException("仅支持压缩当前目录中的条目");
-            ValidateEntryName(entry.Name, "条目名称");
+                throw new ArgumentException(Localization.TCurrent("i18n.service.archive.only_current_directory"));
+            ValidateEntryName(entry.Name, Localization.TCurrent("i18n.service.archive.label_entry_name"));
             names.Add(entry.Name);
         }
         return (directory, archiveName, names);
@@ -79,10 +79,10 @@ public static class FileArchiveSupport
     {
         var output = result.CombinedOutput;
         if (result.Truncated)
-            return action + "失败：服务器输出超过上限";
+            return Localization.FormatCurrent("i18n.service.archive.result_failure_truncated", action);
         return string.IsNullOrWhiteSpace(output)
-            ? action + $"失败（退出码 {result.ExitCode}）"
-            : action + "失败：" + output;
+            ? Localization.FormatCurrent("i18n.service.archive.result_failure_exit", action, result.ExitCode)
+            : Localization.FormatCurrent("i18n.service.archive.failed", action, output);
     }
 
     internal static string ResolveExtractedPath(string root, string entryName)
@@ -90,12 +90,12 @@ public static class FileArchiveSupport
         var name = (entryName ?? string.Empty).Replace('\\', '/');
         if (name.Length == 0 || name.StartsWith('/') || name.Any(ch => ch == '\0') ||
             name.Split('/').Any(part => part == ".."))
-            throw new InvalidDataException("压缩包包含不安全的路径：" + entryName);
+            throw new InvalidDataException(Localization.FormatCurrent("i18n.service.archive.unsafe_path", entryName));
         var rootFull = Path.GetFullPath(root);
         var full = Path.GetFullPath(Path.Combine(rootFull, name));
         if (!string.Equals(full, rootFull, StringComparison.Ordinal) &&
             !full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            throw new InvalidDataException("压缩包包含不安全的路径：" + entryName);
+            throw new InvalidDataException(Localization.FormatCurrent("i18n.service.archive.unsafe_path", entryName));
         return full;
     }
 }
@@ -116,11 +116,11 @@ public static class FileArchiveCommandBuilder
 
     public static string BuildCreate(string directory, string archiveName, IReadOnlyList<string> entryNames, ArchiveFormat format)
     {
-        if (entryNames.Count == 0) throw new ArgumentException("没有选择要压缩的条目");
+        if (entryNames.Count == 0) throw new ArgumentException(Localization.TCurrent("i18n.service.archive.no_entries"));
         var check = format == ArchiveFormat.TarGz
             ? "command -v tar >/dev/null 2>&1 && command -v gzip >/dev/null 2>&1"
             : "command -v zip >/dev/null 2>&1";
-        var missing = format == ArchiveFormat.TarGz ? "缺少远端工具：tar/gzip" : "缺少远端工具：zip";
+        var missing = format == ArchiveFormat.TarGz ? Localization.TCurrent("i18n.service.archive.missing_tool_tar") : Localization.TCurrent("i18n.service.archive.missing_tool_zip");
         var archive = ShellPath(archiveName);
         var entries = string.Join(" ", entryNames.Select(Quote));
         var target = format == ArchiveFormat.TarGz
@@ -128,7 +128,7 @@ public static class FileArchiveCommandBuilder
             : $"zip -r -q {Quote(archive)} -- {entries}";
         return $"if ! {check}; then echo {Quote(missing)} >&2; exit 127; fi; " +
                $"cd -- {Quote(ShellPath(directory))} || exit 1; " +
-               $"if [ -e {Quote(archive)} ] || [ -L {Quote(archive)} ]; then echo {Quote("目标已存在：" + archiveName)} >&2; exit 1; fi; " +
+               $"if [ -e {Quote(archive)} ] || [ -L {Quote(archive)} ]; then echo {Quote(Localization.FormatCurrent("i18n.service.file.target_exists", archiveName))} >&2; exit 1; fi; " +
                $"{target}; rc=$?; if [ $rc -ne 0 ]; then rm -f -- {Quote(archive)}; fi; exit $rc";
     }
 
@@ -137,14 +137,14 @@ public static class FileArchiveCommandBuilder
         var check = format == ArchiveFormat.TarGz
             ? "command -v tar >/dev/null 2>&1 && command -v gzip >/dev/null 2>&1"
             : "command -v unzip >/dev/null 2>&1";
-        var missing = format == ArchiveFormat.TarGz ? "缺少远端工具：tar/gzip" : "缺少远端工具：unzip";
+        var missing = format == ArchiveFormat.TarGz ? Localization.TCurrent("i18n.service.archive.missing_tool_tar") : Localization.TCurrent("i18n.service.archive.missing_tool_unzip");
         var archive = ShellPath(archivePath);
         var destination = ShellPath(destinationDirectory);
         var unpack = format == ArchiveFormat.TarGz
             ? $"tar -xf {Quote(archive)} -C {Quote(destination)}"
             : $"unzip -q -n {Quote(archive)} -d {Quote(destination)}";
         return $"if ! {check}; then echo {Quote(missing)} >&2; exit 127; fi; " +
-               $"if [ -e {Quote(destination)} ] || [ -L {Quote(destination)} ]; then echo {Quote("目标目录已存在：" + destinationDirectory)} >&2; exit 1; fi; " +
+               $"if [ -e {Quote(destination)} ] || [ -L {Quote(destination)} ]; then echo {Quote(Localization.FormatCurrent("i18n.service.file.target_dir_exists", destinationDirectory))} >&2; exit 1; fi; " +
                $"mkdir -- {Quote(destination)} || exit 1; " +
                $"{unpack}; rc=$?; if [ $rc -ne 0 ]; then rm -rf -- {Quote(destination)}; fi; exit $rc";
     }
@@ -165,10 +165,10 @@ public static class FileArchiveRemoteOperations
     {
         var normalizedArchive = backend.Normalize(archivePath);
         if (await backend.ExistsAsync(normalizedArchive, cancellationToken))
-            throw new IOException("目标已存在：" + (backend.IsRemote ? RemotePath.FileName(normalizedArchive) : Path.GetFileName(normalizedArchive)));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", backend.IsRemote ? RemotePath.FileName(normalizedArchive) : Path.GetFileName(normalizedArchive)));
         var (directory, archiveName, names) = FileArchiveSupport.ValidateCreate(backend, normalizedArchive, entries);
         var command = FileArchiveCommandBuilder.BuildCreate(directory, archiveName, names, format);
-        await RunAsync(executor, command, "压缩", cancellationToken);
+        await RunAsync(executor, command, Localization.TCurrent("i18n.service.archive.action_compress"), cancellationToken);
     }
 
     public static async Task ExtractAsync(
@@ -182,9 +182,9 @@ public static class FileArchiveRemoteOperations
         var archive = backend.Normalize(archivePath);
         var destination = backend.Normalize(destinationDirectory);
         if (await backend.ExistsAsync(destination, cancellationToken))
-            throw new IOException("目标目录已存在：" + (backend.IsRemote ? RemotePath.FileName(destination) : Path.GetFileName(destination)));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.target_dir_exists", backend.IsRemote ? RemotePath.FileName(destination) : Path.GetFileName(destination)));
         var command = FileArchiveCommandBuilder.BuildExtract(archive, destination, format);
-        await RunAsync(executor, command, "解压", cancellationToken);
+        await RunAsync(executor, command, Localization.TCurrent("i18n.service.archive.action_extract"), cancellationToken);
     }
 
     private static async Task RunAsync(IRemoteCommandExecutor executor, string command, string action, CancellationToken cancellationToken)
@@ -200,7 +200,7 @@ public static class FileArchiveRemoteOperations
         }
         catch (Exception ex)
         {
-            throw new IOException(action + "失败：" + ex.Message, ex);
+            throw new IOException(Localization.FormatCurrent("i18n.service.archive.failed", action, ex.Message), ex);
         }
         if (!result.Success)
             throw new IOException(FileArchiveSupport.DescribeResultFailure(result, action));
@@ -214,7 +214,7 @@ public static class LocalFileArchiveOperations
     {
         var archive = backend.Normalize(archivePath);
         if (await backend.ExistsAsync(archive, cancellationToken))
-            throw new IOException("目标已存在：" + Path.GetFileName(archive));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", Path.GetFileName(archive)));
         var (directory, _, _) = FileArchiveSupport.ValidateCreate(backend, archive, entries);
         var temp = Path.Combine(directory, "." + Path.GetFileName(archive) + ".attoy-part-" + Guid.NewGuid().ToString("N")[..8]);
         try
@@ -224,7 +224,7 @@ public static class LocalFileArchiveOperations
             else
                 await CreateZipAsync(backend, temp, entries, cancellationToken);
             if (await backend.ExistsAsync(archive, cancellationToken))
-                throw new IOException("目标已存在：" + Path.GetFileName(archive));
+                throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", Path.GetFileName(archive)));
             File.Move(temp, archive, overwrite: false);
         }
         catch
@@ -295,7 +295,7 @@ public static class LocalFileArchiveOperations
     {
         var scan = await FolderTransferScanner.ScanAsync(backend, entry, cancellationToken: cancellationToken);
         if (scan.LimitReached) throw new IOException(scan.LimitReason);
-        if (scan.Errors.Count > 0) throw new IOException("扫描目录失败：" + scan.Errors[0]);
+        if (scan.Errors.Count > 0) throw new IOException(Localization.FormatCurrent("i18n.service.archive.scan_failed", scan.Errors[0]));
         return scan;
     }
 
@@ -303,9 +303,9 @@ public static class LocalFileArchiveOperations
     {
         var archive = backend.Normalize(archivePath);
         var destination = backend.Normalize(destinationDirectory);
-        if (!File.Exists(archive)) throw new FileNotFoundException("压缩包不存在：" + Path.GetFileName(archive), archive);
+        if (!File.Exists(archive)) throw new FileNotFoundException(Localization.FormatCurrent("i18n.service.archive.missing", Path.GetFileName(archive)), archive);
         if (await backend.ExistsAsync(destination, cancellationToken))
-            throw new IOException("目标目录已存在：" + Path.GetFileName(destination));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.target_dir_exists", Path.GetFileName(destination)));
         var parent = Path.GetDirectoryName(destination);
         if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
         var temp = Path.Combine(parent ?? ".", "." + Path.GetFileName(destination) + ".attoy-extract-" + Guid.NewGuid().ToString("N")[..8]);
@@ -317,7 +317,7 @@ public static class LocalFileArchiveOperations
             else
                 ExtractZip(archive, temp);
             if (await backend.ExistsAsync(destination, cancellationToken))
-                throw new IOException("目标目录已存在：" + Path.GetFileName(destination));
+                throw new IOException(Localization.FormatCurrent("i18n.service.file.target_dir_exists", Path.GetFileName(destination)));
             Directory.Move(temp, destination);
         }
         catch
@@ -343,7 +343,7 @@ public static class LocalFileArchiveOperations
                 continue;
             }
             if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile))
-                throw new InvalidDataException("压缩包包含不支持的条目类型：" + entry.EntryType);
+                throw new InvalidDataException(Localization.FormatCurrent("i18n.service.archive.unsupported_entry_type", entry.EntryType));
             var parent = Path.GetDirectoryName(target);
             if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
             await entry.ExtractToFileAsync(target, overwrite: true, cancellationToken);

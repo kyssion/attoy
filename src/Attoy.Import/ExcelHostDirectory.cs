@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 using Attoy.Core.Hosts;
+using Attoy.Core.I18n;
 
 namespace Attoy.Import;
 
@@ -13,7 +14,7 @@ namespace Attoy.Import;
 public sealed class ExcelHostImporter : IHostImporter
 {
     public string Id => "excel";
-    public string DisplayName => "Excel 主机目录";
+    public string DisplayName => Localization.TCurrent("i18n.import.excel.display_name");
 
     public HostImportParseResult Parse(string path) => ExcelHostDirectory.Parse(path);
 }
@@ -32,7 +33,7 @@ public static class ExcelHostDirectory
         var skipped = 0;
         if (rows.Count == 0)
         {
-            warnings.Add("Excel 文件为空");
+            warnings.Add(Localization.TCurrent("i18n.import.excel.file_empty"));
             return new HostImportParseResult(entries, warnings, 1);
         }
         var header = rows[0].Select(c => c.Trim()).ToList();
@@ -58,7 +59,7 @@ public static class ExcelHostDirectory
         var cLogin = Col(header, "登录后命令", "logincommand");
         if (cAddress < 0)
         {
-            warnings.Add("Excel 缺少「地址」列，无法导入");
+            warnings.Add(Localization.TCurrent("i18n.import.excel.missing_address_column"));
             return new HostImportParseResult(entries, warnings, 1);
         }
         for (var r = 1; r < rows.Count; r++)
@@ -71,7 +72,7 @@ public static class ExcelHostDirectory
             if (address.Length == 0)
             {
                 skipped++;
-                warnings.Add($"第 {r + 1} 行：地址为空，已跳过");
+                warnings.Add(Localization.FormatCurrent("i18n.import.excel.row_address_empty", r + 1));
                 continue;
             }
             if (name.Length == 0) name = address;
@@ -80,7 +81,7 @@ public static class ExcelHostDirectory
             if (protocolText.Length > 0 && !TryParseProtocol(protocolText, out protocol))
             {
                 skipped++;
-                warnings.Add($"第 {r + 1} 行：不支持的协议 {protocolText}，已跳过");
+                warnings.Add(Localization.FormatCurrent("i18n.import.excel.row_unsupported_protocol", r + 1, protocolText));
                 continue;
             }
             HostAuthMethod auth = HostAuthMethod.Auto;
@@ -107,7 +108,7 @@ public static class ExcelHostDirectory
             if (errors.Count > 0)
             {
                 skipped++;
-                warnings.Add($"第 {r + 1} 行（{name}）：{string.Join("；", errors)}");
+                warnings.Add(Localization.FormatCurrent("i18n.import.excel.row_errors", r + 1, name, string.Join(Localization.TCurrent("i18n.import.common.list_separator"), errors)));
                 continue;
             }
             entries.Add(new ImportedHostEntry(host, Path.GetFileName(path)));

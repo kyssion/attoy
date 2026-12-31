@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Core.Snippets;
 
@@ -52,7 +53,7 @@ public static class SnippetImportExport
             try { return ParseJson(trimmed, messages); }
             catch (JsonException ex)
             {
-                messages.Add("JSON 解析失败：" + ex.Message);
+                messages.Add(Localization.FormatCurrent("i18n.core.common.json_parse_failed_format", ex.Message));
                 return new SnippetImportResult([], 1, messages);
             }
         }
@@ -60,7 +61,7 @@ public static class SnippetImportExport
         {
             var xmlResult = ParseXshellXml(trimmed, messages);
             if (xmlResult.Snippets.Count > 0) return xmlResult;
-            messages.Add("未在 XML 中识别出快捷命令，回退为纯文本逐行解析");
+            messages.Add(Localization.TCurrent("i18n.core.snippets.xml_not_recognized"));
         }
         var snippets = new List<Snippet>();
         var skipped = 0;
@@ -92,25 +93,25 @@ public static class SnippetImportExport
             {
                 if (root.TryGetProperty("version", out var version) && version.TryGetInt32(out var v) && v != 1)
                 {
-                    messages.Add($"不支持的快捷命令版本：{v}");
+                    messages.Add(Localization.FormatCurrent("i18n.core.snippets.unsupported_version_format", v));
                     return new SnippetImportResult([], 1, messages);
                 }
             }
             if (!root.TryGetProperty("snippets", out array) && !root.TryGetProperty("commands", out array) &&
                 !root.TryGetProperty("bookmarks", out array))
             {
-                messages.Add("JSON 中没有 snippets/cmds 数组");
+                messages.Add(Localization.TCurrent("i18n.core.snippets.json_missing_array"));
                 return new SnippetImportResult([], 1, messages);
             }
         }
         else
         {
-            messages.Add("JSON 根节点不是对象或数组");
+            messages.Add(Localization.TCurrent("i18n.core.snippets.json_invalid_root"));
             return new SnippetImportResult([], 1, messages);
         }
         if (array.ValueKind != JsonValueKind.Array)
         {
-            messages.Add("snippets 不是数组");
+            messages.Add(Localization.TCurrent("i18n.core.snippets.json_snippets_not_array"));
             return new SnippetImportResult([], 1, messages);
         }
         var snippets = new List<Snippet>();
@@ -171,13 +172,13 @@ public static class SnippetImportExport
         var normalized = SnippetValidator.Normalize(snippet);
         if (string.IsNullOrWhiteSpace(normalized.Command))
         {
-            messages.Add($"{source ?? "文本"} 第 {index} 条：命令为空，已跳过");
+            messages.Add(Localization.FormatCurrent("i18n.core.snippets.item_empty_command", source ?? Localization.TCurrent("i18n.core.snippets.source_text"), index));
             return false;
         }
         var errors = SnippetValidator.Validate(normalized);
         if (errors.Count > 0)
         {
-            messages.Add($"{source ?? "文本"} 第 {index} 条：{string.Join("；", errors)}");
+            messages.Add(Localization.FormatCurrent("i18n.core.snippets.item_errors", source ?? Localization.TCurrent("i18n.core.snippets.source_text"), index, string.Join(Localization.TCurrent("i18n.core.common.list_separator"), errors)));
             return false;
         }
         if (target.Any(existing => existing.Name.Equals(normalized.Name, StringComparison.OrdinalIgnoreCase) &&

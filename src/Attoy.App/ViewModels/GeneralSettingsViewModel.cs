@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Attoy.App.Services;
 using Attoy.Core.Hosts;
 using Attoy.Core.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -50,7 +51,7 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject
         try
         {
             SelectedCloseOnEnd = ViewModels.SettingsOptionCatalog.Create().CloseOnEndOptions
-                .FirstOrDefault(o => o.Value == _settings.GetString("close_on_end")) ?? new ThemeOption("keep", "保持标签（显示退出状态）");
+                .FirstOrDefault(o => o.Value == _settings.GetString("close_on_end")) ?? new ThemeOption("keep", Localization.TCurrent("i18n.settings_vm.general_close_on_end_fallback"));
             ShowTerminalRtt = _settings.GetBool("show_terminal_rtt");
             WindowTitleFollowSession = _settings.GetBool("window_title_follow_session");
             TerminalSixelAdvertise = _settings.GetBool("terminal_sixel_advertise");
@@ -93,11 +94,11 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject
         {
             var ids = StartupHostOptions.Where(o => o.IsSelected).Select(o => o.Id).ToList();
             _setSetting("startup_hosts", ids);
-            _setStatus(ids.Count == 0 ? "已清空启动主机列表。" : $"已保存启动主机列表：{ids.Count} 台。");
+            _setStatus(ids.Count == 0 ? Localization.TCurrent("i18n.settings_vm.general_startup_hosts_cleared") : Localization.FormatCurrent("i18n.settings_vm.general_startup_hosts_saved_format", ids.Count));
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("保存启动主机失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.general_startup_hosts_save_failed_format", ex.Message));
         }
     }
 
@@ -107,11 +108,11 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject
         try
         {
             _setSetting("close_on_end", value.Value);
-            _setStatus($"已保存会话结束策略：{value.Label}。");
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.general_close_on_end_saved_format", value.Label));
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("保存设置失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.general_save_failed_format", ex.Message));
         }
     }
 
@@ -121,11 +122,11 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject
         try
         {
             _setSetting("show_terminal_rtt", value);
-            _setStatus(value ? "已显示终端响应延迟。" : "已隐藏终端响应延迟。");
+            _setStatus(value ? Localization.TCurrent("i18n.settings_vm.general_rtt_shown") : Localization.TCurrent("i18n.settings_vm.general_rtt_hidden"));
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("保存设置失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.general_save_failed_format", ex.Message));
         }
     }
 
@@ -135,11 +136,11 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject
         try
         {
             _setSetting("window_title_follow_session", value);
-            _setStatus(value ? "窗口标题将跟随当前会话。" : "窗口标题使用页面标题。");
+            _setStatus(value ? Localization.TCurrent("i18n.settings_vm.general_window_title_follow") : Localization.TCurrent("i18n.settings_vm.general_window_title_page"));
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("保存设置失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.general_save_failed_format", ex.Message));
         }
     }
 
@@ -149,13 +150,13 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject
         try
         {
             _setSetting("terminal_sixel_advertise", value);
-            _setStatus("已保存终端设置。");
+            _setStatus(Localization.TCurrent("i18n.settings_vm.general_terminal_settings_saved"));
             _onTerminalPreferencesChanged();
-            _setStatus(value ? "已启用 SIXEL 广告与解码（可被主机覆盖）。" : "已关闭 SIXEL 广告与解码。");
+            _setStatus(value ? Localization.TCurrent("i18n.settings_vm.general_sixel_enabled") : Localization.TCurrent("i18n.settings_vm.general_sixel_disabled"));
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("保存终端设置失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.general_terminal_save_failed_format", ex.Message));
         }
     }
 
@@ -165,13 +166,13 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject
         try
         {
             _setSetting("terminal_force_cursor_style", value);
-            _setStatus("已保存终端设置。");
+            _setStatus(Localization.TCurrent("i18n.settings_vm.general_terminal_settings_saved"));
             _onTerminalPreferencesChanged();
-            _setStatus(value ? "已强制使用配置的光标形状（忽略 DECSCUSR）。" : "已允许光标样式跟随 DECSCUSR。");
+            _setStatus(value ? Localization.TCurrent("i18n.settings_vm.general_force_cursor_enabled") : Localization.TCurrent("i18n.settings_vm.general_force_cursor_disabled"));
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("保存终端设置失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.general_terminal_save_failed_format", ex.Message));
         }
     }
 
@@ -181,19 +182,19 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject
         var clean = (value ?? string.Empty).Trim();
         if (clean.Length > 64 || clean.Any(char.IsControl))
         {
-            _setStatus("单词分隔符最多 64 个可见字符。");
+            _setStatus(Localization.TCurrent("i18n.settings_vm.general_word_delimiters_invalid"));
             return;
         }
         try
         {
             _setSetting("terminal_word_delimiters", clean.Length == 0 ? " ()[]{},;|" : clean);
-            _setStatus("已保存终端设置。");
+            _setStatus(Localization.TCurrent("i18n.settings_vm.general_terminal_settings_saved"));
             _onTerminalPreferencesChanged();
-            _setStatus("已保存终端单词分隔符。");
+            _setStatus(Localization.TCurrent("i18n.settings_vm.general_word_delimiters_saved"));
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            _setStatus("保存终端设置失败：" + ex.Message);
+            _setStatus(Localization.FormatCurrent("i18n.settings_vm.general_terminal_save_failed_format", ex.Message));
         }
     }
 }

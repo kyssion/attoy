@@ -52,7 +52,7 @@ public sealed class AiApprovalWindow : Window
         bottom.Children.Add(_error);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         var reject = new Button { Content = Localization.TCurrent("ai.approval.reject") };
-        reject.Click += (_, _) => Close(AiApprovalResult.Reject("用户拒绝执行工具。"));
+        reject.Click += (_, _) => Close(AiApprovalResult.Reject(Localization.TCurrent("i18n.view.ai_approval_reject_reason")));
         buttons.Children.Add(reject);
         if (request.Risk != AiRiskLevel.Critical)
         {
@@ -127,7 +127,7 @@ public sealed class AiApprovalWindow : Window
         Content = root;
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape) Close(AiApprovalResult.Reject("用户取消审批。"));
+            if (e.Key == Key.Escape) Close(AiApprovalResult.Reject(Localization.TCurrent("i18n.view.ai_approval_cancel_reason")));
         };
     }
 

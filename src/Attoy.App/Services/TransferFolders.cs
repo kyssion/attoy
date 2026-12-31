@@ -83,7 +83,7 @@ public static class FolderTransferScanner
                     if (childDepth > maxDepth)
                     {
                         limitReached = true;
-                        limitReason = $"目录层级超过 {maxDepth} 层上限（{childRelative}）";
+                        limitReason = Localization.FormatCurrent("i18n.service.transfer_folders.depth_limit", maxDepth, childRelative);
                         break;
                     }
                     directories.Add(childRelative);
@@ -94,7 +94,7 @@ public static class FolderTransferScanner
                 if (files.Count >= maxItems)
                 {
                     limitReached = true;
-                    limitReason = $"文件数量超过 {maxItems:N0} 项上限";
+                    limitReason = Localization.FormatCurrent("i18n.service.transfer_folders.items_limit", maxItems);
                     break;
                 }
                 var size = Math.Max(0, entry.Size);
@@ -121,7 +121,7 @@ public static class FolderArchiveBuilder
         var root = (string.IsNullOrWhiteSpace(rootEntryName) ? scan.RootName : rootEntryName)
             .Replace('\\', '/').Trim('/');
         if (root.Length == 0 || root is "." or "..")
-            throw new InvalidOperationException("压缩根目录名称无效");
+            throw new InvalidOperationException(Localization.TCurrent("i18n.service.transfer_folders.invalid_root"));
         var directory = Path.GetDirectoryName(archivePath);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
         await using (var file = new FileStream(archivePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true))

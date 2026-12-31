@@ -1,6 +1,6 @@
 # Attoy 架构说明
 
-> 快照日期：2026-12-30（批次 17 后实测）。仅描述当前源码实际存在的结构与契约。
+> 快照日期：2026-12-31（批次 18 后实测）。仅描述当前源码实际存在的结构与契约。
 
 ## 1. 解决方案与项目
 
@@ -8,27 +8,27 @@
 
 | 项目 | 当前行数（C#+AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 50,741 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批/hooks 接线、MCP 宿主、平台集成、设置与状态编排 |
-| `src/Attoy.Core` | 4,736 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
-| `src/Attoy.Protocols.Ssh` | 2,814 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、转发、ProxyCommand、代理隧道、exec 通道、Shell 集成启动器、流量统计 |
-| `src/Attoy.Terminal` | 2,545 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区/配色方案、高亮与输入兼容性检查（含链接检测可关闭自动识别、保留 OSC 8） |
-| `src/Attoy.Sync` | 2,061 | `.attoybak` 加密备份/恢复、记录级同步引擎、6 个同步后端、Motty 数据只读导入 |
-| `src/Attoy.Import` | 3,070 | 17 个主机导入器（OpenSSH config/PuTTY/Xshell+`.xts`/MobaXterm/WinSCP/WindTerm+主密码/Electerm/Tabby/Excel/SecureCRT/FinalShell/Xterminal/XPipe/UniTerm+加密导出/Netcatty/RDM/mRemoteNG）与 SSH Config 双向同步 |
+| `src/Attoy.App` | 51,877 | Avalonia 12 桌面应用：页面/对话框/控件、对话框服务、文件面板与编辑器、终端渲染、AI 工具与审批/hooks 接线、MCP 宿主、平台集成、设置与状态编排 |
+| `src/Attoy.Core` | 4,834 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
+| `src/Attoy.Protocols.Ssh` | 2,822 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、转发、ProxyCommand、代理隧道、exec 通道、Shell 集成启动器、流量统计 |
+| `src/Attoy.Terminal` | 2,738 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区/配色方案、高亮与输入兼容性检查（含链接检测可关闭自动识别、保留 OSC 8） |
+| `src/Attoy.Sync` | 2,071 | `.attoybak` 加密备份/恢复、记录级同步引擎、6 个同步后端、Motty 数据只读导入 |
+| `src/Attoy.Import` | 3,079 | 17 个主机导入器（OpenSSH config/PuTTY/Xshell+`.xts`/MobaXterm/WinSCP/WindTerm+主密码/Electerm/Tabby/Excel/SecureCRT/FinalShell/Xterminal/XPipe/UniTerm+加密导出/Netcatty/RDM/mRemoteNG）与 SSH Config 双向同步 |
 | `src/Attoy.Infrastructure` | 1,103 | SQLite `config.db` 记录存储（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、OpenShared）与本地 `session-log.db`（筛选查询/按保留期清理） |
 | `src/Attoy.Security` | 1,055 | AES-256-GCM 保险库、Argon2id 主密码、应用锁、macOS SecItem / Windows DPAPI / Linux secret-tool / 文件密钥库 |
-| `src/Attoy.Ai` | 3,671 | AI 服务商模型/Catalog/HTTP 客户端、11 个服务商预设、附件（文本/图片/Office Open XML 文本提取）、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、CLI 兼容性探测 |
-| `src/Attoy.Notes` | 159 | 记录型笔记域模型/校验/仓库（`Note`/`NoteFolder`/`NoteValidator`/`NoteRepository`，1MiB 上限、标签/置顶、`Notes` 同步范围） |
-| `src/Attoy.Remote` | 880 | 远程资源采样（固定脚本 + 有界解码）与远程进程固定命令/解析 |
-| `src/Attoy.Mcp` | 879 | MCP JSON-RPC 2.0 会话、loopback-first HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
-| `src/Attoy.Protocols.Local` | 356 | 基于 Porta.Pty/ConPTY 的本地 Shell 会话、Shell 探测与本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 27,051 | MSTest 4 单元测试、VM 测试、Headless Avalonia 交互回归、性能/吞吐基线、e2esshd 夹具集成测试 |
+| `src/Attoy.Ai` | 3,720 | AI 服务商模型/Catalog/HTTP 客户端、11 个服务商预设、附件（文本/图片/Office Open XML 文本提取）、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、CLI 兼容性探测 |
+| `src/Attoy.Notes` | 160 | 记录型笔记域模型/校验/仓库（`Note`/`NoteFolder`/`NoteValidator`/`NoteRepository`，1MiB 上限、标签/置顶、`Notes` 同步范围） |
+| `src/Attoy.Remote` | 888 | 远程资源采样（固定脚本 + 有界解码）与远程进程固定命令/解析 |
+| `src/Attoy.Mcp` | 884 | MCP JSON-RPC 2.0 会话、loopback-first HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
+| `src/Attoy.Protocols.Local` | 423 | 基于 Porta.Pty/ConPTY 的本地 Shell 会话、Shell 探测与本地 Bash/Zsh/PowerShell 集成钩子 |
+| `tests/Attoy.Tests` | 27,940 | MSTest 4 单元测试、VM 测试、Headless Avalonia 交互回归、性能/吞吐基线、e2esshd 夹具集成测试 |
 
-当前合计：`src` 74,075 行 + `tests` 27,051 行 = **101,126 行**（458 个 C#/AXAML 文件，不含 `bin`/`obj`；`spikes/rdp-poc` Go/C PoC 不计入）。
+当前合计：`src` 75,655 行 + `tests` 27,940 行 = **103,595 行**（470 个 C#/AXAML 文件，不含 `bin`/`obj`；`spikes/rdp-poc` Go/C PoC 不计入）。
 
 ## 2. 应用组装与 UI 结构
 
-- **组装方式**：`AppServiceFactory.CreateCore/Create/OpenDirectory` 组合根统一创建 `ConfigStore`/`SettingsService`/`HostCatalog`/全部 Catalog/`VaultStore`/`NoteRepository`/日志与任务对象并返回 `AppServicesCore`，`AppServices` 仅持有服务图（兼容构造函数委托工厂，`OpenDirectory` 委托工厂，失败释放 store）；`AppServices` 订阅 `AppBackgroundTasks.Changed` 发布 `AppTaskChangedEvent`；没有引入第三方 DI 容器。`LocalizationManager`/`LocExtension` 为全部 XAML 文案提供 `{loc:Loc}` 实时三语绑定（45 个 AXAML、995 处 `{loc:Loc}` 绑定、1,050 个 key）。
-- **UI 框架**：Avalonia 12 + CommunityToolkit.Mvvm 源生成属性/命令；`MainWindowViewModel` 以 partial 拆分主题/会话/命令面板逻辑；`SettingsPageViewModel` 仍按 AI、自动化、主题、审计、管理面板/功能拆分 partial，但已拆出真实分类子 VM `McpSettingsViewModel` 与 `BackupSyncSettingsViewModel` 及 `SettingsOptionCatalog`；已抽 8 个设置分类子 VM（`Mcp`/`BackupSync`/`CommandCatalog`/`Manage`/`About`/`General`/`Theme`/`Ai`，剩余 `Automation` 为唯一 partial 分类，`SettingsPageViewModel` 主文件 1,713 行 + Automation 504 行 = 2,217 行）及服务 `SettingsSearchService`、`FileBrowserCatalogService`、`FileBrowserOperationService`、`WorkspaceTemplateService`、`WorkspaceSessionStateService`、`AutofillResolver`、`PanelDragGestures`、`AppFileDialogService`、`ColorPickerDialog`、`BackgroundTaskCenterViewModel`；主窗口状态栏展示全局后台任务摘要/入口/取消全部。
+- **组装方式**：`AppServiceFactory.CreateCore/Create/OpenDirectory` 组合根统一创建 `ConfigStore`/`SettingsService`/`HostCatalog`/全部 Catalog/`VaultStore`/`NoteRepository`/日志与任务对象并返回 `AppServicesCore`，`AppServices` 仅持有服务图（兼容构造函数委托工厂，`OpenDirectory` 委托工厂，失败释放 store）；`AppServices` 订阅 `AppBackgroundTasks.Changed` 发布 `AppTaskChangedEvent`；没有引入第三方 DI 容器。`LocalizationManager`/`LocExtension` 为全部 XAML 文案提供 `{loc:Loc}` 实时三语绑定（45 个 AXAML、1,001 处 `{loc:Loc}` 绑定、4,034 个 key）；共享三语资源同时嵌入 Core，域项目通过 `Attoy.Core.I18n.Localization` 使用同一份目录，`Attoy.App.Services.Localization` 为兼容门面。
+- **UI 框架**：Avalonia 12 + CommunityToolkit.Mvvm 源生成属性/命令；`MainWindowViewModel` 主文件 1,562 行，保留主题/会话/命令面板/Dialogs/Navigation partial，并拆出 `MainWindowTriggerCoordinator`（触发器/高亮）、`MainWindowNotificationCoordinator`（铃铛节流/通知回调/最后通知文本）、`MainWindowTerminalActionCoordinator`（快捷命令/输出日志/自动填充/历史/补全/录制/回放/命令块）与 `MainWindowWorkspaceTemplateCoordinator`（工作区模板/缺失主机）；`SettingsPageViewModel` 主文件 1,716 行并拆出 9 个分类子 VM（`Mcp`/`BackupSync`/`CommandCatalog`/`Manage`/`About`/`General`/`Theme`/`Ai`/`Automation`）与 `SettingsOptionCatalog`/`SettingsSearchService`，语言切换时重建选项/分类/快捷键帮助；`TerminalWorkspaceViewModel`（811 行）拆出 `TerminalWorkspaceTabCoordinator`（321 行）处理标签/窗格/恢复/关闭；`FileBrowserViewModel`（568 行）拆出 `FileBrowserModels` 与 `FileBrowserOperationCoordinator`；`AppBackgroundTasks` 为有界并发/优先级队列调度器（活动/排队快照、进度、按 id/名称取消、历史/错误），`BackgroundTaskCenterViewModel` 与监控台提供运行中/排队/最近任务与按任务取消 UI。
 - **导航页面**（13 个可见真实页面）：主机、终端、工作区、监控台、会话日志、密钥链、跳板路由、代理配置、端口转发、已知主机、快捷命令、笔记、设置；笔记导航页与侧边面板共享 `NotesPanelViewModel`（记录型 CRUD/标签/置顶/搜索/关闭确认）。
 - **设置中心**：13 个分类（管理面板+通用、外观、终端、连接、文件传输、安全与密钥、备份与同步、AI 助手、MCP、快捷键、更新、关于），共 **131 项**已注册设置（33 共享 / 98 设备级）；新增 `terminal_sixel_advertise`、`terminal_force_cursor_style`、设备级 `ai_lifecycle_hooks`，移除无语义的 `theme_animations`、`theme_background_blur`；`startup_hosts`、`close_on_end`、`show_terminal_rtt`、`window_title_follow_session`、`terminal_background_blur`、`terminal_word_delimiters`、`ai_lifecycle_hooks` 均有 UI 与运行消费路径。
 - **平台集成**：单实例 IPC（Unix socket/Named pipe）与多窗口、`--reuse-window`/`--new-window`、窗口状态记忆、关闭到托盘、全局热键、系统通知、URL Scheme/`.xsh` 解析与注册脚本、GitHub Releases 更新检查。
@@ -74,11 +74,11 @@
 - **端口转发**：本地/远程/SOCKS5/HTTP CONNECT 四类规则，`ForwardManager` 状态机、真实字节统计、Waiting 自动续启、随会话清理。
 - **文件协议**：`IFileBackend` 统一本地/SFTP/SCP/受限 sudo 后端；SFTP 支持列表、上传下载、`.attoy-part` 续传与 SHA-256 前缀校验、权限/属主、重命名覆盖语义（目标存在时 `.attoy-bak` 备份回滚）、修改时间读写（本地/SFTP）、归档命令执行；SCP 提供无 SFTP 服务器的回退（无续传、无属主修改），支持列表/上传/下载/重命名/删除等限定命令，`UploadAtomicAsync` 以 `.attoy-part` + `mv -f` 原子替换；本地 `UploadAsync/UploadAtomicAsync` 以唯一 `.attoy-part` + `File.Move(overwrite:true)` 原子替换。
 - **非 SSH 协议**：HostProtocol 枚举中的 Telnet/Serial/Adb/Ftp/Mosh/Et/Rdp/Vnc/Spice 当前没有连接后端；`SshConnectionFactory` 对非 SSH 协议返回明确不支持错误。
-- **本地终端**：Porta.Pty/ConPTY 会话；本地 Bash/Zsh 私有启动配置与 OSC 133/OSC 7；本地 PowerShell 提示符/目录集成。
+- **本地终端**：Porta.Pty/ConPTY 会话；本地 Bash/Zsh 私有启动配置与 OSC 133/OSC 7；本地 PowerShell 提示符/目录集成；WSL 发行版探测使用 `WslDistroParser` 解码 UTF-16LE（含/不含 BOM）与 UTF-8 `wsl.exe -l -q` 输出（真实 Windows 执行仍为手工验证边界）。
 
 ## 6. 终端引擎与终端 UI
 
-- `Attoy.Terminal.TerminalEmulator`：UTF-8 流式解码、VT/ANSI 解析、SGR 颜色/属性、备用屏、可配有界/无界回滚、宽字符/组合字符、插入/删除/滚动区、自动换行、resize 软换行重排、鼠标模式（X10/SGR/urxvt）、括号粘贴、应用光标键、焦点上报、DECSCUSR、同步输出延迟、Kitty 键盘基础/CSI-u、OSC 0/2/7/8/52 策略、DA1/DSR 等。
+- `Attoy.Terminal.TerminalEmulator`：UTF-8 流式解码、VT/ANSI 解析、SGR 颜色/属性、备用屏、可配有界/无界回滚、宽字符/组合字符、插入/删除/滚动区、自动换行、resize 软换行重排、鼠标模式（X10/SGR/urxvt）、括号粘贴、应用光标键、焦点上报、DECSCUSR、同步输出延迟、Kitty 键盘基础/CSI-u、OSC 0/2/7/8/52 策略、DA1/DSR 等；Kitty 图形协议支持 raw PNG/RGB/RGBA、分块多 id、zlib 压缩（有界解压）、查询响应、仅传输后放置（相对放置/像素偏移/裁剪/层级）、按 id/placement/区域/数据删除、4MiB/2000 维/16MP/32 图上限。
 - `TerminalControl`：Avalonia 自绘网格渲染；拖选/双击选词/跨回滚复制、选择高亮、右键菜单、滚轮回看/页码回滚、查找高亮（大小写/整词/正则/跨行）、链接识别（OSC 8/HTTP/文件路径/`vscode://`/本地与远程路径）、字号缩放、输入法客户端预编辑与候选位置、基础无障碍节点。
 - 配色：11 套内置方案，深浅外观独立选择并实时应用所有标签。
 - 终端工作区：`TerminalWorkspaceViewModel` 管理多标签/分屏/广播/会话恢复/侧栏/Toast/通知；命令面板与快捷键见 features.md。
@@ -94,13 +94,13 @@
 
 ## 8. AI、MCP 与扩展服务
 
-- **运行时服务**：`AppServiceFactory` 组合根；`AppEventBus` + `AppBackgroundTasks` 提供统一后台任务/事件（动态事件含 session opened/closed、setting/data changed、task changed；监控台展示后台任务摘要/最近历史/取消全部；更新检查/自动同步/会话恢复经 `BackgroundTasks.RunAsync`）；`NavigationController`、`SidePanelController`、`ToolbarDockController`（terminal/window/sftp 三作用域）、`PanelDragGestures`、`ThemeCatalog`/`XresourcesPaletteImporter` 管理工作台状态；`SidePanelHost`/`DetachedPanelWindow` 承载左/右/独立面板真实内容（含`NotesPanelView`/`AiAssistantView`/`TransferCenterView` 等）；`LogBundleService` 导出脱敏日志 ZIP；`RdpSpikeProbe` 探测 FreeRDP 能力，真实协议 PoC 位于 `spikes/rdp-poc/`（FreeRDP 3.35 TLS+NLA+位图/输入）。
+- **运行时服务**：`AppServiceFactory` 组合根（`CreateCore` 返回 `AppServicesCore`，无第三方 DI 容器）；`AppEventBus` + `AppBackgroundTasks` 提供统一事件与有界并发/优先级调度（活动/排队快照、进度、按 id/名称取消、历史/错误、`task changed` 事件含 active/queued/completed/failed 与任务 id；监控台/状态栏任务中心展示运行中、排队、最近任务并支持取消全部/单个任务；更新检查/自动同步/会话恢复经调度器）；`NavigationController`、`SidePanelController`、`ToolbarDockController`（terminal/window/sftp 三作用域）、`PanelDragGestures`、`ThemeCatalog`/`XresourcesPaletteImporter` 管理工作台状态；`SidePanelHost`/`DetachedPanelWindow` 承载左/右/独立面板真实内容（含`NotesPanelView`/`AiAssistantView`/`TransferCenterView` 等）；`LogBundleService` 导出脱敏日志 ZIP；`RdpSpikeProbe` 探测 FreeRDP 能力，真实协议 PoC 位于 `spikes/rdp-poc/`（FreeRDP 3.35 TLS+NLA+位图/输入）。
 
 
 - **AI 服务商**：`ai-provider` 记录保存名称、类型（OpenAI 兼容/Anthropic/本机 CLI）、Endpoint、模型、API Key 保险库引用、CLI 适配器/路径与可选推理档位（默认/关闭/最低/低/中/高/超高/最高；CLI 也会保存并映射到 Claude Code/CodeBuddy `--effort` 与 Codex `-c model_reasoning_effort`）；`AiCliModelService` 对 7 个 CLI 适配器做隔离临时目录下的动态模型探测并在失败时回退推荐列表；登录终端关闭后刷新认证状态；OpenAI 兼容请求发送 `reasoning_effort`，Anthropic 启用 `thinking` 预算并按需扩展 `max_tokens`，响应解析 `reasoning_content`/`reasoning` 与 `thinking` 块；11 个预设（Claude、OpenAI、Gemini、DeepSeek、Kimi、Qwen、Zhipu、MiniMax、OpenCode、Ollama、Infistar）。
 - **AI 工具**：`AiToolCatalog.CreateDefault()` 注册 20 个工具（终端 4、主机/设置 4、转发 4、SFTP 6、联网 2；完整清单见 [features.md](features.md) 与 [ADR-003](adr/ADR-003-mcp-access-model.md)）。
 - **审批与审计**：`AiApprovalGate` 按风险分级审批；`AiAuditLog` 记录工具/风险/批准/参数摘要/结果预览（30 天/有界/脱敏导出）；`AiContextSanitizer` 过滤上下文。
-- **本机 CLI**：7 个适配器（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）；`AiCliDiscovery` 只做路径解析不调 shell；`AiCliAgentRunner` 通过短期回环 MCP 工具桥为 Agent 提供 Attoy 工具；含认证探测、隔离工作目录、第三方插件失败关闭探测、OpenCode v1/v2 兼容探测与外部 MCP 枚举/禁用。
+- **本机 CLI**：7 个适配器（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）；`AiCliDiscovery` 只做路径解析不调 shell；`AiCliAgentRunner` 通过短期回环 MCP 工具桥为 Agent 提供 Attoy 工具；含认证探测、隔离工作目录、第三方插件失败关闭探测、OpenCode v1/v2 兼容探测与外部 MCP 枚举/禁用；`AiCliProcess` 支持 Windows npm 风格 `.cmd/.bat` shim 安全启动；测试含真实 `opencode v2.5.1` + 本地 loopback mock 服务真实互调（其余第三方 CLI 未安装为外部边界）。
 - **MCP**：`Attoy.Mcp` 实现 JSON-RPC 2.0 会话（HTTP + stdio）；`McpHttpServer` 默认关闭、默认回环、Bearer token（主令牌仅回环、命名令牌哈希存 `mcp-tokens.json` 并支持 `observe/ask/all` 访问级别）、`Mcp-Session-Id`、`/mcp` 端点、审计；`McpStdioServer` 供 `attoy mcp-serve`；`HttpMcpBridge` 供 `attoy mcp-bridge`；`McpClientPresets` 提供 15 个客户端配置片段。AI 面板包含 RunState/Inbox/插话/撤销审批入口；`@note` 记录进入提及目标；模型刷新保留手动模型；导入器 UI 支持选择器与旧编码回退。外部 MCP（HTTP/stdio）过滤 `web_search`/`web_fetch`，暴露 18 个工具；桌面 AI 助手与 CLI Agent 临时工具桥使用全部 20 个；访问模型详见 [ADR-003](adr/ADR-003-mcp-access-model.md)。
 
 ## 9. 备份与同步

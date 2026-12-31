@@ -40,16 +40,16 @@ internal sealed class MainWindowNotificationCoordinator
         _lastBell[session] = now;
         var tab = _workspace.Tabs.FirstOrDefault(candidate =>
             candidate.Panes.Any(pane => pane.Sessions.Contains(session)));
-        var title = tab?.TabTitle ?? "终端";
+        var title = tab?.TabTitle ?? Localization.TCurrent("main.notify.bell_title_fallback");
         LastNotifiedSession = session;
         if (!_readSettingBool("bell_notifications", true))
         {
             if (tab is not null) tab.HasBellAlert = false;
             return;
         }
-        var body = $"终端「{title}」响铃，等待处理。";
+        var body = Localization.FormatCurrent("main.notify.bell_body_format", title);
         LastNotificationText = body;
-        _showToast("终端响铃", body);
+        _showToast(Localization.TCurrent("main.notify.bell_toast_title"), body);
         if (_readSettingBool("notifications_enabled", true))
             NotifyWithFocus("Attoy · " + title, body, session);
     }

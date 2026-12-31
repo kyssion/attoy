@@ -1,5 +1,6 @@
 using System.Text;
 using Attoy.Core.Hosts;
+using Attoy.Core.I18n;
 
 namespace Attoy.Import;
 
@@ -33,7 +34,7 @@ public sealed class OpenSshConfigParser : IHostImporter
             if (string.Equals(user, "git", StringComparison.OrdinalIgnoreCase) ||
                 IsGitHost(hostname))
             {
-                warnings.Add($"保留 Git 服务区块 Host {alias}（未导入）");
+                warnings.Add(Localization.FormatCurrent("i18n.import.openssh.git_block_skipped", alias));
                 skipped++;
                 continue;
             }
@@ -63,7 +64,7 @@ public sealed class OpenSshConfigParser : IHostImporter
         }
         // Top-level options before any Host block are defaults; only use them to fill gaps.
         if (entries.Count == 0 && topLevelOptions.Count > 0)
-            warnings.Add("OpenSSH config 只有全局默认项，没有可导入的 Host 区块");
+            warnings.Add(Localization.TCurrent("i18n.import.openssh.no_host_blocks"));
         return new HostImportParseResult(entries, warnings, skipped);
     }
 

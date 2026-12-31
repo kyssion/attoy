@@ -41,22 +41,29 @@ public sealed record AiCliAdapterStatusItem(
     bool Installed,
     string AuthLabel)
 {
-    public string StatusText => Installed ? $"已发现：{ExecutablePath}" : "未安装（可在服务商中手动指定路径）";
-    public string Summary => Installed ? $"{StatusText} · 认证：{AuthLabel}" : $"{StatusText} · {AuthLabel}";
+    public string StatusText => Installed
+        ? Localization.FormatCurrent("settings.cli.discovered_format", ExecutablePath)
+        : Localization.TCurrent("settings.cli.not_installed");
+    public string Summary => Installed
+        ? Localization.FormatCurrent("settings.cli.summary_installed_format", StatusText, AuthLabel)
+        : $"{StatusText} · {AuthLabel}";
 }
 public sealed record AiProviderItem(AiProvider Provider)
 {
     public string Id => Provider.Id;
     public string Name => Provider.Name;
     public string Summary => Provider.Kind == AiProviderKind.LocalCli
-        ? $"本机 CLI · {(AiCliAdapters.Find(Provider.CliAdapterId)?.Name ?? Provider.CliAdapterId)} · {(string.IsNullOrWhiteSpace(Provider.CliPath) ? "自动查找" : Provider.CliPath)} · 模型 {Provider.Model}"
+        ? Localization.FormatCurrent("settings.ai.local_cli_summary_format",
+            AiCliAdapters.Find(Provider.CliAdapterId)?.Name ?? Provider.CliAdapterId,
+            string.IsNullOrWhiteSpace(Provider.CliPath) ? Localization.TCurrent("settings.ai.auto_find_cli") : Provider.CliPath,
+            Provider.Model)
         : $"{Provider.Kind} · {Provider.Model} · {Provider.Endpoint}" +
-          (string.IsNullOrWhiteSpace(Provider.ReasoningEffort) ? string.Empty : $" · 推理 {Provider.ReasoningEffort}");
+          (string.IsNullOrWhiteSpace(Provider.ReasoningEffort) ? string.Empty : Localization.FormatCurrent("settings.ai.reasoning_suffix_format", Provider.ReasoningEffort));
 }
 public sealed record ShortcutBindingItem(string CommandId, string Title, string Category, string Gesture, string DefaultGesture)
 {
-    public string GestureDisplay => string.IsNullOrEmpty(Gesture) ? "(未绑定)" : Gesture;
-    public string DefaultDisplay => string.IsNullOrEmpty(DefaultGesture) ? "(无)" : DefaultGesture;
+    public string GestureDisplay => string.IsNullOrEmpty(Gesture) ? Localization.TCurrent("settings.shortcut.unbound") : Gesture;
+    public string DefaultDisplay => string.IsNullOrEmpty(DefaultGesture) ? Localization.TCurrent("settings.shortcut.none") : DefaultGesture;
 }
 public sealed record ShortcutHelp(string Keys, string Action);
 public sealed record ParallelOption(int Value, string Label);
@@ -75,10 +82,21 @@ public sealed record AutofillRuleItem(AutofillRule Rule, string IdentityLabel)
 {
     public string Id => Rule.Id;
     public string Name => Rule.Name;
-    public string Summary => $"{Rule.Action} · 优先级 {Rule.Priority} · {(Rule.Enabled ? "启用" : "停用")}" +
-        (string.IsNullOrEmpty(Rule.Scope) ? " · 全部主机" : $" · 范围 {Rule.Scope}") +
-        (Rule.SendWithoutConfirm ? " · 免确认" : " · 发送前确认");
-    public string Detail => $"{(string.IsNullOrEmpty(Rule.Pattern) ? "(任意提示)" : Rule.Pattern)} → {IdentityLabel}" +
+    public string Summary
+    {
+        get
+        {
+            var state = Rule.Enabled ? Localization.TCurrent("settings.autofill.enabled") : Localization.TCurrent("settings.autofill.disabled");
+            var scope = string.IsNullOrEmpty(Rule.Scope)
+                ? Localization.TCurrent("settings.autofill.scope_all")
+                : Localization.FormatCurrent("settings.autofill.scope_format", Rule.Scope);
+            var confirm = Rule.SendWithoutConfirm
+                ? Localization.TCurrent("settings.autofill.send_without_confirm")
+                : Localization.TCurrent("settings.autofill.send_with_confirm");
+            return Localization.FormatCurrent("settings.autofill.summary_base_format", Rule.Action, Rule.Priority, state) + scope + confirm;
+        }
+    }
+    public string Detail => $"{(string.IsNullOrEmpty(Rule.Pattern) ? Localization.TCurrent("settings.autofill.any_prompt") : Rule.Pattern)} → {IdentityLabel}" +
         (string.IsNullOrEmpty(Rule.Text) ? string.Empty : $" / {Rule.Text}");
 }
 public sealed record TriggerRuleItem(TriggerRule Rule)
@@ -86,15 +104,21 @@ public sealed record TriggerRuleItem(TriggerRule Rule)
     public string Id => Rule.Id;
     public string Name => Rule.Name;
     public string Pattern => Rule.Pattern;
-    public string Summary => $"{TriggerValidator.ActionLabel(Rule.Actions[0].Kind)} · {(Rule.Enabled ? "启用" : "停用")} · {(Rule.IsRegex ? "正则" : "文本")}" +
-        (Rule.OncePerSession ? " · 每会话一次" : string.Empty);
+    public string Summary => Localization.FormatCurrent("settings.trigger.summary_format",
+        TriggerValidator.ActionLabel(Rule.Actions[0].Kind),
+        Rule.Enabled ? Localization.TCurrent("settings.autofill.enabled") : Localization.TCurrent("settings.autofill.disabled"),
+        Rule.IsRegex ? Localization.TCurrent("settings.trigger.regex") : Localization.TCurrent("settings.trigger.text"),
+        Rule.OncePerSession ? Localization.TCurrent("settings.trigger.once_per_session_suffix") : string.Empty);
 }
 public sealed record TriggerActionOption(TriggerActionKind Value, string Label);
 public sealed record HighlightRuleListItem(HighlightRule Rule)
 {
     public string Id => Rule.Id;
     public string Name => Rule.Name;
-    public string Summary => $"{(Rule.IsRegex ? "正则" : "文本")} · {(Rule.Enabled ? "启用" : "停用")} · {Rule.Color} · 优先级 {Rule.Priority}";
+    public string Summary => Localization.FormatCurrent("settings.highlight.summary_format",
+        Rule.IsRegex ? Localization.TCurrent("settings.trigger.regex") : Localization.TCurrent("settings.trigger.text"),
+        Rule.Enabled ? Localization.TCurrent("settings.autofill.enabled") : Localization.TCurrent("settings.autofill.disabled"),
+        Rule.Color, Rule.Priority);
     public string Pattern => Rule.Pattern;
 }
 
@@ -262,24 +286,24 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         InitializeAuditSettings();
     }
 
-    public override string Title => "设置";
-    public override string Subtitle => "分类设置、搜索、安全与本地数据。";
-    public IReadOnlyList<ThemeOption> ThemeOptions { get; }
-    public IReadOnlyList<ThemeOption> LanguageOptions { get; }
-    public IReadOnlyList<ThemeOption> ReconnectOptions { get; }
-    public IReadOnlyList<ThemeOption> UpdateChannelOptions { get; }
-    public IReadOnlyList<ThemeOption> TabOrientationOptions { get; }
-    public IReadOnlyList<ThemeOption> TabDoubleClickOptions { get; }
-    public IReadOnlyList<ThemeOption> CloseOnEndOptions { get; }
-    public IReadOnlyList<FontSizeOption> FontSizeOptions { get; }
-    public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; }
-    public IReadOnlyList<ThemeOption> ClipboardPolicyOptions { get; }
-    public IReadOnlyList<CursorShapeOption> CursorShapeOptions { get; }
-    public IReadOnlyList<ParallelOption> ParallelOptions { get; }
-    public IReadOnlyList<ConflictPolicyUiOption> ConflictPolicyOptions { get; }
+    public override string Title => Localization.TCurrent("settings.title");
+    public override string Subtitle => Localization.TCurrent("settings.subtitle");
+    public IReadOnlyList<ThemeOption> ThemeOptions { get; private set; }
+    public IReadOnlyList<ThemeOption> LanguageOptions { get; private set; }
+    public IReadOnlyList<ThemeOption> ReconnectOptions { get; private set; }
+    public IReadOnlyList<ThemeOption> UpdateChannelOptions { get; private set; }
+    public IReadOnlyList<ThemeOption> TabOrientationOptions { get; private set; }
+    public IReadOnlyList<ThemeOption> TabDoubleClickOptions { get; private set; }
+    public IReadOnlyList<ThemeOption> CloseOnEndOptions { get; private set; }
+    public IReadOnlyList<FontSizeOption> FontSizeOptions { get; private set; }
+    public IReadOnlyList<ScrollbackOption> ScrollbackOptions { get; private set; }
+    public IReadOnlyList<ThemeOption> ClipboardPolicyOptions { get; private set; }
+    public IReadOnlyList<CursorShapeOption> CursorShapeOptions { get; private set; }
+    public IReadOnlyList<ParallelOption> ParallelOptions { get; private set; }
+    public IReadOnlyList<ConflictPolicyUiOption> ConflictPolicyOptions { get; private set; }
     public ObservableCollection<SettingCategory> Categories { get; }
-    public IReadOnlyList<SubpageOption> TerminalSubpageOptions { get; }
-    public IReadOnlyList<ShortcutHelp> Shortcuts { get; }
+    public IReadOnlyList<SubpageOption> TerminalSubpageOptions { get; private set; }
+    public IReadOnlyList<ShortcutHelp> Shortcuts { get; private set; }
     public System.Collections.ObjectModel.ObservableCollection<SettingCategory> FilteredCategories { get; } = [];
     public System.Collections.ObjectModel.ObservableCollection<SettingSearchItem> FilteredSettingItems { get; } = [];
     public IReadOnlyList<SettingSearchItem> SettingEntries => SettingsSearchService.Entries;
@@ -288,23 +312,23 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public string LanguageValue => _settings.GetString("language");
     public string TerminalFontSize => _settings.GetInt("terminal_font_size").ToString();
     public string Scrollback => _settings.GetBool("terminal_scrollback_unlimited")
-        ? "无限"
+        ? Localization.TCurrent("settings.vault.unlimited")
         : _settings.GetInt("terminal_scrollback").ToString();
     public string VaultStatus
     {
         get
         {
-            if (_vault is null) return "不可用";
+            if (_vault is null) return Localization.TCurrent("settings.vault.unavailable");
             if (!_vault.IsUnlocked)
-                return _vault.HasMasterPassword ? "已锁定（需要主密码）" : "已锁定";
+                return _vault.HasMasterPassword ? Localization.TCurrent("settings.vault.locked_master") : Localization.TCurrent("settings.vault.locked");
             try
             {
                 var count = _vault.ListNames().Count;
                 return _vault.HasMasterPassword
-                    ? $"已解锁 · {count} 条加密条目 · 已设置主密码"
-                    : $"已解锁 · {count} 条加密条目 · 未设置主密码";
+                    ? Localization.FormatCurrent("settings.vault.unlocked_with_master_format", count)
+                    : Localization.FormatCurrent("settings.vault.unlocked_without_master_format", count);
             }
-            catch (Attoy.Security.VaultException) { return "已锁定"; }
+            catch (Attoy.Security.VaultException) { return Localization.TCurrent("settings.vault.locked"); }
         }
     }
 
@@ -318,7 +342,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public bool CanRemoveMasterPassword => IsVaultUnlocked && HasMasterPassword;
     public bool HasAppLock => _appLock is { HasPassword: true };
     public bool IsAppLocked => _appLock is { HasPassword: true, IsLocked: true };
-    public string AppLockStatus => _appLock is null ? "不可用" : !_appLock.HasPassword ? "未设置" : _appLock.IsLocked ? "已锁定" : "已设置 · 未锁定";
+    public string AppLockStatus => _appLock is null
+        ? Localization.TCurrent("settings.app_lock.unavailable")
+        : !_appLock.HasPassword
+            ? Localization.TCurrent("settings.app_lock.unset")
+            : _appLock.IsLocked ? Localization.TCurrent("settings.app_lock.locked") : Localization.TCurrent("settings.app_lock.set_unlocked");
     public string RuntimeDescription => $".NET {Environment.Version} · Avalonia 12";
 
     public bool IsAppearanceCategory => SelectedCategory?.Id == "appearance";
@@ -336,8 +364,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public bool IsTerminalAutomation => IsTerminalCategory && TerminalSubpage?.Value == "automation";
     public string CurrentCategoryDescription => SelectedCategory?.Id switch
     {
-        "backup-sync" => "加密备份（.attoybak）与 WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 同步已可用；CNB 后端与 Motty 其余记录类型导入尚未实现。",
-        "mcp" => "应用内 HTTP MCP 默认关闭、默认仅监听回环，Bearer 令牌保存在保险库；也可使用 stdio 命令 attoy mcp-serve / attoy mcp-bridge。",
+        "backup-sync" => Localization.TCurrent("settings.category.backup_sync.description"),
+        "mcp" => Localization.TCurrent("settings.category.mcp.description"),
         _ => string.Empty,
     };
     public bool HasCategoryDescription => !string.IsNullOrEmpty(CurrentCategoryDescription);
@@ -348,8 +376,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public string SearchStatus => string.IsNullOrWhiteSpace(SearchQuery)
         ? string.Empty
         : FilteredCategories.Count == 0 && FilteredSettingItems.Count == 0
-            ? "没有匹配的设置分类或设置项。"
-            : $"匹配 {FilteredCategories.Count} 个分类 · {FilteredSettingItems.Count} 个设置项 · 当前：{SelectedCategory?.Title}";
+            ? Localization.TCurrent("settings.search.no_matches")
+            : Localization.FormatCurrent("settings.search.matches_format", FilteredCategories.Count, FilteredSettingItems.Count, SelectedCategory?.Title);
     public bool HasFilteredSettingItems => FilteredSettingItems.Count > 0;
 
     public CommandCatalogSettingsViewModel CommandCatalog { get; }
@@ -493,7 +521,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private SettingCategory? _selectedCategory;
     [ObservableProperty] private SubpageOption _terminalSubpage;
     [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private string _updateStatusText = "尚未检查更新。";
+    [ObservableProperty] private string _updateStatusText = Localization.TCurrent("settings.update.not_checked");
     [ObservableProperty] private bool _isRemovePasswordConfirming;
     [ObservableProperty] private bool _isResetAllConfirming;
 
@@ -550,21 +578,86 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public void ApplyLanguage(string language)
     {
         LocalizationManager.Instance.SetLanguage(language);
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(LocatedSettingTitleLabel));
-        Automation.NotifyLocalizationChanged();
+        RefreshLocalizedOptionCatalog(language);
         Manage.RefreshShortcuts();
         About.RefreshDiagnosticsAuditItems();
         var selectedId = SelectedCategory?.Id;
-        for (var i = 0; i < Categories.Count; i++)
-        {
-            var category = Categories[i];
-            var title = Localization.CategoryTitle(language, category.Id, category.Title);
-            if (category.Title != title) Categories[i] = category with { Title = title };
-        }
         if (selectedId is not null)
             SelectedCategory = Categories.FirstOrDefault(category => category.Id == selectedId) ?? Categories.FirstOrDefault();
         RefreshFilteredCategories();
         OnPropertyChanged(nameof(SearchStatus));
+    }
+
+    private void RefreshLocalizedOptionCatalog(string language)
+    {
+        var themeValue = SelectedTheme?.Value;
+        var toastValue = SelectedToastPosition?.Value;
+        var reconnectValue = SelectedReconnect?.Value;
+        var updateValue = SelectedUpdateChannel?.Value;
+        var orientationValue = SelectedTabOrientation?.Value;
+        var doubleClickValue = SelectedTabDoubleClick?.Value;
+        var fontSizeValue = SelectedFontSize?.Value;
+        var scrollbackValue = SelectedScrollback?.Value;
+        var clipboardValue = SelectedClipboardPolicy?.Value;
+        var cursorValue = SelectedCursorShape?.Value;
+        var parallelValue = SelectedParallel?.Value;
+        var conflictValue = SelectedConflictPolicy?.Value;
+        var subpageValue = TerminalSubpage?.Value;
+        var selectedId = SelectedCategory?.Id;
+        var defaults = SettingsOptionCatalog.Create();
+        _loading = true;
+        try
+        {
+            ThemeOptions = defaults.ThemeOptions;
+            LanguageOptions = defaults.LanguageOptions;
+            ReconnectOptions = defaults.ReconnectOptions;
+            UpdateChannelOptions = defaults.UpdateChannelOptions;
+            TabOrientationOptions = defaults.TabOrientationOptions;
+            TabDoubleClickOptions = defaults.TabDoubleClickOptions;
+            CloseOnEndOptions = defaults.CloseOnEndOptions;
+            FontSizeOptions = defaults.FontSizeOptions;
+            ScrollbackOptions = defaults.ScrollbackOptions;
+            ClipboardPolicyOptions = defaults.ClipboardPolicyOptions;
+            CursorShapeOptions = defaults.CursorShapeOptions;
+            ParallelOptions = defaults.ParallelOptions;
+            ConflictPolicyOptions = defaults.ConflictPolicyOptions;
+            TerminalSubpageOptions = defaults.TerminalSubpageOptions;
+            Shortcuts = defaults.Shortcuts;
+            foreach (var name in new[]
+            {
+                nameof(ThemeOptions), nameof(LanguageOptions), nameof(ReconnectOptions), nameof(UpdateChannelOptions),
+                nameof(TabOrientationOptions), nameof(TabDoubleClickOptions), nameof(CloseOnEndOptions),
+                nameof(FontSizeOptions), nameof(ScrollbackOptions), nameof(ClipboardPolicyOptions),
+                nameof(CursorShapeOptions), nameof(ParallelOptions), nameof(ConflictPolicyOptions),
+                nameof(TerminalSubpageOptions), nameof(Shortcuts),
+            }) OnPropertyChanged(name);
+            SelectedTheme = ThemeOptions.FirstOrDefault(o => o.Value == themeValue) ?? ThemeOptions[0];
+            SelectedToastPosition = ToastPositionOptions.FirstOrDefault(o => o.Value == toastValue) ?? ToastPositionOptions[0];
+            SelectedLanguage = LanguageOptions.FirstOrDefault(o => o.Value == language) ?? LanguageOptions[0];
+            SelectedReconnect = ReconnectOptions.FirstOrDefault(o => o.Value == reconnectValue) ?? ReconnectOptions[1];
+            SelectedUpdateChannel = UpdateChannelOptions.FirstOrDefault(o => o.Value == updateValue) ?? UpdateChannelOptions[0];
+            SelectedTabOrientation = TabOrientationOptions.FirstOrDefault(o => o.Value == orientationValue) ?? TabOrientationOptions[0];
+            SelectedTabDoubleClick = TabDoubleClickOptions.FirstOrDefault(o => o.Value == doubleClickValue) ?? TabDoubleClickOptions[0];
+            SelectedFontSize = FontSizeOptions.FirstOrDefault(o => o.Value == fontSizeValue) ?? FontSizeOptions.First(o => o.Value == 13);
+            SelectedScrollback = ScrollbackOptions.FirstOrDefault(o => o.Value == scrollbackValue) ?? ScrollbackOptions[1];
+            SelectedClipboardPolicy = ClipboardPolicyOptions.FirstOrDefault(o => o.Value == clipboardValue) ?? ClipboardPolicyOptions[1];
+            SelectedCursorShape = CursorShapeOptions.FirstOrDefault(o => o.Value == cursorValue) ?? CursorShapeOptions[0];
+            SelectedParallel = ParallelOptions.FirstOrDefault(o => o.Value == parallelValue) ?? ParallelOptions[1];
+            SelectedConflictPolicy = ConflictPolicyOptions.FirstOrDefault(o => o.Value == conflictValue) ?? ConflictPolicyOptions[0];
+            TerminalSubpage = TerminalSubpageOptions.FirstOrDefault(o => o.Value == subpageValue) ?? TerminalSubpageOptions[0];
+            Categories.Clear();
+            foreach (var category in defaults.Categories)
+                Categories.Add(category);
+            SelectedCategory = selectedId is null ? Categories.FirstOrDefault() : Categories.FirstOrDefault(c => c.Id == selectedId) ?? Categories.FirstOrDefault();
+        }
+        finally { _loading = false; }
+        General.RefreshAll();
+        Theme.NotifyLocalizationChanged();
+        Ai.NotifyLocalizationChanged();
+        Automation.NotifyLocalizationChanged();
     }
 
     private static IReadOnlyList<string> KeysForCategory(string id) => id switch
@@ -605,11 +698,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             if (id == "terminal") SftpSettingsChanged?.Invoke();
             if (id is "appearance" or "general") WorkspaceSettingsChanged?.Invoke();
             SettingsResetAll?.Invoke();
-            StatusMessage = keys.Count == 0 ? "当前分类没有可恢复的本地设置项。" : $"已恢复「{SelectedCategory?.Title}」分类默认设置。";
+            StatusMessage = keys.Count == 0
+                ? Localization.TCurrent("settings.status.no_category_defaults")
+                : Localization.FormatCurrent("settings.status.category_defaults_restored_format", SelectedCategory?.Title);
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            StatusMessage = "恢复当前分类默认失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("settings.status.reset_category_failed_format", ex.Message);
         }
     }
 
@@ -664,7 +759,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     partial void OnSelectedToastPositionChanged(ThemeOption value)
     {
         if (_loading || value is null) return;
-        SaveSetting("toast_position", value.Value, $"已保存 toast 位置：{value.Label}。");
+        SaveSetting("toast_position", value.Value, Localization.FormatCurrent("settings.status.toast_saved_format", value.Label));
     }
 
     partial void OnSelectedThemeChanged(ThemeOption value)
@@ -674,18 +769,18 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         {
             SetSetting("theme", value.Value);
             _applyTheme(value.Value);
-            StatusMessage = $"已保存主题设置：{value.Label}";
+            StatusMessage = Localization.FormatCurrent("settings.status.theme_saved_format", value.Label);
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            StatusMessage = "保存主题失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("settings.status.theme_save_failed_format", ex.Message);
         }
     }
 
     partial void OnSelectedLanguageChanged(ThemeOption value)
     {
         if (_loading || value is null) return;
-        SaveSetting("language", value.Value, $"已保存语言设置：{value.Label}");
+        SaveSetting("language", value.Value, Localization.FormatCurrent("settings.status.language_saved_format", value.Label));
         LanguageChanged?.Invoke();
     }
 
@@ -800,83 +895,83 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         if (_loading) return;
         if (int.TryParse((value ?? string.Empty).Trim(), out var seconds) && seconds is >= 1 and <= 300)
-            SaveSetting("connection_timeout_seconds", seconds, "已保存连接超时。");
+            SaveSetting("connection_timeout_seconds", seconds, Localization.TCurrent("settings.status.connection_timeout_saved"));
     }
 
     partial void OnConnectionKeepAliveTextChanged(string value)
     {
         if (_loading) return;
         if (int.TryParse((value ?? string.Empty).Trim(), out var seconds) && seconds is >= 0 and <= 3600)
-            SaveSetting("connection_keepalive_seconds", seconds, "已保存保活间隔。");
+            SaveSetting("connection_keepalive_seconds", seconds, Localization.TCurrent("settings.status.keepalive_saved"));
     }
 
     partial void OnSelectedReconnectChanged(ThemeOption value)
     {
         if (_loading || value is null) return;
-        SaveSetting("connection_reconnect", value.Value, "已保存重连策略。");
+        SaveSetting("connection_reconnect", value.Value, Localization.TCurrent("settings.status.reconnect_saved"));
     }
 
     partial void OnOutboundProxyProfileChanged(string value)
     {
         if (_loading) return;
-        SaveSetting("outbound_proxy_profile", (value ?? string.Empty).Trim(), "已保存全局出站代理配置。");
+        SaveSetting("outbound_proxy_profile", (value ?? string.Empty).Trim(), Localization.TCurrent("settings.status.outbound_proxy_saved"));
     }
 
     partial void OnSelectedParallelChanged(ParallelOption value)
     {
         if (_loading || value is null) return;
-        SaveSetting("sftp_parallel", value.Value, "已保存传输并发数。");
+        SaveSetting("sftp_parallel", value.Value, Localization.TCurrent("settings.status.sftp_parallel_saved"));
     }
 
     partial void OnSftpKeepTimesChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("sftp_keep_times", value ? "on" : "off", "已保存文件时间选项。");
+        SaveSetting("sftp_keep_times", value ? "on" : "off", Localization.TCurrent("settings.status.sftp_keep_times_saved"));
     }
 
     partial void OnSftpFollowChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("sftp_follow", value ? "on" : "off", "已保存目录跟随选项。");
+        SaveSetting("sftp_follow", value ? "on" : "off", Localization.TCurrent("settings.status.sftp_follow_saved"));
     }
 
     partial void OnSftpCompressFoldersChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("sftp_compress_folders", value, "已保存文件夹压缩选项。");
+        SaveSetting("sftp_compress_folders", value, Localization.TCurrent("settings.status.sftp_compress_saved"));
     }
 
     partial void OnShellIntegrationChanged(bool value)
     {
         if (_loading) return;
         SaveTerminalPreference("shell_integration", value);
-        StatusMessage = value ? "已启用 Shell 集成（新开的本地终端生效）。" : "已关闭 Shell 集成（新开的本地终端生效）。";
+        StatusMessage = Localization.TCurrent(value ? "settings.status.shell_integration_enabled" : "settings.status.shell_integration_disabled");
     }
 
     partial void OnInputCompatibilityChanged(bool value)
     {
         if (_loading) return;
         SaveTerminalPreference("input_compatibility", value);
-        StatusMessage = value ? "已启用输入兼容性检查。" : "已关闭输入兼容性检查。";
+        StatusMessage = Localization.TCurrent(value ? "settings.status.input_compat_enabled" : "settings.status.input_compat_disabled");
     }
 
     partial void OnAutoDetectLinksChanged(bool value)
     {
         if (_loading) return;
         SaveTerminalPreference("terminal_auto_links", value);
-        StatusMessage = value ? "已启用终端自动识别链接（HTTP/HTTPS/文件路径）。" : "已关闭终端自动识别链接（仅 OSC 8 链接可点击）。";
+        StatusMessage = Localization.TCurrent(value ? "settings.status.auto_links_enabled" : "settings.status.auto_links_disabled");
     }
 
     partial void OnCommandHistoryEnabledChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("command_history_enabled", value, value ? "已开启本地命令历史记录。" : "已关闭命令历史记录。");
+        SaveSetting("command_history_enabled", value, Localization.TCurrent(value ? "settings.status.command_history_enabled" : "settings.status.command_history_disabled"));
     }
 
     partial void OnOutputLogAutoChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("output_log_auto", value, value ? "已开启新终端自动输出日志（敏感终端除外）。" : "已关闭新终端自动输出日志。");
+        SaveSetting("output_log_auto", value, Localization.TCurrent(value ? "settings.status.output_log_auto_enabled" : "settings.status.output_log_auto_disabled"));
     }
 
     partial void OnOutputLogDirectoryChanged(string value)
@@ -885,41 +980,41 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         var trimmed = (value ?? string.Empty).Trim();
         if (trimmed.Length > 1024 || trimmed.Any(char.IsControl))
         {
-            StatusMessage = "输出日志目录过长或包含控制字符。";
+            StatusMessage = Localization.TCurrent("settings.status.output_log_dir_invalid");
             return;
         }
         SaveSetting("output_log_directory", trimmed,
-            trimmed.Length == 0 ? "输出日志将写入数据目录 logs/。" : "已保存输出日志目录：" + trimmed);
+            trimmed.Length == 0 ? Localization.TCurrent("settings.status.output_log_dir_default") : Localization.FormatCurrent("settings.status.output_log_dir_saved_format", trimmed));
     }
 
     partial void OnOutputLogTimestampChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("output_log_timestamp", value, value ? "输出日志已启用行首时间戳。" : "输出日志已关闭行首时间戳。");
+        SaveSetting("output_log_timestamp", value, Localization.TCurrent(value ? "settings.status.output_log_timestamp_enabled" : "settings.status.output_log_timestamp_disabled"));
     }
 
     partial void OnOutputLogMaxMbTextChanged(string value)
     {
         if (_loading) return;
         if (int.TryParse((value ?? string.Empty).Trim(), out var megabytes) && megabytes is >= 1 and <= 1024)
-            SaveSetting("output_log_max_mb", megabytes, $"已保存输出日志单文件轮转大小：{megabytes} MB。");
+            SaveSetting("output_log_max_mb", megabytes, Localization.FormatCurrent("settings.status.output_log_max_saved_format", megabytes));
         else if (!string.IsNullOrWhiteSpace(value))
-            StatusMessage = "输出日志单文件大小必须是 1–1024 的整数（MB）。";
+            StatusMessage = Localization.TCurrent("settings.status.output_log_max_invalid");
     }
 
     partial void OnOutputLogKeepFilesTextChanged(string value)
     {
         if (_loading) return;
         if (int.TryParse((value ?? string.Empty).Trim(), out var count) && count is >= 1 and <= 32)
-            SaveSetting("output_log_keep_files", count, $"已保存输出日志保留轮转文件数：{count}。");
+            SaveSetting("output_log_keep_files", count, Localization.FormatCurrent("settings.status.output_log_keep_saved_format", count));
         else if (!string.IsNullOrWhiteSpace(value))
-            StatusMessage = "输出日志保留文件数必须是 1–32 的整数。";
+            StatusMessage = Localization.TCurrent("settings.status.output_log_keep_invalid");
     }
 
     partial void OnSessionLogInputChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("session_log_input", value, value ? "已开启会话日志输入采集（仅本机）。" : "已关闭会话日志输入采集。");
+        SaveSetting("session_log_input", value, Localization.TCurrent(value ? "settings.status.session_log_input_enabled" : "settings.status.session_log_input_disabled"));
     }
 
     partial void OnSessionLogRetentionDaysTextChanged(string value)
@@ -927,21 +1022,21 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         if (_loading) return;
         if (int.TryParse((value ?? string.Empty).Trim(), out var days) && days is >= 0 and <= 3650)
             SaveSetting("session_log_retention_days", days,
-                days == 0 ? "会话日志保留期已设为不自动清理。" : $"会话日志保留期已设为 {days} 天（下次启动/打开窗口时清理）。");
+                days == 0 ? Localization.TCurrent("settings.status.session_log_retention_none") : Localization.FormatCurrent("settings.status.session_log_retention_days_format", days));
         else if (!string.IsNullOrWhiteSpace(value))
-            StatusMessage = "会话日志保留天数必须是 0–3650 的整数（0 表示不自动清理）。";
+            StatusMessage = Localization.TCurrent("settings.status.session_log_retention_invalid");
     }
 
     partial void OnTerminalFollowFilePanelChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("terminal_follow_file_panel", value, "已保存终端跟随文件面板选项。");
+        SaveSetting("terminal_follow_file_panel", value, Localization.TCurrent("settings.status.terminal_follow_file_panel_saved"));
     }
 
     partial void OnLocalOnlyModeChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("local_only_mode", value, value ? "已进入纯本地终端模式（SSH 标签保持连接）。" : "已退出纯本地终端模式。");
+        SaveSetting("local_only_mode", value, Localization.TCurrent(value ? "settings.status.local_only_enabled" : "settings.status.local_only_disabled"));
         LocalOnlyModeChanged?.Invoke();
     }
 
@@ -962,7 +1057,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
                         VaultEntries.Add(name);
                 }
             }
-            catch (Exception ex) { VaultEntryStatus = "读取保险库条目失败：" + ex.Message; }
+            catch (Exception ex) { VaultEntryStatus = Localization.FormatCurrent("settings.vault.read_failed_format", ex.Message); }
         }
         OnPropertyChanged(nameof(HasVaultEntries));
     }
@@ -970,26 +1065,26 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [RelayCommand]
     private void DeleteVaultEntry()
     {
-        if (_vault is null || !_vault.IsUnlocked) { VaultEntryStatus = "保险库未解锁。"; return; }
-        if (string.IsNullOrWhiteSpace(SelectedVaultEntry)) { VaultEntryStatus = "请选择要删除的保险库条目。"; return; }
+        if (_vault is null || !_vault.IsUnlocked) { VaultEntryStatus = Localization.TCurrent("settings.vault.locked_warning"); return; }
+        if (string.IsNullOrWhiteSpace(SelectedVaultEntry)) { VaultEntryStatus = Localization.TCurrent("settings.vault.select_delete"); return; }
         try
         {
             var name = SelectedVaultEntry;
             _vault.DeleteSecret(name);
             SelectedVaultEntry = null;
             RefreshVaultEntries();
-            VaultEntryStatus = "已删除保险库条目：" + name;
+            VaultEntryStatus = Localization.FormatCurrent("settings.vault.entry_deleted_format", name);
         }
         catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Security.VaultLockedException)
         {
-            VaultEntryStatus = "删除失败：" + ex.Message;
+            VaultEntryStatus = Localization.FormatCurrent("settings.vault.delete_failed_format", ex.Message);
         }
     }
 
     partial void OnSftpDownloadArchiveChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("sftp_download_archive", value, value ? "下载将按服务器地址和日期归档。" : "下载将保存到当前本地目录。");
+        SaveSetting("sftp_download_archive", value, Localization.TCurrent(value ? "settings.status.download_archive_enabled" : "settings.status.download_archive_disabled"));
     }
 
     partial void OnSftpDownloadDirectoryChanged(string value)
@@ -998,30 +1093,30 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         var trimmed = (value ?? string.Empty).Trim();
         if (trimmed.Length > 1024)
         {
-            StatusMessage = "固定下载目录过长（最多 1024 字符）。";
+            StatusMessage = Localization.TCurrent("settings.status.download_dir_too_long");
             return;
         }
         SaveSetting("sftp_download_directory", trimmed,
-            trimmed.Length == 0 ? "已清空固定下载目录，下载将保存到本地文件面板当前目录。" : "已保存固定下载目录：" + trimmed);
+            trimmed.Length == 0 ? Localization.TCurrent("settings.status.download_dir_cleared") : Localization.FormatCurrent("settings.status.download_dir_saved_format", trimmed));
     }
 
     partial void OnKnownHostsAcceptNewChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("known_hosts_accept_new", value, value ? "已启用 accept-new：仅新主机自动信任，变更仍提示。" : "已关闭 accept-new：未知主机需手动确认。");
+        SaveSetting("known_hosts_accept_new", value, Localization.TCurrent(value ? "settings.status.accept_new_enabled" : "settings.status.accept_new_disabled"));
     }
 
     partial void OnSftpTerminalFollowChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("sftp_terminal_follow", value, "已保存终端目录跟随选项。");
+        SaveSetting("sftp_terminal_follow", value, Localization.TCurrent("settings.status.terminal_dir_follow_saved"));
     }
 
     partial void OnSftpPanelWidthTextChanged(string value)
     {
         if (_loading) return;
         if (int.TryParse((value ?? string.Empty).Trim(), out var width) && width is >= 260 and <= 900)
-            SaveSetting("sftp_panel_width", width, "已保存文件面板宽度。", raiseTerminal: false);
+            SaveSetting("sftp_panel_width", width, Localization.TCurrent("settings.status.panel_width_saved"), raiseTerminal: false);
     }
 
     partial void OnFilePreviewLimitTextChanged(string value)
@@ -1030,98 +1125,98 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         if (int.TryParse((value ?? string.Empty).Trim(), out var megabytes) && megabytes is >= 0 and <= 10240)
         {
             SaveSetting("file_preview_limit_mb", megabytes,
-                megabytes == 0 ? "文件预览上限已设为不限制。" : $"已保存文件预览上限：{megabytes} MB。", workspace: false);
+                megabytes == 0 ? Localization.TCurrent("settings.status.preview_limit_unlimited") : Localization.FormatCurrent("settings.status.preview_limit_saved_format", megabytes), workspace: false);
             SftpSettingsChanged?.Invoke();
         }
         else if (!string.IsNullOrWhiteSpace(value))
         {
-            StatusMessage = "文件预览上限必须是 0–10240 的整数（0 表示不限制）。";
+            StatusMessage = Localization.TCurrent("settings.status.preview_limit_invalid");
         }
     }
 
     partial void OnSftpAutoOpenChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("sftp_auto_open", value, "已保存自动打开文件面板设置。");
+        SaveSetting("sftp_auto_open", value, Localization.TCurrent("settings.status.auto_open_saved"));
     }
 
     partial void OnSelectedConflictPolicyChanged(ConflictPolicyUiOption value)
     {
         if (_loading || value is null) return;
-        SaveSetting("sftp_conflict_policy", value.Value, "已保存文件冲突策略。");
+        SaveSetting("sftp_conflict_policy", value.Value, Localization.TCurrent("settings.status.conflict_policy_saved"));
     }
 
     partial void OnNotificationsEnabledChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("notifications_enabled", value, "已保存通知设置。");
+        SaveSetting("notifications_enabled", value, Localization.TCurrent("settings.status.notifications_saved"));
     }
 
     partial void OnBellNotificationsChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("bell_notifications", value, "已保存响铃通知设置。");
+        SaveSetting("bell_notifications", value, Localization.TCurrent("settings.status.bell_saved"));
     }
 
     partial void OnSessionRestoreChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("session_restore", value, "已保存会话恢复设置。");
+        SaveSetting("session_restore", value, Localization.TCurrent("settings.status.session_restore_saved"));
     }
 
     partial void OnTrayEnabledChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("tray_enabled", value, "已保存托盘设置。");
+        SaveSetting("tray_enabled", value, Localization.TCurrent("settings.status.tray_saved"));
     }
 
     partial void OnCloseToTrayChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("close_to_tray", value, "已保存关闭到托盘设置。");
+        SaveSetting("close_to_tray", value, Localization.TCurrent("settings.status.close_to_tray_saved"));
     }
 
     partial void OnGlobalHotkeyChanged(string value)
     {
         if (_loading) return;
-        SaveSetting("global_hotkey_show", (value ?? string.Empty).Trim(), "已保存全局热键。");
+        SaveSetting("global_hotkey_show", (value ?? string.Empty).Trim(), Localization.TCurrent("settings.status.global_hotkey_saved"));
     }
 
     partial void OnSelectedUpdateChannelChanged(ThemeOption value)
     {
         if (_loading || value is null) return;
-        SaveSetting("update_channel", value.Value, "已保存更新通道。");
+        SaveSetting("update_channel", value.Value, Localization.TCurrent("settings.status.update_channel_saved"));
     }
 
     partial void OnUpdateAutoCheckChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("update_auto_check", value, "已保存自动检查更新设置。");
+        SaveSetting("update_auto_check", value, Localization.TCurrent("settings.status.update_auto_check_saved"));
     }
 
     partial void OnMaxTabsTextChanged(string value)
     {
         if (_loading) return;
         if (int.TryParse((value ?? string.Empty).Trim(), out var max) && max is >= 2 and <= 32)
-            SaveSetting("max_tabs", max, "已保存标签数量上限。", workspace: true);
+            SaveSetting("max_tabs", max, Localization.TCurrent("settings.status.max_tabs_saved"), workspace: true);
     }
 
     partial void OnTabHoverSwitchChanged(bool value)
     {
         if (_loading) return;
-        SaveSetting("tab_hover_switch", value, "已保存悬停切换标签设置。", workspace: true);
+        SaveSetting("tab_hover_switch", value, Localization.TCurrent("settings.status.tab_hover_switch_saved"), workspace: true);
     }
 
     partial void OnSelectedTabOrientationChanged(ThemeOption value)
     {
         if (_loading || value is null) return;
-        SaveSetting("tab_orientation", value.Value, "已保存标签栏方向。", workspace: true);
+        SaveSetting("tab_orientation", value.Value, Localization.TCurrent("settings.status.tab_orientation_saved"), workspace: true);
     }
 
     partial void OnSelectedTabDoubleClickChanged(ThemeOption value)
     {
         if (_loading || value is null) return;
-        SaveSetting("tab_double_click_action", value.Value, "已保存双击标签行为。", workspace: true);
+        SaveSetting("tab_double_click_action", value.Value, Localization.TCurrent("settings.status.tab_double_click_saved"), workspace: true);
     }
 
     private void SaveSetting<T>(string key, T value, string message, bool raiseTerminal = false, bool workspace = false)
@@ -1136,7 +1231,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            StatusMessage = "保存设置失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("settings.status.save_failed_format", ex.Message);
         }
     }
 
@@ -1145,12 +1240,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         try
         {
             SetSetting(key, value);
-            StatusMessage = "已保存终端设置。";
+            StatusMessage = Localization.TCurrent("settings.status.terminal_saved");
             TerminalPreferencesChanged?.Invoke();
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            StatusMessage = "保存终端设置失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("settings.status.terminal_save_failed_format", ex.Message);
         }
     }
 
@@ -1287,8 +1382,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _vault.Lock();
         RefreshVaultState();
         StatusMessage = _vault.HasMasterPassword
-            ? "保险库已锁定；可使用主密码解锁。"
-            : "保险库已锁定；重启应用会使用系统凭据重新解锁。";
+            ? Localization.TCurrent("settings.vault.locked_master_hint")
+            : Localization.TCurrent("settings.vault.locked_restart_hint");
     }
 
     [RelayCommand] private void UnlockVault() { if (CanUnlockVault) VaultUnlockRequested?.Invoke(); }
@@ -1308,7 +1403,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [RelayCommand]
     private void CheckUpdates()
     {
-        UpdateStatusText = "正在检查更新…";
+        UpdateStatusText = Localization.TCurrent("settings.status.checking_updates");
         UpdateCheckRequested?.Invoke();
     }
 
@@ -1336,11 +1431,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             TerminalSchemeChanged?.Invoke();
             TerminalPreferencesChanged?.Invoke();
             SettingsResetAll?.Invoke();
-            StatusMessage = "已恢复全部设置的默认值。";
+            StatusMessage = Localization.TCurrent("settings.status.all_defaults_restored");
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            StatusMessage = "恢复全部默认失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("settings.status.all_defaults_failed_format", ex.Message);
         }
     }
 
@@ -1371,11 +1466,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             OnPropertyChanged(nameof(Scrollback));
             TerminalSchemeChanged?.Invoke();
             TerminalPreferencesChanged?.Invoke();
-            StatusMessage = "已恢复终端默认设置。";
+            StatusMessage = Localization.TCurrent("settings.status.terminal_defaults_restored");
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            StatusMessage = "恢复默认失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("settings.status.terminal_defaults_failed_format", ex.Message);
         }
     }
 
@@ -1418,7 +1513,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         var hidden = ReadStringList("nav_hidden_pages");
         if (item.IsVisible) hidden.Remove(item.Id);
         else if (!hidden.Contains(item.Id)) hidden.Add(item.Id);
-        SaveStringList("nav_hidden_pages", hidden, item.IsVisible ? $"已显示页面：{item.Title}" : $"已隐藏页面：{item.Title}");
+        SaveStringList("nav_hidden_pages", hidden, Localization.FormatCurrent(item.IsVisible ? "settings.sidebar.page_shown_format" : "settings.sidebar.page_hidden_format", item.Title));
         _applySidebar?.Invoke();
     }
 
@@ -1438,7 +1533,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         SidebarPages.Move(index, next);
         _loadingSidebar = false;
         var order = SidebarPages.Select(p => p.Id).ToList();
-        SaveStringList("nav_order", order, $"已调整页面顺序：{item.Title}");
+        SaveStringList("nav_order", order, Localization.FormatCurrent("settings.sidebar.order_saved_format", item.Title));
         _applySidebar?.Invoke();
     }
 
@@ -1457,7 +1552,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            StatusMessage = "保存页面布局失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("settings.sidebar.layout_failed_format", ex.Message);
         }
     }
 
@@ -1494,7 +1589,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         if (_commands is null || _shortcutStore is null || SelectedShortcut is null)
         {
-            ShortcutStatusMessage = "请选择要修改的命令。";
+            ShortcutStatusMessage = Localization.TCurrent("settings.shortcut.select_command");
             return;
         }
         var input = ShortcutGestureInput.Trim();
@@ -1505,7 +1600,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         }
         if (!CommandRegistry.TryParseGesture(input, out var key, out var mods))
         {
-            ShortcutStatusMessage = "快捷键格式无效（示例：CtrlOrCmd+Shift+P、Alt+F1）。";
+            ShortcutStatusMessage = Localization.TCurrent("settings.shortcut.invalid_format");
             return;
         }
         foreach (var other in _commands.All)
@@ -1514,7 +1609,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             var gesture = _commands.EffectiveGesture(other.Id);
             if (gesture is not null && CommandRegistry.Matches(gesture, key, mods))
             {
-                ShortcutStatusMessage = $"快捷键与「{other.Title}」冲突：{gesture}";
+                ShortcutStatusMessage = Localization.FormatCurrent("settings.shortcut.conflict_format", other.Title, gesture);
                 return;
             }
         }
@@ -1523,11 +1618,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             _commands.SetGestureOverride(SelectedShortcut.CommandId, input);
             _shortcutStore.SetOverride(SelectedShortcut.CommandId, input);
             RefreshEditableShortcuts();
-            ShortcutStatusMessage = $"已保存快捷键：{SelectedShortcut?.Title} → {input}";
+            ShortcutStatusMessage = Localization.FormatCurrent("settings.shortcut.saved_format", SelectedShortcut?.Title, input);
         }
         catch (Exception ex) when (ex is IOException or Attoy.Core.Records.ConfigStoreException)
         {
-            ShortcutStatusMessage = "保存快捷键失败：" + ex.Message;
+            ShortcutStatusMessage = Localization.FormatCurrent("settings.shortcut.save_failed_format", ex.Message);
         }
     }
 
@@ -1536,7 +1631,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         if (_commands is null || _shortcutStore is null || SelectedShortcut is null)
         {
-            ShortcutStatusMessage = "请选择要恢复的命令。";
+            ShortcutStatusMessage = Localization.TCurrent("settings.shortcut.select_reset");
             return;
         }
         try
@@ -1545,11 +1640,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             _shortcutStore.SetOverride(SelectedShortcut.CommandId, null);
             RefreshEditableShortcuts();
             ShortcutGestureInput = SelectedShortcut?.Gesture ?? string.Empty;
-            ShortcutStatusMessage = $"已恢复默认快捷键：{SelectedShortcut?.Title}";
+            ShortcutStatusMessage = Localization.FormatCurrent("settings.shortcut.reset_format", SelectedShortcut?.Title);
         }
         catch (Exception ex) when (ex is IOException or Attoy.Core.Records.ConfigStoreException)
         {
-            ShortcutStatusMessage = "恢复快捷键失败：" + ex.Message;
+            ShortcutStatusMessage = Localization.FormatCurrent("settings.shortcut.reset_failed_format", ex.Message);
         }
     }
 
@@ -1591,7 +1686,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));
         RefreshVaultState();
-        StatusMessage = "已刷新本地设置摘要。";
+        StatusMessage = Localization.TCurrent("settings.status.summary_refreshed");
     }
 
     [ObservableProperty] private string _locatedSettingKey = string.Empty;

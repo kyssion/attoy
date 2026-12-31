@@ -1,4 +1,5 @@
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Sync;
@@ -77,7 +78,7 @@ public sealed class BackupService
         options ??= new BackupOptions();
         var created = now ?? DateTimeOffset.UtcNow;
         var records = store.Records();
-        if (records.Count > MaxRecords) throw new BackupException($"记录数量超过 {MaxRecords} 上限");
+        if (records.Count > MaxRecords) throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.records_too_many", MaxRecords));
         var payload = new BackupPayload
         {
             Format = PayloadFormat,
@@ -123,9 +124,9 @@ public sealed class BackupService
         }
         catch (System.Text.Json.JsonException ex)
         {
-            throw new BackupException("备份载荷不是有效的 JSON", ex);
+            throw new BackupException(Localization.TCurrent("i18n.sync.backup.payload_invalid_json"), ex);
         }
-        if (payload is null) throw new BackupException("备份载荷为空");
+        if (payload is null) throw new BackupException(Localization.TCurrent("i18n.sync.backup.payload_empty"));
         ValidatePayload(payload);
         return payload;
     }
@@ -166,7 +167,7 @@ public sealed class BackupService
                 {
                     var safeName = Path.GetFileName(name);
                     if (string.IsNullOrWhiteSpace(safeName) || safeName != name || safeName.Contains("..", StringComparison.Ordinal))
-                        throw new BackupException($"备份中的配色文件名无效：{name}");
+                        throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.scheme_name_invalid", name));
                     WriteAtomic(Path.Combine(options.SchemesDirectory, safeName), bytes, privateFile: false);
                     files++;
                 }
@@ -187,7 +188,7 @@ public sealed class BackupService
         BackupRestoreOptions? options = null)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("path is required", nameof(path));
-        if (!File.Exists(path)) throw new BackupException("备份文件不存在");
+        if (!File.Exists(path)) throw new BackupException(Localization.TCurrent("i18n.sync.backup.file_not_found"));
         return Import(store, File.ReadAllBytes(path), password, options);
     }
 
@@ -197,7 +198,7 @@ public sealed class BackupService
         if (!string.IsNullOrWhiteSpace(options.KnownHostsPath) && File.Exists(options.KnownHostsPath))
         {
             var info = new FileInfo(options.KnownHostsPath);
-            if (info.Length > MaxFileBytes) throw new BackupException("known_hosts 文件过大");
+            if (info.Length > MaxFileBytes) throw new BackupException(Localization.TCurrent("i18n.sync.backup.known_hosts_too_large"));
             files.KnownHosts = File.ReadAllBytes(options.KnownHostsPath);
         }
         if (!string.IsNullOrWhiteSpace(options.SchemesDirectory) && Directory.Exists(options.SchemesDirectory))
@@ -206,9 +207,9 @@ public sealed class BackupService
             foreach (var file in Directory.EnumerateFiles(options.SchemesDirectory, "*.xresources", SearchOption.TopDirectoryOnly))
             {
                 var info = new FileInfo(file);
-                if (info.Length > MaxFileBytes) throw new BackupException($"配色文件过大：{info.Name}");
+                if (info.Length > MaxFileBytes) throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.scheme_too_large", info.Name));
                 schemes[info.Name] = File.ReadAllBytes(file);
-                if (schemes.Count > 1000) throw new BackupException("配色文件数量超过上限");
+                if (schemes.Count > 1000) throw new BackupException(Localization.TCurrent("i18n.sync.backup.too_many_schemes"));
             }
             if (schemes.Count > 0) files.Schemes = schemes;
         }
@@ -217,44 +218,44 @@ public sealed class BackupService
 
     private static void ValidatePayload(BackupPayload payload)
     {
-        if (payload.Format != PayloadFormat) throw new BackupException($"不支持的备份载荷格式：{payload.Format}");
+        if (payload.Format != PayloadFormat) throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.unsupported_payload_format", payload.Format));
         if (payload.SchemaVersion != PayloadSchemaVersion)
-            throw new BackupException($"不支持的备份载荷版本：{payload.SchemaVersion}");
-        if (payload.Records.Count > MaxRecords) throw new BackupException($"备份记录数量超过 {MaxRecords} 上限");
+            throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.unsupported_payload_version", payload.SchemaVersion));
+        if (payload.Records.Count > MaxRecords) throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.too_many_records", MaxRecords));
         foreach (var record in payload.Records)
         {
             if (!ConfigLimits.ValidName(record.Kind) || !ConfigLimits.ValidName(record.Id))
-                throw new BackupException("备份包含无效的记录名称");
+                throw new BackupException(Localization.TCurrent("i18n.sync.backup.invalid_record_name"));
             if (!Stamp.TryParse(record.Stamp, out _))
-                throw new BackupException($"备份记录 {record.Kind}/{record.Id} 的 stamp 无效");
+                throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.invalid_record_stamp", record.Kind, record.Id));
             if (record.Deleted)
             {
                 if (record.Payload is { Length: > 0 })
-                    throw new BackupException($"已删除记录 {record.Kind}/{record.Id} 不应包含载荷");
+                    throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.deleted_record_has_payload", record.Kind, record.Id));
             }
             else
             {
                 if (record.Payload is null || record.Payload.Length > ConfigLimits.MaxPayload ||
                     !ConfigLimits.IsValidJson(record.Payload))
-                    throw new BackupException($"备份记录 {record.Kind}/{record.Id} 的载荷无效");
+                    throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.invalid_record_payload", record.Kind, record.Id));
             }
         }
         if (payload.Local is not null)
         {
             foreach (var key in payload.Local.Keys)
-                if (!ConfigLimits.ValidName(key)) throw new BackupException("备份包含无效的本机键名");
+                if (!ConfigLimits.ValidName(key)) throw new BackupException(Localization.TCurrent("i18n.sync.backup.invalid_local_key"));
         }
         if (payload.Files is { } files)
         {
-            if (files.KnownHosts is { Length: > MaxFileBytes }) throw new BackupException("备份中的 known_hosts 过大");
+            if (files.KnownHosts is { Length: > MaxFileBytes }) throw new BackupException(Localization.TCurrent("i18n.sync.backup.embedded_known_hosts_too_large"));
             if (files.Schemes is not null)
             {
-                if (files.Schemes.Count > 1000) throw new BackupException("备份中的配色文件数量超过上限");
+                if (files.Schemes.Count > 1000) throw new BackupException(Localization.TCurrent("i18n.sync.backup.embedded_too_many_schemes"));
                 foreach (var (name, bytes) in files.Schemes)
                 {
                     if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name || name.Contains("..", StringComparison.Ordinal))
-                        throw new BackupException($"备份中的配色文件名无效：{name}");
-                    if (bytes.Length > MaxFileBytes) throw new BackupException($"备份中的配色文件过大：{name}");
+                        throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.scheme_name_invalid", name));
+                    if (bytes.Length > MaxFileBytes) throw new BackupException(Localization.FormatCurrent("i18n.sync.backup.embedded_scheme_too_large", name));
                 }
             }
         }

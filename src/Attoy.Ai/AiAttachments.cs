@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using Attoy.Core.I18n;
 
 namespace Attoy.Ai;
 
@@ -40,54 +41,54 @@ public static class AiAttachmentLoader
     public static AiAttachment Load(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl))
-            throw new AiAttachmentException("附件路径无效。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.attachment_invalid_path"));
         string fullPath;
         try { fullPath = Path.GetFullPath(path.Trim()); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            throw new AiAttachmentException("附件路径无效。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.attachment_invalid_path"));
         }
         FileInfo info;
         try
         {
             info = new FileInfo(fullPath);
-            if (!info.Exists) throw new AiAttachmentException("附件不存在。");
+            if (!info.Exists) throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.attachment_not_found"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            throw new AiAttachmentException("无法读取附件信息。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.attachment_info_read_failed"));
         }
         var extension = info.Extension.ToLowerInvariant();
         if (TryImageMediaType(extension, out var mediaType))
         {
             if (info.Length > AiAttachmentLimits.MaxImageBytes)
-                throw new AiAttachmentException("图片附件超过 5 MiB 上限。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.image_attachment_too_large"));
             byte[] bytes;
             try { bytes = File.ReadAllBytes(fullPath); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                throw new AiAttachmentException("读取图片附件失败。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.image_attachment_read_failed"));
             }
             if (!MatchesImageSignature(extension, bytes))
-                throw new AiAttachmentException("图片附件内容与扩展名不匹配。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.image_attachment_signature_mismatch"));
             return new AiAttachment(info.Name, mediaType, true, info.Length, null, Convert.ToBase64String(bytes));
         }
         if (TryOfficeMediaType(extension, out var officeMediaType))
         {
             if (info.Length > AiAttachmentLimits.MaxOfficeBytes)
-                throw new AiAttachmentException("Office 附件超过 8 MiB 上限。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_too_large"));
             var extracted = ExtractOfficeText(fullPath, extension);
             return new AiAttachment(info.Name, officeMediaType, false, info.Length, TruncateExtractedText(extracted), null);
         }
         if (extension is ".doc" or ".xls" or ".ppt")
-            throw new AiAttachmentException("不支持旧版 Office 二进制格式（仅支持 docx/xlsx/pptx Office Open XML 文档）。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.legacy_office_binary_unsupported"));
         if (info.Length > AiAttachmentLimits.MaxTextFileBytes)
-            throw new AiAttachmentException("文本附件超过 256 KiB 上限。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.text_attachment_too_large"));
         byte[] raw;
         try { raw = File.ReadAllBytes(fullPath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new AiAttachmentException("读取文本附件失败。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.text_attachment_read_failed"));
         }
         if (raw.Length == 0)
             return new AiAttachment(info.Name, "text/plain", false, 0, string.Empty);
@@ -95,10 +96,10 @@ public static class AiAttachmentLoader
         try { text = StrictUtf8.GetString(raw); }
         catch (DecoderFallbackException)
         {
-            throw new AiAttachmentException("不支持的文件类型（仅支持 UTF-8 文本、Office 文档 docx/xlsx/pptx 与 png/jpeg/gif/webp 图片）。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.unsupported_file_type"));
         }
         if (text.Contains('\0'))
-            throw new AiAttachmentException("不支持二进制附件（仅支持 UTF-8 文本、Office 文档与图片）。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.binary_attachment_unsupported"));
         return new AiAttachment(info.Name, "text/plain", false, info.Length, TruncateExtractedText(text), null);
     }
 
@@ -106,7 +107,7 @@ public static class AiAttachmentLoader
     {
         text ??= string.Empty;
         return text.Length > AiAttachmentLimits.MaxTextChars
-            ? text[..AiAttachmentLimits.MaxTextChars] + "\n…（附件内容已截断）"
+            ? text[..AiAttachmentLimits.MaxTextChars] + Localization.TCurrent("i18n.ai_core.attachment_truncated_suffix")
             : text;
     }
 
@@ -135,7 +136,7 @@ public static class AiAttachmentLoader
         {
             using var archive = ZipFile.OpenRead(path);
             if (archive.Entries.Count > AiAttachmentLimits.MaxOfficeZipEntries)
-                throw new AiAttachmentException("Office 附件内部文件数量超过上限。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_too_many_entries"));
             return extension switch
             {
                 ".docx" => ExtractDocxText(archive),
@@ -147,19 +148,19 @@ public static class AiAttachmentLoader
         catch (AiAttachmentException) { throw; }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or XmlException or NotSupportedException)
         {
-            throw new AiAttachmentException("无法解析 Office 附件（请确认是有效的 docx/xlsx/pptx 文档）。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_parse_failed"));
         }
     }
 
     private static XDocument LoadXmlEntry(ZipArchive archive, string entryName, long totalBytes, out long updatedTotal)
     {
         var entry = archive.GetEntry(entryName)
-            ?? throw new AiAttachmentException("Office 附件缺少必要内容：" + entryName);
+            ?? throw new AiAttachmentException(Localization.FormatCurrent("i18n.ai_core.office_attachment_missing_content", entryName));
         if (entry.Length > AiAttachmentLimits.MaxOfficeEntryBytes)
-            throw new AiAttachmentException("Office 附件内部文件过大。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_entry_too_large"));
         updatedTotal = totalBytes + entry.Length;
         if (updatedTotal > AiAttachmentLimits.MaxOfficeTotalUncompressedBytes)
-            throw new AiAttachmentException("Office 附件解压后体积超过上限。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_total_too_large"));
         using var stream = entry.Open();
         var settings = new XmlReaderSettings
         {
@@ -179,10 +180,10 @@ public static class AiAttachmentLoader
         var entry = archive.GetEntry(entryName);
         if (entry is null) return false;
         if (entry.Length > AiAttachmentLimits.MaxOfficeEntryBytes)
-            throw new AiAttachmentException("Office 附件内部文件过大。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_entry_too_large"));
         totalBytes += entry.Length;
         if (totalBytes > AiAttachmentLimits.MaxOfficeTotalUncompressedBytes)
-            throw new AiAttachmentException("Office 附件解压后体积超过上限。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_total_too_large"));
         using var stream = entry.Open();
         var settings = new XmlReaderSettings
         {
@@ -232,15 +233,15 @@ public static class AiAttachmentLoader
             .OrderBy(item => item.Number)
             .ToList();
         if (sheets.Count == 0)
-            throw new AiAttachmentException("Excel 附件中未找到工作表。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.excel_attachment_no_worksheets"));
         var builder = new StringBuilder();
         foreach (var (entry, number) in sheets)
         {
             if (entry.Length > AiAttachmentLimits.MaxOfficeEntryBytes)
-                throw new AiAttachmentException("Office 附件内部文件过大。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_entry_too_large"));
             totalBytes += entry.Length;
             if (totalBytes > AiAttachmentLimits.MaxOfficeTotalUncompressedBytes)
-                throw new AiAttachmentException("Office 附件解压后体积超过上限。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_total_too_large"));
             XDocument sheetDoc;
             using (var stream = entry.Open())
             using (var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true }))
@@ -284,16 +285,16 @@ public static class AiAttachmentLoader
             .OrderBy(item => item.Number)
             .ToList();
         if (slides.Count == 0)
-            throw new AiAttachmentException("PowerPoint 附件中未找到幻灯片。");
+            throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.powerpoint_attachment_no_slides"));
         var builder = new StringBuilder();
         var totalBytes = 0L;
         foreach (var (entry, number) in slides)
         {
             if (entry.Length > AiAttachmentLimits.MaxOfficeEntryBytes)
-                throw new AiAttachmentException("Office 附件内部文件过大。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_entry_too_large"));
             totalBytes += entry.Length;
             if (totalBytes > AiAttachmentLimits.MaxOfficeTotalUncompressedBytes)
-                throw new AiAttachmentException("Office 附件解压后体积超过上限。");
+                throw new AiAttachmentException(Localization.TCurrent("i18n.ai_core.office_attachment_total_too_large"));
             XDocument slideDoc;
             using (var stream = entry.Open())
             using (var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true }))

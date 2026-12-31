@@ -126,14 +126,14 @@ public partial class SettingsPageView : UserControl
     private async void OnImportHighlightsClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入高亮规则");
+        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("settings.dialog.import_highlights"));
         if (!string.IsNullOrEmpty(path)) vm.Automation.ImportHighlightRules(path);
     }
 
     private async void OnImportThemeClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入 .xresources 配色",
+        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("settings.dialog.import_theme"),
             filters: [AppFileDialogService.FileType("Xresources", "*.xresources", "*.Xresources", "*.txt")]);
         if (!string.IsNullOrEmpty(path)) vm.Theme.ImportThemeFile(path);
     }
@@ -144,7 +144,7 @@ public partial class SettingsPageView : UserControl
     private async void OnExportLogsClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出日志与诊断包",
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("settings.dialog.export_logs"),
             $"attoy-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip", "zip");
         if (string.IsNullOrEmpty(path)) return;
         vm.About.ExportLogBundle(path, $"Attoy {vm.Version}\nDataDirectory: {vm.DataDirectory}\nLogDirectory: {vm.LogDirectory}\n");
@@ -158,28 +158,28 @@ public partial class SettingsPageView : UserControl
     private async void OnPickDownloadDirectoryClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickFolderAsync(TopLevel.GetTopLevel(this), "选择固定下载目录");
+        var path = await AppFileDialogService.PickFolderAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("settings.dialog.pick_download_dir"));
         if (!string.IsNullOrEmpty(path)) vm.SftpDownloadDirectory = path;
     }
 
     private async void OnImportTriggersClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入输出触发器");
+        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("settings.dialog.import_triggers"));
         if (!string.IsNullOrEmpty(path)) vm.Automation.ImportTriggerRules(path);
     }
 
     private async void OnExportTriggersClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出输出触发器", "attoy-triggers.json", "json");
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("settings.dialog.export_triggers"), "attoy-triggers.json", "json");
         if (!string.IsNullOrEmpty(path)) vm.Automation.ExportTriggerRules(path);
     }
 
     private async void OnExportHighlightsClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出高亮规则", "attoy-highlights.json", "json");
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("settings.dialog.export_highlights"), "attoy-highlights.json", "json");
         if (!string.IsNullOrEmpty(path)) vm.Automation.ExportHighlightRules(path);
     }
 
@@ -187,7 +187,7 @@ public partial class SettingsPageView : UserControl
     {
         if (DataContext is not SettingsPageViewModel vm) return;
         var top = TopLevel.GetTopLevel(this);
-        var path = await AppFileDialogService.PickSaveFileAsync(top, "导出加密备份",
+        var path = await AppFileDialogService.PickSaveFileAsync(top, Localization.TCurrent("settings.dialog.export_backup"),
             $"attoy-backup-{DateTime.Now:yyyyMMdd-HHmmss}.attoybak", "attoybak");
         if (string.IsNullOrEmpty(path)) return;
         if (top is not Window owner) return;
@@ -200,17 +200,17 @@ public partial class SettingsPageView : UserControl
     {
         if (DataContext is not SettingsPageViewModel vm) return;
         var top = TopLevel.GetTopLevel(this);
-        var path = await AppFileDialogService.PickOpenFileAsync(top, "导入加密备份",
-            filters: [AppFileDialogService.FileType("Attoy 加密备份", "*.attoybak")]);
+        var path = await AppFileDialogService.PickOpenFileAsync(top, Localization.TCurrent("settings.dialog.import_backup"),
+            filters: [AppFileDialogService.FileType(Localization.TCurrent("settings.dialog.backup_filter"), "*.attoybak")]);
         if (string.IsNullOrEmpty(path)) return;
         if (top is not Window owner) return;
         var dialog = new BackupPasswordDialog(BackupPasswordMode.Import);
         var password = await dialog.ShowDialog<string?>(owner);
         if (password is null) return;
         var confirm = new ConfirmDialog(
-            "导入加密备份",
-            "导入会覆盖同名记录并保留 config.db.before-restore 安全副本；保险库与系统密钥不包含在备份中。确定继续？",
-            "导入", "取消");
+            Localization.TCurrent("settings.dialog.import_backup"),
+            Localization.TCurrent("settings.dialog.import_backup_confirm_message"),
+            Localization.TCurrent("settings.dialog.import_action"), Localization.TCurrent("settings.dialog.cancel"));
         if (!await confirm.ShowDialog<bool>(owner)) return;
         vm.ImportBackup(path, password);
     }
@@ -218,7 +218,7 @@ public partial class SettingsPageView : UserControl
     private async void OnImportMottyClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickFolderAsync(TopLevel.GetTopLevel(this), "选择 Motty 数据目录（包含 config.db）");
+        var path = await AppFileDialogService.PickFolderAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("settings.dialog.pick_motty_dir"));
         if (string.IsNullOrEmpty(path)) return;
         vm.ImportMottyData(path);
     }
@@ -233,37 +233,37 @@ public partial class SettingsPageView : UserControl
     private async void OnPickLogoColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择 Logo 颜色", vm.Theme.LogoColor) is { Length: > 0 } color) vm.Theme.LogoColor = color;
+        if (await PickColorAsync(Localization.TCurrent("settings.dialog.pick_logo_color"), vm.Theme.LogoColor) is { Length: > 0 } color) vm.Theme.LogoColor = color;
     }
 
     private async void OnPickThemeBackgroundColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择主题背景色", vm.Theme.ThemeEditorBackground) is { Length: > 0 } color) vm.Theme.ThemeEditorBackground = color;
+        if (await PickColorAsync(Localization.TCurrent("settings.dialog.pick_theme_background"), vm.Theme.ThemeEditorBackground) is { Length: > 0 } color) vm.Theme.ThemeEditorBackground = color;
     }
 
     private async void OnPickThemeForegroundColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择主题前景色", vm.Theme.ThemeEditorForeground) is { Length: > 0 } color) vm.Theme.ThemeEditorForeground = color;
+        if (await PickColorAsync(Localization.TCurrent("settings.dialog.pick_theme_foreground"), vm.Theme.ThemeEditorForeground) is { Length: > 0 } color) vm.Theme.ThemeEditorForeground = color;
     }
 
     private async void OnPickThemeCursorColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择终端光标色", vm.Theme.ThemeEditorCursor) is { Length: > 0 } color) vm.Theme.ThemeEditorCursor = color;
+        if (await PickColorAsync(Localization.TCurrent("settings.dialog.pick_terminal_cursor"), vm.Theme.ThemeEditorCursor) is { Length: > 0 } color) vm.Theme.ThemeEditorCursor = color;
     }
 
     private async void OnPickThemeSelectionColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择终端选区色", string.IsNullOrWhiteSpace(vm.Theme.ThemeEditorSelection) ? "#264F78" : vm.Theme.ThemeEditorSelection) is { Length: > 0 } color) vm.Theme.ThemeEditorSelection = color;
+        if (await PickColorAsync(Localization.TCurrent("settings.dialog.pick_terminal_selection"), string.IsNullOrWhiteSpace(vm.Theme.ThemeEditorSelection) ? "#264F78" : vm.Theme.ThemeEditorSelection) is { Length: > 0 } color) vm.Theme.ThemeEditorSelection = color;
     }
 
     private async void OnPickHighlightColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择高亮颜色", vm.Automation.HighlightColor.StartsWith('#') ? vm.Automation.HighlightColor : ColorPickerDialog.Normalize(
+        if (await PickColorAsync(Localization.TCurrent("settings.dialog.pick_highlight_color"), vm.Automation.HighlightColor.StartsWith('#') ? vm.Automation.HighlightColor : ColorPickerDialog.Normalize(
                 Attoy.Core.Highlights.HighlightColor.Parse(vm.Automation.HighlightColor) is var rgb ? $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}" : "#FFFF00")) is { Length: > 0 } color)
             vm.Automation.HighlightColor = color;
     }

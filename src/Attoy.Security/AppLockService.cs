@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Attoy.Core.I18n;
 using Konscious.Security.Cryptography;
 
 namespace Attoy.Security;
@@ -60,7 +61,7 @@ public sealed class AppLockService
     public void SetPassword(string password)
     {
         if (string.IsNullOrEmpty(password) || password.Length < 6)
-            throw new ArgumentException("应用锁主密码至少需要 6 个字符", nameof(password));
+            throw new ArgumentException(Localization.TCurrent("i18n.security.app_lock_password_min_length"), nameof(password));
         lock (_gate)
         {
             var salt = RandomNumberGenerator.GetBytes(16);

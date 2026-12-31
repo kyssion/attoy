@@ -45,6 +45,10 @@ jobs:
         run: dotnet restore Attoy.slnx
       - name: Build
         run: dotnet build Attoy.slnx -c Release --no-restore
+      - name: Test e2esshd Go fixture
+        if: runner.os != 'Windows'
+        shell: bash
+        run: cd tools/e2esshd && go test ./...
       - name: Start SSH/SFTP/forwarding fixture
         if: runner.os != 'Windows'
         shell: bash

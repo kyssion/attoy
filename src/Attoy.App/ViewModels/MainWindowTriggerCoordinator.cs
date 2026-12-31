@@ -92,14 +92,14 @@ internal sealed class MainWindowTriggerCoordinator
         {
             if (_services.Vault is not { IsUnlocked: true } vault)
             {
-                _showToast("输出触发器", "保险库未解锁，无法读取触发器参数。");
+                _showToast(Localization.TCurrent("main.trigger.title"), Localization.TCurrent("main.trigger.vault_locked"));
                 return;
             }
             try { resolvedText = vault.GetSecret(firing.Text.Trim()) ?? string.Empty; }
             catch (Exception) { resolvedText = string.Empty; }
             if (string.IsNullOrEmpty(resolvedText))
             {
-                _showToast("输出触发器", $"保险库中不存在条目或无法读取：{firing.Text}");
+                _showToast(Localization.TCurrent("main.trigger.title"), Localization.FormatCurrent("main.trigger.vault_missing_format", firing.Text));
                 return;
             }
         }
@@ -114,14 +114,14 @@ internal sealed class MainWindowTriggerCoordinator
                 var body = $"{rule.Name}：{firing.Text}";
                 _setLastNotification(body);
                 if (action.Kind == TriggerActionKind.Alert)
-                    _showToast("输出触发器 · " + rule.Name, firing.Text);
+                    _showToast(Localization.TCurrent("main.trigger.title") + " · " + rule.Name, firing.Text);
                 else
-                    _showToast("输出提醒 · " + rule.Name, firing.Text);
+                    _showToast(Localization.FormatCurrent("main.trigger.alert_prefix", rule.Name), firing.Text);
                 if (_readSettingBool("notifications_enabled", true))
-                    _notifyWithFocus("Attoy · 输出触发器", body, session);
+                    _notifyWithFocus(Localization.TCurrent("main.trigger.notify_title"), body, session);
                 break;
             case TriggerActionKind.RingBell:
-                _showToast("输出触发器 · " + rule.Name, string.IsNullOrEmpty(firing.Text) ? "响铃" : firing.Text);
+                _showToast(Localization.TCurrent("main.trigger.title") + " · " + rule.Name, string.IsNullOrEmpty(firing.Text) ? Localization.TCurrent("main.trigger.bell_body") : firing.Text);
                 break;
             case TriggerActionKind.SetTitle:
                 session.Rename(firing.Text);
@@ -142,10 +142,10 @@ internal sealed class MainWindowTriggerCoordinator
                 {
                     try { _launchUri(uri); } catch (Exception) { }
                 }
-                else _showToast("超链接触发器", "仅允许 http/https 链接：" + firing.Text);
+                else _showToast(Localization.TCurrent("main.trigger.hyperlink_title"), Localization.FormatCurrent("main.trigger.hyperlink_only_http_format", firing.Text));
                 break;
             case TriggerActionKind.ReportDirectory:
-                _showStatus($"触发器目录：{session.Engine.CurrentDirectory ?? "(未知)"}");
+                _showStatus(Localization.FormatCurrent("main.trigger.directory_format", session.Engine.CurrentDirectory ?? Localization.TCurrent("main.trigger.unknown_directory")));
                 break;
             case TriggerActionKind.StopProcessing:
                 break;

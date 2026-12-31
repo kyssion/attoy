@@ -1,4 +1,5 @@
 using System.Globalization;
+using Attoy.Core.I18n;
 
 namespace Attoy.Remote;
 
@@ -75,9 +76,9 @@ public static class RemoteStatsFormat
     {
         if (double.IsNaN(seconds) || seconds < 0) return "—";
         var span = TimeSpan.FromSeconds(seconds);
-        if (span.TotalDays >= 1) return $"{(int)span.TotalDays}天 {span.Hours}小时 {span.Minutes}分";
-        if (span.TotalHours >= 1) return $"{(int)span.TotalHours}小时 {span.Minutes}分";
-        if (span.TotalMinutes >= 1) return $"{(int)span.TotalMinutes}分 {span.Seconds}秒";
-        return $"{span.Seconds}秒";
+        if (span.TotalDays >= 1) return Localization.FormatCurrent("i18n.remote.uptime_days_hours_minutes", (int)span.TotalDays, span.Hours, span.Minutes);
+        if (span.TotalHours >= 1) return Localization.FormatCurrent("i18n.remote.uptime_hours_minutes", (int)span.TotalHours, span.Minutes);
+        if (span.TotalMinutes >= 1) return Localization.FormatCurrent("i18n.remote.uptime_minutes_seconds", (int)span.TotalMinutes, span.Seconds);
+        return Localization.FormatCurrent("i18n.remote.uptime_seconds", span.Seconds);
     }
 }

@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Attoy.Core.Hosts;
 using Attoy.Protocols.Ssh;
 using Attoy.Terminal;
@@ -315,7 +316,7 @@ internal sealed class TerminalWorkspaceTabCoordinator
         _owner.SelectedTab = null;
         _owner.ResetCloseConfirmation();
         _owner.FilePanel.Detach();
-        _owner.MonitorPanel.Configure(null, "未选择 SSH 会话", null);
+        _owner.MonitorPanel.Configure(null, Localization.TCurrent("i18n.terminal_vm.stats_target_none"), null);
         _owner.RaiseSessionStateChanged();
     }
 }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Core.Triggers;
@@ -61,29 +62,29 @@ public static class TriggerValidator
     public static IReadOnlyList<string> Validate(TriggerRule rule)
     {
         var errors = new List<string>();
-        if (rule.Version != TriggerRule.CurrentModelVersion) errors.Add("不支持的触发器版本");
-        if (string.IsNullOrWhiteSpace(rule.Name)) errors.Add("名称不能为空");
-        else if (rule.Name.Length > 256 || rule.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (string.IsNullOrWhiteSpace(rule.Pattern)) errors.Add("匹配内容不能为空");
-        else if (rule.Pattern.Length > MaxPatternLength) errors.Add($"匹配内容不能超过 {MaxPatternLength} 个字符");
+        if (rule.Version != TriggerRule.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.trigger.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(rule.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (rule.Name.Length > 256 || rule.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (string.IsNullOrWhiteSpace(rule.Pattern)) errors.Add(Localization.TCurrent("i18n.core.common.pattern_required"));
+        else if (rule.Pattern.Length > MaxPatternLength) errors.Add(Localization.FormatCurrent("i18n.core.common.pattern_too_long", MaxPatternLength));
         else if (rule.IsRegex)
         {
             try { _ = new Regex(rule.Pattern, RegexOptions.None, TimeSpan.FromMilliseconds(50)); }
-            catch (ArgumentException ex) { errors.Add("正则表达式无效：" + ex.Message); }
+            catch (ArgumentException ex) { errors.Add(Localization.FormatCurrent("i18n.core.common.invalid_regex_format", ex.Message)); }
         }
-        if (rule.CooldownSeconds is < 0 or > 3600) errors.Add("冷却时间必须在 0–3600 秒之间");
-        if (rule.Actions.Count is < 1 or > MaxActions) errors.Add($"动作数量必须在 1–{MaxActions} 之间");
+        if (rule.CooldownSeconds is < 0 or > 3600) errors.Add(Localization.TCurrent("i18n.core.trigger.cooldown_range"));
+        if (rule.Actions.Count is < 1 or > MaxActions) errors.Add(Localization.FormatCurrent("i18n.core.trigger.actions_count_range", MaxActions));
         foreach (var action in rule.Actions)
         {
-            if (action.Text.Length > 4000) errors.Add("动作文本不能超过 4000 个字符");
-            if (action.DelayMs is < 0 or > 60000) errors.Add("延迟必须在 0–60000 毫秒之间");
+            if (action.Text.Length > 4000) errors.Add(Localization.TCurrent("i18n.core.trigger.action_text_too_long"));
+            if (action.DelayMs is < 0 or > 60000) errors.Add(Localization.TCurrent("i18n.core.trigger.delay_range"));
             if (action.Kind is TriggerActionKind.SendText or TriggerActionKind.Notify or TriggerActionKind.Alert or TriggerActionKind.SetTitle
                 or TriggerActionKind.RunCommand or TriggerActionKind.HighlightText or TriggerActionKind.HighlightLine
                 or TriggerActionKind.Hyperlink or TriggerActionKind.InjectData &&
                 string.IsNullOrEmpty(action.Text))
-                errors.Add($"{ActionLabel(action.Kind)} 需要填写文本");
+                errors.Add(Localization.FormatCurrent("i18n.core.trigger.action_text_required", ActionLabel(action.Kind)));
             if (action.VaultParameter && action.Kind is not (TriggerActionKind.SendText or TriggerActionKind.RunCommand or TriggerActionKind.InjectData))
-                errors.Add("只有发送文本/执行命令/注入数据动作支持从保险库读取参数");
+                errors.Add(Localization.TCurrent("i18n.core.trigger.vault_parameter_unsupported"));
         }
         return errors;
     }
@@ -101,18 +102,18 @@ public static class TriggerValidator
 
     public static string ActionLabel(TriggerActionKind kind) => kind switch
     {
-        TriggerActionKind.SendText => "发送文本",
-        TriggerActionKind.Notify => "发送通知",
-        TriggerActionKind.Alert => "弹出提示",
-        TriggerActionKind.RingBell => "响铃",
-        TriggerActionKind.SetTitle => "设置标题",
-        TriggerActionKind.RunCommand => "执行命令",
-        TriggerActionKind.HighlightText => "高亮文本",
-        TriggerActionKind.HighlightLine => "高亮整行",
-        TriggerActionKind.Hyperlink => "打开超链接",
-        TriggerActionKind.InjectData => "注入数据",
-        TriggerActionKind.ReportDirectory => "报告目录",
-        TriggerActionKind.StopProcessing => "停止后续处理",
+        TriggerActionKind.SendText => Localization.TCurrent("i18n.core.trigger.action_send_text"),
+        TriggerActionKind.Notify => Localization.TCurrent("i18n.core.trigger.action_notify"),
+        TriggerActionKind.Alert => Localization.TCurrent("i18n.core.trigger.action_alert"),
+        TriggerActionKind.RingBell => Localization.TCurrent("i18n.core.trigger.action_ring_bell"),
+        TriggerActionKind.SetTitle => Localization.TCurrent("i18n.core.trigger.action_set_title"),
+        TriggerActionKind.RunCommand => Localization.TCurrent("i18n.core.trigger.action_run_command"),
+        TriggerActionKind.HighlightText => Localization.TCurrent("i18n.core.trigger.action_highlight_text"),
+        TriggerActionKind.HighlightLine => Localization.TCurrent("i18n.core.trigger.action_highlight_line"),
+        TriggerActionKind.Hyperlink => Localization.TCurrent("i18n.core.trigger.action_hyperlink"),
+        TriggerActionKind.InjectData => Localization.TCurrent("i18n.core.trigger.action_inject_data"),
+        TriggerActionKind.ReportDirectory => Localization.TCurrent("i18n.core.trigger.action_report_directory"),
+        TriggerActionKind.StopProcessing => Localization.TCurrent("i18n.core.trigger.action_stop_processing"),
         _ => kind.ToString(),
     };
 }
@@ -162,9 +163,9 @@ public sealed class TriggerCatalog
         var normalized = TriggerValidator.Normalize(rule);
         if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = TriggerValidator.NewId() };
         Validate(normalized);
-        if (List().Count >= TriggerValidator.MaxRules) throw new TriggerValidationException([$"最多 {TriggerValidator.MaxRules} 条触发器"]);
+        if (List().Count >= TriggerValidator.MaxRules) throw new TriggerValidationException([Localization.FormatCurrent("i18n.core.trigger.max_rules", TriggerValidator.MaxRules)]);
         var existing = _store.GetRecord(RecordKinds.Trigger, normalized.Id);
-        if (existing is { Deleted: false }) throw new TriggerValidationException(["触发器 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new TriggerValidationException([Localization.TCurrent("i18n.core.trigger.id_exists")]);
         var change = new Change { Writer = "trigger-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.Trigger, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.Trigger, normalized.Id)] = null;
@@ -176,7 +177,7 @@ public sealed class TriggerCatalog
     {
         var normalized = TriggerValidator.Normalize(rule);
         Validate(normalized);
-        if (string.IsNullOrEmpty(normalized.Id)) throw new TriggerValidationException(["触发器 ID 不能为空"]);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new TriggerValidationException([Localization.TCurrent("i18n.core.trigger.id_required")]);
         var change = new Change { Writer = "trigger-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.Trigger, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.Trigger, normalized.Id)] = expected;
@@ -353,7 +354,7 @@ public static class TriggerImportExport
             using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             var array = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement
                 : doc.RootElement.TryGetProperty("triggers", out var nested) ? nested : default;
-            if (array.ValueKind != JsonValueKind.Array) return ([], 1, ["JSON 中缺少触发器数组"]);
+            if (array.ValueKind != JsonValueKind.Array) return ([], 1, [Localization.TCurrent("i18n.core.trigger.import_missing_array")]);
             var index = 0;
             foreach (var item in array.EnumerateArray())
             {
@@ -405,7 +406,7 @@ public static class TriggerImportExport
                         actions.Add(new TriggerAction { Kind = kind, Text = parameter });
                     }
                 }
-                if (actions.Count == 0) actions.Add(new TriggerAction { Kind = TriggerActionKind.Notify, Text = "输出匹配：" + name });
+                if (actions.Count == 0) actions.Add(new TriggerAction { Kind = TriggerActionKind.Notify, Text = Localization.FormatCurrent("i18n.core.trigger.default_action_text", name) });
                 var rule = TriggerValidator.Normalize(new TriggerRule
                 {
                     Name = name,
@@ -419,13 +420,13 @@ public static class TriggerImportExport
                     Actions = actions,
                 });
                 var errors = TriggerValidator.Validate(rule);
-                if (errors.Count > 0) { skipped++; messages.Add($"第 {index} 条：{string.Join("；", errors)}"); continue; }
+                if (errors.Count > 0) { skipped++; messages.Add(Localization.FormatCurrent("i18n.core.common.item_index_errors", index, string.Join(Localization.TCurrent("i18n.core.common.list_separator"), errors))); continue; }
                 rules.Add(rule);
             }
         }
         catch (JsonException ex)
         {
-            return ([], 1, ["JSON 解析失败：" + ex.Message]);
+            return ([], 1, [Localization.FormatCurrent("i18n.core.common.json_parse_failed_format", ex.Message)]);
         }
         return (rules, skipped, messages);
     }

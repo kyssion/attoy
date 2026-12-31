@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Core.Snippets;
@@ -32,13 +33,13 @@ public static partial class SnippetValidator
     public static IReadOnlyList<string> Validate(Snippet snippet)
     {
         var errors = new List<string>();
-        if (snippet.Version != Snippet.CurrentModelVersion) errors.Add("不支持的快捷命令版本");
-        if (string.IsNullOrWhiteSpace(snippet.Name)) errors.Add("名称不能为空");
-        else if (snippet.Name.Length > MaxNameLength || snippet.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (snippet.Group is { Length: > MaxGroupLength } || (snippet.Group?.Any(char.IsControl) ?? false)) errors.Add("分组无效");
-        if (string.IsNullOrWhiteSpace(snippet.Command)) errors.Add("命令不能为空");
-        else if (snippet.Command.Length > MaxCommandLength) errors.Add($"命令不能超过 {MaxCommandLength} 个字符");
-        if (snippet.Shortcut is { Length: > MaxShortcutLength } || (snippet.Shortcut?.Any(char.IsControl) ?? false)) errors.Add("快捷键无效");
+        if (snippet.Version != Snippet.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.snippets.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(snippet.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (snippet.Name.Length > MaxNameLength || snippet.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (snippet.Group is { Length: > MaxGroupLength } || (snippet.Group?.Any(char.IsControl) ?? false)) errors.Add(Localization.TCurrent("i18n.core.snippets.group_invalid"));
+        if (string.IsNullOrWhiteSpace(snippet.Command)) errors.Add(Localization.TCurrent("i18n.core.snippets.command_required"));
+        else if (snippet.Command.Length > MaxCommandLength) errors.Add(Localization.FormatCurrent("i18n.core.snippets.command_too_long", MaxCommandLength));
+        if (snippet.Shortcut is { Length: > MaxShortcutLength } || (snippet.Shortcut?.Any(char.IsControl) ?? false)) errors.Add(Localization.TCurrent("i18n.core.snippets.shortcut_invalid"));
         return errors;
     }
 
@@ -115,7 +116,7 @@ public sealed class SnippetCatalog
         }
         Validate(normalized);
         var existing = _store.GetRecord(RecordKinds.Snippet, normalized.Id);
-        if (existing is { Deleted: false }) throw new SnippetValidationException(["快捷命令 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new SnippetValidationException([Localization.TCurrent("i18n.core.snippets.id_exists")]);
         var change = new Change { Writer = "snippet-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.Snippet, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.Snippet, normalized.Id)] = null;
@@ -127,7 +128,7 @@ public sealed class SnippetCatalog
     {
         var normalized = SnippetValidator.Normalize(snippet);
         Validate(normalized);
-        if (string.IsNullOrEmpty(normalized.Id)) throw new SnippetValidationException(["快捷命令 ID 不能为空"]);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new SnippetValidationException([Localization.TCurrent("i18n.core.snippets.id_required")]);
         var change = new Change { Writer = "snippet-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.Snippet, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.Snippet, normalized.Id)] = expected;

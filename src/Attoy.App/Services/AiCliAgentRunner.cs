@@ -67,7 +67,7 @@ public sealed class AiCliAgentRunner
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(conversation);
         if (provider.Kind != AiProviderKind.LocalCli)
-            throw new AiProviderException("该服务商不是本机 CLI。");
+            throw new AiProviderException(Localization.TCurrent("i18n.service.ai_cli.not_local_cli"));
 
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var serverName = AiCliAdapters.NewServerName();
@@ -96,7 +96,7 @@ public sealed class AiCliAgentRunner
         }
         catch (Exception ex) when (ex is System.Net.Sockets.SocketException or InvalidOperationException)
         {
-            throw new AiProviderException("无法启动本机 CLI 工具桥：" + ex.Message, inner: ex);
+            throw new AiProviderException(Localization.FormatCurrent("i18n.service.ai_cli.bridge_start_failed", ex.Message), inner: ex);
         }
         var toolNames = handler.ListTools().Select(tool => tool.Name).ToArray();
         var binding = new AiCliMcpBinding(serverName, server.Endpoint, token, toolNames);

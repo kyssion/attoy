@@ -1,24 +1,24 @@
 # 构建、测试与性能基线
 
-> 快照日期：2026-12-30（批次 17 后实测）。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
+> 快照日期：2026-12-31（批次 18 后实测）。命令默认在仓库根目录执行；需要 .NET 10 SDK（`global.json`：`10.0.405`，rollForward latestFeature）。
 
 ## 1. 当前验证结果
 
 | 项 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | **624 通过 + 32 跳过 = 656**（跳过为 e2esshd gated 测试与 Windows-only 测试） |
-| e2esshd 夹具测试 | **655 通过 + 1 跳过 = 656**（仅 Windows DPAPI 测试跳过）；`go test ./...` 通过 |
-| 测试源码 | 112 个 `.cs` 文件（含 AssemblyInfo），656 个 `[TestMethod]` |
-| 代码规模 | `src` 74,075 行 + `tests` 27,051 行 = **101,126 行**（C# + AXAML，不含 bin/obj；`spikes/rdp-poc` 不计入） |
-| 源码文件 | `src` 346 个 C#/AXAML 文件 + 112 个测试 `.cs` = 458 文件；13 个源码项目（含 `Attoy.Notes`） |
-| 设置/资源 | 131 项设置（33 共享 / 98 设备）；三语资源 1,050 key；13 个设置分类 |
+| 默认测试 | **636 通过 + 33 跳过 = 669**（跳过为 31 个 e2esshd gated 测试、1 个 Windows DPAPI 测试与 1 个 Windows scripted CLI 测试） |
+| e2esshd 夹具测试 | **667 通过 + 2 跳过 = 669**（仅 Windows DPAPI 与 Windows scripted CLI 测试跳过）；`go test ./...` 通过 |
+| 测试源码 | 115 个 `.cs` 文件（含 AssemblyInfo），669 个 `[TestMethod]` |
+| 代码规模 | `src` 75,655 行 + `tests` 27,940 行 = **103,595 行**（C# + AXAML，不含 bin/obj；`spikes/rdp-poc` 不计入） |
+| 源码文件 | `src` 355 个 C#/AXAML 文件 + 115 个测试 `.cs` = 470 文件；13 个源码项目（含 `Attoy.Notes`） |
+| 设置/资源 | 131 项设置（33 共享 / 98 设备）；三语资源 4,034 key；13 个设置分类；45 AXAML / 1,001 处 `{loc:Loc}` |
 
-默认跳过的 32 项 = 31 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行，含批次 15–16 SFTP 上传/下载吞吐、转发吞吐与连接复用）+ 1 项 Windows-only DPAPI 测试（在 macOS 上跳过）。
+默认跳过的 33 项 = 31 项 e2esshd 夹具相关集成/契约测试（设置 `ATTOY_SSH_IT_*` 后运行，含批次 15–16 SFTP 上传/下载吞吐、转发吞吐与连接复用）+ 1 项 Windows-only DPAPI 测试 + 1 项 Windows `.cmd/.bat` CLI shim 测试（均在 macOS 上跳过）。
 
-> 测试覆盖边界（批次 15–16 更新）：批次 14 覆盖隐私掩码、主机三态、内联图片、DECSCUSR、触发器/高亮、Remembered Directory、命令历史、`.mottyrec`、语法缓存、实时 diff/三方合并/原子上传、Markdown 锚点、AI UI/模型保留、导入器识别/GB18030 等；批次 15 新增 `S4Batch15ClosureTests`（14 项）+ `S4Batch15HeadlessTests`（7 项）+ `S4Batch15FixtureTests`（3 项 gated）：Notes CRUD/校验/搜索/脏关闭确认/同步映射、三作用域工具栏持久化/执行/错误、窗格多标签/嵌套会话状态恢复、折叠隐藏行搜索/选区/复制、字符集工厂/运行时切换/网络 RTT、拼音 Ext-A/多音词、全语言缩进折叠、AI hooks 校验/保存/真实子进程/助手事件、工作区草稿、取色器/文件选择器辅助、组合根/后台任务事件/监控任务 UI、8 类导入 fixture 与识别、7 适配器脚本化真实子进程探测；Headless 覆盖笔记语言切换刷新、AI 面板真实鼠标点击发送、取色器/文件面板工具栏/独立窗口回收、导入 UI 列表刷新、系统通知点击回调聚焦、焦点循环/递归菜单助记/各页面按钮可访问名称/快捷键打开命令面板聚焦搜索框+Esc 关闭/设置页可见文本语言切换刷新；批次 16 新增 `S4Batch16ClosureTests`（Kitty 多 id 分块/放置/删除/格式上限、终端+Kitty 确定性 fuzz、后台任务 running/completed/canceled 事件、MCP/BackupSync 子 VM 与设置选项目录）；批次 17 新增 `S4Batch17ClosureTests`（8 个设置分类子 VM 与 Automation 剩余边界、全局后台任务中心状态/取消/打开监控、`AppServiceFactory` 完整服务图与任务事件）；e2esshd 覆盖 SFTP 512KiB 上传/下载吞吐、本地转发吞吐与复制会话连接复用。
+> 测试覆盖边界（批次 15–16 更新）：批次 14 覆盖隐私掩码、主机三态、内联图片、DECSCUSR、触发器/高亮、Remembered Directory、命令历史、`.mottyrec`、语法缓存、实时 diff/三方合并/原子上传、Markdown 锚点、AI UI/模型保留、导入器识别/GB18030 等；批次 15 新增 `S4Batch15ClosureTests`（14 项）+ `S4Batch15HeadlessTests`（7 项）+ `S4Batch15FixtureTests`（3 项 gated）：Notes CRUD/校验/搜索/脏关闭确认/同步映射、三作用域工具栏持久化/执行/错误、窗格多标签/嵌套会话状态恢复、折叠隐藏行搜索/选区/复制、字符集工厂/运行时切换/网络 RTT、拼音 Ext-A/多音词、全语言缩进折叠、AI hooks 校验/保存/真实子进程/助手事件、工作区草稿、取色器/文件选择器辅助、组合根/后台任务事件/监控任务 UI、8 类导入 fixture 与识别、7 适配器脚本化真实子进程探测；Headless 覆盖笔记语言切换刷新、AI 面板真实鼠标点击发送、取色器/文件面板工具栏/独立窗口回收、导入 UI 列表刷新、系统通知点击回调聚焦、焦点循环/递归菜单助记/各页面按钮可访问名称/快捷键打开命令面板聚焦搜索框+Esc 关闭/设置页可见文本语言切换刷新；批次 16 新增 `S4Batch16ClosureTests`（Kitty 多 id 分块/放置/删除/格式上限、终端+Kitty 确定性 fuzz、后台任务 running/completed/canceled 事件、MCP/BackupSync 子 VM 与设置选项目录）；批次 17 新增 `S4Batch17ClosureTests`（8 个设置分类子 VM 与 Automation 剩余边界、全局后台任务中心状态/取消/打开监控、`AppServiceFactory` 完整服务图与任务事件）；e2esshd 覆盖 SFTP 512KiB 上传/下载吞吐、本地转发吞吐与复制会话连接复用。 批次 18 新增 `RealCliInteropTests`（真实 opencode 本地 mock 互调 + Windows `.cmd` shim 7 适配器测试）+ `S4Batch18ClosureTests`（Automation 子 VM、后台调度器、任务中心按任务取消、WSL UTF-16 解析、Kitty zlib/查询/放置/裁剪/删除与 1200 轮 fuzz、24 个 checked-in Kitty fuzz 语料、定位 key 与占位符校验、命令注册表快捷键）+ `S4Batch18HeadlessTests`（全页面与设置分类可访问名称、Tab 遍历、明暗主题与 900×600/1180×760 帧、三语可见文本与设置选项实时刷新、主题/选项语言切换）。
 >
-> 仍未自动化覆盖/未验证边界：真实第三方 CLI（除本机 opencode 外未安装）互调、真实 Windows/WSL/PowerShell 与 ConPTY/IME（手工清单未执行）、真实第三方云端点与签名公证、三平台无障碍/高对比/缩放真机、全应用逐控件快捷键/焦点穷举、真实平台通知中心点击（依赖外部通知工具）；Windows CI 仅跑默认套件，不启动 e2esshd 夹具（见 `docs/windows-validation.md`）。
+> 仍未自动化覆盖/未验证边界：真实第三方 CLI（本机仅 opencode；批次 18 已用真实 `opencode v2.5.1` + 本地 loopback OpenAI-compatible mock provider 验证 Attoy Runner 的隔离探测/stdio/JSON 流解析与外层清理，其余 6 个适配器仅 Unix 脚本化模型与 Windows `.cmd` 测试计划，未安装真实二进制）、真实 Windows/WSL/PowerShell/ConPTY/IME（`docs/windows-validation.md` 手工清单未在真实主机执行）、真实第三方云端点与签名公证、三平台无障碍/高对比/缩放真机、全应用逐控件焦点/快捷键穷举（已覆盖全部页面/设置分类可见可访问名称、Top-level Tab 循环与分页 Tab 遍历、递归菜单助记、命令注册表快捷键解析/唯一性）、真实平台通知中心点击；Windows CI 运行默认套件（含 DPAPI 与 Windows `.cmd/.bat` CLI 测试），因 e2esshd 依赖 Unix PTY 不启动该夹具；macOS/Linux CI 额外执行 `go test ./...` 与 e2esshd 夹具。视觉基线已统一 Headless 使用内置 Inter 字体并重生成 PNG/签名，跨平台仍有抗锯齿差异，需 CI 观察。
 
 ## 2. 常用命令
 
@@ -76,6 +76,6 @@ dotnet test Attoy.slnx --no-build --nologo \
 
 ## 5. CI 与发布验证
 
-- `.github/workflows/ci.yml`：三平台 `restore → build → test → package → smoke`；macOS/Linux 启动 e2esshd 夹具跑 gated 测试，Windows 跑默认套件；上传 TRX 与产物；macOS smoke 启动二进制并检查 `config.db`，Linux 优先 `xvfb-run`，无显示环境回退 `--version-probe`。
+- `.github/workflows/ci.yml`：三平台 `restore → build → test → package → smoke`；macOS/Linux 先跑 `tools/e2esshd` 的 `go test ./...` 并启动 e2esshd 夹具跑 gated 测试，Windows 跑默认套件（含 Windows-only DPAPI 与 `.cmd/.bat` CLI shim 测试）；上传 TRX 与产物；macOS smoke 启动二进制并检查 `config.db`，Linux 优先 `xvfb-run`，无显示环境回退 `--version-probe`。
 - `.github/workflows/release.yml`：标签/手动触发，三平台构建/测试/打包（可用 secrets 做 macOS 签名/公证与 Windows 签名），发布产物与校验和。
 - 仓库内无真实签名/公证/Windows 签名凭据；Windows 真机验证清单见 `docs/windows-validation.md`（尚未在 CI 自动化，未执行项不得标记通过）。

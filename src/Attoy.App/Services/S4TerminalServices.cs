@@ -91,15 +91,15 @@ public sealed class CommandCatalogUpdater
         {
             if (!Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != "https")
             {
-                attempts.Add($"{raw}: 仅允许 HTTPS");
-                errors.Add("仅允许 HTTPS");
+                attempts.Add(Localization.FormatCurrent("i18n.service.command_catalog.attempt_https_only", raw));
+                errors.Add(Localization.TCurrent("i18n.service.command_catalog.https_only"));
                 continue;
             }
             try
             {
                 using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                 if (!response.IsSuccessStatusCode) { attempts.Add($"{uri}: HTTP {(int)response.StatusCode}"); errors.Add($"HTTP {(int)response.StatusCode}"); continue; }
-                if (response.Content.Headers.ContentLength is > MaxBytes) { attempts.Add($"{uri}: 超过大小上限"); errors.Add("超过大小上限"); continue; }
+                if (response.Content.Headers.ContentLength is > MaxBytes) { attempts.Add(Localization.FormatCurrent("i18n.service.command_catalog.attempt_too_large", uri)); errors.Add(Localization.TCurrent("i18n.service.command_catalog.too_large")); continue; }
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var memory = new MemoryStream();
                 var buffer = new byte[8192];
@@ -107,16 +107,16 @@ public sealed class CommandCatalogUpdater
                 {
                     var read = await stream.ReadAsync(buffer, cancellationToken);
                     if (read <= 0) break;
-                    if (memory.Length + read > MaxBytes) { errors.Add("超过大小上限"); break; }
+                    if (memory.Length + read > MaxBytes) { errors.Add(Localization.TCurrent("i18n.service.command_catalog.too_large")); break; }
                     memory.Write(buffer, 0, read);
                 }
-                if (memory.Length > MaxBytes) { attempts.Add($"{uri}: 超过大小上限"); continue; }
+                if (memory.Length > MaxBytes) { attempts.Add(Localization.FormatCurrent("i18n.service.command_catalog.attempt_too_large", uri)); continue; }
                 var commands = System.Text.Encoding.UTF8.GetString(memory.ToArray())
                     .Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
                     .Select(line => line.Trim()).Where(line => line.Length is > 0 and <= 256 && !line.Any(char.IsControl))
                     .Distinct(StringComparer.Ordinal).OrderBy(line => line, StringComparer.Ordinal).Take(MaxCommands).ToList();
-                if (commands.Count == 0) { attempts.Add($"{uri}: 空命令库"); errors.Add("空命令库"); continue; }
-                attempts.Add($"{uri}: 成功 ({commands.Count} 条)");
+                if (commands.Count == 0) { attempts.Add(Localization.FormatCurrent("i18n.service.command_catalog.attempt_empty", uri)); errors.Add(Localization.TCurrent("i18n.service.command_catalog.empty")); continue; }
+                attempts.Add(Localization.FormatCurrent("i18n.service.command_catalog.attempt_success", uri, commands.Count));
                 return new CommandCatalogFetchResult(true, commands, attempts, string.Empty);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
@@ -125,7 +125,7 @@ public sealed class CommandCatalogUpdater
                 errors.Add(ex.Message);
             }
         }
-        return new CommandCatalogFetchResult(false, [], attempts, errors.Count == 0 ? "未配置命令库地址" : string.Join("；", errors.Distinct()));
+        return new CommandCatalogFetchResult(false, [], attempts, errors.Count == 0 ? Localization.TCurrent("i18n.service.command_catalog.no_urls") : string.Join(Localization.TCurrent("i18n.service.common.list_separator"), errors.Distinct()));
     }
 }
 

@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -18,13 +19,13 @@ public partial class RemoteProcessesWindow : Window
     }
 
     private void OnCopyPidClick(object? sender, RoutedEventArgs e) =>
-        CopySelected(process => process.PidText, "已复制 PID");
+        CopySelected(process => process.PidText, Localization.TCurrent("i18n.view.remote_process_copied_pid"));
 
     private void OnCopyUserClick(object? sender, RoutedEventArgs e) =>
-        CopySelected(process => process.User, "已复制用户");
+        CopySelected(process => process.User, Localization.TCurrent("i18n.view.remote_process_copied_user"));
 
     private void OnCopyCommandClick(object? sender, RoutedEventArgs e) =>
-        CopySelected(process => process.Command, "已复制命令");
+        CopySelected(process => process.Command, Localization.TCurrent("i18n.view.remote_process_copied_command"));
 
     private void CopySelected(Func<RemoteProcessItem, string> selector, string label)
     {
@@ -40,11 +41,11 @@ public partial class RemoteProcessesWindow : Window
         try
         {
             await clipboard.SetTextAsync(text);
-            vm.ReportStatus($"{label}：{Shorten(text, 80)}");
+            vm.ReportStatus(Localization.FormatCurrent("i18n.view.remote_process_copied_status_format", label, Shorten(text, 80)));
         }
         catch (Exception ex)
         {
-            vm.ReportError("复制失败：" + ex.Message);
+            vm.ReportError(Localization.FormatCurrent("i18n.view.remote_process_copy_failed_format", ex.Message));
         }
     }
 

@@ -44,7 +44,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     [ObservableProperty] private bool _hasRemote;
     [ObservableProperty] private bool _showLocal = true;
     [ObservableProperty] private bool _isOpen;
-    [ObservableProperty] private string _connectionText = "未连接 SSH 会话";
+    [ObservableProperty] private string _connectionText = Localization.TCurrent("i18n.file_ui.connection_not_connected");
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private double _panelWidth = 390;
     [ObservableProperty] private bool _followTerminalDirectory;
@@ -75,9 +75,9 @@ public sealed partial class FilePanelViewModel : ObservableObject
 
     public IReadOnlyList<ConflictPolicyOption> ConflictPolicyOptions { get; } =
     [
-        new("keep_both", "冲突时保留两者（自动编号）"),
-        new("skip", "冲突时跳过"),
-        new("replace", "冲突时替换"),
+        new("keep_both", Localization.TCurrent("i18n.file_ui.conflict_keep_both")),
+        new("skip", Localization.TCurrent("i18n.file_ui.conflict_skip")),
+        new("replace", Localization.TCurrent("i18n.file_ui.conflict_replace")),
     ];
 
     internal void ApplyConflictPolicy(string value)
@@ -190,17 +190,17 @@ public sealed partial class FilePanelViewModel : ObservableObject
             if (item is not null)
             {
                 browser.SetSelectedEntries([item]);
-                StatusMessage = $"已定位远程文件：{normalized}";
+                StatusMessage = Localization.FormatCurrent("i18n.file_ui.remote_file_located_format", normalized);
             }
             else
             {
-                StatusMessage = $"已打开远程目录：{parent}（未找到 {name}）";
+                StatusMessage = Localization.FormatCurrent("i18n.file_ui.remote_dir_opened_missing_format", parent, name);
             }
             return true;
         }
         catch (Exception ex)
         {
-            StatusMessage = "定位远程文件失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.locate_remote_file_failed_format", ex.Message);
             return false;
         }
     }
@@ -221,12 +221,14 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 await RemoteBrowser.NavigateAsync(parent);
                 var match = RemoteBrowser.FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.Ordinal));
                 if (match is not null) RemoteBrowser.SetSelectedEntries([match]);
-                StatusMessage = match is not null ? $"已定位远程路径：{normalized}" : $"已打开远程目录：{parent}（未找到 {name}）";
+                StatusMessage = match is not null
+                    ? Localization.FormatCurrent("i18n.file_ui.remote_path_located_format", normalized)
+                    : Localization.FormatCurrent("i18n.file_ui.remote_dir_opened_missing_format", parent, name);
                 return true;
             }
             catch (Exception ex)
             {
-                StatusMessage = "定位远程传输记录失败：" + ex.Message;
+                StatusMessage = Localization.FormatCurrent("i18n.file_ui.locate_remote_history_failed_format", ex.Message);
             }
         }
         var localPath = entry.Direction == TransferDirection.Upload ? entry.SourcePath : entry.TargetPath;
@@ -238,7 +240,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(entry);
         if (!HasRemote || RemoteBrowser is not { } remote)
         {
-            StatusMessage = "请先连接 SSH 会话后再从历史重试传输。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.retry_history_ssh_required");
             return false;
         }
         var isUpload = entry.Direction == TransferDirection.Upload;
@@ -246,7 +248,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         var targetBackend = isUpload ? remote.Backend : LocalBrowser.Backend;
         if (string.IsNullOrWhiteSpace(entry.SourcePath) || string.IsNullOrWhiteSpace(entry.TargetPath))
         {
-            StatusMessage = "历史记录缺少源或目标路径，无法重试。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.retry_history_missing_paths");
             return false;
         }
         try
@@ -260,7 +262,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 var scan = await FolderTransferScanner.ScanAsync(sourceBackend, rootEntry);
                 if (scan.LimitReached)
                 {
-                    StatusMessage = "无法重试：" + scan.LimitReason;
+                    StatusMessage = Localization.FormatCurrent("i18n.file_ui.retry_unavailable_format", scan.LimitReason);
                     return false;
                 }
                 var executor = isUpload ? GetRemoteExecutor() : null;
@@ -273,12 +275,13 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 TransferQueue.Enqueue(entry.Direction, sourceBackend, targetBackend,
                     entry.SourcePath, entry.TargetPath, totalBytes);
             }
-            StatusMessage = $"已从历史重新加入{(entry.IsFolder ? "文件夹" : "文件")}传输：{entry.Name}";
+            var kindLabel = Localization.TCurrent(entry.IsFolder ? "i18n.file_ui.kind_folder" : "i18n.file_ui.kind_file");
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.retry_history_added_format", kindLabel, entry.Name);
             return true;
         }
         catch (Exception ex)
         {
-            StatusMessage = "从历史重试失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.retry_history_failed_format", ex.Message);
             return false;
         }
     }
@@ -316,7 +319,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            StatusMessage = "该历史记录没有可定位的本地路径。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.history_no_local_path");
             return false;
         }
         try
@@ -328,7 +331,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 directory = Path.GetDirectoryName(directory);
             if (string.IsNullOrEmpty(directory))
             {
-                StatusMessage = "本地目录不存在：" + normalized;
+                StatusMessage = Localization.FormatCurrent("i18n.file_ui.local_dir_missing_format", normalized);
                 return false;
             }
             IsOpen = true;
@@ -336,12 +339,14 @@ public sealed partial class FilePanelViewModel : ObservableObject
             await LocalBrowser.NavigateAsync(directory);
             var match = LocalBrowser.FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.Ordinal));
             if (match is not null) LocalBrowser.SetSelectedEntries([match]);
-            StatusMessage = match is not null ? $"已定位本地路径：{normalized}" : $"已打开本地目录：{directory}（未找到 {name}）";
+            StatusMessage = match is not null
+                ? Localization.FormatCurrent("i18n.file_ui.local_path_located_format", normalized)
+                : Localization.FormatCurrent("i18n.file_ui.local_dir_opened_missing_format", directory, name);
             return true;
         }
         catch (Exception ex)
         {
-            StatusMessage = "定位本地传输记录失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.locate_local_history_failed_format", ex.Message);
             return false;
         }
     }
@@ -363,7 +368,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         {
             HasRemote = false;
             RemoteBrowser = null;
-            ConnectionText = session is null ? "没有活动终端" : "当前标签不是 SSH 会话";
+            ConnectionText = Localization.TCurrent(session is null ? "i18n.file_ui.no_active_terminal" : "i18n.file_ui.tab_not_ssh_session");
             return;
         }
         _attached = sshSession;
@@ -374,7 +379,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             HasRemote = false;
             WireRemoteBrowser(null);
             RemoteBrowser = null;
-            ConnectionText = "等待 SSH 连接…";
+            ConnectionText = Localization.TCurrent("i18n.file_ui.waiting_ssh_connection");
             return;
         }
         await AttachSftpAsync(sshSession);
@@ -419,7 +424,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         var escaped = path.Replace("'", "'\''");
         var payload = $"cd -- '{escaped}'\r";
         _ = ssh.SendInputAsync(Encoding.UTF8.GetBytes(payload));
-        StatusMessage = "终端已跟随文件面板目录：" + path;
+        StatusMessage = Localization.FormatCurrent("i18n.file_ui.terminal_followed_panel_dir_format", path);
     }
 
     private void OnTerminalDirectoryChanged(string directory)
@@ -451,7 +456,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             IsSudoElevated = false;
             WireRemoteBrowser(null);
             RemoteBrowser = null;
-            ConnectionText = "SSH 已断开";
+            ConnectionText = Localization.TCurrent("i18n.file_ui.ssh_disconnected");
         }
     }
 
@@ -459,12 +464,12 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         if (!HasRemote || RemoteBrowser is not { } current || _attached is not { IsConnected: true } ssh)
         {
-            StatusMessage = "请先连接 SSH 会话后再提权。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.sudo_ssh_required");
             return false;
         }
         if (string.IsNullOrWhiteSpace(password))
         {
-            StatusMessage = "sudo 密码不能为空。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.sudo_password_empty");
             return false;
         }
         try
@@ -483,14 +488,14 @@ public sealed partial class FilePanelViewModel : ObservableObject
             ApplyConflictPolicyToBrowsers(ConflictPolicyValue);
             HasRemote = true;
             IsSudoElevated = true;
-            ConnectionText = "已连接 · 远程文件（sudo 提权）";
+            ConnectionText = Localization.TCurrent("i18n.file_ui.connected_remote_sudo");
             OnPropertyChanged(nameof(RemoteConnectionText));
-            StatusMessage = "已启用 sudo 提权（密码仅保存在当前会话内存，上传暂不支持）。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.sudo_enabled_status");
             return true;
         }
         catch (Exception ex)
         {
-            StatusMessage = "sudo 提权失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.sudo_elevate_failed_format", ex.Message);
             return false;
         }
     }
@@ -501,7 +506,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         if (_attached is not { IsConnected: true } ssh)
         {
             IsSudoElevated = false;
-            StatusMessage = "SSH 已断开，sudo 提权已失效。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.sudo_invalid_after_ssh_disconnect");
             return false;
         }
         try
@@ -519,14 +524,14 @@ public sealed partial class FilePanelViewModel : ObservableObject
             ApplyConflictPolicyToBrowsers(ConflictPolicyValue);
             HasRemote = true;
             IsSudoElevated = false;
-            ConnectionText = ssh.IsUsingScp ? "已连接 · 远程文件（SCP 回退）" : "已连接 · 远程文件（SFTP）";
+            ConnectionText = Localization.TCurrent(ssh.IsUsingScp ? "i18n.file_ui.connected_remote_scp_fallback" : "i18n.file_ui.connected_remote_sftp");
             OnPropertyChanged(nameof(RemoteConnectionText));
-            StatusMessage = "已退出 sudo 提权。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.sudo_disabled_status");
             return true;
         }
         catch (Exception ex)
         {
-            StatusMessage = "退出 sudo 提权失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.sudo_disable_failed_format", ex.Message);
             return false;
         }
     }
@@ -536,7 +541,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
         try
         {
             IsSudoElevated = false;
-            ConnectionText = "正在打开远程文件…";
+            ConnectionText = Localization.TCurrent("i18n.file_ui.opening_remote_files");
             var backend = await ssh.GetFileBackendAsync();
             if (!ReferenceEquals(_attached, ssh)) return;
             var browser = new FileBrowserViewModel(backend, ".", BookmarkStore, ssh.HostId)
@@ -551,7 +556,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             RemoteBrowser = browser;
             WireRemoteBrowser(browser);
             HasRemote = true;
-            ConnectionText = ssh.IsUsingScp ? "已连接 · 远程文件（SCP 回退）" : "已连接 · 远程文件（SFTP）";
+            ConnectionText = Localization.TCurrent(ssh.IsUsingScp ? "i18n.file_ui.connected_remote_scp_fallback" : "i18n.file_ui.connected_remote_sftp");
             OnPropertyChanged(nameof(RemoteConnectionText));
         }
         catch (Exception ex)
@@ -560,7 +565,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             HasRemote = false;
             WireRemoteBrowser(null);
             RemoteBrowser = null;
-            ConnectionText = "无法打开 SFTP：" + ex.Message;
+            ConnectionText = Localization.FormatCurrent("i18n.file_ui.open_sftp_failed_format", ex.Message);
         }
     }
 
@@ -581,13 +586,13 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         if (!HasRemote || RemoteBrowser is not { } remote)
         {
-            StatusMessage = "请先连接 SSH 会话后再上传。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.upload_ssh_required");
             return;
         }
         var selectedItems = LocalBrowser.GetSelectedEntries();
         if (selectedItems.Count == 0)
         {
-            StatusMessage = "请先在本地面板选择一个文件或目录。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.upload_select_local_required");
             return;
         }
         try
@@ -601,7 +606,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
                     var scan = await FolderTransferScanner.ScanAsync(LocalBrowser.Backend, selected.Entry);
                     if (scan.LimitReached)
                     {
-                        skipped.Add($"{selected.Name}（{scan.LimitReason}）");
+                        skipped.Add(Localization.FormatCurrent("i18n.file_ui.skipped_entry_format", selected.Name, scan.LimitReason));
                         continue;
                     }
                     var targetDirectory = remote.Backend.Combine(remote.CurrentPath, selected.Name);
@@ -617,18 +622,19 @@ public sealed partial class FilePanelViewModel : ObservableObject
                     added++;
                 }
             }
+            var skippedText = string.Join(Localization.TCurrent("i18n.file_ui.list_separator_semicolon"), skipped);
             if (added == 0)
             {
-                StatusMessage = "无法上传：" + string.Join("；", skipped);
+                StatusMessage = Localization.FormatCurrent("i18n.file_ui.upload_unavailable_format", skippedText);
                 return;
             }
             StatusMessage = skipped.Count > 0
-                ? $"已加入 {added} 个上传任务，跳过 {skipped.Count} 项：{string.Join("；", skipped)}"
-                : $"已加入 {added} 个上传任务（{selectedItems.Count} 项）。";
+                ? Localization.FormatCurrent("i18n.file_ui.upload_added_with_skipped_format", added, skipped.Count, skippedText)
+                : Localization.FormatCurrent("i18n.file_ui.upload_added_format", added, selectedItems.Count);
         }
         catch (Exception ex)
         {
-            StatusMessage = "上传失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.upload_failed_format", ex.Message);
         }
     }
 
@@ -636,11 +642,11 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         if (!HasRemote || RemoteBrowser is not { } remote)
         {
-            StatusMessage = "请先连接 SSH 会话后再下载。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.download_ssh_required");
             return;
         }
         var raw = (linkPath ?? string.Empty).Trim();
-        if (raw.Length == 0) { StatusMessage = "链接路径为空。"; return; }
+        if (raw.Length == 0) { StatusMessage = Localization.TCurrent("i18n.file_ui.link_path_empty"); return; }
         try
         {
             if (raw.StartsWith("~/", StringComparison.Ordinal))
@@ -648,7 +654,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 var home = await ResolveRemoteHomeAsync();
                 if (string.IsNullOrWhiteSpace(home))
                 {
-                    StatusMessage = "无法解析远程家目录（~），请改用绝对路径或相对路径。";
+                    StatusMessage = Localization.TCurrent("i18n.file_ui.remote_home_unresolved");
                     return;
                 }
                 raw = RemotePath.Combine(home, raw[2..]);
@@ -666,7 +672,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             var entry = entries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.Ordinal));
             if (entry is null)
             {
-                StatusMessage = "远程文件不存在：" + normalized;
+                StatusMessage = Localization.FormatCurrent("i18n.file_ui.remote_file_missing_format", normalized);
                 return;
             }
             var downloadBase = ResolveDownloadBasePath();
@@ -676,7 +682,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 var scan = await FolderTransferScanner.ScanAsync(remote.Backend, entry);
                 if (scan.LimitReached)
                 {
-                    StatusMessage = "无法下载目录：" + scan.LimitReason;
+                    StatusMessage = Localization.FormatCurrent("i18n.file_ui.download_dir_unavailable_format", scan.LimitReason);
                     return;
                 }
                 TransferQueue.EnqueueFolder(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
@@ -687,11 +693,11 @@ public sealed partial class FilePanelViewModel : ObservableObject
                 TransferQueue.Enqueue(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
                     entry.FullPath, LocalBrowser.Backend.Combine(downloadBase, entry.Name), entry.Size);
             }
-            StatusMessage = "已加入下载任务：" + normalized + " → " + downloadBase;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.download_task_added_format", normalized, downloadBase);
         }
         catch (Exception ex)
         {
-            StatusMessage = "下载远程文件失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.download_remote_failed_format", ex.Message);
         }
     }
 
@@ -718,13 +724,13 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         if (!HasRemote || RemoteBrowser is not { } remote)
         {
-            StatusMessage = "请先连接 SSH 会话后再下载。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.download_ssh_required");
             return;
         }
         var selectedItems = remote.GetSelectedEntries();
         if (selectedItems.Count == 0)
         {
-            StatusMessage = "请先在远程面板选择一个文件或目录。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.download_select_remote_required");
             return;
         }
         try
@@ -743,7 +749,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
                     var scan = await FolderTransferScanner.ScanAsync(remote.Backend, selected.Entry);
                     if (scan.LimitReached)
                     {
-                        skipped.Add($"{selected.Name}（{scan.LimitReason}）");
+                        skipped.Add(Localization.FormatCurrent("i18n.file_ui.skipped_entry_format", selected.Name, scan.LimitReason));
                         continue;
                     }
                     var targetDirectory = LocalBrowser.Backend.Combine(downloadBase, selected.Name);
@@ -759,18 +765,19 @@ public sealed partial class FilePanelViewModel : ObservableObject
                     added++;
                 }
             }
+            var skippedText = string.Join(Localization.TCurrent("i18n.file_ui.list_separator_semicolon"), skipped);
             if (added == 0)
             {
-                StatusMessage = "无法下载：" + string.Join("；", skipped);
+                StatusMessage = Localization.FormatCurrent("i18n.file_ui.download_unavailable_format", skippedText);
                 return;
             }
             StatusMessage = skipped.Count > 0
-                ? $"已加入 {added} 个下载任务，跳过 {skipped.Count} 项：{string.Join("；", skipped)}"
-                : $"已加入 {added} 个下载任务（{selectedItems.Count} 项）。";
+                ? Localization.FormatCurrent("i18n.file_ui.download_added_with_skipped_format", added, skipped.Count, skippedText)
+                : Localization.FormatCurrent("i18n.file_ui.download_added_format", added, selectedItems.Count);
         }
         catch (Exception ex)
         {
-            StatusMessage = "下载失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.download_failed_format", ex.Message);
         }
     }
 
@@ -787,18 +794,18 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         if (!HasRemote || RemoteBrowser is not { } remote)
         {
-            StatusMessage = "请先连接 SSH 会话后再下载。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.download_ssh_required");
             return false;
         }
         var selected = remote.GetSelectedEntries();
         if (selected.Count != 1 || selected[0].IsDirectory)
         {
-            StatusMessage = "另存为仅支持选择单个远程文件；文件夹或多个文件请使用“下载选中”。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.save_as_single_remote_file");
             return false;
         }
         if (string.IsNullOrWhiteSpace(localPath))
         {
-            StatusMessage = "另存为目标路径不能为空。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.save_as_target_empty");
             return false;
         }
         try
@@ -806,7 +813,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             var normalized = LocalBrowser.Backend.Normalize(localPath);
             if (Directory.Exists(normalized))
             {
-                StatusMessage = "另存为目标不能是目录：" + normalized;
+                StatusMessage = Localization.FormatCurrent("i18n.file_ui.save_as_target_is_dir_format", normalized);
                 return false;
             }
             var parent = Path.GetDirectoryName(normalized);
@@ -814,13 +821,13 @@ public sealed partial class FilePanelViewModel : ObservableObject
             var entry = selected[0];
             TransferQueue.Enqueue(TransferDirection.Download, remote.Backend, LocalBrowser.Backend,
                 entry.Entry.FullPath, normalized, entry.Entry.Size, TransferConflictPolicy.Replace);
-            StatusMessage = $"已加入另存为下载任务：{entry.Name} → {normalized}";
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.save_as_task_added_format", entry.Name, normalized);
             await Task.CompletedTask;
             return true;
         }
         catch (Exception ex)
         {
-            StatusMessage = "另存为失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.save_as_failed_format", ex.Message);
             return false;
         }
     }
@@ -833,24 +840,24 @@ public sealed partial class FilePanelViewModel : ObservableObject
     {
         if (_attached is not { IsConnected: true } ssh || RemoteBrowser is not { } browser)
         {
-            StatusMessage = "请先连接 SSH 会话并打开远程文件面板。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.open_in_terminal_requirements");
             return;
         }
         if (!IsStrictIdlePrompt(ssh))
         {
-            StatusMessage = "终端当前不空闲（需要严格空闲提示符校验），无法发送 cd。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.terminal_not_idle_for_cd");
             return;
         }
         var command = TerminalCdCommand.Build(browser.CurrentPath);
         await ssh.SendInputAsync(System.Text.Encoding.UTF8.GetBytes(command + "\r"));
-        StatusMessage = "已在终端中打开文件夹：" + browser.CurrentPath;
+        StatusMessage = Localization.FormatCurrent("i18n.file_ui.opened_folder_in_terminal_format", browser.CurrentPath);
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void ClearFinishedTransfers()
     {
         TransferQueue.ClearFinished();
-        StatusMessage = "已清理已结束的传输记录。";
+        StatusMessage = Localization.TCurrent("i18n.file_ui.finished_transfers_cleared");
     }
 
     public void CancelTransfer(TransferItem item) => TransferQueue.Cancel(item);
@@ -872,7 +879,7 @@ public sealed partial class FilePanelViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(bookmark.HostId) &&
                 !string.Equals(_attached?.HostId, bookmark.HostId, StringComparison.Ordinal))
             {
-                StatusMessage = "书签属于其他主机，未切换远程目录。";
+                StatusMessage = Localization.TCurrent("i18n.file_ui.bookmark_other_host");
                 return;
             }
             if (!string.Equals(RemoteBrowser.CurrentPath, bookmark.RemotePath, StringComparison.Ordinal))

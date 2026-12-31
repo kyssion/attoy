@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Attoy.Core.I18n;
 
 namespace Attoy.Mcp;
 
@@ -12,23 +13,25 @@ public sealed record McpClientPreset(string Id, string Name, string ConfigFileHi
 /// </summary>
 public static class McpClientPresets
 {
-    public static IReadOnlyList<McpClientPreset> All { get; } =
+    public static IReadOnlyList<McpClientPreset> All => BuildPresets();
+
+    private static IReadOnlyList<McpClientPreset> BuildPresets() =>
     [
-        new("claude", "Claude Code", "~/.claude.json / claude mcp add", "JSON mcpServers（HTTP）"),
+        new("claude", "Claude Code", "~/.claude.json / claude mcp add", Localization.TCurrent("i18n.mcp.preset.claude.description")),
         new("cursor", "Cursor", "~/.cursor/mcp.json", "JSON mcpServers"),
-        new("codebuddy", "CodeBuddy Code CLI", "CLI 命令", "codebuddy mcp add"),
-        new("zcode", "ZCode", "ZCode MCP 配置", "JSON mcp.servers"),
-        new("trae", "TRAE", "TRAE MCP 配置", "JSON mcpServers"),
+        new("codebuddy", "CodeBuddy Code CLI", Localization.TCurrent("i18n.mcp.preset.codebuddy.hint"), "codebuddy mcp add"),
+        new("zcode", "ZCode", Localization.TCurrent("i18n.mcp.preset.zcode.hint"), "JSON mcp.servers"),
+        new("trae", "TRAE", Localization.TCurrent("i18n.mcp.preset.trae.hint"), "JSON mcpServers"),
         new("vscode", "VS Code", ".vscode/mcp.json", "JSON servers"),
-        new("windsurf", "Windsurf", "~/.codeium/windsurf/mcp_config.json", "JSON mcpServers（serverUrl）"),
+        new("windsurf", "Windsurf", "~/.codeium/windsurf/mcp_config.json", Localization.TCurrent("i18n.mcp.preset.description_mcpservers_serverurl")),
         new("codex", "Codex", "~/.codex/config.toml", "TOML mcp_servers"),
-        new("deepseek", "DeepSeek Harness", "DeepSeek MCP 配置", "YAML insert 条目"),
-        new("opencode", "OpenCode", "opencode.json", "JSON mcp（remote）"),
-        new("cherry", "Cherry Studio", "Cherry Studio MCP 配置", "JSON mcpServers（baseUrl）"),
-        new("qoder", "Qoder", "Qoder MCP 配置", "JSON mcpServers（type=http）"),
-        new("workbuddy", "WorkBuddy", "WorkBuddy MCP 配置", "JSON mcpServers（type=http）"),
-        new("pi", "Pi Coding Agent", "Pi MCP 配置", "JSON mcpServers（exposure=direct）"),
-        new("antigravity", "Antigravity", "Antigravity MCP 配置", "JSON mcpServers（serverUrl）"),
+        new("deepseek", "DeepSeek Harness", Localization.TCurrent("i18n.mcp.preset.deepseek.hint"), Localization.TCurrent("i18n.mcp.preset.deepseek.description")),
+        new("opencode", "OpenCode", "opencode.json", Localization.TCurrent("i18n.mcp.preset.opencode.description")),
+        new("cherry", "Cherry Studio", Localization.TCurrent("i18n.mcp.preset.cherry.hint"), Localization.TCurrent("i18n.mcp.preset.cherry.description")),
+        new("qoder", "Qoder", Localization.TCurrent("i18n.mcp.preset.qoder.hint"), Localization.TCurrent("i18n.mcp.preset.description_mcpservers_type_http")),
+        new("workbuddy", "WorkBuddy", Localization.TCurrent("i18n.mcp.preset.workbuddy.hint"), Localization.TCurrent("i18n.mcp.preset.description_mcpservers_type_http")),
+        new("pi", "Pi Coding Agent", Localization.TCurrent("i18n.mcp.preset.pi.hint"), Localization.TCurrent("i18n.mcp.preset.pi.description")),
+        new("antigravity", "Antigravity", Localization.TCurrent("i18n.mcp.preset.antigravity.hint"), Localization.TCurrent("i18n.mcp.preset.description_mcpservers_serverurl")),
     ];
 
     public static McpClientPreset? Find(string? id) =>

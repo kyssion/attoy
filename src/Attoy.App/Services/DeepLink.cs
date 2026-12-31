@@ -13,7 +13,7 @@ public static class DeepLink
         error = null;
         if (!string.Equals(uri.Scheme, "attoy", StringComparison.OrdinalIgnoreCase))
         {
-            error = "不是 attoy:// 链接";
+            error = Localization.TCurrent("i18n.service.deeplink.not_attoy_link");
             return false;
         }
         var action = uri.Host.ToLowerInvariant();
@@ -34,7 +34,7 @@ public static class DeepLink
                 var portText = Query("port") ?? "22";
                 if (!int.TryParse(portText, out var port) || port is < 1 or > 65535)
                 {
-                    error = "端口无效：" + portText;
+                    error = Localization.FormatCurrent("i18n.service.launch.invalid_port", portText);
                     return false;
                 }
                 host = new Host
@@ -59,7 +59,7 @@ public static class DeepLink
                 };
                 return true;
             }
-            error = "attoy:// 连接链接缺少 host 或 user@host 目标";
+            error = Localization.TCurrent("i18n.service.deeplink.missing_target");
             return false;
         }
         if (action == "page" && segments.Length > 0)
@@ -72,7 +72,7 @@ public static class DeepLink
             page = action;
             return true;
         }
-        error = "未知 attoy:// 动作：" + action;
+        error = Localization.FormatCurrent("i18n.service.deeplink.unknown_action", action);
         return false;
     }
 
@@ -97,19 +97,19 @@ public static class DeepLink
             if (!protocol.Equals("SSH", StringComparison.OrdinalIgnoreCase) &&
                 !protocol.Equals("SSH2", StringComparison.OrdinalIgnoreCase))
             {
-                error = $"仅支持 SSH .xsh 会话文件，当前协议：{protocol}";
+                error = Localization.FormatCurrent("i18n.service.deeplink.unsupported_xsh_protocol", protocol);
                 return null;
             }
             var address = Get(values, "Host", "HostName", "Address");
             if (string.IsNullOrWhiteSpace(address))
             {
-                error = ".xsh 文件缺少 Host";
+                error = Localization.TCurrent("i18n.service.deeplink.xsh_missing_host");
                 return null;
             }
             var portText = Get(values, "Port", "PortNumber") ?? "22";
             if (!int.TryParse(portText, out var port) || port is < 1 or > 65535)
             {
-                error = ".xsh 端口无效：" + portText;
+                error = Localization.FormatCurrent("i18n.service.deeplink.xsh_invalid_port", portText);
                 return null;
             }
             var user = Get(values, "UserName", "User", "LoginUserName") ?? Environment.UserName;
@@ -128,7 +128,7 @@ public static class DeepLink
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {
-            error = "无法读取 .xsh 文件：" + ex.Message;
+            error = Localization.FormatCurrent("i18n.service.deeplink.xsh_read_failed", ex.Message);
             return null;
         }
     }

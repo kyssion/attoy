@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Attoy.Core.I18n;
 using Porta.Pty;
 
 namespace Attoy.Protocols.Local;
@@ -122,7 +123,7 @@ public static class LocalShellDetector
         }
         var envShell = Environment.GetEnvironmentVariable("SHELL");
         var candidates = new List<(string Id, string Name, string Path)>();
-        if (!string.IsNullOrEmpty(envShell)) candidates.Add(("default", "默认 Shell", envShell));
+        if (!string.IsNullOrEmpty(envShell)) candidates.Add(("default", Localization.TCurrent("i18n.protocols.local.shell_default_name"), envShell));
         candidates.Add(("zsh", "Zsh", "/bin/zsh"));
         candidates.Add(("bash", "Bash", "/bin/bash"));
         candidates.Add(("sh", "sh", "/bin/sh"));

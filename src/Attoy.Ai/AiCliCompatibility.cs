@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Ai;
 
@@ -33,13 +34,13 @@ public static class AiCliCompatibilityProbe
         TimeSpan? timeout = null)
     {
         var adapter = AiCliAdapters.Find(adapterId)
-            ?? throw new AiCliException(AiCliFailureKind.Unsupported, "未知的本机 CLI 适配器：" + adapterId);
+            ?? throw new AiCliException(AiCliFailureKind.Unsupported, Localization.FormatCurrent("i18n.ai_core.unknown_cli_adapter", adapterId));
         if (!RequiresPluginProbe(adapter.Id))
-            return new AiCliPluginProbeResult(true, [], "该适配器不需要第三方插件探测。");
+            return new AiCliPluginProbeResult(true, [], Localization.TCurrent("i18n.ai_core.plugin_probe_not_required"));
         if (string.IsNullOrWhiteSpace(executablePath) || executablePath.Any(char.IsControl))
-            return new AiCliPluginProbeResult(false, [], "CLI 可执行文件路径无效。");
+            return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.cli_executable_invalid"));
         if (string.IsNullOrWhiteSpace(workspaceRoot) || workspaceRoot.Any(char.IsControl))
-            return new AiCliPluginProbeResult(false, [], "探测工作目录无效。");
+            return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.probe_workdir_invalid"));
         var root = Path.GetFullPath(workspaceRoot);
         var probeDir = Path.Combine(root, "probe-" + Guid.NewGuid().ToString("N"));
         try
@@ -82,11 +83,11 @@ public static class AiCliCompatibilityProbe
             try
             {
                 if (!process.Start())
-                    return new AiCliPluginProbeResult(false, [], "无法启动 CLI 插件探测。");
+                    return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_probe_start_failed"));
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
             {
-                return new AiCliPluginProbeResult(false, [], "无法启动 CLI 插件探测。");
+                return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_probe_start_failed"));
             }
             using var registration = linked.Token.Register(() =>
             {
@@ -102,19 +103,19 @@ public static class AiCliCompatibilityProbe
             catch (OperationCanceledException)
             {
                 if (cancellationToken.IsCancellationRequested) throw;
-                return new AiCliPluginProbeResult(false, [], "插件探测超时。");
+                return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_probe_timeout"));
             }
             var (stdout, stdoutExceeded) = await stdoutTask.ConfigureAwait(false);
             _ = await stderrTask.ConfigureAwait(false);
             if (stdoutExceeded)
-                return new AiCliPluginProbeResult(false, [], "插件列表输出超过大小上限。");
+                return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_list_output_too_large"));
             if (process.ExitCode != 0)
-                return new AiCliPluginProbeResult(false, [], $"插件列表命令失败（退出码 {process.ExitCode}）。");
+                return new AiCliPluginProbeResult(false, [], Localization.FormatCurrent("i18n.ai_core.plugin_list_command_failed", process.ExitCode));
             return ParsePluginIds(stdout);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            return new AiCliPluginProbeResult(false, [], "无法准备或执行插件探测。");
+            return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_probe_failed"));
         }
         finally
         {
@@ -135,9 +136,9 @@ public static class AiCliCompatibilityProbe
         TimeSpan? timeout = null)
     {
         if (string.IsNullOrWhiteSpace(executablePath) || executablePath.Any(char.IsControl))
-            return new AiCliOpenCodeProbeResult(false, string.Empty, [], "CLI 可执行文件路径无效。");
+            return new AiCliOpenCodeProbeResult(false, string.Empty, [], Localization.TCurrent("i18n.ai_core.cli_executable_invalid"));
         if (string.IsNullOrWhiteSpace(workspaceRoot) || workspaceRoot.Any(char.IsControl))
-            return new AiCliOpenCodeProbeResult(false, string.Empty, [], "探测工作目录无效。");
+            return new AiCliOpenCodeProbeResult(false, string.Empty, [], Localization.TCurrent("i18n.ai_core.probe_workdir_invalid"));
         var probeDir = Path.Combine(Path.GetFullPath(workspaceRoot), "opencode-probe-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -153,15 +154,15 @@ public static class AiCliCompatibilityProbe
             };
             var help = await RunProbeProcessAsync(executablePath, ["--help"], baseEnv, probeDir,
                 cancellationToken, timeout ?? TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-            if (!help.Started) return new AiCliOpenCodeProbeResult(false, string.Empty, [], "无法启动 OpenCode 帮助探测。");
-            if (help.TimedOut) return new AiCliOpenCodeProbeResult(false, string.Empty, [], "OpenCode 帮助探测超时。");
+            if (!help.Started) return new AiCliOpenCodeProbeResult(false, string.Empty, [], Localization.TCurrent("i18n.ai_core.opencode_help_probe_start_failed"));
+            if (help.TimedOut) return new AiCliOpenCodeProbeResult(false, string.Empty, [], Localization.TCurrent("i18n.ai_core.opencode_help_probe_timeout"));
             if (help.ExitCode != 0 || help.OutputExceeded)
-                return new AiCliOpenCodeProbeResult(false, string.Empty, [], "OpenCode 帮助探测失败。");
+                return new AiCliOpenCodeProbeResult(false, string.Empty, [], Localization.TCurrent("i18n.ai_core.opencode_help_probe_failed"));
             var flags = ExtractHelpFlags(help.Stdout + "\n" + help.Stderr);
             string flavor;
             if (flags.Contains("--pure")) flavor = "v1";
             else if (flags.Contains("--standalone")) flavor = "v2";
-            else return new AiCliOpenCodeProbeResult(false, string.Empty, [], "无法从 OpenCode --help 识别受支持的 v1/v2 隔离参数。");
+            else return new AiCliOpenCodeProbeResult(false, string.Empty, [], Localization.TCurrent("i18n.ai_core.opencode_isolation_flags_unrecognized"));
 
             var configEnv = new Dictionary<string, string?>(baseEnv);
             List<string> configArgs;
@@ -181,17 +182,17 @@ public static class AiCliCompatibilityProbe
             }
             var config = await RunProbeProcessAsync(executablePath, configArgs, configEnv, probeDir,
                 cancellationToken, timeout ?? TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-            if (!config.Started) return new AiCliOpenCodeProbeResult(false, flavor, [], "无法启动 OpenCode 配置探测。");
-            if (config.TimedOut) return new AiCliOpenCodeProbeResult(false, flavor, [], "OpenCode 配置探测超时。");
+            if (!config.Started) return new AiCliOpenCodeProbeResult(false, flavor, [], Localization.TCurrent("i18n.ai_core.opencode_config_probe_start_failed"));
+            if (config.TimedOut) return new AiCliOpenCodeProbeResult(false, flavor, [], Localization.TCurrent("i18n.ai_core.opencode_config_probe_timeout"));
             if (config.ExitCode != 0 || config.OutputExceeded)
-                return new AiCliOpenCodeProbeResult(false, flavor, [], "OpenCode 配置探测失败。");
+                return new AiCliOpenCodeProbeResult(false, flavor, [], Localization.TCurrent("i18n.ai_core.opencode_config_probe_failed"));
             if (!TryParseForeignMcp(config.Stdout, flavor, out var servers))
-                return new AiCliOpenCodeProbeResult(false, flavor, [], "无法解析 OpenCode 合并配置中的 MCP 列表。");
-            return new AiCliOpenCodeProbeResult(true, flavor, servers, $"OpenCode {flavor}，已探测 {servers.Count} 个外部 MCP。");
+                return new AiCliOpenCodeProbeResult(false, flavor, [], Localization.TCurrent("i18n.ai_core.opencode_mcp_list_parse_failed"));
+            return new AiCliOpenCodeProbeResult(true, flavor, servers, Localization.FormatCurrent("i18n.ai_core.opencode_probe_success", flavor, servers.Count));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            return new AiCliOpenCodeProbeResult(false, string.Empty, [], "无法准备或执行 OpenCode 探测。");
+            return new AiCliOpenCodeProbeResult(false, string.Empty, [], Localization.TCurrent("i18n.ai_core.opencode_probe_failed"));
         }
         finally
         {
@@ -364,25 +365,25 @@ public static class AiCliCompatibilityProbe
         {
             using var doc = JsonDocument.Parse(stdout);
             if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                return new AiCliPluginProbeResult(false, [], "插件列表不是 JSON 数组。");
+                return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_list_not_array"));
             var ids = new List<string>();
             foreach (var item in doc.RootElement.EnumerateArray())
             {
                 if (item.ValueKind != JsonValueKind.Object ||
                     !item.TryGetProperty("id", out var idElement) ||
                     idElement.ValueKind != JsonValueKind.String)
-                    return new AiCliPluginProbeResult(false, [], "插件列表条目缺少 id。");
+                    return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_list_entry_missing_id"));
                 var id = idElement.GetString() ?? string.Empty;
                 if (string.IsNullOrWhiteSpace(id) || id.Length > 512 || id.Any(char.IsControl))
-                    return new AiCliPluginProbeResult(false, [], "插件列表条目包含无效 id。");
+                    return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_list_entry_invalid_id"));
                 if (!ids.Contains(id, StringComparer.Ordinal)) ids.Add(id);
             }
             ids.Sort(StringComparer.Ordinal);
-            return new AiCliPluginProbeResult(true, ids, $"已探测 {ids.Count} 个第三方插件。");
+            return new AiCliPluginProbeResult(true, ids, Localization.FormatCurrent("i18n.ai_core.plugin_probe_success", ids.Count));
         }
         catch (JsonException)
         {
-            return new AiCliPluginProbeResult(false, [], "插件列表不是合法 JSON。");
+            return new AiCliPluginProbeResult(false, [], Localization.TCurrent("i18n.ai_core.plugin_list_invalid_json"));
         }
     }
 

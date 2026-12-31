@@ -30,7 +30,7 @@ public sealed class UiThreadApprovalPrompt : IAiApprovalPrompt
     {
         var owner = _ownerProvider();
         if (owner is null || !owner.IsVisible)
-            return AiApprovalResult.Reject("没有可用的审批窗口。");
+            return AiApprovalResult.Reject(Localization.TCurrent("i18n.service.ai_approval.no_window"));
         var window = new AiApprovalWindow(request);
         using var registration = cancellationToken.Register(() =>
             Dispatcher.UIThread.Post(() =>
@@ -44,9 +44,9 @@ public sealed class UiThreadApprovalPrompt : IAiApprovalPrompt
         }
         catch (InvalidOperationException)
         {
-            return AiApprovalResult.Reject("审批窗口不可用。");
+            return AiApprovalResult.Reject(Localization.TCurrent("i18n.service.ai_approval.window_unavailable"));
         }
         if (cancellationToken.IsCancellationRequested) cancellationToken.ThrowIfCancellationRequested();
-        return result ?? AiApprovalResult.Reject("审批窗口已关闭。");
+        return result ?? AiApprovalResult.Reject(Localization.TCurrent("i18n.service.ai_approval.window_closed"));
     }
 }

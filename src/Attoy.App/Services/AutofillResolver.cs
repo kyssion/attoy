@@ -36,8 +36,8 @@ public static class AutofillResolver
             if (string.IsNullOrEmpty(value)) continue;
             var label = rule.Action == AutofillActionKind.Text
                 ? rule.Name
-                : $"{rule.Name} · {identity?.Name ?? "未知身份"}" + (rule.Action == AutofillActionKind.Totp ? " (TOTP)" : string.Empty);
-            candidates.Add(new AutofillCandidate("自动填充规则", label, value, rule, identity));
+                : $"{rule.Name} · {identity?.Name ?? Localization.TCurrent("i18n.service.autofill.unknown_identity")}" + (rule.Action == AutofillActionKind.Totp ? " (TOTP)" : string.Empty);
+            candidates.Add(new AutofillCandidate(Localization.TCurrent("i18n.service.autofill.rule_source"), label, value, rule, identity));
         }
         foreach (var identity in identityList)
         {
@@ -48,7 +48,7 @@ public static class AutofillResolver
             if (string.IsNullOrEmpty(value)) continue;
             if (candidates.Any(c => c.Value == value && c.Identity?.Id == identity.Id)) continue;
             var label = string.IsNullOrEmpty(identity.Username) ? identity.Name : $"{identity.Name} ({identity.Username})";
-            candidates.Add(new AutofillCandidate("密码身份", label, value, null, identity));
+            candidates.Add(new AutofillCandidate(Localization.TCurrent("i18n.service.autofill.password_source"), label, value, null, identity));
         }
         return candidates;
     }

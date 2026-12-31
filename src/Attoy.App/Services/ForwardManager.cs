@@ -44,7 +44,7 @@ public sealed class ForwardManager : IDisposable
         Stop(rule.Id);
         if (session is null || !session.IsConnected)
         {
-            MarkWaiting(rule.Id, "等待 SSH 连接（请先连接所属主机）");
+            MarkWaiting(rule.Id, Localization.TCurrent("i18n.service.forward.waiting_ssh"));
             return GetInfo(rule.Id);
         }
         Publish(new ForwardRuntimeInfo(rule.Id, ForwardState.Starting));

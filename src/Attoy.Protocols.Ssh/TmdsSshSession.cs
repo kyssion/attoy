@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Attoy.Core.I18n;
 using Attoy.Core.Platform;
 using Tmds.Ssh;
 using TmdsClient = Tmds.Ssh.SshClient;
@@ -401,7 +402,7 @@ public sealed class TmdsSshSession : ISshSession
                 for (var i = 0; i < _options.JumpHops.Count; i++)
                 {
                     var hop = _options.JumpHops[i];
-                    Report($"正在连接跳板 {i + 1}/{_options.JumpHops.Count}：{hop.Host}:{hop.Port}…");
+                    Report(Localization.FormatCurrent("i18n.protocols.ssh.connecting_jump_hop", i + 1, _options.JumpHops.Count, hop.Host, hop.Port));
                     var hopOptions = hop.Copy(hop.StageReporter ?? _options.StageReporter);
                     if (previousPort > 0)
                     {
@@ -422,7 +423,7 @@ public sealed class TmdsSshSession : ISshSession
             }
             else if (_options.OutboundProxy is { } proxy)
             {
-                Report($"正在通过 {proxy.Type} 代理 {proxy.Host}:{proxy.Port} 连接…");
+                Report(Localization.FormatCurrent("i18n.protocols.ssh.connecting_via_proxy", proxy.Type, proxy.Host, proxy.Port));
                 var bridge = ProxyTunnelBridge.Start(proxy, targetHost, targetPort);
                 chainResources.Add(bridge);
                 targetHost = "127.0.0.1";
@@ -430,14 +431,14 @@ public sealed class TmdsSshSession : ISshSession
             }
             else if (!string.IsNullOrWhiteSpace(_options.ProxyCommand))
             {
-                Report("正在启动 ProxyCommand…");
+                Report(Localization.TCurrent("i18n.protocols.ssh.starting_proxy_command"));
                 var bridge = ProcessProxyBridge.Start(_options.ProxyCommand, _options.Host, _options.Port, _options.User);
                 chainResources.Add(bridge);
                 targetHost = "127.0.0.1";
                 targetPort = bridge.BoundPort;
             }
 
-            Report($"正在连接 {_options.Host}:{_options.Port}…");
+            Report(Localization.FormatCurrent("i18n.protocols.ssh.connecting_host", _options.Host, _options.Port));
             var settings = new SshClientSettings
             {
                 HostName = targetHost,
@@ -487,7 +488,7 @@ public sealed class TmdsSshSession : ISshSession
             chainResources.Clear();
             _client = client;
             _connected = true;
-            Report("SSH 认证成功");
+            Report(Localization.TCurrent("i18n.protocols.ssh.auth_succeeded"));
         }
         catch (SshHostKeyRejectedException)
         {
@@ -514,7 +515,7 @@ public sealed class TmdsSshSession : ISshSession
     public async Task<SshShell> OpenShellAsync(SshShellRequest request, CancellationToken cancellationToken = default)
     {
         var client = RequireClient();
-        Report("正在打开 Shell…");
+        Report(Localization.TCurrent("i18n.protocols.ssh.opening_shell"));
         RemoteProcess process;
         try
         {
@@ -534,14 +535,14 @@ public sealed class TmdsSshSession : ISshSession
         }
         var shell = new SshShell(process);
         _children.Add(shell);
-        Report("Shell 已就绪");
+        Report(Localization.TCurrent("i18n.protocols.ssh.shell_ready"));
         return shell;
     }
 
     public async Task<SshSftpClient> OpenSftpAsync(CancellationToken cancellationToken = default)
     {
         var client = RequireClient();
-        Report("正在打开 SFTP…");
+        Report(Localization.TCurrent("i18n.protocols.ssh.opening_sftp"));
         var sftp = await client.OpenSftpClientAsync(cancellationToken);
         var wrapper = new SshSftpClient(sftp);
         _children.Add(wrapper);
@@ -686,7 +687,7 @@ public sealed class TmdsSshSession : ISshSession
             if (PpkKeyConverter.LooksLikePpk(keyText))
             {
                 try { keyText = PpkKeyConverter.ConvertToOpenSshOrPem(keyText, _options.PrivateKeyPassphrase); }
-                catch (PpkException ex) { throw new SshConnectionException("解析 PPK 密钥失败：" + ex.Message, ex); }
+                catch (PpkException ex) { throw new SshConnectionException(Localization.FormatCurrent("i18n.protocols.ssh.ppk_parse_failed", ex.Message), ex); }
             }
             keyCredential = new PrivateKeyCredential(keyText.ToCharArray(), _options.PrivateKeyPassphrase ?? string.Empty, "attoy-keychain");
         }
@@ -696,10 +697,10 @@ public sealed class TmdsSshSession : ISshSession
             {
                 string ppkText;
                 try { ppkText = File.ReadAllText(_options.PrivateKeyPath); }
-                catch (Exception ex) { throw new SshConnectionException("读取 PPK 私钥文件失败：" + ex.Message, ex); }
+                catch (Exception ex) { throw new SshConnectionException(Localization.FormatCurrent("i18n.protocols.ssh.ppk_read_failed", ex.Message), ex); }
                 string converted;
                 try { converted = PpkKeyConverter.ConvertToOpenSshOrPem(ppkText, _options.PrivateKeyPassphrase); }
-                catch (PpkException ex) { throw new SshConnectionException("解析 PPK 密钥失败：" + ex.Message, ex); }
+                catch (PpkException ex) { throw new SshConnectionException(Localization.FormatCurrent("i18n.protocols.ssh.ppk_parse_failed", ex.Message), ex); }
                 keyCredential = new PrivateKeyCredential(converted.ToCharArray(), string.Empty, "attoy-ppk");
             }
             else
@@ -790,7 +791,7 @@ public sealed class TmdsSshSession : ISshSession
 
     private async ValueTask<string?> AskAsync(SshPrompt prompt, CancellationToken cancellationToken)
     {
-        Report("等待身份验证输入…");
+        Report(Localization.TCurrent("i18n.protocols.ssh.waiting_auth_input"));
         if (_options.PromptHandler is not null)
             return await _options.PromptHandler(prompt, cancellationToken);
         if (_options.BatchPromptHandler is not null)
@@ -826,7 +827,7 @@ public sealed class TmdsSshSession : ISshSession
             status, match.KeyType, match.Fingerprint);
         if (status == KnownHostStatus.Trusted) return true;
 
-        Report($"等待主机密钥确认 {prompt.Host}:{prompt.Port}…");
+        Report(Localization.FormatCurrent("i18n.protocols.ssh.waiting_host_key_confirm", prompt.Host, prompt.Port));
         SshHostKeyDecision decision;
         if (_options.HostKeyVerifier is null)
         {
@@ -843,7 +844,7 @@ public sealed class TmdsSshSession : ISshSession
         }
         if (decision == SshHostKeyDecision.TrustAndSave)
             _pendingTrust = (keyType, keyData);
-        Report("主机密钥已确认");
+        Report(Localization.TCurrent("i18n.protocols.ssh.host_key_confirmed"));
         return true;
     }
 

@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
@@ -5,7 +6,7 @@ namespace Attoy.App.Views;
 
 public partial class PasswordInputDialog : Window
 {
-    public PasswordInputDialog() : this("请输入密码") { }
+    public PasswordInputDialog() : this(Localization.TCurrent("i18n.view.password_dialog_default_prompt")) { }
 
     public PasswordInputDialog(string prompt)
     {

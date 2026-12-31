@@ -30,11 +30,11 @@ public partial class AiAssistantView : UserControl
         try
         {
             await clipboard.SetTextAsync(message.CopyText);
-            vm.StatusMessage = "已复制整条消息。";
+            vm.StatusMessage = Localization.TCurrent("i18n.view.ai_assistant_message_copied");
         }
         catch (Exception ex)
         {
-            vm.StatusMessage = "复制失败：" + ex.Message;
+            vm.StatusMessage = Localization.FormatCurrent("i18n.view.ai_assistant_copy_failed_format", ex.Message);
         }
     }
 
@@ -50,12 +50,12 @@ public partial class AiAssistantView : UserControl
         if (DataContext is not AiAssistantViewModel vm) return;
         try
         {
-            var files = await AppFileDialogService.PickOpenFilesAsync(TopLevel.GetTopLevel(this), "选择 AI 附件（文本或图片）");
+            var files = await AppFileDialogService.PickOpenFilesAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("i18n.view.ai_assistant_select_attachments"));
             foreach (var path in files) vm.AddAttachment(path);
         }
         catch (Exception ex)
         {
-            vm.StatusMessage = "选择附件失败：" + ex.Message;
+            vm.StatusMessage = Localization.FormatCurrent("i18n.view.ai_assistant_select_attachments_failed_format", ex.Message);
         }
     }
 }

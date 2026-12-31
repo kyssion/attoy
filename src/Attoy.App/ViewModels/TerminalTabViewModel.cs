@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Attoy.App.Services;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -112,10 +113,10 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     }
 
     public TerminalSessionViewModel? ActiveSession => ActivePane?.Session;
-    public string TabTitle => ActiveSession?.Title ?? "终端";
+    public string TabTitle => ActiveSession?.Title ?? Localization.TCurrent("i18n.vm.terminal_tab.default_title");
     public string ConnectionTargetSummary => ActiveSession is SshTerminalViewModel ssh
         ? $"{ssh.HostProtocol}://{ssh.HostUser}@{ssh.HostAddress}:{ssh.HostPort}"
-        : "本地终端";
+        : Localization.TCurrent("i18n.vm.terminal_tab.local_terminal");
     public string TabSubtitle => ActiveSession?.Subtitle ?? string.Empty;
     public string TabIcon => ActiveSession is SshTerminalViewModel ? "🖥" : ">_";
     public int PaneCount => Panes.Count;
@@ -126,7 +127,11 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     public bool IsBellVisible => HasBellAlert && !IsActiveTab;
     public bool IsOutputBadgeVisible => !IsActiveTab && (HasOutputActivity || HasFinishedActivity || HasFailedActivity);
     public string OutputBadgeColor => HasFailedActivity ? "#DC2626" : HasFinishedActivity ? "#16A34A" : "#2563EB";
-    public string OutputBadgeTooltip => HasFailedActivity ? "后台命令失败" : HasFinishedActivity ? "后台命令已完成" : "后台有新输出";
+    public string OutputBadgeTooltip => HasFailedActivity
+        ? Localization.TCurrent("i18n.vm.terminal_tab.badge_failed_tooltip")
+        : HasFinishedActivity
+            ? Localization.TCurrent("i18n.vm.terminal_tab.badge_finished_tooltip")
+            : Localization.TCurrent("i18n.vm.terminal_tab.badge_output_tooltip");
     [ObservableProperty] private bool _isActiveTab;
     public IBrush AccentBrush => ColorTag switch
     {

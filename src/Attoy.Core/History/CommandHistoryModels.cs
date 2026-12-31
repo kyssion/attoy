@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Core.History;
 
@@ -132,8 +133,8 @@ public static class CommandCompletionService
             result.Add(new CompletionCandidate(text, source, text[line.Length..]));
         }
         if (history is not null)
-            foreach (var item in history) Consider(item, "历史");
-        foreach (var item in BuiltIn) Consider(item, "内置");
+            foreach (var item in history) Consider(item, Localization.TCurrent("i18n.core.history.source_history"));
+        foreach (var item in BuiltIn) Consider(item, Localization.TCurrent("i18n.core.history.source_builtin"));
         result.Sort((a, b) => a.Text.Length.CompareTo(b.Text.Length));
         return result.Take(Math.Clamp(limit, 1, 50)).ToList();
     }

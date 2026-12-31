@@ -20,7 +20,7 @@ public sealed class McpServerHost : IDisposable
     }
 
     public bool IsRunning => _server is not null;
-    public string StatusMessage { get; private set; } = "MCP 未启用";
+    public string StatusMessage { get; private set; } = Localization.TCurrent("i18n.service.mcp_host.disabled");
     public string? Endpoint { get; private set; }
     public event Action<string>? StatusChanged;
 
@@ -29,12 +29,12 @@ public sealed class McpServerHost : IDisposable
         StopCore();
         if (!enabled)
         {
-            SetStatus("MCP 已关闭。");
+            SetStatus(Localization.TCurrent("i18n.service.mcp_host.closed"));
             return;
         }
         if (string.IsNullOrWhiteSpace(token))
         {
-            SetStatus("MCP 已启用但缺少令牌：请解锁保险库并保存 MCP 令牌。");
+            SetStatus(Localization.TCurrent("i18n.service.mcp_host.missing_token"));
             return;
         }
         try
@@ -59,12 +59,12 @@ public sealed class McpServerHost : IDisposable
             _server = server;
             _toolHost = toolHost;
             Endpoint = server.Endpoint;
-            SetStatus($"MCP 已启动：{server.Endpoint}（{access}）");
+            SetStatus(Localization.FormatCurrent("i18n.service.mcp_host.started", server.Endpoint, access));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or System.Net.Sockets.SocketException)
         {
             StopCore();
-            SetStatus("MCP 启动失败：" + ex.Message);
+            SetStatus(Localization.FormatCurrent("i18n.service.mcp_host.start_failed", ex.Message));
         }
     }
 

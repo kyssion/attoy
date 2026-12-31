@@ -1,4 +1,5 @@
 using System.Globalization;
+using Attoy.Core.I18n;
 
 namespace Attoy.Remote;
 
@@ -94,7 +95,8 @@ public static class RemoteProcessParser
         }
         if (result.Count == 0 && sawLine)
             throw new RemoteProcessException(RemoteProcessErrorKind.Malformed,
-                "无法解析进程列表：" + (firstBad.Length == 0 ? "没有可识别的进程行" : firstBad));
+                Localization.FormatCurrent("i18n.remote.process_list_parse_failed",
+                    firstBad.Length == 0 ? Localization.TCurrent("i18n.remote.process_list_no_recognizable_line") : firstBad));
         return result;
     }
 
@@ -164,8 +166,8 @@ public sealed class RemoteProcessClient
         var result = await _executor.RunAsync(RemoteProcessCommands.ListCommand, RemoteProcessCommands.MaxOutputBytes, cancellationToken)
             .ConfigureAwait(false);
         if (result.Truncated)
-            throw new RemoteProcessException(RemoteProcessErrorKind.TooLarge, "进程列表输出超过大小上限。");
-        if (!result.Success) throw Failure("读取进程列表失败", result);
+            throw new RemoteProcessException(RemoteProcessErrorKind.TooLarge, Localization.TCurrent("i18n.remote.process_list_output_too_large"));
+        if (!result.Success) throw Failure(Localization.TCurrent("i18n.remote.read_process_list_failed"), result);
         return RemoteProcessParser.Parse(result.StandardOutput);
     }
 
@@ -173,14 +175,14 @@ public sealed class RemoteProcessClient
     {
         var command = RemoteProcessCommands.SignalCommand(pid, signal);
         var result = await _executor.RunAsync(command, 64 * 1024, cancellationToken).ConfigureAwait(false);
-        return EnsureSuccess($"向 PID {pid} 发送 {SignalName(signal)} 失败", result);
+        return EnsureSuccess(Localization.FormatCurrent("i18n.remote.signal_pid_failed", pid, SignalName(signal)), result);
     }
 
     public async Task<string> ReniceAsync(int pid, int nice, CancellationToken cancellationToken = default)
     {
         var command = RemoteProcessCommands.ReniceCommand(pid, nice);
         var result = await _executor.RunAsync(command, 64 * 1024, cancellationToken).ConfigureAwait(false);
-        return EnsureSuccess($"调整 PID {pid} 的 nice 失败", result);
+        return EnsureSuccess(Localization.FormatCurrent("i18n.remote.renice_pid_failed", pid), result);
     }
 
     private static string SignalName(RemoteProcessSignal signal) => signal switch
@@ -193,7 +195,7 @@ public sealed class RemoteProcessClient
     private static string EnsureSuccess(string prefix, RemoteCommandResult result)
     {
         if (result.Truncated)
-            throw new RemoteProcessException(RemoteProcessErrorKind.TooLarge, prefix + "：输出超过大小上限。");
+            throw new RemoteProcessException(RemoteProcessErrorKind.TooLarge, Localization.FormatCurrent("i18n.remote.action_output_too_large", prefix));
         if (!result.Success) throw Failure(prefix, result);
         var message = result.CombinedOutput;
         return message.Length == 0 ? "成功" : message;
@@ -202,8 +204,8 @@ public sealed class RemoteProcessClient
     private static RemoteProcessException Failure(string prefix, RemoteCommandResult result)
     {
         var text = result.CombinedOutput;
-        var line = text.Length == 0 ? $"退出码 {result.ExitCode}" : text.Split('\n', 2)[0].Trim();
+        var line = text.Length == 0 ? Localization.FormatCurrent("i18n.remote.exit_code", result.ExitCode) : text.Split('\n', 2)[0].Trim();
         if (line.Length > 300) line = line[..300] + "…";
-        return new RemoteProcessException(RemoteProcessErrorKind.Failed, $"{prefix}：{line}");
+        return new RemoteProcessException(RemoteProcessErrorKind.Failed, Localization.FormatCurrent("i18n.remote.action_failed_with_detail", prefix, line));
     }
 }

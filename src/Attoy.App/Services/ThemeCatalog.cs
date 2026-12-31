@@ -32,10 +32,23 @@ public static partial class ThemeCatalog
         WriteIndented = false,
     };
 
-    private static readonly IReadOnlyList<AppTheme> GeneratedThemes = BuildCatalog();
-    public static IReadOnlyList<AppTheme> All => GeneratedThemes;
+    private static string _cachedLanguage = string.Empty;
+    private static IReadOnlyList<AppTheme> _cachedThemes = [];
+    public static IReadOnlyList<AppTheme> All
+    {
+        get
+        {
+            var language = Localization.CurrentLanguage;
+            if (!string.Equals(_cachedLanguage, language, StringComparison.Ordinal))
+            {
+                _cachedThemes = BuildCatalog();
+                _cachedLanguage = language;
+            }
+            return _cachedThemes;
+        }
+    }
 
-    public static IReadOnlyList<AppTheme> BuiltInStandard => GeneratedThemes
+    public static IReadOnlyList<AppTheme> BuiltInStandard => All
         .Where(theme => !System.Text.RegularExpressions.Regex.IsMatch(theme.Id, @"-v\d{2}$"))
         .ToList();
 
@@ -43,8 +56,8 @@ public static partial class ThemeCatalog
     {
         var result = new List<AppTheme>();
         var bases = TerminalSchemes.BuiltIn.ToList();
-        bases.Insert(0, TerminalSchemes.DefaultDark with { Id = "default-dark", Name = "默认（深色）" });
-        bases.Insert(1, TerminalSchemes.DefaultLight with { Id = "default-light", Name = "默认（浅色）" });
+        bases.Insert(0, TerminalSchemes.DefaultDark with { Id = "default-dark", Name = Localization.TCurrent("i18n.service.theme.default_dark") });
+        bases.Insert(1, TerminalSchemes.DefaultLight with { Id = "default-light", Name = Localization.TCurrent("i18n.service.theme.default_light") });
         foreach (var scheme in bases)
         {
             result.Add(FromTerminalScheme(scheme, scheme.Name, scheme.Id));
@@ -80,7 +93,7 @@ public static partial class ThemeCatalog
             return darkLook ? TerminalSchemes.DefaultDark : TerminalSchemes.DefaultLight;
         var builtIn = TerminalSchemes.BuiltIn.FirstOrDefault(scheme => scheme.Id == id);
         if (builtIn is not null) return builtIn;
-        var generated = GeneratedThemes.FirstOrDefault(theme => theme.Id == id);
+        var generated = All.FirstOrDefault(theme => theme.Id == id);
         if (generated is not null) return generated.Terminal;
         var custom = customThemes.FirstOrDefault(theme => theme.Id == id);
         if (custom is not null) return custom.Terminal;
@@ -90,7 +103,7 @@ public static partial class ThemeCatalog
     public static AppTheme? FindTheme(string? id, IReadOnlyList<AppTheme> customThemes)
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
-        return GeneratedThemes.FirstOrDefault(theme => theme.Id == id) ?? customThemes.FirstOrDefault(theme => theme.Id == id);
+        return All.FirstOrDefault(theme => theme.Id == id) ?? customThemes.FirstOrDefault(theme => theme.Id == id);
     }
 
     public static AppTheme FromTerminalScheme(TerminalColorScheme scheme, string name, string id)

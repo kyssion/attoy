@@ -105,7 +105,7 @@ public sealed class AiAgentRunner
                 var argumentsJson = string.IsNullOrWhiteSpace(call.ArgumentsJson) ? "{}" : call.ArgumentsJson.Trim();
                 if (!_catalog.TryGet(call.Name, out var tool))
                 {
-                    var unknown = $"未知工具：{call.Name}";
+                    var unknown = Localization.FormatCurrent("i18n.service.ai_agent.unknown_tool", call.Name);
                     onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolFailed, call.Name, unknown));
                     AddToolResult(messages, added, call, unknown);
                     records.Add(new AiToolCallRecord(call.Name, argumentsJson, AiRiskLevel.High, false, false, Shorten(unknown, 240)));
@@ -129,7 +129,7 @@ public sealed class AiAgentRunner
                 onEvent?.Invoke(new AiAgentEvent(
                     AiAgentEventKind.ToolRequested,
                     tool.Name,
-                    $"请求调用工具 {tool.Name}（风险 {risk}）"));
+                    Localization.FormatCurrent("i18n.service.ai_agent.tool_requested", tool.Name, risk)));
                 var isWebTool = call.Name is "web_search" or "web_fetch";
                 AiApprovalOutcome approval;
                 if (isWebTool && webApproved)
@@ -141,7 +141,7 @@ public sealed class AiAgentRunner
                 }
                 if (!approval.Approved)
                 {
-                    var denial = $"工具 {tool.Name} 未获批准：{approval.Reason ?? "用户拒绝"}";
+                    var denial = Localization.FormatCurrent("i18n.service.ai_agent.tool_denied", tool.Name, approval.Reason ?? Localization.TCurrent("i18n.service.ai_agent.user_denied"));
                     onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolDenied, tool.Name, denial));
                     AddToolResult(messages, added, call, denial);
                     records.Add(new AiToolCallRecord(tool.Name, argumentsJson, risk, false, false, Shorten(denial, 240)));
@@ -149,21 +149,21 @@ public sealed class AiAgentRunner
                     continue;
                 }
 
-                onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolApproved, tool.Name, $"已批准工具 {tool.Name}"));
+                onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolApproved, tool.Name, Localization.FormatCurrent("i18n.service.ai_agent.tool_approved", tool.Name)));
                 try
                 {
                     var result = await tool.ExecuteAsync(_host, approval.ArgumentsJson, cancellationToken);
                     var success = result.Success;
                     var output = result.Output;
                     if (output.Length > MaxModelToolOutputChars)
-                        output = output[..MaxModelToolOutputChars] + "\n…（工具输出已截断）";
-                    var content = success ? output : "工具返回非成功状态：\n" + output;
+                        output = output[..MaxModelToolOutputChars] + "\n" + Localization.TCurrent("i18n.service.ai_agent.tool_output_truncated");
+                    var content = success ? output : Localization.TCurrent("i18n.service.ai_agent.tool_non_success") + "\n" + output;
                     onEvent?.Invoke(new AiAgentEvent(
                         AiAgentEventKind.ToolCompleted,
                         tool.Name,
                         success
-                            ? $"工具 {tool.Name} 完成：{Shorten(output, 240)}"
-                            : $"工具 {tool.Name} 返回失败：{Shorten(output, 240)}"));
+                            ? Localization.FormatCurrent("i18n.service.ai_agent.tool_completed", tool.Name, Shorten(output, 240))
+                            : Localization.FormatCurrent("i18n.service.ai_agent.tool_returned_failure", tool.Name, Shorten(output, 240))));
                     AddToolResult(messages, added, call, content);
                     records.Add(new AiToolCallRecord(
                         tool.Name,
@@ -180,7 +180,7 @@ public sealed class AiAgentRunner
                 }
                 catch (Exception ex)
                 {
-                    var failure = $"工具 {tool.Name} 执行失败：{ex.Message}";
+                    var failure = Localization.FormatCurrent("i18n.service.ai_agent.tool_failed", tool.Name, ex.Message);
                     onEvent?.Invoke(new AiAgentEvent(AiAgentEventKind.ToolFailed, tool.Name, failure));
                     AddToolResult(messages, added, call, failure);
                     records.Add(new AiToolCallRecord(
@@ -195,7 +195,7 @@ public sealed class AiAgentRunner
             }
         }
 
-        var stoppedMessage = $"已达到最大工具调用步数（{_maxSteps}），已停止。";
+        var stoppedMessage = Localization.FormatCurrent("i18n.service.ai_agent.max_steps", _maxSteps);
         var stop = new AiChatMessage("assistant", stoppedMessage);
         added.Add(stop);
         return new AiAgentRunOutcome(stoppedMessage, added, records, true, lastReasoning);

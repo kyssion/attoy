@@ -20,15 +20,15 @@ public partial class HostsPageView : UserControl
         var top = TopLevel.GetTopLevel(this);
         if (top is null) return;
         var path = await AppFileDialogService.PickOpenFileAsync(top,
-            "导入主机（OpenSSH / PuTTY / Xshell / MobaXterm / WinSCP / WindTerm / Electerm / Tabby）");
+            Localization.TCurrent("i18n.view.hosts_import_dialog_title"));
         if (string.IsNullOrEmpty(path)) return;
         var importerId = string.IsNullOrEmpty(vm.SelectedImporterOption?.Id) ? HostsPageViewModel.DetectImporter(path) : vm.SelectedImporterOption.Id;
         string? masterPassword = null;
         if (vm.ImporterRequiresPassword(importerId, path))
         {
             if (top is not Window owner) return;
-            var importerName = HostImportService.BuiltIn.FirstOrDefault(i => i.Id.Equals(importerId, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? "导入器";
-            var dialog = new TextInputDialog($"输入 {importerName} 主密码/导出密码以解锁保存的登录信息（仅用于本次导入，不保存）", string.Empty);
+            var importerName = HostImportService.BuiltIn.FirstOrDefault(i => i.Id.Equals(importerId, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? Localization.TCurrent("i18n.view.hosts_importer_fallback");
+            var dialog = new TextInputDialog(Localization.FormatCurrent("i18n.view.hosts_import_master_password_prompt_format", importerName), string.Empty);
             masterPassword = await dialog.ShowDialog<string?>(owner);
             if (masterPassword is null) return;
         }
@@ -42,12 +42,12 @@ public partial class HostsPageView : UserControl
         if (plaintextCount > 0 && top is Window confirmOwner)
         {
             var canPersist = vm.CanPersistImportedCredentials;
-            var confirm = new ConfirmDialog("导入密码确认",
+            var confirm = new ConfirmDialog(Localization.TCurrent("i18n.view.hosts_import_password_confirm_title"),
                 canPersist
-                    ? $"检测到 {plaintextCount} 个保存的登录密码。确认后将只把密码写入已解锁的加密保险库，主机记录仅保存凭据引用；不会写入设置或明文文件。"
-                    : $"检测到 {plaintextCount} 个保存的登录密码，但保险库尚未解锁，无法安全保存。继续将只导入主机并丢弃这些密码。",
-                canPersist ? "导入并存入保险库" : "仅导入主机（不保存密码）",
-                "取消");
+                    ? Localization.FormatCurrent("i18n.view.hosts_import_password_confirm_vault_message_format", plaintextCount)
+                    : Localization.FormatCurrent("i18n.view.hosts_import_password_confirm_no_vault_message_format", plaintextCount),
+                canPersist ? Localization.TCurrent("i18n.view.hosts_import_and_save_to_vault") : Localization.TCurrent("i18n.view.hosts_import_hosts_only"),
+                Localization.TCurrent("i18n.view.common_cancel"));
             var proceed = await confirm.ShowDialog<bool>(confirmOwner);
             if (!proceed) return;
             confirmPlaintext = canPersist;
@@ -58,7 +58,7 @@ public partial class HostsPageView : UserControl
     private async void OnExportExcelClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not HostsPageViewModel vm) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出主机目录 Excel",
+        var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("i18n.view.hosts_export_excel"),
             "attoy-hosts.xlsx", "xlsx");
         if (!string.IsNullOrEmpty(path)) vm.ExportExcel(path);
     }
@@ -72,7 +72,7 @@ public partial class HostsPageView : UserControl
             vm.SyncSshConfig(defaultPath);
             return;
         }
-        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "选择要同步的 SSH config");
+        var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), Localization.TCurrent("i18n.view.hosts_select_ssh_config_to_sync"));
         if (!string.IsNullOrEmpty(path)) vm.SyncSshConfig(path);
     }
 }

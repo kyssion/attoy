@@ -73,8 +73,7 @@ public sealed class S4Batch18HeadlessTests
                 var unlabeled = new List<string>();
                 foreach (var page in new[] { "hosts", "terminal", "workspaces", "monitor", "session-logs", "keychain", "proxies", "proxy-profiles", "forwards", "known-hosts", "snippets", "notes", "settings" })
                 {
-                    if (page == "monitor") { /* typo guard */ }
-                    vm.SelectCommand.Execute(page == "monitor" ? "monitor" : page == "monitor" ? "monitor" : page);
+                    vm.SelectCommand.Execute(page);
                     Dispatcher.UIThread.RunJobs();
                     if (page == "settings")
                     {
@@ -109,6 +108,28 @@ public sealed class S4Batch18HeadlessTests
                 }
                 Assert.IsGreaterThanOrEqualTo(2, visited.Count, "Tab traversal did not move across controls");
 
+                foreach (var page in new[] { "hosts", "terminal", "workspaces", "monitor", "session-logs", "keychain", "proxies", "proxy-profiles", "forwards", "known-hosts", "snippets", "notes", "settings" })
+                {
+                    vm.SelectCommand.Execute(page);
+                    Dispatcher.UIThread.RunJobs();
+                    var candidates = window.GetVisualDescendants().OfType<Control>()
+                        .Where(control => control.IsEffectivelyVisible && control.Focusable &&
+                            control is Button or TextBox or ComboBox or CheckBox or ToggleButton)
+                        .ToList();
+                    if (candidates.Count < 2) continue;
+                    candidates[0].Focus();
+                    Dispatcher.UIThread.RunJobs();
+                    var pageVisited = new HashSet<object>();
+                    for (var i = 0; i < Math.Min(12, candidates.Count + 2); i++)
+                    {
+                        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                        Dispatcher.UIThread.RunJobs();
+                        if (window.FocusManager?.GetFocusedElement() is { } focused) pageVisited.Add(focused);
+                    }
+                    Assert.IsGreaterThanOrEqualTo(Math.Min(3, candidates.Count), pageVisited.Count,
+                        $"Tab traversal stalled on page {page}");
+                }
+
                 // Light/dark theme and compact/wide layouts still render non-blank frames.
                 var originalVariant = Application.Current!.RequestedThemeVariant;
                 foreach (var variant in new[] { ThemeVariant.Dark, ThemeVariant.Light })
@@ -142,6 +163,9 @@ public sealed class S4Batch18HeadlessTests
                     Assert.IsNotEmpty(texts);
                     Assert.IsFalse(texts.Any(text => text.StartsWith("ui.", StringComparison.Ordinal) || text.StartsWith("settings.", StringComparison.Ordinal)),
                         "unresolved localization key in " + language);
+                    var expectedCategory = language == "en" ? "General" : language == "zh-TW" ? "一般" : "通用";
+                    Assert.AreEqual(expectedCategory, settingsPage.Categories.Single(category => category.Id == "general").Title);
+                    Assert.AreEqual(language == "en" ? "Dark" : "深色", settingsPage.ThemeOptions.Single(option => option.Value == "dark").Label);
                     var frame = window.CaptureRenderedFrame();
                     Assert.IsNotNull(frame);
                     Assert.IsGreaterThan(0.05, NonBlankRatio(frame), "blank frame in " + language);

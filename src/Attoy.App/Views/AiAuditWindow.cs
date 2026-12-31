@@ -93,9 +93,17 @@ public sealed class AiAuditWindow : Window
 
     private static string Format(AiAuditEntry entry)
     {
-        var decision = entry.Approved ? (entry.Executed ? "已批准/已执行" : "已批准/未执行") : "未批准/未执行";
-        return $"[{entry.Timestamp.ToLocalTime():yyyy-MM-dd HH:mm:ss}] {entry.Tool} · {entry.Risk} · {decision} · 主机 {entry.HostLabel}\n" +
-               $"参数摘要 {entry.ArgumentsDigest[..12]}… · 参数预览 {entry.ArgumentsPreview}\n" +
-               $"结果预览 {entry.ResultPreview}";
+        var decision = entry.Approved
+            ? (entry.Executed ? Localization.TCurrent("i18n.view.ai_audit_decision_approved_executed") : Localization.TCurrent("i18n.view.ai_audit_decision_approved_not_executed"))
+            : Localization.TCurrent("i18n.view.ai_audit_decision_not_approved_not_executed");
+        return Localization.FormatCurrent("i18n.view.ai_audit_entry_format",
+            entry.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
+            entry.Tool,
+            entry.Risk,
+            decision,
+            entry.HostLabel,
+            entry.ArgumentsDigest[..12],
+            entry.ArgumentsPreview,
+            entry.ResultPreview);
     }
 }

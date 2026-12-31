@@ -51,7 +51,7 @@ public partial class FileBrowserView : UserControl
         try
         {
             await clipboard.SetTextAsync(text);
-            vm.StatusMessage = "已复制错误详情。";
+            vm.StatusMessage = Localization.TCurrent("i18n.view.file_browser_error_details_copied");
         }
         catch (Exception) { }
     }
@@ -160,8 +160,8 @@ public partial class FileBrowserView : UserControl
     {
         if (Browser is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
         var defaultName = System.IO.Path.GetFileName(vm.CurrentPath.TrimEnd('/', '\\'));
-        if (string.IsNullOrWhiteSpace(defaultName) || defaultName is "." or "/") defaultName = "我的位置";
-        var dialog = new TextInputDialog("位置书签名称", defaultName);
+        if (string.IsNullOrWhiteSpace(defaultName) || defaultName is "." or "/") defaultName = Localization.TCurrent("i18n.view.file_browser_default_bookmark_name");
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.file_browser_bookmark_name_prompt"), defaultName);
         var name = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(name)) vm.AddCurrentBookmark(name);
     }
@@ -239,7 +239,7 @@ public partial class FileBrowserView : UserControl
     private async void OnNewFolder(object? sender, RoutedEventArgs e)
     {
         if (Browser is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new TextInputDialog("新建目录名称", string.Empty);
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.file_browser_new_directory_prompt"), string.Empty);
         var name = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(name)) await vm.CreateDirectoryAsync(name);
     }
@@ -247,7 +247,7 @@ public partial class FileBrowserView : UserControl
     private async void OnNewFile(object? sender, RoutedEventArgs e)
     {
         if (Browser is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new TextInputDialog("新建文件名称", string.Empty);
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.file_browser_new_file_prompt"), string.Empty);
         var name = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(name)) await vm.CreateFileAsync(name);
     }
@@ -258,10 +258,10 @@ public partial class FileBrowserView : UserControl
         var items = vm.GetSelectedEntries();
         if (items.Count == 0)
         {
-            vm.ErrorMessage = "请先选择要压缩的文件或目录。";
+            vm.ErrorMessage = Localization.TCurrent("i18n.view.file_browser_compress_select_required");
             return;
         }
-        var dialog = new TextInputDialog("压缩包名称（.tar.gz / .tgz / .zip）", items[0].Name + ".tar.gz");
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.file_browser_archive_name_prompt"), items[0].Name + ".tar.gz");
         var name = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(name)) await vm.CreateArchiveAsync(name);
     }
@@ -272,15 +272,15 @@ public partial class FileBrowserView : UserControl
         var items = vm.GetSelectedEntries();
         if (items.Count != 1 || items[0].IsDirectory)
         {
-            vm.ErrorMessage = "请选择一个压缩包文件再解压。";
+            vm.ErrorMessage = Localization.TCurrent("i18n.view.file_browser_extract_select_archive_required");
             return;
         }
         if (!FileArchiveSupport.TryDetectFormat(items[0].Name, out _))
         {
-            vm.ErrorMessage = "仅支持解压 .tar.gz/.tgz/.zip 压缩包。";
+            vm.ErrorMessage = Localization.TCurrent("i18n.view.file_browser_extract_unsupported_format");
             return;
         }
-        var dialog = new TextInputDialog("解压到目录名称", FileArchiveSupport.SuggestFolderName(items[0].Name));
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.file_browser_extract_directory_prompt"), FileArchiveSupport.SuggestFolderName(items[0].Name));
         var name = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(name)) await vm.ExtractSelectedArchiveAsync(name);
     }
@@ -291,7 +291,7 @@ public partial class FileBrowserView : UserControl
         var entries = vm.GetSelectedEntries().Select(item => item.Entry).ToList();
         if (entries.Count == 0)
         {
-            vm.ErrorMessage = "请先选择要查看属性的条目。";
+            vm.ErrorMessage = Localization.TCurrent("i18n.view.file_browser_properties_select_required");
             return;
         }
         var window = new FilePropertiesWindow
@@ -309,18 +309,19 @@ public partial class FileBrowserView : UserControl
     {
         if (Browser is not { SelectedEntry: { } selected } vm || TopLevel.GetTopLevel(this) is not Window owner)
         {
-            if (Browser is { } b) b.StatusMessage = "请先选择要重命名的条目。";
+            if (Browser is { } b) b.StatusMessage = Localization.TCurrent("i18n.view.file_browser_rename_select_required");
             return;
         }
-        var dialog = new TextInputDialog("重命名为", selected.Name);
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.file_browser_rename_prompt"), selected.Name);
         var name = await dialog.ShowDialog<string?>(owner);
         if (string.IsNullOrWhiteSpace(name)) return;
         if (await vm.RenameSelectedAsync(name)) return;
         if (!vm.HasRenameConflict) return;
         var confirm = new ConfirmDialog(
-            "重命名冲突",
-            $"目标「{name.Trim()}」已存在，是否覆盖？\n覆盖将删除原目标内容。",
-            "覆盖", "取消");
+            Localization.TCurrent("i18n.view.file_browser_rename_conflict_title"),
+            Localization.FormatCurrent("i18n.view.file_browser_rename_conflict_message_format", name.Trim()),
+            Localization.TCurrent("i18n.view.file_browser_overwrite"),
+            Localization.TCurrent("i18n.view.common_cancel"));
         if (await confirm.ShowDialog<bool>(owner))
             await vm.RenameSelectedAsync(name, overwrite: true);
         else
@@ -332,7 +333,7 @@ public partial class FileBrowserView : UserControl
         if (Browser is not { } vm || vm.GetSelectedEntries().Count == 0) return;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         var current = vm.GetSelectedEntries()[0].Permissions;
-        var dialog = new TextInputDialog("权限（rwxr-xr-x 或 0644）", current);
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.file_browser_permissions_prompt"), current);
         var value = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(value)) await vm.ChangePermissionsAsync(value);
     }
@@ -341,7 +342,7 @@ public partial class FileBrowserView : UserControl
     {
         if (Browser is not { } vm || vm.GetSelectedEntries().Count == 0) return;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new TextInputDialog("属主（uid:gid，可省略其中一项）", string.Empty);
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.file_browser_owner_prompt"), string.Empty);
         var value = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(value)) await vm.ChangeOwnerAsync(value);
     }
@@ -352,15 +353,19 @@ public partial class FileBrowserView : UserControl
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         string message;
         if (items.Count > 1)
-            message = $"确认删除选中的 {items.Count} 项（含目录及其全部内容）？";
+            message = Localization.FormatCurrent("i18n.view.file_browser_delete_selected_items_confirm_format", items.Count);
         else
         {
             var selected = items[0];
             message = selected.IsDirectory
-                ? $"确认删除目录「{selected.Name}」及其全部内容？"
-                : $"确认删除文件「{selected.Name}」？";
+                ? Localization.FormatCurrent("i18n.view.file_browser_delete_directory_confirm_format", selected.Name)
+                : Localization.FormatCurrent("i18n.view.file_browser_delete_file_confirm_format", selected.Name);
         }
-        var dialog = new ConfirmDialog("删除确认", message, "删除", "取消");
+        var dialog = new ConfirmDialog(
+            Localization.TCurrent("i18n.view.file_browser_delete_confirm_title"),
+            message,
+            Localization.TCurrent("i18n.view.common_delete"),
+            Localization.TCurrent("i18n.view.common_cancel"));
         if (await dialog.ShowDialog<bool>(owner)) await vm.DeleteSelectedAsync();
     }
 
@@ -368,11 +373,15 @@ public partial class FileBrowserView : UserControl
     {
         if (Browser is not { } vm || vm.GetSelectedEntries() is not { Count: > 0 } items || TopLevel.GetTopLevel(this) is not Window owner) return;
         var message = items.Count > 1
-            ? $"强制删除选中的 {items.Count} 项？将逐项继续，忽略已不存在的条目；仍失败的项目会保留并列出原因。"
+            ? Localization.FormatCurrent("i18n.view.file_browser_force_delete_selected_items_confirm_format", items.Count)
             : items[0].IsDirectory
-                ? $"强制删除目录「{items[0].Name}」及其全部内容？无法删除的项目会保留并列出原因。"
-                : $"强制删除文件「{items[0].Name}」？无法删除的项目会保留并列出原因。";
-        var dialog = new ConfirmDialog("强制删除确认", message, "强制删除", "取消");
+                ? Localization.FormatCurrent("i18n.view.file_browser_force_delete_directory_confirm_format", items[0].Name)
+                : Localization.FormatCurrent("i18n.view.file_browser_force_delete_file_confirm_format", items[0].Name);
+        var dialog = new ConfirmDialog(
+            Localization.TCurrent("i18n.view.file_browser_force_delete_confirm_title"),
+            message,
+            Localization.TCurrent("i18n.view.file_browser_force_delete"),
+            Localization.TCurrent("i18n.view.common_cancel"));
         if (await dialog.ShowDialog<bool>(owner)) await vm.DeleteSelectedAsync(force: true);
     }
 }

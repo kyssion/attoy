@@ -22,12 +22,12 @@ public static class ImagePreviewService
         error = string.Empty;
         if (bytes.Length == 0)
         {
-            error = "图片内容为空。";
+            error = Localization.TCurrent("i18n.service.image_preview.empty");
             return false;
         }
         if (bytes.Length > MaxBytes)
         {
-            error = $"图片超过 {MaxBytes / 1024 / 1024} MiB 上限。";
+            error = Localization.FormatCurrent("i18n.service.image_preview.too_large", MaxBytes / 1024 / 1024);
             return false;
         }
         string? format = null;
@@ -73,24 +73,24 @@ public static class ImagePreviewService
             }
             else
             {
-                error = "无法读取 JPEG 尺寸。";
+                error = Localization.TCurrent("i18n.service.image_preview.jpeg_size_unreadable");
                 return false;
             }
         }
         if (format is null)
         {
-            error = "不支持的图片格式（支持 PNG/JPEG/GIF/BMP）。";
+            error = Localization.TCurrent("i18n.service.image_preview.unsupported_format");
             return false;
         }
         if (width <= 0 || height <= 0)
         {
-            error = "无法读取图片尺寸。";
+            error = Localization.TCurrent("i18n.service.image_preview.dimensions_unreadable");
             return false;
         }
         var pixels = (long)width * height;
         if (pixels > MaxPixels)
         {
-            error = $"图片像素 {width}×{height} 超过 1600 万像素上限。";
+            error = Localization.FormatCurrent("i18n.service.image_preview.pixels_too_large", width, height);
             return false;
         }
         info = new ImageInfo(format, width, height, bytes.Length);
@@ -108,14 +108,14 @@ public static class ImagePreviewService
     public static async Task<ImagePreviewData> LoadPathAsync(IFileBackend backend, string path, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(backend);
-        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("图片路径不能为空。", nameof(path));
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException(Localization.TCurrent("i18n.service.image_preview.path_empty"), nameof(path));
         var temp = Path.Combine(Path.GetTempPath(), "attoy-image-" + Guid.NewGuid().ToString("N"));
         try
         {
             await backend.DownloadAsync(path, temp, null, cancellationToken);
             var length = new FileInfo(temp).Length;
             if (length > MaxBytes)
-                throw new IOException($"图片超过 {MaxBytes / 1024 / 1024} MiB 上限。");
+                throw new IOException(Localization.FormatCurrent("i18n.service.image_preview.too_large", MaxBytes / 1024 / 1024));
             var bytes = await File.ReadAllBytesAsync(temp, cancellationToken);
             if (!Probe(bytes, out var info, out var error))
                 throw new InvalidDataException(error);

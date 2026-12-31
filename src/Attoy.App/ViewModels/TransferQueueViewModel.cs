@@ -41,7 +41,7 @@ public sealed partial class TransferItem : ObservableObject
     [ObservableProperty] private long _transferredBytes;
     [ObservableProperty] private TransferState _state = TransferState.Waiting;
     [ObservableProperty] private string _errorMessage = string.Empty;
-    [ObservableProperty] private string _statusDetail = "等待中";
+    [ObservableProperty] private string _statusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_waiting");
     [ObservableProperty] private double _bytesPerSecond;
     [ObservableProperty] private double _etaSeconds;
     [ObservableProperty] private DateTimeOffset? _startedAt;
@@ -66,7 +66,7 @@ public sealed partial class TransferItem : ObservableObject
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasFileCount => IsFolder && FileCount > 0;
-    public string FileCountText => HasFileCount ? $"{CompletedFiles}/{FileCount} 文件" : string.Empty;
+    public string FileCountText => HasFileCount ? Localization.FormatCurrent("i18n.page_vm.transfer.file_count_format", CompletedFiles, FileCount) : string.Empty;
     public bool IsActive => State is TransferState.Waiting or TransferState.Running;
     public bool IsPausedOrActive => State is TransferState.Waiting or TransferState.Running or TransferState.Paused;
     public bool CanCancel => IsActive;
@@ -74,7 +74,9 @@ public sealed partial class TransferItem : ObservableObject
     public bool CanResume => State == TransferState.Paused;
     public bool CanRetry => State is TransferState.Failed or TransferState.Cancelled;
     internal bool PauseRequested { get; set; }
-    public string DirectionText => Direction == TransferDirection.Upload ? "上传" : "下载";
+    public string DirectionText => Direction == TransferDirection.Upload
+        ? Localization.TCurrent("i18n.page_vm.transfer.direction_upload")
+        : Localization.TCurrent("i18n.page_vm.transfer.direction_download");
     public long RemainingBytes => TotalBytes > 0 ? Math.Max(0, TotalBytes - Math.Min(TransferredBytes, TotalBytes)) : 0;
     public string SizeText => TotalBytes > 0
         ? $"{FormatBytes(Math.Min(TransferredBytes, TotalBytes))} / {FormatBytes(TotalBytes)}"
@@ -83,20 +85,20 @@ public sealed partial class TransferItem : ObservableObject
         ? $"{Progress * 100:0.#}%"
         : State == TransferState.Completed ? "100%" : string.Empty;
     public string SpeedText => State == TransferState.Running && BytesPerSecond > 0
-        ? $"速度 {FormatRate(BytesPerSecond)}"
+        ? Localization.FormatCurrent("i18n.page_vm.transfer.speed_format", FormatRate(BytesPerSecond))
         : string.Empty;
     public string EtaText => State == TransferState.Running && EtaSeconds > 0.05
-        ? $"剩余 {FormatDuration(EtaSeconds)}"
+        ? Localization.FormatCurrent("i18n.page_vm.transfer.eta_format", FormatDuration(EtaSeconds))
         : string.Empty;
     public string StateText => State switch
     {
-        TransferState.Waiting => "等待",
-        TransferState.Running => "传输中",
-        TransferState.Completed => "完成",
-        TransferState.Failed => "失败",
-        TransferState.Cancelled => "已取消",
-        TransferState.Skipped => "已跳过",
-        TransferState.Paused => "已暂停",
+        TransferState.Waiting => Localization.TCurrent("i18n.page_vm.transfer.state_waiting"),
+        TransferState.Running => Localization.TCurrent("i18n.page_vm.transfer.state_running"),
+        TransferState.Completed => Localization.TCurrent("i18n.page_vm.transfer.state_completed"),
+        TransferState.Failed => Localization.TCurrent("i18n.page_vm.transfer.state_failed"),
+        TransferState.Cancelled => Localization.TCurrent("i18n.page_vm.transfer.state_cancelled"),
+        TransferState.Skipped => Localization.TCurrent("i18n.page_vm.transfer.state_skipped"),
+        TransferState.Paused => Localization.TCurrent("i18n.page_vm.transfer.state_paused"),
         _ => "",
     };
 
@@ -283,7 +285,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         item.Cts.Dispose();
         item.Cts = new CancellationTokenSource();
         item.ErrorMessage = string.Empty;
-        item.StatusDetail = "等待中";
+        item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_waiting");
         item.CompletedFiles = 0;
         item.ArchiveStage = string.Empty;
         item.State = TransferState.Waiting;
@@ -298,7 +300,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         item.Cts.Dispose();
         item.Cts = new CancellationTokenSource();
         item.ErrorMessage = string.Empty;
-        item.StatusDetail = "等待中";
+        item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_waiting");
         item.TransferredBytes = 0;
         item.CompletedFiles = 0;
         item.ArchiveStage = string.Empty;
@@ -356,7 +358,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             Post(() =>
             {
                 item.State = TransferState.Running;
-                item.StatusDetail = "传输中";
+                item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_running");
                 item.StartedAt = DateTimeOffset.UtcNow;
                 item.FinishedAt = null;
                 item.BytesPerSecond = 0;
@@ -378,11 +380,11 @@ public sealed partial class TransferQueueViewModel : ObservableObject
                 if (item.PauseRequested)
                 {
                     item.State = TransferState.Paused;
-                    item.StatusDetail = "已暂停（保留临时文件，可继续断点续传）";
+                    item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_paused");
                 }
                 else
                 {
-                    item.StatusDetail = "已取消";
+                    item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_cancelled");
                     item.FinishedAt = DateTimeOffset.UtcNow;
                     RecordHistory(item, TransferState.Cancelled);
                     item.State = TransferState.Cancelled;
@@ -394,7 +396,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             Post(() =>
             {
                 item.ErrorMessage = ex.Message;
-                item.StatusDetail = "失败";
+                item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_failed");
                 item.FinishedAt = DateTimeOffset.UtcNow;
                 item.BytesPerSecond = 0;
                 item.EtaSeconds = 0;
@@ -417,7 +419,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         var finalTarget = await ResolveConflictAsync(item, target, token);
         if (finalTarget is null)
         {
-            MarkSkipped(item, "目标已存在，已跳过");
+            MarkSkipped(item, Localization.TCurrent("i18n.page_vm.transfer.detail_skipped_file_exists"));
             return;
         }
         Post(() => item.TargetPath = finalTarget);
@@ -434,7 +436,9 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         Post(() =>
         {
             if (item.TotalBytes > 0) item.TransferredBytes = item.TotalBytes;
-            item.StatusDetail = timePreserved ? "完成" : "完成（修改时间未保留）";
+            item.StatusDetail = timePreserved
+                ? Localization.TCurrent("i18n.page_vm.transfer.detail_completed")
+                : Localization.TCurrent("i18n.page_vm.transfer.detail_completed_time_not_preserved");
             item.FinishedAt = DateTimeOffset.UtcNow;
             item.BytesPerSecond = 0;
             item.EtaSeconds = 0;
@@ -470,7 +474,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         var finalTarget = await ResolveConflictAsync(item, target, token);
         if (finalTarget is null)
         {
-            MarkSkipped(item, "目标目录已存在，已跳过");
+            MarkSkipped(item, Localization.TCurrent("i18n.page_vm.transfer.detail_skipped_folder_exists"));
             return;
         }
         Post(() => item.TargetPath = finalTarget);
@@ -483,14 +487,18 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             if (await TryCompressedUploadAsync(item, target, finalTarget, progress, token))
                 return;
             usedFallback = true;
-            Post(() => item.ArchiveStage = "逐文件回退");
+            Post(() => item.ArchiveStage = Localization.TCurrent("i18n.page_vm.transfer.stage_per_file_fallback"));
         }
         var stage = item.Direction == TransferDirection.Upload
-            ? (usedFallback ? "逐文件回退上传" : "逐文件上传")
-            : "逐文件下载";
+            ? (usedFallback
+                ? Localization.TCurrent("i18n.page_vm.transfer.stage_per_file_fallback_upload")
+                : Localization.TCurrent("i18n.page_vm.transfer.stage_per_file_upload"))
+            : Localization.TCurrent("i18n.page_vm.transfer.stage_per_file_download");
         var timeFailures = await TransferFolderFilesAsync(item, source, target, files, directories, finalTarget, stage, progress, token);
-        var detail = usedFallback ? "完成（远端无 tar/gzip，已逐文件回退上传）" : "完成";
-        if (timeFailures > 0) detail += $"（{timeFailures} 项修改时间未保留）";
+        var detail = usedFallback
+            ? Localization.TCurrent("i18n.page_vm.transfer.detail_completed_tar_fallback")
+            : Localization.TCurrent("i18n.page_vm.transfer.detail_completed");
+        if (timeFailures > 0) detail += Localization.FormatCurrent("i18n.page_vm.transfer.detail_time_failures_format", timeFailures);
         Post(() =>
         {
             if (item.TotalBytes > 0) item.TransferredBytes = item.TotalBytes;
@@ -524,16 +532,16 @@ public sealed partial class TransferQueueViewModel : ObservableObject
         {
             Post(() =>
             {
-                item.ArchiveStage = "压缩中";
-                item.StatusDetail = "压缩中…";
+                item.ArchiveStage = Localization.TCurrent("i18n.page_vm.transfer.stage_compressing");
+                item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_compressing");
             });
             var scan = item.FolderScan!;
             var archiveLength = await FolderArchiveBuilder.CreateTarGzAsync(scan, rootName, localArchive, token);
             token.ThrowIfCancellationRequested();
             Post(() =>
             {
-                item.ArchiveStage = "上传压缩包";
-                item.StatusDetail = "上传压缩包…";
+                item.ArchiveStage = Localization.TCurrent("i18n.page_vm.transfer.stage_uploading_archive");
+                item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_uploading_archive");
             });
             var partial = remoteArchive + ".attoy-part";
             void OnArchiveProgress(long position)
@@ -545,8 +553,8 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             await UploadWithFallbackAsync(target, localArchive, remoteArchive, partial, OnArchiveProgress, token);
             Post(() =>
             {
-                item.ArchiveStage = "远端解压";
-                item.StatusDetail = "远端解压…";
+                item.ArchiveStage = Localization.TCurrent("i18n.page_vm.transfer.stage_extracting");
+                item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_extracting");
             });
             RemoteCommandResult result;
             try
@@ -567,16 +575,16 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             {
                 await RemoveRemoteArchiveBestEffortAsync(executor, remoteArchive);
                 var error = string.IsNullOrWhiteSpace(result.CombinedOutput)
-                    ? $"退出码 {result.ExitCode}"
+                    ? Localization.FormatCurrent("i18n.page_vm.transfer.error_exit_code_format", result.ExitCode)
                     : result.CombinedOutput;
-                throw new IOException("远端解压失败：" + error);
+                throw new IOException(Localization.FormatCurrent("i18n.page_vm.transfer.error_extract_failed_format", error));
             }
             Post(() =>
             {
                 if (item.TotalBytes > 0) item.TransferredBytes = item.TotalBytes;
                 item.CompletedFiles = item.FileCount;
                 item.ArchiveStage = string.Empty;
-                item.StatusDetail = "完成（tar.gz 压缩上传）";
+                item.StatusDetail = Localization.TCurrent("i18n.page_vm.transfer.detail_completed_compressed");
                 item.FinishedAt = DateTimeOffset.UtcNow;
                 item.BytesPerSecond = 0;
                 item.EtaSeconds = 0;
@@ -638,7 +646,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             {
                 item.CompletedFiles = done;
                 item.TransferredBytes = Math.Min(doneBytes, item.TotalBytes);
-                item.StatusDetail = $"{stagePrefix}（{done}/{files.Count} 文件）";
+                item.StatusDetail = Localization.FormatCurrent("i18n.page_vm.transfer.stage_progress_format", stagePrefix, done, files.Count);
             });
         }
         return timeFailures;
@@ -705,7 +713,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
                 var candidate = target.Combine(parent, $"{name} ({i})");
                 if (!await target.ExistsAsync(candidate, token)) return candidate;
             }
-            throw new IOException("无法生成不冲突的目标目录名");
+            throw new IOException(Localization.TCurrent("i18n.page_vm.transfer.error_no_unique_folder_name"));
         }
         var dot = name.LastIndexOf('.');
         var stem = dot > 0 ? name[..dot] : name;
@@ -715,7 +723,7 @@ public sealed partial class TransferQueueViewModel : ObservableObject
             var candidate = target.Combine(parent, $"{stem} ({i}){extension}");
             if (!await target.ExistsAsync(candidate, token)) return candidate;
         }
-        throw new IOException("无法生成不冲突的目标文件名");
+        throw new IOException(Localization.TCurrent("i18n.page_vm.transfer.error_no_unique_file_name"));
     }
 
     private void MarkSkipped(TransferItem item, string detail)

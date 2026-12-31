@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Core.Security;
@@ -41,18 +42,18 @@ public static class KeychainValidator
     public static IReadOnlyList<string> Validate(KeychainEntry entry)
     {
         var errors = new List<string>();
-        if (entry.Version != KeychainEntry.CurrentModelVersion) errors.Add("不支持的密钥版本");
-        if (string.IsNullOrWhiteSpace(entry.Name)) errors.Add("名称不能为空");
-        else if (entry.Name.Length > 256 || entry.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (string.IsNullOrWhiteSpace(entry.PublicKey)) errors.Add("公钥不能为空");
-        else if (entry.PublicKey.Length > 8192 || entry.PublicKey.Any(char.IsControl)) errors.Add("公钥无效");
-        if (entry.Comment is not null && (entry.Comment.Length > 256 || entry.Comment.Any(char.IsControl))) errors.Add("备注无效");
+        if (entry.Version != KeychainEntry.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.keychain.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(entry.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (entry.Name.Length > 256 || entry.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (string.IsNullOrWhiteSpace(entry.PublicKey)) errors.Add(Localization.TCurrent("i18n.core.keychain.public_key_required"));
+        else if (entry.PublicKey.Length > 8192 || entry.PublicKey.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.keychain.public_key_invalid"));
+        if (entry.Comment is not null && (entry.Comment.Length > 256 || entry.Comment.Any(char.IsControl))) errors.Add(Localization.TCurrent("i18n.core.keychain.comment_invalid"));
         if (entry.Certificate is not null)
         {
             if (entry.Certificate.Length > 32768 || entry.Certificate.Any(char.IsControl))
-                errors.Add("证书内容无效");
+                errors.Add(Localization.TCurrent("i18n.core.keychain.certificate_invalid"));
             else if (!entry.Certificate.Contains("-cert-v01@openssh.com", StringComparison.Ordinal))
-                errors.Add("证书不是 OpenSSH 用户证书格式");
+                errors.Add(Localization.TCurrent("i18n.core.keychain.certificate_format"));
         }
         return errors;
     }
@@ -71,7 +72,7 @@ public static class KeychainValidator
 
 public sealed class KeychainValidationException : Exception
 {
-    public KeychainValidationException(IReadOnlyList<string> errors) : base(string.Join("；", errors)) => Errors = errors;
+    public KeychainValidationException(IReadOnlyList<string> errors) : base(string.Join(Localization.TCurrent("i18n.core.common.list_separator"), errors)) => Errors = errors;
     public IReadOnlyList<string> Errors { get; }
 }
 
@@ -115,7 +116,7 @@ public sealed class KeychainCatalog
         if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = KeychainValidator.NewId() };
         Validate(normalized);
         var existing = _store.GetRecord(RecordKinds.KeychainEntry, normalized.Id);
-        if (existing is { Deleted: false }) throw new KeychainValidationException(["密钥 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new KeychainValidationException([Localization.TCurrent("i18n.core.keychain.id_exists")]);
         var change = new Change { Writer = "keychain-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.KeychainEntry, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.KeychainEntry, normalized.Id)] = null;
@@ -127,7 +128,7 @@ public sealed class KeychainCatalog
     {
         var normalized = KeychainValidator.Normalize(entry);
         Validate(normalized);
-        if (string.IsNullOrEmpty(normalized.Id)) throw new KeychainValidationException(["密钥 ID 不能为空"]);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new KeychainValidationException([Localization.TCurrent("i18n.core.keychain.id_required")]);
         var record = _store.GetRecord(RecordKinds.KeychainEntry, normalized.Id);
         if (record is null || record.Deleted || record.Payload is null) throw new KeychainNotFoundException(normalized.Id);
         var change = new Change { Writer = "keychain-catalog" };

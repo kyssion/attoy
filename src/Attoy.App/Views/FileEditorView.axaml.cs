@@ -304,7 +304,7 @@ public partial class FileEditorView : UserControl
             if (updated is not null && !string.Equals(updated, vm.Text, StringComparison.Ordinal))
             {
                 vm.Text = updated;
-                vm.StatusMessage = "已应用 Markdown 预览中的替换编辑。";
+                vm.StatusMessage = Localization.TCurrent("i18n.view.editor_markdown_replace_applied");
             }
         }
         catch (Exception) { }
@@ -315,10 +315,10 @@ public partial class FileEditorView : UserControl
         if (_viewModel is not { } vm || OwnerWindow is not { } owner) return;
         if (vm.IsReadOnly)
         {
-            vm.ErrorMessage = "当前文件为只读，无法外部编辑。";
+            vm.ErrorMessage = Localization.TCurrent("i18n.view.editor_readonly_external_edit_unavailable");
             return;
         }
-        var dialog = new TextInputDialog("外部编辑器（system / vscode / zed / 自定义命令）", ExternalEditorService.DefaultEditorChoice());
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.editor_external_editor_prompt"), ExternalEditorService.DefaultEditorChoice());
         var choice = await dialog.ShowDialog<string?>(owner);
         if (string.IsNullOrWhiteSpace(choice)) return;
         await vm.StartExternalEditAsync(choice);

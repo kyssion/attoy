@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Attoy.Core.Hosts;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Import;
@@ -14,8 +15,9 @@ public sealed record SshConfigSyncResult(
     IReadOnlyList<string> Messages,
     string? BackupPath)
 {
-    public string Summary => $"导入 {Imported}，更新 {Updated}，写回 {Exported}，移除同步 {Removed}，未变化 {Unchanged}" +
-        (BackupPath is null ? string.Empty : "（已生成 .attoy-backup）");
+    public string Summary =>
+        Localization.FormatCurrent("i18n.import.ssh_sync.summary_base", Imported, Updated, Exported, Removed, Unchanged) +
+        (BackupPath is null ? string.Empty : Localization.TCurrent("i18n.import.ssh_sync.summary_backup"));
 }
 
 /// <summary>
@@ -73,7 +75,7 @@ public sealed class SshConfigSyncService
             {
                 // The app deleted this synced host; stop syncing it instead of re-importing it from the file.
                 mapping.Remove(alias);
-                if (managed) messages.Add($"{alias}: 已从 Attoy 删除，移除同步区块条目");
+                if (managed) messages.Add(Localization.FormatCurrent("i18n.import.ssh_sync.removed_from_app", alias));
                 continue;
             }
             if (mapping.TryGetValue(alias, out var existingMap) && catalogHosts.TryGetValue(existingMap.HostId, out var existing))
@@ -89,7 +91,7 @@ public sealed class SshConfigSyncService
                     }
                     catch (Exception ex) when (ex is HostValidationException or ConfigConflictException or HostNotFoundException)
                     {
-                        messages.Add($"{alias}: 无法更新主机：{ex.Message}");
+                        messages.Add(Localization.FormatCurrent("i18n.import.ssh_sync.update_failed", alias, ex.Message));
                     }
                 }
                 else unchanged++;
@@ -111,7 +113,7 @@ public sealed class SshConfigSyncService
             }
             catch (Exception ex) when (ex is HostValidationException or HostAlreadyExistsException)
             {
-                messages.Add($"{alias}: 无法导入：{ex.Message}");
+                messages.Add(Localization.FormatCurrent("i18n.import.ssh_sync.import_failed", alias, ex.Message));
             }
         }
 
@@ -121,7 +123,7 @@ public sealed class SshConfigSyncService
             if (fileAliases.Contains(alias)) continue;
             mapping.Remove(alias);
             removed++;
-            messages.Add($"{alias}: 已从 SSH config 移除，保留主机并停止同步");
+            messages.Add(Localization.FormatCurrent("i18n.import.ssh_sync.removed_from_ssh_config", alias));
         }
 
         // 3) Resolve/refresh ProxyJump references from parsed entries (single alias supported in Host).
@@ -139,7 +141,7 @@ public sealed class SshConfigSyncService
             }
             catch (Exception ex) when (ex is HostValidationException or ConfigConflictException or HostNotFoundException)
             {
-                messages.Add($"{entry.Host.Label}: 无法设置 ProxyJump {entry.ProxyJumpAlias}：{ex.Message}");
+                messages.Add(Localization.FormatCurrent("i18n.import.ssh_sync.proxy_jump_failed", entry.Host.Label, entry.ProxyJumpAlias, ex.Message));
             }
         }
 
@@ -151,7 +153,7 @@ public sealed class SshConfigSyncService
             var alias = string.IsNullOrWhiteSpace(host.Label) ? host.Address : host.Label.Trim();
             if (alias.Length == 0 || userAliases.Contains(alias))
             {
-                if (alias.Length > 0) messages.Add($"{alias}: 与用户自管 Host 同名，暂不写入同步区块");
+                if (alias.Length > 0) messages.Add(Localization.FormatCurrent("i18n.import.ssh_sync.alias_conflict", alias));
                 continue;
             }
             var candidate = alias;

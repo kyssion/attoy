@@ -65,40 +65,40 @@ public sealed record AppLaunchOptions
             if (arg.Equals("-ssh", StringComparison.OrdinalIgnoreCase) || arg.Equals("/ssh2", StringComparison.OrdinalIgnoreCase) || arg.Equals("/ssh", StringComparison.OrdinalIgnoreCase))
             {
                 var target = NextArg(args, ref i);
-                if (string.IsNullOrWhiteSpace(target)) { error ??= $"{arg} 缺少连接目标"; continue; }
+                if (string.IsNullOrWhiteSpace(target)) { error ??= Localization.FormatCurrent("i18n.service.launch.missing_target", arg); continue; }
                 if (TryParseConnectionTarget(target, out var parsedHost)) quickConnect = parsedHost;
-                else error ??= "无法解析连接目标：" + target;
+                else error ??= Localization.FormatCurrent("i18n.service.launch.invalid_target", target);
                 continue;
             }
             if (arg is "-P" or "--port")
             {
                 var portText = NextArg(args, ref i);
                 if (int.TryParse(portText, out var parsedPort) && parsedPort is >= 1 and <= 65535) legacyPort = parsedPort;
-                else error ??= "端口无效：" + portText;
+                else error ??= Localization.FormatCurrent("i18n.service.launch.invalid_port", portText);
                 continue;
             }
             if (arg is "-l" or "--login")
             {
                 legacyUser = NextArg(args, ref i);
-                if (string.IsNullOrWhiteSpace(legacyUser)) error ??= $"{arg} 缺少用户名";
+                if (string.IsNullOrWhiteSpace(legacyUser)) error ??= Localization.FormatCurrent("i18n.service.launch.missing_user", arg);
                 continue;
             }
             if (arg is "-i" or "--identity")
             {
                 legacyIdentity = NextArg(args, ref i);
-                if (string.IsNullOrWhiteSpace(legacyIdentity)) error ??= $"{arg} 缺少私钥路径";
+                if (string.IsNullOrWhiteSpace(legacyIdentity)) error ??= Localization.FormatCurrent("i18n.service.launch.missing_identity", arg);
                 continue;
             }
             if (arg is "-url" or "--url")
             {
                 var target = NextArg(args, ref i);
-                if (string.IsNullOrWhiteSpace(target)) { error ??= $"{arg} 缺少 URL"; continue; }
+                if (string.IsNullOrWhiteSpace(target)) { error ??= Localization.FormatCurrent("i18n.service.launch.missing_url", arg); continue; }
                 if (TryParseUrlTarget(target, out var urlHost, out var urlPage, out var urlError))
                 {
                     if (urlHost is not null) quickConnect = urlHost;
                     if (!string.IsNullOrWhiteSpace(urlPage)) startPage = urlPage;
                 }
-                else error ??= urlError ?? "无法解析 URL：" + target;
+                else error ??= urlError ?? Localization.FormatCurrent("i18n.service.launch.invalid_url", target);
                 continue;
             }
             if (arg.StartsWith("--", StringComparison.Ordinal)) continue;
@@ -112,9 +112,9 @@ public sealed record AppLaunchOptions
                         if (deepHost is not null) quickConnect = deepHost;
                         if (!string.IsNullOrWhiteSpace(deepPage)) startPage = deepPage;
                     }
-                    else error ??= deepError ?? "无法解析 attoy:// 链接";
+                    else error ??= deepError ?? Localization.TCurrent("i18n.service.launch.invalid_deeplink");
                 }
-                else error ??= "无法解析 attoy:// 链接";
+                else error ??= Localization.TCurrent("i18n.service.launch.invalid_deeplink");
                 continue;
             }
             if (QuickConnectParser.TryParse(arg, out var host))
@@ -126,7 +126,7 @@ public sealed record AppLaunchOptions
             {
                 var fromFile = DeepLink.TryParseXshFile(arg, out var fileError);
                 if (fromFile is not null) quickConnect = fromFile;
-                else error ??= fileError ?? "无法解析 .xsh 会话文件：" + arg;
+                else error ??= fileError ?? Localization.FormatCurrent("i18n.service.launch.invalid_xsh", arg);
                 continue;
             }
             if (System.IO.Directory.Exists(arg) && directory is null)
@@ -134,7 +134,7 @@ public sealed record AppLaunchOptions
                 directory = arg;
                 continue;
             }
-            error ??= $"无法识别的启动参数：{arg}";
+            error ??= Localization.FormatCurrent("i18n.service.launch.unknown_arg", arg);
         }
         if (quickConnect is not null)
         {
@@ -147,15 +147,15 @@ public sealed record AppLaunchOptions
         }
         else if (legacyPort is not null || legacyUser is not null || legacyIdentity is not null)
         {
-            error ??= "端口/用户/私钥参数需要配合 -ssh、ssh:// 或 attoy:// 连接目标使用";
+            error ??= Localization.TCurrent("i18n.service.launch.legacy_options_require_target");
         }
         if (directory is not null)
         {
             try { directory = Path.GetFullPath(directory); }
-            catch (Exception) { error ??= "目录路径无效：" + directory; }
+            catch (Exception) { error ??= Localization.FormatCurrent("i18n.service.launch.invalid_directory", directory); }
             if (directory is not null && !System.IO.Directory.Exists(directory))
             {
-                error ??= "目录不存在：" + directory;
+                error ??= Localization.FormatCurrent("i18n.service.launch.directory_missing", directory);
                 directory = null;
             }
         }
@@ -210,7 +210,7 @@ public sealed record AppLaunchOptions
             host = legacy;
             return true;
         }
-        error = "无法解析 URL：" + target;
+        error = Localization.FormatCurrent("i18n.service.launch.invalid_url", target);
         return false;
     }
 

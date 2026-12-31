@@ -45,8 +45,8 @@ public sealed class McpToolHandlerAdapter : IMcpToolHandler
     public async Task<McpToolCallResult> CallAsync(string name, string argumentsJson, McpToolContext context,
         CancellationToken cancellationToken = default)
     {
-        if (!_catalog.TryGet(name, out var tool)) return new McpToolCallResult(false, $"未知工具：{name}");
-        if (IsWebTool(name) && !_includeWebTools) return new McpToolCallResult(false, "联网工具仅在桌面 AI 助手中可用，外部 MCP 不提供。");
+        if (!_catalog.TryGet(name, out var tool)) return new McpToolCallResult(false, Localization.FormatCurrent("i18n.service.ai_agent.unknown_tool", name));
+        if (IsWebTool(name) && !_includeWebTools) return new McpToolCallResult(false, Localization.TCurrent("i18n.service.mcp_adapter.web_tools_unavailable"));
         if (string.IsNullOrWhiteSpace(argumentsJson)) argumentsJson = "{}";
         AiRiskLevel risk;
         string impact;
@@ -61,7 +61,7 @@ public sealed class McpToolHandlerAdapter : IMcpToolHandler
             impact = tool.Description;
         }
         if (context.AccessLevel == McpAccessLevel.Observe && risk != AiRiskLevel.Low)
-            return new McpToolCallResult(false, $"observe 模式只允许低风险工具，{name} 风险为 {risk}");
+            return new McpToolCallResult(false, Localization.FormatCurrent("i18n.service.mcp_adapter.observe_low_risk_only", name, risk));
 
         var isWebTool = IsWebTool(name);
         var webApproved = isWebTool && _includeWebTools && Volatile.Read(ref _webApproved) == 1;
@@ -71,15 +71,15 @@ public sealed class McpToolHandlerAdapter : IMcpToolHandler
         if (isWebTool && _includeWebTools && !webApproved && context.AccessLevel != McpAccessLevel.Observe)
             requiresApproval = true;
 
-        Notify(new AiAgentEvent(AiAgentEventKind.ToolRequested, name, $"请求调用工具 {name}（风险 {risk}）"));
+        Notify(new AiAgentEvent(AiAgentEventKind.ToolRequested, name, Localization.FormatCurrent("i18n.service.ai_agent.tool_requested", name, risk)));
         if (risk == AiRiskLevel.Critical || requiresApproval)
         {
             var request = new AiApprovalRequest(name, tool.Description, argumentsJson, risk, _host.HostLabel, impact);
             var approval = await _gate.EvaluateAsync(request, cancellationToken).ConfigureAwait(false);
             if (!approval.Approved)
             {
-                var denial = $"未获批准：{approval.Reason ?? "需要审批"}";
-                Notify(new AiAgentEvent(AiAgentEventKind.ToolDenied, name, $"工具 {name} {denial}"));
+                var denial = Localization.FormatCurrent("i18n.service.mcp_adapter.not_approved", approval.Reason ?? Localization.TCurrent("i18n.service.mcp_adapter.approval_required"));
+                Notify(new AiAgentEvent(AiAgentEventKind.ToolDenied, name, Localization.FormatCurrent("i18n.service.mcp_adapter.tool_denied", name, denial)));
                 _audit?.Append(name, risk, false, false, _auditLabel, argumentsJson, denial);
                 _toolCalls.Enqueue(new AiToolCallRecord(name, argumentsJson, risk, false, false, Shorten(denial, 240)));
                 return new McpToolCallResult(false, denial);
@@ -87,7 +87,7 @@ public sealed class McpToolHandlerAdapter : IMcpToolHandler
             argumentsJson = approval.ArgumentsJson;
             if (isWebTool && _includeWebTools) Interlocked.Exchange(ref _webApproved, 1);
         }
-        Notify(new AiAgentEvent(AiAgentEventKind.ToolApproved, name, $"已批准工具 {name}"));
+        Notify(new AiAgentEvent(AiAgentEventKind.ToolApproved, name, Localization.FormatCurrent("i18n.service.ai_agent.tool_approved", name)));
         try
         {
             var result = await tool.ExecuteAsync(_host, argumentsJson, cancellationToken).ConfigureAwait(false);
@@ -98,14 +98,14 @@ public sealed class McpToolHandlerAdapter : IMcpToolHandler
                 result.Success ? AiAgentEventKind.ToolCompleted : AiAgentEventKind.ToolFailed,
                 name,
                 result.Success
-                    ? $"工具 {name} 完成：{Shorten(result.Output, 240)}"
-                    : $"工具 {name} 返回失败：{Shorten(result.Output, 240)}"));
+                    ? Localization.FormatCurrent("i18n.service.ai_agent.tool_completed", name, Shorten(result.Output, 240))
+                    : Localization.FormatCurrent("i18n.service.ai_agent.tool_returned_failure", name, Shorten(result.Output, 240))));
             return new McpToolCallResult(result.Success, result.Output, result.Truncated);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            var message = $"工具 {name} 执行失败：{ex.Message}";
+            var message = Localization.FormatCurrent("i18n.service.ai_agent.tool_failed", name, ex.Message);
             _audit?.Append(name, risk, true, false, _auditLabel, argumentsJson, message);
             _toolCalls.Enqueue(new AiToolCallRecord(name, argumentsJson, risk, true, false, Shorten(message, 240)));
             Notify(new AiAgentEvent(AiAgentEventKind.ToolFailed, name, message));

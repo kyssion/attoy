@@ -1,3 +1,5 @@
+using Attoy.Core.I18n;
+
 namespace Attoy.Terminal;
 
 public enum InputCompatibilityChoice
@@ -14,10 +16,10 @@ public static class InputCompatibility
 {
     public static InputCompatibilityIssue? Classify(char ch) => ch switch
     {
-        '\u3000' => new InputCompatibilityIssue(ch, ch, "全角空格", " "),
-        '\uFF0D' => new InputCompatibilityIssue(ch, ch, "全角减号", "-"),
-        '\u2018' or '\u2019' => new InputCompatibilityIssue(ch, ch, "智能单引号", "'"),
-        '\u201C' or '\u201D' => new InputCompatibilityIssue(ch, ch, "智能双引号", "\""),
+        '\u3000' => new InputCompatibilityIssue(ch, ch, Localization.TCurrent("i18n.terminal_core.input_compat.fullwidth_space"), " "),
+        '\uFF0D' => new InputCompatibilityIssue(ch, ch, Localization.TCurrent("i18n.terminal_core.input_compat.fullwidth_minus"), "-"),
+        '\u2018' or '\u2019' => new InputCompatibilityIssue(ch, ch, Localization.TCurrent("i18n.terminal_core.input_compat.smart_single_quote"), "'"),
+        '\u201C' or '\u201D' => new InputCompatibilityIssue(ch, ch, Localization.TCurrent("i18n.terminal_core.input_compat.smart_double_quote"), "\""),
         _ => null,
     };
 

@@ -48,10 +48,17 @@ public partial class TerminalWorkspaceView : UserControl
         _toolbarDragStarted = false;
     }
 
-    private static readonly IReadOnlyDictionary<string, string> ZoneLabels = new Dictionary<string, string>
+    private static string ZoneLabel(string zone) => zone switch
     {
-        ["top-left"] = "顶部左", ["top-right"] = "顶部右", ["left-top"] = "左侧上", ["left-bottom"] = "左侧下",
-        ["right-top"] = "右侧上", ["right-bottom"] = "右侧下", ["bottom-left"] = "底部左", ["bottom-right"] = "底部右",
+        "top-left" => Localization.TCurrent("i18n.view.zone_top_left"),
+        "top-right" => Localization.TCurrent("i18n.view.zone_top_right"),
+        "left-top" => Localization.TCurrent("i18n.view.zone_left_top"),
+        "left-bottom" => Localization.TCurrent("i18n.view.zone_left_bottom"),
+        "right-top" => Localization.TCurrent("i18n.view.zone_right_top"),
+        "right-bottom" => Localization.TCurrent("i18n.view.zone_right_bottom"),
+        "bottom-left" => Localization.TCurrent("i18n.view.zone_bottom_left"),
+        "bottom-right" => Localization.TCurrent("i18n.view.zone_bottom_right"),
+        _ => zone,
     };
 
     private void ShowToolbarContextMenu(Control control, ToolbarItemState item, TerminalWorkspaceViewModel workspace)
@@ -61,7 +68,7 @@ public partial class TerminalWorkspaceView : UserControl
         foreach (var zone in ToolbarDockController.Zones)
         {
             var zoneCopy = zone;
-            var entry = new MenuItem { Header = ZoneLabels.GetValueOrDefault(zoneCopy, zoneCopy), IsChecked = item.Zone == zoneCopy };
+            var entry = new MenuItem { Header = ZoneLabel(zoneCopy), IsChecked = item.Zone == zoneCopy };
             entry.Click += (_, _) => workspace.Toolbar.Move(item.Id, zoneCopy);
             moveRoot.Items.Add(entry);
         }
@@ -98,7 +105,7 @@ public partial class TerminalWorkspaceView : UserControl
             data.Add(DataTransferItem.Create(ToolbarDragFormat, _toolbarDragItem.Id));
             await DragDrop.DoDragDropAsync(_toolbarPressArgs, data, DragDropEffects.Move);
         }
-        catch (Exception ex) { if (Workspace is { } failedWorkspace) failedWorkspace.ReportToolbarError("工具栏拖拽失败：" + ex.Message); }
+        catch (Exception ex) { if (Workspace is { } failedWorkspace) failedWorkspace.ReportToolbarError(Localization.FormatCurrent("i18n.view.toolbar_drag_failed_format", ex.Message)); }
         _toolbarDragItem = null;
         _toolbarDragStarted = false;
         _toolbarPressArgs = null;
@@ -119,7 +126,7 @@ public partial class TerminalWorkspaceView : UserControl
             if (!workspace.Toolbar.Move(id, zone) && !string.IsNullOrWhiteSpace(workspace.Toolbar.LastError))
                 workspace.ReportToolbarError(workspace.Toolbar.LastError);
         }
-        else workspace.ReportToolbarError("无效的停靠区域。");
+        else workspace.ReportToolbarError(Localization.TCurrent("i18n.view.toolbar_invalid_dock_zone"));
         e.Handled = true;
     }
 
@@ -289,7 +296,7 @@ public partial class TerminalWorkspaceView : UserControl
     {
         if (workspace.SelectedSession is not { } session) return;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new TextInputDialog("重命名标签（留空恢复默认）", session.CustomTitle ?? string.Empty);
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.terminal_rename_tab_prompt"), session.CustomTitle ?? string.Empty);
         var result = await dialog.ShowDialog<string?>(owner);
         if (result is not null) workspace.RenameSelectedTab(result);
     }

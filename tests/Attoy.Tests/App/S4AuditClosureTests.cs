@@ -413,11 +413,11 @@ public sealed class S4AuditClosureTests
         Assert.IsGreaterThanOrEqualTo(700, en.Count);
         Assert.AreEqual("Save", Localization.T("en", "common.save", "保存"));
         Assert.AreEqual("工作區", Localization.T("zh-TW", "workspaces.title", "工作区"));
-        LocalizationManager.Instance.SetLanguage("en");
+        Localization.SetCurrentLanguage("en");
         Assert.AreEqual("Save", LocalizationManager.Instance["common.save"]);
-        LocalizationManager.Instance.SetLanguage("zh-TW");
+        Localization.SetCurrentLanguage("zh-TW");
         Assert.AreEqual("儲存", LocalizationManager.Instance["common.save"]);
-        LocalizationManager.Instance.SetLanguage("zh-CN");
+        Localization.SetCurrentLanguage("zh-CN");
         Assert.AreEqual("保存", LocalizationManager.Instance["common.save"]);
 
         var root = FindRepositoryRoot();

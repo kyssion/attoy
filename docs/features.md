@@ -1,6 +1,6 @@
 # Attoy 当前功能清单
 
-> 快照日期：2026-12-30（批次 16：剩余审核项再收口与文档交叉校验）。只列当前源码已实现的能力与明确未实现边界；批次 13 修正了夸大的 S4 状态，批次 14/15 补齐了可验证的代码/UI/测试缺口，仍未闭环项在各节边界与 `docs/roadmap.md` 中如实保留。
+> 快照日期：2026-12-31（批次 18：架构拆分、领域 i18n、Kitty 扩展、真实 CLI 互调与无障碍回归收口）。只列当前源码已实现的能力与明确未实现边界；仍未闭环/外部验证项在各节边界与 `docs/roadmap.md` 中如实保留。
 
 ## 1. 主机、连接与协议
 
@@ -8,7 +8,7 @@
 - **主机管理**：列表/搜索/新建/编辑/删除/批量删除/批量移动分组；分组、标签、备注、颜色/图标、协议/端口/用户/认证方式/文件协议（Auto/SFTP/SCP）、私钥路径、起始目录、登录后命令、登录步骤（多行 `expect => send`）、环境变量、保活/重连、编码、跳板/代理/ProxyCommand、X11/agent 转发标志、MCP 连接权限、Mosh 标志、凭据引用；主机编辑页提供 **自动识别链接** 与 **SIXEL 图像** 三态覆盖（跟随全局/开启/关闭，持久化为 `Host.AutoLinksOverride` / `Host.SixelEnabledOverride`），SSH 会话创建时应用到终端偏好。
 - **校验与存储**：`HostValidator` 校验长度/控制字符/端口/环境变量/登录步骤等；稳定 `host_` ID；乐观并发更新；`HostCatalog` 持久化到 `config.db`。
 - **SSH 连接**（当前唯一远程连接后端）：Tmds.Ssh 0.91.0；密码/加密私钥/SSH agent/Kerberos GSSAPI 标志/多问题 keyboard-interactive/PPK v2/v3/用户证书自动发现/FIDO2（系统 agent）；主机密钥验证与 OpenSSH known_hosts；连接阶段日志/耗时/取消/超时/保活/自动重连；多级 ProxyJump、SOCKS5/HTTP CONNECT 代理、ProxyCommand；登录后多步自动应答；四类端口转发（本地/远程/SOCKS5/HTTP CONNECT）与真实流量统计。
-- **本地终端**：Porta.Pty/ConPTY 本地 Shell；自定义 Shell 路径/参数/环境变量；本地 Bash/Zsh 私有 Shell 集成（OSC 133/OSC 7、bash<4.4 DEBUG trap 回退）与本地 PowerShell 提示符/目录集成；Remembered Directory（本地终端与 SSH 会话创建/目录变化时记忆并恢复上次目录）；新标签选择器显示主机/本地 Shell/快速连接图标；`ShellPromptIdleValidator` 用于文件面板“在终端中打开文件夹”的严格空闲提示符校验。
+- **本地终端**：Porta.Pty/ConPTY 本地 Shell；自定义 Shell 路径/参数/环境变量；本地 Bash/Zsh 私有 Shell 集成（OSC 133/OSC 7、bash<4.4 DEBUG trap 回退）与本地 PowerShell 提示符/目录集成；Remembered Directory（本地终端与 SSH 会话创建/目录变化时记忆并恢复上次目录）；新标签选择器显示主机/本地 Shell/快速连接图标；`ShellPromptIdleValidator` 用于文件面板“在终端中打开文件夹”的严格空闲提示符校验；`WslDistroParser` 解码 UTF-16LE（含/不含 BOM）与 UTF-8 `wsl.exe -l -q` 输出并去除 `*` 标记/表头/重复项（真实 Windows 启动仍为手工验证边界）。
 - **导入主机**：17 个解析器：OpenSSH config、PuTTY、Xshell（含 `.xts`）、MobaXterm、WinSCP、WindTerm、Electerm、Tabby、Excel、SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、Remote Desktop Manager、mRemoteNG；SSH Config 托管区块双向同步；Excel 主机目录导出；WindTerm/UniTerm 主密码解锁、Netcatty CSV；明文/解锁密码仅在用户确认且保险库已解锁时写入保险库（主机仅保存引用），否则只导入主机并丢弃密码。**导入 UI**：主机页提供导入器选择下拉（默认自动识别，也可强制指定 17 个内置导入器）；`DetectImporter` 覆盖 SecureCRT/FinalShell/Xterminal/XPipe/RDM/mRemoteNG 的 XML/YAML/INI/JSON/目录识别；解锁弹窗按实际导入器显示名称；`ImportUtil.ReadAllText` 支持 BOM、严格 UTF-8 与 GB18030 旧编码回退。**边界**：批次 15–16 新增 8 类客户端格式 fixture、Headless 导入 UI 流程测试并修复 Electerm 识别顺序；真实客户端导出文件全量仍未逐一复验。
 - **其他协议**：`HostProtocol` 枚举含 Telnet/串口/ADB/Mosh/ET/FTP/RDP/VNC/SPICE，但没有连接后端；尝试连接会提示「协议 ... 的连接后端尚未接入，目前仅支持 SSH」。RDP 仅有 `spikes/rdp-poc/` 的真实 FreeRDP PoC，未接入运行时。
 
@@ -17,7 +17,7 @@
 ### 已实现
 - **终端引擎**：UTF-8 流式解码；SGR 16/256/真彩与属性；光标/清屏/滚动区/备用屏/自动换行/resize 重排/宽字符与组合字符/括号粘贴/应用光标键/鼠标 X10·SGR·urxvt/焦点上报/DECSCUSR/同步输出延迟/Kitty 键盘基础·CSI-u/OSC 0/2/7/8/52/DA1·DSR/有界或无限回滚；DA1 与 DCS SIXEL 受 `SixelAdvertise` 开关控制（默认广告 `\x1b[?1;2;4c`，关闭为 `\x1b[?1;2c` 并不解码 SIXEL）。
 - **渲染与交互**：Avalonia 自绘 `TerminalControl`；拖选/双击选词/跨回滚复制/宽字符复制/行尾裁剪；输入自动回底；复制粘贴与多行粘贴审查；右键菜单（含所属命令块折叠/复制命令与输出、**输出字符集实时切换**、Shift+右键、打开链接/在文件面板定位/下载远程文件）；滚轮回看；查找高亮（跳过折叠隐藏行）；OSC 8/HTTP/文件路径/`vscode://` 链接与自动识别开关；字号缩放；11 套内置配色；字体/字号/内边距/行高/光标形状与闪烁/亮色加粗/背景图与透明度/**背景图软件模糊**（`terminal_background_blur` 0–30，加载时盒式模糊）/滚动条/单词分隔符；连字 `liga/calt`、光标拖尾、预测式 SSH 回显、win32-input-mode；**DECSCUSR 光标形状/闪烁渲染**（1–6 映射 block/underline/bar 与闪烁）及 `terminal_force_cursor_style` 强制使用配置形状；**内联建议 Right 键接受**；基础无障碍节点与输入法客户端。
-- **内联图片**：Kitty 图形协议（PNG/JPEG/raw RGB/raw RGBA，分块传输，按 `i`/`d`/大写 `D` 删除，32 张/4 MiB/2000 维/16MP 上限）、iTerm2 OSC 1337（inline、width/height cells、PNG/JPEG 识别）、SIXEL 解码；渲染将 raw RGBA/PNG/JPEG/SIXEL 按单元格或视口等比缩放绘制；图片 Row 随回滚裁剪平移并清理离屏旧图；ED3/清屏/Reset 与 scrollback 裁剪联动。
+- **内联图片**：Kitty 图形协议（PNG/JPEG/raw RGB/raw RGBA，分块多 id，`o=z` zlib 有界解压，`a=q` 查询响应，`a=t` 仅传输 + `a=p` 放置（相对位置/像素偏移/裁剪/层级/placement id），按 id/placement/区域/数据删除，32 张/4 MiB/2000 维/16MP 上限）、iTerm2 OSC 1337（inline、width/height cells、PNG/JPEG 识别）、SIXEL 解码；渲染将 raw RGBA/PNG/JPEG/SIXEL 按单元格或视口等比缩放绘制并支持裁剪/偏移/层级；图片 Row 随回滚裁剪平移并清理离屏旧图；ED3/清屏/Reset 与 scrollback 裁剪联动；新增 24 个 checked-in Kitty/终端 fuzz 语料与 1,200 轮确定性回归。
 - **标签与工作区**：多标签、新标签选择器、命令面板、标签重命名/颜色/图标/锁定/关闭其他/关闭右侧/拖拽重排/跨窗口移动、最大化窗格、左右/上下分屏、**窗格内多标签与窗格工具条**（新建/分屏/最大化/重命名/关闭，嵌套 `Tabs/ActiveTabIndex` 会话恢复）、广播输入与目标选择、垂直标签栏（同连接目标分组仅显示不合并、分组键包含协议/主机 ID/用户@地址:端口/主机分组/环境变量签名、自动收起 36px 悬停展开、有效宽度不挤压终端）、最大标签数、悬停切换、双击行为、会话恢复（本地+SSH 与草稿、窗格多标签）、退出确认、bell 标签提醒/系统通知、后台状态圆点、**复制标签/窗格共享 SSH 连接**（引用计数/跳过登录命令/最后引用释放）、**工作区草稿标题/折叠**；**窗口/终端/SFTP 三作用域工具栏停靠**（8 区域拖拽/右键移动隐藏恢复重置/图标字号/共享持久化/恢复默认；终端工具栏左右位置偏好实际决定垂直标签栏停靠左/右侧；拖拽失败 Toast/面板状态提示）；通用侧边面板（主机/文件/AI/监控/**笔记**/传输中心/会话日志）真实内容、左右停靠/调宽/独立窗口/**标题拖拽 detach 与回收拖拽**/Store 变化重载、**笔记脏关闭确认**；工作区缺失主机继续/取消/移除/保留确认；会话恢复后调用 `ValidatePaneStates` 清理无效窗格。
 - **Shell 生产力**：
   - 命令块侧栏（OSC 133）与终端行内命令块（交替底色、行内折叠保留命令行+行数徽标、右键复制/折叠）；无 OSC 133 时 fallback 命令块既进入侧栏也登记引擎行内范围（`Begin/EndFallbackCommandBlock`），备用屏不生成；回滚裁剪/`SetScrollbackLimit`/ED3 平移或清理命令块范围，`ClearCommandBlocks` 同步清引擎范围；回滚后长输出块不再漂移。
@@ -27,10 +27,10 @@
   - 输出日志手动/自动轮转；会话日志 SQLite（输入开关、筛选、搜索、JSON/CSV 导出、保留天数、退出原因细分、`SessionLogRedactor` 脱敏）；密码提示候选/审批/自动填充、用户名过滤、全局配置的自动填充规则；**后台密码提示通知**（窗口未激活时通过系统通知提醒，不泄露提示文本）；输入兼容性审查；纯本地终端模式。
 
 ### 未实现 / 边界
-- 终端流传输 ZMODEM/TRZSZ/XMODEM/YMODEM 未实现；输出字符集支持主机编码与右键实时切换，Kitty 分块/多 id/放置/删除/上限与确定性 fuzz 已有测试（批次 16 修复后续块缺少 `f=` 时格式被重置为 png 的缺陷），更大 Kitty 扩展/语料仍有限；完整无障碍（Automation 全角色/高对比/缩放/键盘导航逐控件）留 S8。
+- 终端流传输 ZMODEM/TRZSZ/XMODEM/YMODEM 未实现；输出字符集支持主机编码与右键实时切换，Kitty 分块/多 id/放置/删除/压缩/查询/裁剪/上限与确定性 fuzz/语料已有测试；仍未实现 Kitty 动画帧/Unicode 占位等更完整扩展；真实三平台无障碍/高对比/缩放手工验证仍留 S8（Headless 已覆盖可访问名称/Tab 遍历/明暗主题与布局尺寸）。
 - 折叠隐藏行已从搜索/选区绘制/复制文本排除；fallback 命令块依赖后续命令提交/下一块开始才完成，后台快捷命令在无 Shell 集成时只能等完成事件或 10 分钟超时提示；Windows PowerShell/WSL/ConPTY 真机尚未验证（`docs/windows-validation.md` 仅为手工清单）。
 - 笔记面板当前为基础记录型 CRUD/标签/置顶/搜索/关闭确认，完整 NOTE-01/02 产品（文件夹树/版本合并/冲突副本/Markdown 编辑器/文件同步/MCP 工具）未实现；外部 DnD 拖出独立窗口与跨平台无障碍真机验证仍为边界。
-- C# 构建的对话框/菜单/工具条/取色器/面板等 UI 文案已接入三语资源键；仍有约 2,300 个（App 范围）动态状态/错误/存量日志 fallback 中文字面量未迁移。
+- C#/域项目的用户可见状态/错误/选项/搜索项/动态格式化文案已全部迁移到共享三语资源键（4,034 key，三语 key/非空/占位符一致性测试）；`scripts/i18n-audit.py` 仅余 59 处/43 个唯一逻辑/协议/检测用中文字面量（Excel 导入别名、错误分类子串、提示词正则、内置高亮正则、SCP 脚本标记、`"成功"` 哨兵等），不参与界面翻译；AI 辅助翻译仍需正式发布前人工校对。
 - 系统通知点击聚焦回调已接入 macOS `terminal-notifier`/Linux `notify-send --wait`/Windows 气泡，缺工具时回退普通通知，真实平台通知中心点击仍需真机验证；C# 构建的对话框（取色器/备份密码/保险库密码/AI 审批/审计/自动填充/输入兼容/广播/命令历史/补全/回放/独立面板）与终端/工具栏右键菜单已资源化，菜单助记递归覆盖子项；`show_terminal_rtt` 现在优先显示真实 SSH exec RTT，失败时回退输入→输出响应延迟；连接复用覆盖复制标签/窗格共享连接，完整连接管理器/单通道回退/tmux·zellij 识别仍属 CONN-02。
 
 ## 3. 安全与凭据
@@ -68,12 +68,12 @@
 ## 6. AI 助手与 MCP
 
 ### 已实现
-- **服务商**：OpenAI 兼容/Anthropic HTTP 客户端、多模态附件、11 个预设、API Key 入保险库；推理档位（默认/关闭/最低/低/中/高/超高/最高）映射 OpenAI `reasoning_effort`、Anthropic thinking 预算、Claude Code/CodeBuddy `--effort`、**Codex `-c model_reasoning_effort`（none/minimal 等全部档位可达）**；模型刷新（HTTP 与 7 个 CLI 动态探测）**保留当前手动模型并加入模型下拉**；7 个 CLIs（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）自动发现/隔离目录/认证检查/登录终端/短期回环 MCP 工具桥；Unix 下 7 适配器全部有脚本化真实子进程模型探测测试（按真实参数/stdin 分支），失败回退推荐列表。
+- **服务商**：OpenAI 兼容/Anthropic HTTP 客户端、多模态附件、11 个预设、API Key 入保险库；推理档位（默认/关闭/最低/低/中/高/超高/最高）映射 OpenAI `reasoning_effort`、Anthropic thinking 预算、Claude Code/CodeBuddy `--effort`、**Codex `-c model_reasoning_effort`（none/minimal 等全部档位可达）**；模型刷新（HTTP 与 7 个 CLI 动态探测）**保留当前手动模型并加入模型下拉**；7 个 CLIs（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）自动发现/隔离目录/认证检查/登录终端/短期回环 MCP 工具桥；Unix 下 7 适配器全部有脚本化真实子进程模型探测测试（按真实参数/stdin 分支），失败回退推荐列表；批次 18 新增真实 `opencode v2.5.1` 与本地 loopback OpenAI-compatible mock 的 Runner 真实互调测试（隔离探测/stdio/JSON 流/用量/工作区清理/密钥不入请求体）与 `AiCliProcess` 支持 Windows `.cmd/.bat` shim（Windows CI 上运行 7 适配器脚本化测试）。
 - **助手**：Ask/Agent、审批门/风险分级/按会话撤销审批、上下文脱敏/预算/取消/超时；会话历史持久化/重命名/复制/删除/搜索/单条分支；思考折叠展示/持久化；整条消息复制；Office Open XML 附件提取；`@` 多终端提及 + **`@note:<标题>` 笔记提及目标**；本机自定义指令；联网搜索/网页读取审批；AI 审计；附件上传到 SSH 主机确认/临时 ID/默认不覆盖/清理；**AI 面板 UI** 包含运行状态、Inbox 计数、撤销会话审批按钮、Inbox 列表（点击取回输入）与插话按钮；`RunStateChanged` 可观察状态；**AI lifecycle hooks**（设备设置 `ai_lifecycle_hooks`，事件校验/16 上限/5s 超时/stdin 事件 JSON/脱敏 detail/`ATTOY_AI_HOOK_*` 环境变量，Ask/Agent/工具事件派发，仅本机不同步）与 Headless 真实鼠标点击发送回归。
 - **MCP**：应用内 HTTP MCP（默认关闭/回环/bearer/命名令牌/observe·ask·all/审计/15 客户端预设）、stdio `attoy mcp-serve`、`attoy mcp-bridge`；20 个内置工具（外部 MCP 暴露 18 个，过滤 web 工具）。
 
 ### 未实现 / 边界
-- 真实第三方 CLI 可执行文件（claude/codex/pi/qoder/codebuddy/antigravity 未安装，本机仅 opencode）未在本机/CI 互调验证（有 7 适配器脚本化真实子进程/协议解析测试）；网络服务商真实 API 未在自动化中调用；hooks 在本机 shell 执行，用户需自行审计命令内容（5s 超时、仅本机不同步）。
+- 真实第三方 CLI 可执行文件（claude/codex/pi/qoder/codebuddy/antigravity 未安装，本机仅 opencode）未在本机/CI 互调验证（opencode 已通过本地 mock 真实互调；其余 6 个仅有 7 适配器脚本化真实子进程/协议解析测试与 Windows `.cmd/.bat` shim 测试计划）；真实网络服务商 API 未在自动化中调用；hooks 在本机 shell 执行，用户需自行审计命令内容（5s 超时、仅本机不同步）。
 - 笔记/桌面/本地代理/容器/传输状态等 MCP 工具未注册；MCP stdio 的 `--host`/按工具限制/`--transfer-root` 等长尾参数未补齐；Office 附件仅文本提取；第三方 CLI 认证变化由 CLI 自身决定。
 
 ## 7. 备份与同步
@@ -95,5 +95,5 @@
 
 - **导航页**：13 个真实页面（主机、终端、工作区、监控台、会话日志、密钥链、跳板路由、代理配置、端口转发、已知主机、快捷命令、笔记、设置）；无隐藏占位页。
 - **设置中心**：**13 个分类**（新增“管理面板”：集中跳转编辑器/文件、自定义 Shell、高亮/触发器规则、快捷键、备份同步，并列出所有已覆盖默认值的设置项并支持逐项恢复）；注册设置 **131 项（33 共享 / 98 设备级）**；新增/修复设置：`terminal_sixel_advertise`、`terminal_force_cursor_style`、`terminal_background_blur`、`terminal_word_delimiters`、`startup_hosts`、`close_on_end`、`show_terminal_rtt`、`window_title_follow_session`、`ai_lifecycle_hooks`（设备级）均有设置页 UI 与运行路径；删除无语义死设置 `theme_animations`、`theme_background_blur`；设置搜索使用嵌入式 CJK 拼音表（20,924 + Ext-A 5,787 = 26,711 条与多音词短语，首字母/全拼）、定位后滚动到对应分类卡片并聚焦首个可交互控件、支持恢复单项默认值；管理面板与内嵌 `changelog.md` 真实更新日志入口；诊断预览/清理入口；设置变更通过 `SettingChanged` 发布 `AppSettingChangedEvent`。
-- **主题与语言**：跟随系统/浅色/深色；终端深浅配色；200+ 主题与自定义主题编辑器（新建/复制/保存/应用/删除/重置/`.xresources` 导入、实时预览色块、最大化/还原预览、10 色界面调色板映射到 12 个 Avalonia 资源键并应用全局 `ControlCornerRadius`/`OverlayCornerRadius`）；终端背景图透明度/模糊；**统一颜色选择器与文件/目录/保存选择器**；中文/繁体/English 资源 **1,046 个 key**（45 个 AXAML；新增笔记/取色器/草稿/工具栏/面板/监控任务/编码/SSH 状态/对话框/命令历史等文案全部加入三语 JSON，三语 key 一致性测试通过；en/zh-TW 机器翻译仍待人工校对）；C# 动态状态/错误消息仍有约 2,304 个（App 范围）唯一中文字面量 fallback（`docs/i18n-inventory.md`）。
+- **主题与语言**：跟随系统/浅色/深色；终端深浅配色；200+ 主题与自定义主题编辑器（新建/复制/保存/应用/删除/重置/`.xresources` 导入、实时预览色块、最大化/还原预览、10 色界面调色板映射到 12 个 Avalonia 资源键并应用全局 `ControlCornerRadius`/`OverlayCornerRadius`）；终端背景图透明度/模糊；**统一颜色选择器与文件/目录/保存选择器**；中文/繁体/English 资源 **4,034 个 key**（45 个 AXAML / 1,001 处 `{loc:Loc}`；C#/域项目用户可见动态文案全部资源化；`scripts/i18n-audit.py` 仅余 59 处/43 个唯一逻辑/协议/检测用中文字面量；三语 key/非空/占位符一致性测试通过；AI 辅助翻译仍建议人工校对，详见 `docs/i18n-inventory.md`）。
 - **数据目录**：`ATTOY_DATA_DIR` → 可写便携目录 `attoy-data/` → 平台默认目录。

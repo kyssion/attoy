@@ -15,10 +15,10 @@ public sealed record AiChatMessageView(
 {
     public string Header => Role switch
     {
-        "user" => "你",
-        "assistant" => "AI 助手",
-        "tool" => "工具",
-        "error" => "错误",
+        "user" => Localization.TCurrent("i18n.ai_assistant.role_user"),
+        "assistant" => Localization.TCurrent("i18n.ai_assistant.role_assistant"),
+        "tool" => Localization.TCurrent("i18n.ai_assistant.role_tool"),
+        "error" => Localization.TCurrent("i18n.ai_assistant.role_error"),
         _ => Role,
     };
     public bool HasAttachments => !string.IsNullOrWhiteSpace(AttachmentsLabel);
@@ -31,8 +31,8 @@ public sealed record AiAttachmentItem(AiAttachment Attachment)
 {
     public string Name => Attachment.Name;
     public string KindLabel => Attachment.MediaType.Contains("openxmlformats", StringComparison.OrdinalIgnoreCase)
-        ? "Office 文档"
-        : Attachment.IsImage ? "图片" : "文本";
+        ? Localization.TCurrent("i18n.ai_assistant.kind_office_document")
+        : Attachment.IsImage ? Localization.TCurrent("i18n.ai_assistant.kind_image") : Localization.TCurrent("i18n.ai_assistant.kind_text");
     public string Summary => $"{KindLabel} · {Attachment.Name} · {FormatSize(Attachment.SizeBytes)}";
     private static string FormatSize(long size) => size < 1024 ? $"{size} B" : size < 1024 * 1024 ? $"{size / 1024.0:0.#} KiB" : $"{size / (1024.0 * 1024.0):0.##} MiB";
 }
@@ -125,7 +125,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     public ObservableCollection<string> Inbox { get; } = [];
     public int InboxCount => Inbox.Count;
     public bool HasInbox => Inbox.Count > 0;
-    public string RunState { get; private set; } = "空闲";
+    public string RunState { get; private set; } = Localization.TCurrent("i18n.ai_assistant.run_state_idle");
     public event Action<string>? RunStateChanged;
 
     private void SetRunState(string state)
@@ -139,12 +139,12 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     public bool QueueMessage(string? text)
     {
         var message = (text ?? string.Empty).Trim();
-        if (message.Length == 0 || message.Length > 4000) { StatusMessage = "输入队列消息不能为空且不能超过 4000 字符。"; return false; }
-        if (Inbox.Count >= 16) { StatusMessage = "输入队列最多 16 条消息。"; return false; }
+        if (message.Length == 0 || message.Length > 4000) { StatusMessage = Localization.TCurrent("i18n.ai_assistant.queue_message_invalid"); return false; }
+        if (Inbox.Count >= 16) { StatusMessage = Localization.TCurrent("i18n.ai_assistant.queue_full"); return false; }
         Inbox.Add(message);
         OnPropertyChanged(nameof(InboxCount));
         OnPropertyChanged(nameof(HasInbox));
-        StatusMessage = "已加入输入队列。";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.queued");
         return true;
     }
 
@@ -176,7 +176,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     {
         _agentRunner?.Gate.ResetSessionAllowances();
         _cliAgentRunner?.Gate.ResetSessionAllowances();
-        StatusMessage = "已撤销当前会话的工具审批。";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.approvals_revoked");
     }
 
     public ObservableCollection<AiProviderItem> Providers { get; } = [];
@@ -189,39 +189,39 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     {
         if (UploadToHostHandler is null)
         {
-            StatusMessage = "上传到 SSH 主机需要在主窗口活跃的 SSH 会话中执行。";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.upload_requires_ssh_session");
             return;
         }
         try
         {
             var result = await UploadToHostHandler(item);
-            StatusMessage = string.IsNullOrWhiteSpace(result) ? "已取消上传。" : result;
+            StatusMessage = string.IsNullOrWhiteSpace(result) ? Localization.TCurrent("i18n.ai_assistant.upload_cancelled") : result;
         }
         catch (Exception ex)
         {
-            StatusMessage = "上传到 SSH 主机失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.ai_assistant.upload_failed_format", ex.Message);
         }
     }
     public bool HasAttachments => Attachments.Count > 0;
-    public string AttachmentsHint => Attachments.Count == 0 ? string.Empty : $"待发送附件 {Attachments.Count} 个（每条消息最多 {AiAttachmentLimits.MaxPerMessage} 个）";
+    public string AttachmentsHint => Attachments.Count == 0 ? string.Empty : Localization.FormatCurrent("i18n.ai_assistant.pending_attachments_hint_format", Attachments.Count, AiAttachmentLimits.MaxPerMessage);
     [ObservableProperty] private string _mentionHint = string.Empty;
     public bool HasMentionHint => !string.IsNullOrWhiteSpace(MentionHint);
     partial void OnMentionHintChanged(string value) => OnPropertyChanged(nameof(HasMentionHint));
     public IReadOnlyList<AiAssistantModeOption> ModeOptions { get; } =
     [
-        new("ask", "Ask 模式"),
-        new("agent", "Agent 模式"),
+        new("ask", Localization.TCurrent("i18n.ai_assistant.mode_ask_label")),
+        new("agent", Localization.TCurrent("i18n.ai_assistant.mode_agent_label")),
     ];
     [ObservableProperty] private AiProviderItem? _selectedProvider;
     [ObservableProperty] private AiAssistantModeOption? _selectedMode;
     [ObservableProperty] private AiConversationItem? _selectedConversation;
-    [ObservableProperty] private string _conversationTitle = "新对话";
+    [ObservableProperty] private string _conversationTitle = Localization.TCurrent("i18n.ai_assistant.new_conversation");
     [ObservableProperty] private string _conversationSearch = string.Empty;
     public bool HasConversations => Conversations.Count > 0;
     public bool HasConversationHistory => _conversationStore is not null;
     public bool HasConversationSearch => !string.IsNullOrWhiteSpace(ConversationSearch);
     public bool HasNoConversationSearchResults => HasConversationSearch && Conversations.Count == 0;
-    public string ConversationEmptyHint => HasConversationSearch ? "没有匹配搜索的会话。" : "还没有保存的会话。";
+    public string ConversationEmptyHint => HasConversationSearch ? Localization.TCurrent("i18n.ai_assistant.conversation_no_search_match") : Localization.TCurrent("i18n.ai_assistant.conversation_none_saved");
     [ObservableProperty] private bool _isAgentSwitchConfirming;
     [ObservableProperty] private string _inputText = string.Empty;
     [ObservableProperty] private bool _isBusy;
@@ -230,19 +230,19 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     public bool HasMessages => Messages.Count > 0;
     public bool IsAgentMode => SelectedMode?.Value == "agent" && _agentModeApproved;
     public bool IsSelectedProviderCli => SelectedProvider?.Provider.Kind == AiProviderKind.LocalCli;
-    public string ContextStatus => IsAgentMode ? "上下文：当前终端屏幕 + 工具调用（需审批）" : "上下文：当前终端屏幕（Ask 模式）";
+    public string ContextStatus => IsAgentMode ? Localization.TCurrent("i18n.ai_assistant.context_status_agent") : Localization.TCurrent("i18n.ai_assistant.context_status_ask");
     public string ModeHint => IsSelectedProviderCli
         ? IsAgentMode
-            ? "本机 CLI Agent 模式：在隔离目录运行，仅通过本次请求的短期回环 MCP 入口调用 Attoy 工具；非低风险调用需审批。"
-            : "本机 CLI Ask 模式：使用 CLI 自身登录与模型，在隔离目录运行；不提供工具或修改文件。"
+            ? Localization.TCurrent("i18n.ai_assistant.mode_hint_cli_agent")
+            : Localization.TCurrent("i18n.ai_assistant.mode_hint_cli_ask")
         : IsAgentMode
-            ? "Agent 模式：AI 可请求调用主机/设置/在途 SSH 会话工具；非低风险调用需审批，Critical 需输入确认文字。"
-            : "Ask 模式：只读取当前终端屏幕上下文，不执行工具或修改文件。";
+            ? Localization.TCurrent("i18n.ai_assistant.mode_hint_agent")
+            : Localization.TCurrent("i18n.ai_assistant.mode_hint_ask");
     public string InputPlaceholder => IsAgentMode
         ? IsSelectedProviderCli
-            ? "输入任务（CLI Agent 模式，工具调用会先请求审批）"
-            : "输入任务（Agent 模式，工具调用会先请求审批）"
-        : "输入问题（Ask 模式会携带当前终端屏幕上下文）";
+            ? Localization.TCurrent("i18n.ai_assistant.input_placeholder_cli_agent")
+            : Localization.TCurrent("i18n.ai_assistant.input_placeholder_agent")
+        : Localization.TCurrent("i18n.ai_assistant.input_placeholder_ask");
 
     partial void OnSelectedProviderChanged(AiProviderItem? value)
     {
@@ -318,7 +318,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     {
         if (Attachments.Count >= AiAttachmentLimits.MaxPerMessage)
         {
-            StatusMessage = $"每条消息最多添加 {AiAttachmentLimits.MaxPerMessage} 个附件。";
+            StatusMessage = Localization.FormatCurrent("i18n.ai_assistant.attachment_limit_format", AiAttachmentLimits.MaxPerMessage);
             return false;
         }
         try
@@ -326,12 +326,12 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             var attachment = AiAttachmentLoader.Load(path);
             Attachments.Add(new AiAttachmentItem(attachment));
             NotifyAttachmentsChanged();
-            StatusMessage = $"已添加附件：{attachment.Name}";
+            StatusMessage = Localization.FormatCurrent("i18n.ai_assistant.attachment_added_format", attachment.Name);
             return true;
         }
         catch (Exception ex) when (ex is AiAttachmentException or IOException or UnauthorizedAccessException)
         {
-            StatusMessage = "添加附件失败：" + ex.Message;
+            StatusMessage = Localization.FormatCurrent("i18n.ai_assistant.attachment_add_failed_format", ex.Message);
             return false;
         }
     }
@@ -342,7 +342,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         if (removed)
         {
             NotifyAttachmentsChanged();
-            StatusMessage = "已移除附件：" + item.Name;
+            StatusMessage = Localization.FormatCurrent("i18n.ai_assistant.attachment_removed_format", item.Name);
         }
         return removed;
     }
@@ -353,7 +353,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         if (Attachments.Count == 0) return;
         Attachments.Clear();
         NotifyAttachmentsChanged();
-        StatusMessage = "已清除待发送附件。";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.attachments_cleared");
     }
 
     private void NotifyAttachmentsChanged()
@@ -374,7 +374,8 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     }
 
     private static string? FormatAttachmentsLabel(IReadOnlyList<AiAttachment> attachments) =>
-        attachments.Count == 0 ? null : "附件：" + string.Join("、", attachments.Select(attachment => attachment.Name));
+        attachments.Count == 0 ? null : Localization.FormatCurrent("i18n.ai_assistant.attachment_list_format",
+            string.Join(Localization.TCurrent("i18n.ai_assistant.attachment_list_separator"), attachments.Select(attachment => attachment.Name)));
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
@@ -383,20 +384,20 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         if (input.Length == 0 && !HasAttachments) return;
         if (SelectedProvider is null)
         {
-            StatusMessage = "请先在 设置 → AI 助手 中添加服务商。";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.no_provider_hint");
             return;
         }
         RefreshMentionHint();
         if (SelectedProvider.Provider.Kind == AiProviderKind.LocalCli && Attachments.Any(item => item.Attachment.IsImage))
         {
-            StatusMessage = "本机 CLI 当前仅支持文本附件，不支持图片附件。";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.cli_image_unsupported");
             return;
         }
         if (SelectedMode?.Value == "agent")
         {
             if (!IsAgentMode)
             {
-                StatusMessage = "请先确认切换到 Agent 模式。";
+                StatusMessage = Localization.TCurrent("i18n.ai_assistant.confirm_agent_mode");
                 return;
             }
             await SendAgentAsync(input);
@@ -410,9 +411,9 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var attachments = TakeAttachments();
         var attachmentsLabel = FormatAttachmentsLabel(attachments);
         IsBusy = true;
-        SetRunState("运行中");
+        SetRunState(Localization.TCurrent("i18n.ai_assistant.run_state_running"));
         _ = _hooks.RunAsync("run_started", detail: input);
-        StatusMessage = "正在请求 AI…";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.requesting_ai");
         InputText = string.Empty;
         Messages.Add(new AiChatMessageView("user", input, true, attachmentsLabel));
         OnPropertyChanged(nameof(HasMessages));
@@ -429,27 +430,29 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             Messages.Add(new AiChatMessageView("assistant", response.Content, false, Reasoning: response.Reasoning));
             _history.Add(new AiChatMessage("assistant", response.Content));
             StatusMessage = response.PromptTokens is not null || response.CompletionTokens is not null
-                ? $"完成 · tokens {response.PromptTokens ?? 0} / {response.CompletionTokens ?? 0}"
-                : "完成";
+                ? Localization.FormatCurrent("i18n.ai_assistant.completed_tokens_format", response.PromptTokens ?? 0, response.CompletionTokens ?? 0)
+                : Localization.TCurrent("i18n.ai_assistant.completed");
             _ = _hooks.RunAsync("run_completed", success: true, detail: input);
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = timeoutCts.IsCancellationRequested ? "请求超时。" : "请求已取消。";
+            StatusMessage = timeoutCts.IsCancellationRequested
+                ? Localization.TCurrent("i18n.ai_assistant.request_timeout_status")
+                : Localization.TCurrent("i18n.ai_assistant.request_cancelled_status");
             _ = _hooks.RunAsync(timeoutCts.IsCancellationRequested ? "run_failed" : "run_cancelled", success: false, detail: StatusMessage);
         }
         catch (Exception ex) when (ex is AiProviderException or HttpRequestException or TaskCanceledException or IOException)
         {
-            var message = ex is TaskCanceledException ? "请求超时" : ex.Message;
+            var message = ex is TaskCanceledException ? Localization.TCurrent("i18n.ai_assistant.request_timeout_message") : ex.Message;
             Messages.Add(new AiChatMessageView("error", message, false));
-            StatusMessage = "请求失败：" + message;
+            StatusMessage = Localization.FormatCurrent("i18n.ai_assistant.request_failed_format", message);
             _ = _hooks.RunAsync("run_failed", success: false, detail: message);
         }
         finally
         {
             if (ReferenceEquals(_requestCts, linked)) _requestCts = null;
             IsBusy = false;
-            SetRunState("空闲");
+            SetRunState(Localization.TCurrent("i18n.ai_assistant.run_state_idle"));
             OnPropertyChanged(nameof(HasMessages));
             SaveCurrentConversation();
             if (Inbox.Count > 0) _ = FlushInboxAsync();
@@ -461,20 +464,20 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var isCliProvider = SelectedProvider?.Provider.Kind == AiProviderKind.LocalCli;
         if (isCliProvider && _cliAgentRunner is null)
         {
-            StatusMessage = "本机 CLI Agent 环境不可用。";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.cli_agent_unavailable");
             return;
         }
         if (!isCliProvider && _agentRunner is null)
         {
-            StatusMessage = "Agent 工具环境不可用。";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.agent_environment_unavailable");
             return;
         }
         var attachments = TakeAttachments();
         var attachmentsLabel = FormatAttachmentsLabel(attachments);
         IsBusy = true;
-        SetRunState("运行中");
+        SetRunState(Localization.TCurrent("i18n.ai_assistant.run_state_running"));
         _ = _hooks.RunAsync("run_started", detail: input);
-        StatusMessage = "Agent 正在处理…";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.agent_processing");
         InputText = string.Empty;
         Messages.Add(new AiChatMessageView("user", input, true, attachmentsLabel));
         _agentHistory.Add(new AiChatMessage("user", input, Attachments: attachments.Count > 0 ? attachments : null));
@@ -499,26 +502,29 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             foreach (var message in outcome.AddedMessages) _agentHistory.Add(message);
             if (!string.IsNullOrWhiteSpace(outcome.FinalText))
                 Messages.Add(new AiChatMessageView("assistant", outcome.FinalText, false, Reasoning: outcome.Reasoning));
-            StatusMessage = $"Agent 完成 · 工具调用 {outcome.ToolCalls.Count} 次" + (outcome.Stopped ? " · 已达到步数上限" : string.Empty);
+            StatusMessage = Localization.FormatCurrent("i18n.ai_assistant.agent_completed_format", outcome.ToolCalls.Count)
+                + (outcome.Stopped ? Localization.TCurrent("i18n.ai_assistant.agent_step_limit_suffix") : string.Empty);
             _ = _hooks.RunAsync("run_completed", success: true, detail: input);
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = timeoutCts.IsCancellationRequested ? "请求超时。" : "请求已取消。";
+            StatusMessage = timeoutCts.IsCancellationRequested
+                ? Localization.TCurrent("i18n.ai_assistant.request_timeout_status")
+                : Localization.TCurrent("i18n.ai_assistant.request_cancelled_status");
             _ = _hooks.RunAsync(timeoutCts.IsCancellationRequested ? "run_failed" : "run_cancelled", success: false, detail: StatusMessage);
         }
         catch (Exception ex) when (ex is AiProviderException or HttpRequestException or TaskCanceledException or IOException)
         {
-            var message = ex is TaskCanceledException ? "请求超时" : ex.Message;
+            var message = ex is TaskCanceledException ? Localization.TCurrent("i18n.ai_assistant.request_timeout_message") : ex.Message;
             Messages.Add(new AiChatMessageView("error", message, false));
-            StatusMessage = "请求失败：" + message;
+            StatusMessage = Localization.FormatCurrent("i18n.ai_assistant.request_failed_format", message);
             _ = _hooks.RunAsync("run_failed", success: false, detail: message);
         }
         finally
         {
             if (ReferenceEquals(_requestCts, linked)) _requestCts = null;
             IsBusy = false;
-            SetRunState("空闲");
+            SetRunState(Localization.TCurrent("i18n.ai_assistant.run_state_idle"));
             OnPropertyChanged(nameof(HasMessages));
             SaveCurrentConversation();
             if (Inbox.Count > 0) _ = FlushInboxAsync();
@@ -546,8 +552,8 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         }
         StatusMessage = ev.Kind switch
         {
-            AiAgentEventKind.ToolRequested => "等待审批：" + ev.ToolName,
-            AiAgentEventKind.ToolApproved => "已批准工具：" + ev.ToolName,
+            AiAgentEventKind.ToolRequested => Localization.FormatCurrent("i18n.ai_assistant.tool_waiting_approval_format", ev.ToolName),
+            AiAgentEventKind.ToolApproved => Localization.FormatCurrent("i18n.ai_assistant.tool_approved_format", ev.ToolName),
             _ => ev.Text,
         };
     }
@@ -618,7 +624,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var perMentionBudget = Math.Clamp((AiContextSanitizer.DefaultContextChars - 4000) / mentions.Count, 1000, 4000);
         foreach (var mention in mentions)
         {
-            if (mention.Kind == "笔记") continue;
+            if (mention.Id.StartsWith("note:", StringComparison.Ordinal)) continue;
             var text = _mentionContext?.Invoke(mention.Id);
             var sanitized = AiContextSanitizer.BuildTerminalContext(text, perMentionBudget);
             if (string.IsNullOrWhiteSpace(sanitized)) continue;
@@ -691,7 +697,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         if (SelectedConversation is { } item)
             LoadConversation(item.Conversation);
         else if (!HasConversationSearch)
-            StartBlankConversation("新对话");
+            StartBlankConversation(Localization.TCurrent("i18n.ai_assistant.new_conversation"));
         OnPropertyChanged(nameof(HasConversations));
         OnPropertyChanged(nameof(HasNoConversationSearchResults));
         OnPropertyChanged(nameof(ConversationEmptyHint));
@@ -703,7 +709,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         if (selectedMessage is null) return false;
         if (selectedMessage.Role is not ("user" or "assistant"))
         {
-            StatusMessage = "只能基于用户或助手消息继续对话。";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.continue_role_error");
             return false;
         }
         var index = Messages.IndexOf(selectedMessage);
@@ -725,8 +731,9 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             .Select(m => new AiChatMessage(m.Role, m.Content))
             .ToList();
         var titleSource = selectedMessage.Content.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        if (titleSource.Length == 0) titleSource = "消息";
-        var title = "继续：" + (titleSource.Length <= 32 ? titleSource : titleSource[..32] + "…");
+        if (titleSource.Length == 0) titleSource = Localization.TCurrent("i18n.ai_assistant.message_fallback_title");
+        var title = Localization.FormatCurrent("i18n.ai_assistant.continue_title_format",
+            titleSource.Length <= 32 ? titleSource : titleSource[..32] + "…");
         var branch = new AiConversation(branchId, title, IsAgentMode ? "agent" : "ask", now, now,
             display, seededHistory, IsAgentMode ? seededHistory : []);
         if (_conversationStore is not null)
@@ -744,7 +751,7 @@ public sealed partial class AiAssistantViewModel : ObservableObject
             ReloadConversationsOnly(branchId);
         }
         LoadConversation(branch);
-        StatusMessage = "已基于该消息创建新会话分支。";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.branch_created");
         return true;
     }
 
@@ -789,8 +796,9 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(_currentConversationId)) _currentConversationId = AiConversationStore.NewId();
         var existing = _conversationStore.Get(_currentConversationId);
         var now = DateTimeOffset.UtcNow;
-        var title = string.IsNullOrWhiteSpace(ConversationTitle) ? "新对话" : ConversationTitle.Trim();
-        if (title == "新对话")
+        var defaultTitle = Localization.TCurrent("i18n.ai_assistant.new_conversation");
+        var title = string.IsNullOrWhiteSpace(ConversationTitle) ? defaultTitle : ConversationTitle.Trim();
+        if (title == defaultTitle)
         {
             var firstUser = Messages.FirstOrDefault(m => m.IsUser)?.Content;
             if (!string.IsNullOrWhiteSpace(firstUser))
@@ -830,25 +838,25 @@ public sealed partial class AiAssistantViewModel : ObservableObject
     {
         if (_conversationStore is null)
         {
-            StartBlankConversation("新对话");
+            StartBlankConversation(Localization.TCurrent("i18n.ai_assistant.new_conversation"));
             return;
         }
-        var conversation = new AiConversation(AiConversationStore.NewId(), "新对话", "ask", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, [], [], []);
+        var conversation = new AiConversation(AiConversationStore.NewId(), Localization.TCurrent("i18n.ai_assistant.new_conversation"), "ask", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, [], [], []);
         _conversationStore.Save(conversation);
         ReloadConversationsOnly(conversation.Id);
         LoadConversation(conversation);
-        StatusMessage = "已新建对话。";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.conversation_created");
     }
 
     [RelayCommand]
     private void RenameConversation()
     {
-        if (_conversationStore is null) { StatusMessage = "会话历史不可用。"; return; }
+        if (_conversationStore is null) { StatusMessage = Localization.TCurrent("i18n.ai_assistant.conversation_history_unavailable"); return; }
         var title = ConversationTitle.Trim();
-        if (title.Length == 0) { StatusMessage = "会话标题不能为空。"; return; }
+        if (title.Length == 0) { StatusMessage = Localization.TCurrent("i18n.ai_assistant.conversation_title_required"); return; }
         ConversationTitle = title;
         SaveCurrentConversation();
-        StatusMessage = "已重命名会话。";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.conversation_renamed");
     }
 
     [RelayCommand]
@@ -861,14 +869,14 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var copy = current with
         {
             Id = AiConversationStore.NewId(),
-            Title = current.Title + " 副本",
+            Title = Localization.FormatCurrent("i18n.ai_assistant.copy_title_format", current.Title),
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
         _conversationStore.Save(copy);
         ReloadConversationsOnly(copy.Id);
         LoadConversation(copy);
-        StatusMessage = "已复制会话。";
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.conversation_copied");
     }
 
     [RelayCommand]
@@ -882,8 +890,8 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         if (SelectedConversation is { } item)
             LoadConversation(item.Conversation);
         else
-            StartBlankConversation("新对话");
-        StatusMessage = "已删除会话。";
+            StartBlankConversation(Localization.TCurrent("i18n.ai_assistant.new_conversation"));
+        StatusMessage = Localization.TCurrent("i18n.ai_assistant.conversation_deleted");
     }
 
     [RelayCommand]
@@ -905,17 +913,17 @@ public sealed partial class AiAssistantViewModel : ObservableObject
         var cts = _requestCts;
         if (cts is null)
         {
-            StatusMessage = "当前没有进行中的请求。";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.no_active_request");
             return;
         }
         try
         {
             cts.Cancel();
-            StatusMessage = "正在取消请求…";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.cancelling_request");
         }
         catch (ObjectDisposedException)
         {
-            StatusMessage = "请求已结束。";
+            StatusMessage = Localization.TCurrent("i18n.ai_assistant.request_already_finished");
         }
     }
 }

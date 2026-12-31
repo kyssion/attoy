@@ -61,7 +61,7 @@ public sealed class AiBackgroundTaskManager : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             var running = _tasks.Values.Count(item => item.State == AiBackgroundTaskState.Running);
             if (running >= MaxRunningTasks)
-                throw new InvalidOperationException($"后台任务数量已达上限（{MaxRunningTasks} 个运行中）。");
+                throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.ai_background.max_tasks", MaxRunningTasks));
             task = new AiBackgroundTask
             {
                 Id = "task_" + (++_nextId).ToString(System.Globalization.CultureInfo.InvariantCulture),

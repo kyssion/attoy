@@ -1,3 +1,4 @@
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Sync;
@@ -64,7 +65,7 @@ public sealed record SyncRemoteState(string? ETag, byte[]? Payload);
 public sealed record SyncPushResult(bool Success, bool Conflict, string? ETag, string? Error)
 {
     public static SyncPushResult Ok(string? etag) => new(true, false, etag, null);
-    public static SyncPushResult ConflictResult(string? error = null) => new(false, true, null, error ?? "远端已被其他设备更新");
+    public static SyncPushResult ConflictResult(string? error = null) => new(false, true, null, error ?? Localization.TCurrent("i18n.sync.remote_updated_elsewhere"));
     public static SyncPushResult Failed(string error) => new(false, false, null, error);
 }
 
@@ -111,7 +112,7 @@ public sealed class SyncService
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
-        if (string.IsNullOrEmpty(password)) throw new BackupException("同步密码不能为空");
+        if (string.IsNullOrEmpty(password)) throw new BackupException(Localization.TCurrent("i18n.sync.password_required"));
         _password = password;
         _options = options ?? new SyncOptions();
     }
@@ -180,8 +181,8 @@ public sealed class SyncService
             if (push.Success)
                 return new SyncResult(pulled, applied, refused, localRecords.Count, false, null);
             if (push.Conflict && attempt == 0) continue;
-            return new SyncResult(pulled, applied, refused, 0, push.Conflict, push.Error ?? "同步推送失败");
+            return new SyncResult(pulled, applied, refused, 0, push.Conflict, push.Error ?? Localization.TCurrent("i18n.sync.push_failed"));
         }
-        return new SyncResult(pulled, applied, refused, 0, true, "同步冲突重试后仍失败");
+        return new SyncResult(pulled, applied, refused, 0, true, Localization.TCurrent("i18n.sync.conflict_retry_failed"));
     }
 }

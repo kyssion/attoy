@@ -91,27 +91,27 @@ public static class UnixPermissionParser
                 var ch = value[i];
                 var allowed = (i % 3) switch { 0 => 'r', 1 => 'w', _ => 'x' };
                 if (ch == allowed) mode |= bits[i];
-                else if (ch != '-') throw new ArgumentException("权限字符串应为 rwxr-xr-x 或 0644 形式");
+                else if (ch != '-') throw new ArgumentException(Localization.TCurrent("i18n.service.file.permission_format"));
             }
             return mode;
         }
-        throw new ArgumentException("权限字符串应为 rwxr-xr-x 或 0644 形式");
+        throw new ArgumentException(Localization.TCurrent("i18n.service.file.permission_format"));
     }
 
     public static (int? Uid, int? Gid) ParseOwner(string text)
     {
         var parts = (text ?? string.Empty).Trim().Split(':', 2);
         if (parts.Length == 0 || (parts.Length == 1 && parts[0].Length == 0))
-            throw new ArgumentException("属主格式应为 uid:gid（可省略其中一项）");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.file.owner_format"));
         int? uid = null, gid = null;
         if (parts[0].Length > 0)
         {
-            if (!int.TryParse(parts[0], out var parsed) || parsed < 0) throw new ArgumentException("uid 无效");
+            if (!int.TryParse(parts[0], out var parsed) || parsed < 0) throw new ArgumentException(Localization.TCurrent("i18n.service.file.uid_invalid"));
             uid = parsed;
         }
         if (parts.Length > 1 && parts[1].Length > 0)
         {
-            if (!int.TryParse(parts[1], out var parsed) || parsed < 0) throw new ArgumentException("gid 无效");
+            if (!int.TryParse(parts[1], out var parsed) || parsed < 0) throw new ArgumentException(Localization.TCurrent("i18n.service.file.gid_invalid"));
             gid = parsed;
         }
         return (uid, gid);
@@ -254,7 +254,7 @@ public sealed class LocalFileBackend : IFileBackend
         else if (Directory.Exists(normalized))
             Directory.SetLastWriteTimeUtc(normalized, utc);
         else
-            throw new FileNotFoundException("需要设置修改时间的路径不存在：" + normalized, normalized);
+            throw new FileNotFoundException(Localization.FormatCurrent("i18n.service.file.mtime_path_missing", normalized), normalized);
         return Task.CompletedTask;
     }
 
@@ -273,18 +273,18 @@ public sealed class LocalFileBackend : IFileBackend
     public Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(newName) || newName.IndexOfAny(['/', '\\']) >= 0 || newName is "." or "..")
-            throw new ArgumentException("名称无效");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.file.invalid_name"));
         var source = Normalize(path);
         var trimmed = newName.Trim();
         var target = Combine(Parent(source), trimmed);
         if (string.Equals(source, target, StringComparison.Ordinal)) return Task.CompletedTask;
         if (File.Exists(target) || Directory.Exists(target) || IsSymlink(target))
         {
-            if (!overwrite) throw new IOException("目标已存在：" + trimmed);
+            if (!overwrite) throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", trimmed));
             if (Directory.Exists(target))
-                throw new IOException("目标目录已存在，无法覆盖：" + trimmed);
+                throw new IOException(Localization.FormatCurrent("i18n.service.file.target_dir_exists_no_overwrite", trimmed));
             if (!IsSymlink(source) && Directory.Exists(source))
-                throw new IOException("目录重命名不支持覆盖已有目标：" + trimmed);
+                throw new IOException(Localization.FormatCurrent("i18n.service.file.dir_rename_no_overwrite", trimmed));
             File.Move(source, target, overwrite: true);
             return Task.CompletedTask;
         }
@@ -317,7 +317,7 @@ public sealed class LocalFileBackend : IFileBackend
         if (cancellationToken.IsCancellationRequested) throw new OperationCanceledException(cancellationToken);
         var normalized = Normalize(path);
         if (File.Exists(normalized) || Directory.Exists(normalized) || IsSymlink(normalized))
-            throw new IOException("目标已存在：" + Path.GetFileName(normalized));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", Path.GetFileName(normalized)));
         var directory = Path.GetDirectoryName(normalized);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
         using var stream = new FileStream(normalized, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -332,7 +332,7 @@ public sealed class LocalFileBackend : IFileBackend
 
     public Task SetPermissionsAsync(string path, string permissions, CancellationToken cancellationToken = default)
     {
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows 暂不支持 Unix 权限编辑");
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException(Localization.TCurrent("i18n.service.file.os_permission_unsupported"));
         File.SetUnixFileMode(path, UnixPermissionParser.ParseMode(permissions));
         return Task.CompletedTask;
     }
@@ -342,10 +342,10 @@ public sealed class LocalFileBackend : IFileBackend
 
     public Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default)
     {
-        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows 暂不支持 Unix 属主编辑");
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException(Localization.TCurrent("i18n.service.file.os_owner_unsupported"));
         var (uid, gid) = UnixPermissionParser.ParseOwner(owner);
         if (Chown(path, uid ?? -1, gid ?? -1) != 0)
-            throw new IOException($"chown 失败（errno {System.Runtime.InteropServices.Marshal.GetLastWin32Error()}）");
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.chown_failed", System.Runtime.InteropServices.Marshal.GetLastWin32Error()));
         return Task.CompletedTask;
     }
 
@@ -536,7 +536,7 @@ public sealed class SftpFileBackend : IFileBackend
     public async Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(newName) || newName.IndexOfAny(['/', '\\']) >= 0 || newName is "." or "..")
-            throw new ArgumentException("名称无效");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.file.invalid_name"));
         var source = Normalize(path);
         var trimmed = newName.Trim();
         var parent = Parent(source);
@@ -547,11 +547,11 @@ public sealed class SftpFileBackend : IFileBackend
         var targetEntry = entries.FirstOrDefault(entry => string.Equals(entry.Name, RemotePath.FileName(target), StringComparison.Ordinal));
         if (targetEntry is not null)
         {
-            if (!overwrite) throw new IOException("目标已存在：" + trimmed);
+            if (!overwrite) throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", trimmed));
             if (targetEntry.Kind == FileEntryKind.Directory)
-                throw new IOException("目标目录已存在，无法覆盖：" + trimmed);
+                throw new IOException(Localization.FormatCurrent("i18n.service.file.target_dir_exists_no_overwrite", trimmed));
             if (sourceEntry?.Kind == FileEntryKind.Directory)
-                throw new IOException("目录重命名不支持覆盖已有目标：" + trimmed);
+                throw new IOException(Localization.FormatCurrent("i18n.service.file.dir_rename_no_overwrite", trimmed));
             await RenameWithRollbackAsync(source, target, cancellationToken);
             return;
         }
@@ -618,19 +618,19 @@ public sealed class SftpFileBackend : IFileBackend
     {
         var normalized = Normalize(path);
         if (await ExistsAsync(normalized, cancellationToken))
-            throw new IOException("目标已存在：" + RemotePath.FileName(normalized));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", RemotePath.FileName(normalized)));
         try
         {
             await _client.WriteAllBytesAsync(normalized, ReadOnlyMemory<byte>.Empty, overwrite: false, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            throw new IOException("新建文件失败：" + ex.Message, ex);
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.create_failed", ex.Message), ex);
         }
     }
 
     private IRemoteCommandExecutor RequireExecutor() =>
-        _executor ?? throw new NotSupportedException("当前 SFTP 会话未提供远程命令执行器，无法使用服务器端压缩/解压。");
+        _executor ?? throw new NotSupportedException(Localization.TCurrent("i18n.service.file.sftp_executor_missing"));
 
     public Task CreateArchiveAsync(string archivePath, IReadOnlyList<FileEntry> entries, ArchiveFormat format, CancellationToken cancellationToken = default) =>
         FileArchiveRemoteOperations.CreateAsync(RequireExecutor(), this, archivePath, entries, format, cancellationToken);
@@ -749,7 +749,7 @@ public sealed class ScpFileBackend : IFileBackend
         var command = $"LC_ALL=C ls -lAn --time-style=+%s -- {quoted} 2>/dev/null || LC_ALL=C ls -lAn -- {quoted}";
         var (exit, stdout, stderr) = await RunAsync(command, cancellationToken);
         if (exit != 0 && string.IsNullOrWhiteSpace(stdout))
-            throw new IOException("SCP 列目录失败：" + (string.IsNullOrWhiteSpace(stderr) ? $"退出码 {exit}" : stderr.Trim()));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.scp_list_failed", string.IsNullOrWhiteSpace(stderr) ? Localization.FormatCurrent("i18n.service.file.exit_code", exit) : stderr.Trim()));
         return ParseListing(normalized, stdout);
     }
 
@@ -815,13 +815,13 @@ public sealed class ScpFileBackend : IFileBackend
     public async Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default)
     {
         var (exit, _, stderr) = await RunAsync($"mkdir -p -- {ScpClient.Quote(Normalize(path))}", cancellationToken);
-        if (exit != 0) throw new IOException("SCP 创建目录失败：" + stderr.Trim());
+        if (exit != 0) throw new IOException(Localization.FormatCurrent("i18n.service.file.scp_mkdir_failed", stderr.Trim()));
     }
 
     public async Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(newName) || newName.IndexOfAny(['/', '\\']) >= 0 || newName is "." or "..")
-            throw new ArgumentException("名称无效");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.file.invalid_name"));
         var source = Normalize(path);
         var trimmed = newName.Trim();
         var target = Combine(Parent(source), trimmed);
@@ -833,7 +833,7 @@ public sealed class ScpFileBackend : IFileBackend
             : $"if [ -e {t} ] || [ -L {t} ]; then echo \"rename: destination exists\" >&2; exit 1; fi; mv -- {s} {t}";
         var (exit, _, stderr) = await RunAsync(command, cancellationToken);
         if (exit != 0)
-            throw new IOException("SCP 重命名失败：" + (string.IsNullOrWhiteSpace(stderr) ? $"退出码 {exit}" : stderr.Trim()));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.scp_rename_failed", string.IsNullOrWhiteSpace(stderr) ? Localization.FormatCurrent("i18n.service.file.exit_code", exit) : stderr.Trim()));
     }
 
     public async Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default)
@@ -843,11 +843,11 @@ public sealed class ScpFileBackend : IFileBackend
             var children = await ListAsync(entry.FullPath, cancellationToken);
             foreach (var child in children) await DeleteAsync(child, cancellationToken);
             var (exit, _, stderr) = await RunAsync($"rmdir -- {ScpClient.Quote(entry.FullPath)}", cancellationToken);
-            if (exit != 0) throw new IOException("SCP 删除目录失败：" + stderr.Trim());
+            if (exit != 0) throw new IOException(Localization.FormatCurrent("i18n.service.file.scp_rmdir_failed", stderr.Trim()));
             return;
         }
         var (fileExit, _, fileError) = await RunAsync($"rm -- {ScpClient.Quote(entry.FullPath)}", cancellationToken);
-        if (fileExit != 0) throw new IOException("SCP 删除文件失败：" + fileError.Trim());
+        if (fileExit != 0) throw new IOException(Localization.FormatCurrent("i18n.service.file.scp_rm_failed", fileError.Trim()));
     }
 
     public async Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default)
@@ -894,10 +894,10 @@ public sealed class ScpFileBackend : IFileBackend
     }
 
     public Task UploadResumableAsync(string localPath, string remotePath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("SCP 不支持断点续传，请使用 SFTP。");
+        throw new NotSupportedException(Localization.TCurrent("i18n.service.file.scp_resume_unsupported"));
 
     public Task DownloadResumableAsync(string remotePath, string localPath, string partialPath, Action<long>? progress, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("SCP 不支持断点续传，请使用 SFTP。");
+        throw new NotSupportedException(Localization.TCurrent("i18n.service.file.scp_resume_unsupported"));
 
     public async Task SetPermissionsAsync(string path, string permissions, CancellationToken cancellationToken = default)
     {
@@ -909,12 +909,12 @@ public sealed class ScpFileBackend : IFileBackend
         {
             // BSD/macOS chmod does not accept the -- separator.
             var (fallbackExit, _, fallbackError) = await RunAsync($"chmod {octal} {quoted}", cancellationToken);
-            if (fallbackExit != 0) throw new IOException("SCP 修改权限失败：" + (string.IsNullOrWhiteSpace(fallbackError) ? stderr.Trim() : fallbackError.Trim()));
+            if (fallbackExit != 0) throw new IOException(Localization.FormatCurrent("i18n.service.file.scp_chmod_failed", string.IsNullOrWhiteSpace(fallbackError) ? stderr.Trim() : fallbackError.Trim()));
         }
     }
 
     public Task SetOwnerAsync(string path, string owner, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("SCP 不支持修改属主。");
+        throw new NotSupportedException(Localization.TCurrent("i18n.service.file.scp_chown_unsupported"));
 
     public async Task CreateFileAsync(string path, CancellationToken cancellationToken = default)
     {
@@ -923,7 +923,7 @@ public sealed class ScpFileBackend : IFileBackend
         var command = $"if [ -e {quoted} ] || [ -L {quoted} ]; then echo '目标已存在' >&2; exit 1; fi; : > {quoted}";
         var (exit, _, stderr) = await RunAsync(command, cancellationToken);
         if (exit != 0)
-            throw new IOException("SCP 新建文件失败：" + (string.IsNullOrWhiteSpace(stderr) ? $"退出码 {exit}" : stderr.Trim()));
+            throw new IOException(Localization.FormatCurrent("i18n.service.file.scp_create_failed", string.IsNullOrWhiteSpace(stderr) ? Localization.FormatCurrent("i18n.service.file.exit_code", exit) : stderr.Trim()));
     }
 
     private IRemoteCommandExecutor ArchiveExecutor() => new SshRemoteCommandExecutor(_session);

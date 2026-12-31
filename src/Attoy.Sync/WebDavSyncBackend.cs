@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Attoy.Core.I18n;
 
 namespace Attoy.Sync;
 
@@ -35,11 +36,11 @@ public sealed class WebDavSyncBackend : ISyncConnectableBackend, IDisposable
         ArgumentNullException.ThrowIfNull(options);
         if (options.BaseUri is null || !options.BaseUri.IsAbsoluteUri ||
             options.BaseUri.Scheme is not ("http" or "https"))
-            throw new ArgumentException("WebDAV 地址必须是 http(s) 绝对地址", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.webdav.url_invalid"), nameof(options));
         if (options.BaseUri.Scheme == "http" && !options.AllowInsecureHttp)
-            throw new ArgumentException("WebDAV 默认要求 HTTPS；如使用局域网 HTTP 请显式允许不安全 HTTP", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.webdav.https_required"), nameof(options));
         if (string.IsNullOrWhiteSpace(options.RemotePath) || options.RemotePath.Contains("..", StringComparison.Ordinal))
-            throw new ArgumentException("WebDAV 远程路径无效", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.webdav.path_invalid"), nameof(options));
         _baseUri = EnsureTrailingSlash(options.BaseUri);
         _targetUri = new Uri(_baseUri, options.RemotePath.TrimStart('/'));
         _allowInsecureHttp = options.AllowInsecureHttp;
@@ -65,13 +66,13 @@ public sealed class WebDavSyncBackend : ISyncConnectableBackend, IDisposable
         using var response = await SendAsync(HttpMethod.Get, null, null, allowCrossHost: true, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new SyncBackendException($"WebDAV 认证失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.webdav.auth_failed", (int)response.StatusCode));
         if (!response.IsSuccessStatusCode)
-            throw new SyncBackendException($"WebDAV 读取失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.webdav.read_failed", (int)response.StatusCode));
         if (response.Content.Headers.ContentLength is > MaxPayloadBytes)
-            throw new SyncBackendException("WebDAV 远端同步文件超过 64 MiB 上限");
+            throw new SyncBackendException(Localization.TCurrent("i18n.sync.webdav.remote_too_large"));
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        if (bytes.Length > MaxPayloadBytes) throw new SyncBackendException("WebDAV 远端同步文件超过 64 MiB 上限");
+        if (bytes.Length > MaxPayloadBytes) throw new SyncBackendException(Localization.TCurrent("i18n.sync.webdav.remote_too_large"));
         var etag = response.Headers.ETag?.ToString();
         return new SyncRemoteState(etag, bytes);
     }
@@ -80,7 +81,7 @@ public sealed class WebDavSyncBackend : ISyncConnectableBackend, IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(encryptedPayload);
-        if (encryptedPayload.Length > MaxPayloadBytes) return SyncPushResult.Failed("同步载荷超过 64 MiB 上限");
+        if (encryptedPayload.Length > MaxPayloadBytes) return SyncPushResult.Failed(Localization.TCurrent("i18n.sync.payload_too_large"));
         try
         {
             using var response = await SendAsync(HttpMethod.Put, encryptedPayload, request =>
@@ -94,9 +95,9 @@ public sealed class WebDavSyncBackend : ISyncConnectableBackend, IDisposable
             if (response.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
                 return SyncPushResult.ConflictResult();
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                return SyncPushResult.Failed($"WebDAV 认证失败（HTTP {(int)response.StatusCode}）");
+                return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.webdav.auth_failed", (int)response.StatusCode));
             if (!response.IsSuccessStatusCode)
-                return SyncPushResult.Failed($"WebDAV 上传失败（HTTP {(int)response.StatusCode}）");
+                return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.webdav.upload_failed", (int)response.StatusCode));
             return SyncPushResult.Ok(response.Headers.ETag?.ToString());
         }
         catch (SyncBackendException ex)
@@ -105,15 +106,15 @@ public sealed class WebDavSyncBackend : ISyncConnectableBackend, IDisposable
         }
         catch (HttpRequestException ex)
         {
-            return SyncPushResult.Failed("WebDAV 网络错误：" + ex.Message);
+            return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.webdav.network_error", ex.Message));
         }
     }
 
     public async Task<string> TestAsync(CancellationToken cancellationToken = default)
     {
         using var response = await SendAsync(HttpMethod.Options, null, null, allowCrossHost: false, cancellationToken).ConfigureAwait(false);
-        if (response.IsSuccessStatusCode) return $"WebDAV 连接成功（HTTP {(int)response.StatusCode}）";
-        throw new SyncBackendException($"WebDAV 连接测试失败（HTTP {(int)response.StatusCode}）");
+        if (response.IsSuccessStatusCode) return Localization.FormatCurrent("i18n.sync.webdav.connect_success", (int)response.StatusCode);
+        throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.webdav.test_failed", (int)response.StatusCode));
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, byte[]? body,
@@ -132,21 +133,21 @@ public sealed class WebDavSyncBackend : ISyncConnectableBackend, IDisposable
             if (redirect == _maxRedirects)
             {
                 response.Dispose();
-                throw new SyncBackendException("WebDAV 重定向次数过多");
+                throw new SyncBackendException(Localization.TCurrent("i18n.sync.webdav.too_many_redirects"));
             }
             var location = response.Headers.Location;
             response.Dispose();
-            if (location is null) throw new SyncBackendException("WebDAV 重定向缺少 Location");
+            if (location is null) throw new SyncBackendException(Localization.TCurrent("i18n.sync.webdav.redirect_missing_location"));
             var next = location.IsAbsoluteUri ? location : new Uri(current, location);
             if (current.Scheme == "https" && next.Scheme == "http")
-                throw new SyncBackendException("拒绝从 HTTPS 降级到 HTTP");
+                throw new SyncBackendException(Localization.TCurrent("i18n.sync.webdav.https_downgrade_rejected"));
             if (next.Scheme is not ("http" or "https"))
-                throw new SyncBackendException("WebDAV 重定向协议无效");
+                throw new SyncBackendException(Localization.TCurrent("i18n.sync.webdav.redirect_scheme_invalid"));
             if (!allowCrossHost && !SameHost(next, _targetUri))
-                throw new SyncBackendException("拒绝跨主机重定向");
+                throw new SyncBackendException(Localization.TCurrent("i18n.sync.webdav.cross_host_rejected"));
             current = next;
         }
-        throw new SyncBackendException("WebDAV 重定向次数过多");
+        throw new SyncBackendException(Localization.TCurrent("i18n.sync.webdav.too_many_redirects"));
     }
 
     private static bool IsRedirect(HttpStatusCode status) =>

@@ -36,11 +36,11 @@ public static class TextDiffService
         oldText ??= string.Empty;
         newText ??= string.Empty;
         if (Math.Max(Encoding.UTF8.GetByteCount(oldText), Encoding.UTF8.GetByteCount(newText)) > MaxBytes)
-            return new DiffResult([], 0, 0, true, $"差异内容超过 {MaxBytes / 1024} KiB 上限。");
+            return new DiffResult([], 0, 0, true, Localization.FormatCurrent("i18n.service.text_diff.bytes_limit", MaxBytes / 1024));
         var oldLines = SplitLines(oldText);
         var newLines = SplitLines(newText);
         if (Math.Max(oldLines.Length, newLines.Length) > MaxLines)
-            return new DiffResult([], 0, 0, true, $"差异内容超过 {MaxLines} 行上限。");
+            return new DiffResult([], 0, 0, true, Localization.FormatCurrent("i18n.service.text_diff.lines_limit", MaxLines));
         var edits = Myers(oldLines, newLines);
         var result = new List<DiffLine>(edits.Count);
         var added = 0;

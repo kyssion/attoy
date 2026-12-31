@@ -20,9 +20,10 @@ public partial class VaultPasswordDialog : Window
 
     public VaultPasswordDialog() : this(VaultPasswordDialogMode.Unlock) { }
 
-    public VaultPasswordDialog(VaultPasswordDialogMode mode, string? initialError = null, string subject = "保险库")
+    public VaultPasswordDialog(VaultPasswordDialogMode mode, string? initialError = null, string? subject = null)
     {
         _mode = mode;
+        subject ??= Localization.TCurrent("i18n.view.vault_default_subject");
         InitializeComponent();
         switch (mode)
         {

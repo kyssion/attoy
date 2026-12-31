@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Attoy.Core.I18n;
 
 namespace Attoy.Protocols.Ssh;
 
@@ -123,14 +124,14 @@ public sealed class ProxyTunnelBridge : IDisposable
         methods.CopyTo(greeting, 2);
         await stream.WriteAsync(greeting, ct);
         var reply = await ReadExactAsync(stream, 2, ct);
-        if (reply[0] != 0x05) throw new IOException("SOCKS5 代理版本不匹配");
-        if (reply[1] == 0xFF) throw new IOException("SOCKS5 代理拒绝认证方式");
+        if (reply[0] != 0x05) throw new IOException(Localization.TCurrent("i18n.protocols.proxy.socks5_version_mismatch"));
+        if (reply[1] == 0xFF) throw new IOException(Localization.TCurrent("i18n.protocols.proxy.socks5_auth_rejected"));
         if (reply[1] == 0x02)
         {
-            if (!useAuth) throw new IOException("SOCKS5 代理要求用户名密码认证");
+            if (!useAuth) throw new IOException(Localization.TCurrent("i18n.protocols.proxy.socks5_auth_required"));
             var user = Encoding.UTF8.GetBytes(username!);
             var pass = Encoding.UTF8.GetBytes(password ?? string.Empty);
-            if (user.Length > 255 || pass.Length > 255) throw new IOException("SOCKS5 凭据过长");
+            if (user.Length > 255 || pass.Length > 255) throw new IOException(Localization.TCurrent("i18n.protocols.proxy.socks5_credentials_too_long"));
             var auth = new byte[3 + user.Length + pass.Length];
             auth[0] = 0x01;
             auth[1] = (byte)user.Length;
@@ -139,15 +140,15 @@ public sealed class ProxyTunnelBridge : IDisposable
             pass.CopyTo(auth, 3 + user.Length);
             await stream.WriteAsync(auth, ct);
             var authReply = await ReadExactAsync(stream, 2, ct);
-            if (authReply[1] != 0x00) throw new IOException("SOCKS5 用户名或密码错误");
+            if (authReply[1] != 0x00) throw new IOException(Localization.TCurrent("i18n.protocols.proxy.socks5_auth_failed"));
         }
         else if (reply[1] != 0x00)
         {
-            throw new IOException("SOCKS5 代理选择了不支持的认证方式");
+            throw new IOException(Localization.TCurrent("i18n.protocols.proxy.socks5_unsupported_auth_method"));
         }
 
         var hostBytes = Encoding.UTF8.GetBytes(host);
-        if (hostBytes.Length == 0 || hostBytes.Length > 255) throw new IOException("SOCKS5 目标主机名无效");
+        if (hostBytes.Length == 0 || hostBytes.Length > 255) throw new IOException(Localization.TCurrent("i18n.protocols.proxy.socks5_invalid_target_host"));
         var request = new byte[7 + hostBytes.Length];
         request[0] = 0x05;
         request[1] = 0x01; // CONNECT
@@ -160,13 +161,13 @@ public sealed class ProxyTunnelBridge : IDisposable
         await stream.WriteAsync(request, ct);
         var connectReply = await ReadExactAsync(stream, 4, ct);
         if (connectReply[0] != 0x05 || connectReply[1] != 0x00)
-            throw new IOException($"SOCKS5 CONNECT 失败（代码 {connectReply[1]}）");
+            throw new IOException(Localization.FormatCurrent("i18n.protocols.proxy.socks5_connect_failed", connectReply[1]));
         var addressBytes = connectReply[3] switch
         {
             0x01 => 4 + 2,
             0x04 => 16 + 2,
             0x03 => (await ReadExactAsync(stream, 1, ct))[0] + 2,
-            _ => throw new IOException("SOCKS5 返回了未知地址类型"),
+            _ => throw new IOException(Localization.TCurrent("i18n.protocols.proxy.socks5_unknown_address_type")),
         };
         await ReadExactAsync(stream, addressBytes, ct);
     }
@@ -186,7 +187,7 @@ public sealed class ProxyTunnelBridge : IDisposable
         var (header, leftover) = await ReadHeadersAsync(stream, ct);
         var firstLine = header.Split("\r\n", StringSplitOptions.None)[0];
         if (!firstLine.Contains(" 200", StringComparison.Ordinal))
-            throw new IOException("HTTP 代理 CONNECT 失败：" + firstLine);
+            throw new IOException(Localization.FormatCurrent("i18n.protocols.proxy.http_connect_failed", firstLine));
         return leftover;
     }
 
@@ -197,7 +198,7 @@ public sealed class ProxyTunnelBridge : IDisposable
         while (ms.Length < 32 * 1024)
         {
             var read = await stream.ReadAsync(buffer, ct);
-            if (read <= 0) throw new IOException("代理连接提前关闭");
+            if (read <= 0) throw new IOException(Localization.TCurrent("i18n.protocols.proxy.connection_closed_early"));
             ms.Write(buffer, 0, read);
             var bytes = ms.ToArray();
             var end = FindHeaderEnd(bytes);
@@ -208,7 +209,7 @@ public sealed class ProxyTunnelBridge : IDisposable
                 return (header, leftover);
             }
         }
-        throw new IOException("代理响应头过长");
+        throw new IOException(Localization.TCurrent("i18n.protocols.proxy.response_headers_too_long"));
     }
 
     private static int FindHeaderEnd(byte[] bytes)
@@ -229,7 +230,7 @@ public sealed class ProxyTunnelBridge : IDisposable
         while (offset < count)
         {
             var read = await stream.ReadAsync(result.AsMemory(offset, count - offset), ct);
-            if (read <= 0) throw new IOException("代理连接提前关闭");
+            if (read <= 0) throw new IOException(Localization.TCurrent("i18n.protocols.proxy.connection_closed_early"));
             offset += read;
         }
         return result;

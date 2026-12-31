@@ -19,7 +19,7 @@ public partial class KeychainPageView : UserControl
     private async void OnImportFile(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm || TopLevel.GetTopLevel(this) is not { } top) return;
-        var path = await AppFileDialogService.PickOpenFileAsync(top, "选择私钥文件");
+        var path = await AppFileDialogService.PickOpenFileAsync(top, Localization.TCurrent("i18n.view.keychain_select_private_key_file"));
         if (!string.IsNullOrEmpty(path))
             await vm.ImportFileAsync(path);
     }
@@ -30,31 +30,31 @@ public partial class KeychainPageView : UserControl
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is null) return;
         try { await clipboard.SetTextAsync(entry.PublicKey); } catch (Exception) { }
-        Vm.StatusMessage = "已复制公钥。";
+        Vm.StatusMessage = Localization.TCurrent("i18n.view.keychain_public_key_copied");
     }
 
     private async void OnExportPrivateKey(object? sender, RoutedEventArgs e)
     {
         if (Vm?.SelectedEntry is not { } entry || Vm.GetPrivateKey(entry) is not { } privateKey ||
             TopLevel.GetTopLevel(this) is not { } top) return;
-        var path = await AppFileDialogService.PickSaveFileAsync(top, "导出私钥", entry.Name + ".key");
+        var path = await AppFileDialogService.PickSaveFileAsync(top, Localization.TCurrent("i18n.view.keychain_export_private_key"), entry.Name + ".key");
         if (string.IsNullOrEmpty(path)) return;
         try
         {
             await File.WriteAllTextAsync(path, privateKey);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            Vm.StatusMessage = "已导出私钥（仅保存在本机所选路径）。";
+            Vm.StatusMessage = Localization.TCurrent("i18n.view.keychain_private_key_exported");
         }
         catch (Exception ex)
         {
-            Vm.ErrorMessage = "导出私钥失败：" + ex.Message;
+            Vm.ErrorMessage = Localization.FormatCurrent("i18n.view.keychain_export_private_key_failed_format", ex.Message);
         }
     }
 
     private async void OnRename(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { SelectedEntry: { } selected } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new TextInputDialog("重命名密钥", selected.Name);
+        var dialog = new TextInputDialog(Localization.TCurrent("i18n.view.keychain_rename_key"), selected.Name);
         var name = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrWhiteSpace(name)) vm.RenameSelected(name);
     }
@@ -62,10 +62,10 @@ public partial class KeychainPageView : UserControl
     private async void OnImportCertificate(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { SelectedEntry: not null } vm || TopLevel.GetTopLevel(this) is not { } top) return;
-        var path = await AppFileDialogService.PickOpenFileAsync(top, "选择 OpenSSH 用户证书（*-cert.pub）");
+        var path = await AppFileDialogService.PickOpenFileAsync(top, Localization.TCurrent("i18n.view.keychain_select_user_certificate"));
         if (string.IsNullOrEmpty(path)) return;
         try { vm.SetCertificateForSelected(await File.ReadAllTextAsync(path)); }
-        catch (Exception ex) { vm.ErrorMessage = "读取证书失败：" + ex.Message; }
+        catch (Exception ex) { vm.ErrorMessage = Localization.FormatCurrent("i18n.view.keychain_read_certificate_failed_format", ex.Message); }
     }
 
     private void OnClearCertificate(object? sender, RoutedEventArgs e) => Vm?.ClearCertificateForSelected();

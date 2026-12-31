@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Core.Proxies;
@@ -51,14 +52,14 @@ public static class ProxyValidator
     public static IReadOnlyList<string> Validate(ProxyProfile profile)
     {
         var errors = new List<string>();
-        if (profile.Version != ProxyProfile.CurrentModelVersion) errors.Add("不支持的代理配置版本");
-        if (string.IsNullOrWhiteSpace(profile.Name)) errors.Add("名称不能为空");
-        else if (profile.Name.Length > 256 || profile.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (string.IsNullOrWhiteSpace(profile.Address)) errors.Add("代理地址不能为空");
-        else if (profile.Address.Any(char.IsWhiteSpace) || profile.Address.Any(char.IsControl)) errors.Add("代理地址无效");
-        if (profile.Port is < 1 or > 65535) errors.Add("代理端口必须在 1–65535 之间");
+        if (profile.Version != ProxyProfile.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.proxy.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(profile.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (profile.Name.Length > 256 || profile.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (string.IsNullOrWhiteSpace(profile.Address)) errors.Add(Localization.TCurrent("i18n.core.proxy.address_required"));
+        else if (profile.Address.Any(char.IsWhiteSpace) || profile.Address.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.proxy.address_invalid"));
+        if (profile.Port is < 1 or > 65535) errors.Add(Localization.TCurrent("i18n.core.proxy.port_range"));
         if (profile.Username is not null && (profile.Username.Length > 256 || profile.Username.Any(char.IsControl)))
-            errors.Add("代理用户名无效");
+            errors.Add(Localization.TCurrent("i18n.core.proxy.username_invalid"));
         return errors;
     }
 
@@ -77,17 +78,17 @@ public static class JumpRouteValidator
     public static IReadOnlyList<string> Validate(JumpRoute route, IReadOnlyDictionary<string, string>? knownHosts = null)
     {
         var errors = new List<string>();
-        if (route.Version != JumpRoute.CurrentModelVersion) errors.Add("不支持的跳板路由版本");
-        if (string.IsNullOrWhiteSpace(route.Name)) errors.Add("名称不能为空");
-        else if (route.Name.Length > 256 || route.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (route.HostIds.Count == 0) errors.Add("跳板路由至少需要一个跳板主机");
-        if (route.HostIds.Count > 16) errors.Add("跳板路由最多 16 跳");
+        if (route.Version != JumpRoute.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.jump_route.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(route.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (route.Name.Length > 256 || route.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (route.HostIds.Count == 0) errors.Add(Localization.TCurrent("i18n.core.jump_route.host_required"));
+        if (route.HostIds.Count > 16) errors.Add(Localization.TCurrent("i18n.core.jump_route.too_many_hops"));
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in route.HostIds)
         {
-            if (string.IsNullOrWhiteSpace(id)) { errors.Add("跳板主机 ID 不能为空"); continue; }
-            if (!seen.Add(id)) errors.Add($"跳板主机重复：{id}");
-            else if (knownHosts is not null && !knownHosts.ContainsKey(id)) errors.Add($"跳板主机不存在：{id}");
+            if (string.IsNullOrWhiteSpace(id)) { errors.Add(Localization.TCurrent("i18n.core.jump_route.host_id_required")); continue; }
+            if (!seen.Add(id)) errors.Add(Localization.FormatCurrent("i18n.core.jump_route.host_duplicate", id));
+            else if (knownHosts is not null && !knownHosts.ContainsKey(id)) errors.Add(Localization.FormatCurrent("i18n.core.jump_route.host_not_found", id));
         }
         return errors;
     }
@@ -103,7 +104,7 @@ public static class JumpRouteValidator
 
 public sealed class ProxyValidationException : Exception
 {
-    public ProxyValidationException(IReadOnlyList<string> errors) : base(string.Join("；", errors)) => Errors = errors;
+    public ProxyValidationException(IReadOnlyList<string> errors) : base(string.Join(Localization.TCurrent("i18n.core.common.list_separator"), errors)) => Errors = errors;
     public IReadOnlyList<string> Errors { get; }
 }
 
@@ -153,7 +154,7 @@ public sealed class ProxyProfileCatalog
         if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = ProxyValidator.NewProfile().Id };
         Validate(normalized);
         var existing = _store.GetRecord(RecordKinds.ProxyProfile, normalized.Id);
-        if (existing is { Deleted: false }) throw new ProxyValidationException(["代理配置 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new ProxyValidationException([Localization.TCurrent("i18n.core.proxy.id_exists")]);
         var change = new Change { Writer = "proxy-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.ProxyProfile, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.ProxyProfile, normalized.Id)] = null;
@@ -164,7 +165,7 @@ public sealed class ProxyProfileCatalog
     public ProxyProfile Update(ProxyProfile profile, byte[] expected)
     {
         var normalized = ProxyValidator.Normalize(profile);
-        if (string.IsNullOrEmpty(normalized.Id)) throw new ProxyValidationException(["缺少代理配置 ID"]);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new ProxyValidationException([Localization.TCurrent("i18n.core.proxy.id_missing")]);
         Validate(normalized);
         var current = _store.GetRecord(RecordKinds.ProxyProfile, normalized.Id);
         if (current is null || current.Deleted) throw new ProxyNotFoundException(normalized.Id);
@@ -233,7 +234,7 @@ public sealed class JumpRouteCatalog
         if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = JumpRouteValidator.NewRoute().Id };
         ValidateBasic(normalized);
         var existing = _store.GetRecord(RecordKinds.JumpRoute, normalized.Id);
-        if (existing is { Deleted: false }) throw new ProxyValidationException(["跳板路由 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new ProxyValidationException([Localization.TCurrent("i18n.core.jump_route.id_exists")]);
         var change = new Change { Writer = "jump-route-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.JumpRoute, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.JumpRoute, normalized.Id)] = null;
@@ -244,7 +245,7 @@ public sealed class JumpRouteCatalog
     public JumpRoute Update(JumpRoute route, byte[] expected)
     {
         var normalized = JumpRouteValidator.Normalize(route);
-        if (string.IsNullOrEmpty(normalized.Id)) throw new ProxyValidationException(["缺少跳板路由 ID"]);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new ProxyValidationException([Localization.TCurrent("i18n.core.jump_route.id_missing")]);
         ValidateBasic(normalized);
         var current = _store.GetRecord(RecordKinds.JumpRoute, normalized.Id);
         if (current is null || current.Deleted) throw new ProxyNotFoundException(normalized.Id);

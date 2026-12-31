@@ -40,7 +40,7 @@ public sealed class BroadcastTargetsWindow : Window
                 var session = pane.Session;
                 var box = new CheckBox
                 {
-                    Content = $"{pane.Title} · {(session is SshTerminalViewModel ssh ? $"{ssh.HostUser}@{ssh.HostAddress}" : "本地")}",
+                    Content = $"{pane.Title} · {(session is SshTerminalViewModel ssh ? $"{ssh.HostUser}@{ssh.HostAddress}" : Localization.TCurrent("i18n.view.broadcast_local"))}",
                     IsChecked = currentTargets.Count == 0 || currentTargets.Contains(session),
                 };
                 _items.Add((session, box));

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Attoy.App.Services;
 using Attoy.Core.Hosts;
 using Attoy.Core.Proxies;
 using Attoy.Core.Records;
@@ -11,7 +12,7 @@ public sealed record JumpRouteItem(JumpRoute Route, string HostsText)
 {
     public string Id => Route.Id;
     public string Name => Route.Name;
-    public string Summary => $"{Route.HostIds.Count} 跳：{HostsText}";
+    public string Summary => Localization.FormatCurrent("i18n.vm.jump_routes.summary_format", Route.HostIds.Count, HostsText);
 }
 
 public sealed partial class JumpHostChoice : ObservableObject
@@ -19,7 +20,12 @@ public sealed partial class JumpHostChoice : ObservableObject
     public JumpHostChoice(Host host)
     {
         Host = host;
-        Label = $"{host.Label}（{host.User}@{host.Address}:{host.Port}）";
+        Label = Localization.FormatCurrent(
+            "i18n.vm.jump_routes.host_choice_label_format",
+            host.Label,
+            host.User,
+            host.Address,
+            host.Port);
     }
     public Host Host { get; }
     public string Id => Host.Id;
@@ -41,8 +47,8 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         Reload();
     }
 
-    public override string Title => "跳板路由";
-    public override string Subtitle => "命名跳板链：按顺序连接各跳板主机，每跳独立认证与主机密钥校验（主机编辑中填写跳板路由 ID 使用）。";
+    public override string Title => Localization.TCurrent("i18n.vm.jump_routes.title");
+    public override string Subtitle => Localization.TCurrent("i18n.vm.jump_routes.subtitle");
     public ObservableCollection<JumpHostChoice> HostChoices { get; } = [];
     public ObservableCollection<JumpHostChoice> ApplyHostChoices { get; } = [];
     public ObservableCollection<JumpRouteItem> Routes { get; } = [];
@@ -50,7 +56,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
     [ObservableProperty] private JumpRouteItem? _selectedRoute;
     [ObservableProperty] private bool _isEditorOpen;
     [ObservableProperty] private bool _isNewRoute;
-    [ObservableProperty] private string _editorTitle = "新建跳板路由";
+    [ObservableProperty] private string _editorTitle = Localization.TCurrent("i18n.vm.jump_routes.new_route_title");
     [ObservableProperty] private string _name = string.Empty;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private bool _isDeleteConfirming;
@@ -58,7 +64,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasRoutes => Routes.Count > 0;
-    public string EmptyListText => "还没有跳板路由。点击「新建路由」创建多跳链路。";
+    public string EmptyListText => Localization.TCurrent("i18n.vm.jump_routes.empty_list");
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
 
@@ -76,7 +82,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         SelectedRoute = null;
         IsNewRoute = true;
         IsEditorOpen = true;
-        EditorTitle = "新建跳板路由";
+        EditorTitle = Localization.TCurrent("i18n.vm.jump_routes.new_route_title");
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = string.Empty;
@@ -99,14 +105,14 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         var errors = JumpRouteValidator.Validate(route, endpoint);
         if (errors.Count > 0)
         {
-            ErrorMessage = string.Join("；", errors);
+            ErrorMessage = string.Join(Localization.TCurrent("i18n.vm.jump_routes.error_separator"), errors);
             return;
         }
         try
         {
             JumpRoute saved;
             if (IsNewRoute) saved = _routes.Add(route);
-            else saved = _routes.Update(route, _editingRevision ?? throw new ProxyValidationException(["缺少编辑版本，请重新选择路由。"]));
+            else saved = _routes.Update(route, _editingRevision ?? throw new ProxyValidationException([Localization.TCurrent("i18n.vm.jump_routes.stale_editor_version")]));
             foreach (var choice in ApplyHostChoices)
             {
                 var host = _hosts.Get(choice.Id);
@@ -122,16 +128,16 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         }
         catch (ProxyValidationException ex)
         {
-            ErrorMessage = string.Join("；", ex.Errors);
+            ErrorMessage = string.Join(Localization.TCurrent("i18n.vm.jump_routes.error_separator"), ex.Errors);
         }
         catch (ConfigConflictException)
         {
-            ErrorMessage = "跳板路由已被其他窗口修改，请重新选择后再编辑。";
+            ErrorMessage = Localization.TCurrent("i18n.vm.jump_routes.conflict_error");
             Reload();
         }
         catch (ProxyNotFoundException)
         {
-            ErrorMessage = "跳板路由已不存在。";
+            ErrorMessage = Localization.TCurrent("i18n.vm.jump_routes.not_found_error");
             Reload();
         }
     }
@@ -148,7 +154,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
     private void RequestDelete()
     {
         if (SelectedRoute is null) return;
-        DeleteConfirmText = $"确认删除跳板路由「{SelectedRoute.Name}」？引用它的主机将失去跳板链。";
+        DeleteConfirmText = Localization.FormatCurrent("i18n.vm.jump_routes.delete_confirm_format", SelectedRoute.Name);
         IsDeleteConfirming = true;
     }
 
@@ -174,7 +180,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         }
         catch (ConfigConflictException)
         {
-            ErrorMessage = "删除时发现路由已被修改，请重试。";
+            ErrorMessage = Localization.TCurrent("i18n.vm.jump_routes.delete_conflict_error");
             IsDeleteConfirming = false;
             Reload();
         }
@@ -198,7 +204,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         Routes.Clear();
         foreach (var route in _routes.List())
         {
-            var text = string.Join(" → ", route.HostIds.Select(id => hostLabels.TryGetValue(id, out var label) ? label : $"（缺失 {id}）"));
+            var text = string.Join(" → ", route.HostIds.Select(id => hostLabels.TryGetValue(id, out var label) ? label : Localization.FormatCurrent("i18n.vm.jump_routes.missing_host_format", id)));
             Routes.Add(new JumpRouteItem(route, text));
         }
         SelectedRoute = null;
@@ -213,7 +219,7 @@ public sealed partial class JumpRoutesPageViewModel : PageViewModel
         _editingRevision = _routes.GetRevision(route.Id);
         IsEditorOpen = true;
         IsNewRoute = false;
-        EditorTitle = $"编辑跳板路由 · {route.Name}";
+        EditorTitle = Localization.FormatCurrent("i18n.vm.jump_routes.editor_title_edit_format", route.Name);
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = route.Name;

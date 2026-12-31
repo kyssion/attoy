@@ -48,7 +48,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         _encoding = ShellEncoding.ForName(host.Encoding);
         if (host.AutoLinksOverride is { } autoLinks) Preferences = Preferences with { AutoDetectLinks = autoLinks };
         if (host.SixelEnabledOverride is { } sixel) Preferences = Preferences with { SixelAdvertise = sixel };
-        StatusText = $"正在准备连接 {host.Address}:{host.Port}…";
+        StatusText = Localization.FormatCurrent("ssh.prepare_stage_format", host.Address, host.Port);
     }
 
     public override string EncodingName => _encoding.Name;
@@ -220,7 +220,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             if (!_reuseSession || !_session.IsConnected)
                 await _session.ConnectAsync(token);
             if (token.IsCancellationRequested) return;
-            ReportStage("正在打开 Shell…");
+            ReportStage(Localization.TCurrent("i18n.terminal_vm.ssh_stage_opening_shell"));
             var request = new SshShellRequest
             {
                 Columns = Engine.Columns,
@@ -235,13 +235,13 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 {
                     request = request with { Command = RemoteShellIntegration.BuildCommand() };
                     IsShellIntegrationActive = true;
-                    ReportStage("正在启用 SSH Shell 集成…");
+                    ReportStage(Localization.TCurrent("i18n.terminal_vm.ssh_stage_enabling_shell_integration"));
                 }
                 else if (await SupportsRemotePowerShellAsync(token))
                 {
                     request = request with { Command = RemoteShellIntegration.BuildPowerShellCommand() };
                     IsShellIntegrationActive = true;
-                    ReportStage("正在启用 SSH PowerShell 集成…");
+                    ReportStage(Localization.TCurrent("i18n.terminal_vm.ssh_stage_enabling_powershell_integration"));
                 }
             }
             SshShell shell;
@@ -252,36 +252,37 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             catch (SshConnectionException) when (request.Command is not null && !token.IsCancellationRequested)
             {
                 IsShellIntegrationActive = false;
-                ReportStage("SSH Shell 集成启动失败，回退普通 Shell。");
+                ReportStage(Localization.TCurrent("i18n.terminal_vm.ssh_stage_integration_fallback"));
                 shell = await _session.OpenShellAsync(request with { Command = null }, token);
             }
             _shell = shell;
             IsConnected = true;
             _connectedAt = DateTimeOffset.Now;
             ConnectionDuration = _connectStopwatch?.Elapsed;
-            ReportStage($"已连接 {_host.User}@{_host.Address}:{_host.Port}（{ConnectionDuration?.TotalMilliseconds:0} ms）");
+            ReportStage(Localization.FormatCurrent("i18n.terminal_vm.ssh_stage_connected_format",
+                _host.User, _host.Address, _host.Port, ConnectionDuration?.TotalMilliseconds ?? 0));
             if (!_reuseSession) await SendStartupCommandsAsync(shell, token);
             _readLoop = Task.Run(() => ReadLoopAsync(shell, token), CancellationToken.None);
             _rttLoop = Task.Run(() => RttLoopAsync(token), CancellationToken.None);
         }
         catch (SshHostKeyRejectedException)
         {
-            ReportFailure("已拒绝主机密钥，连接已取消。");
+            ReportFailure(Localization.TCurrent("i18n.terminal_vm.ssh_error_host_key_rejected"));
             await ResetSessionAsync();
         }
         catch (OperationCanceledException)
         {
-            ReportFailure("连接已取消。");
+            ReportFailure(Localization.TCurrent("i18n.terminal_vm.ssh_error_connect_canceled"));
             await ResetSessionAsync();
         }
         catch (SshConnectionException ex)
         {
-            ReportFailure("连接失败：" + ex.Message);
+            ReportFailure(Localization.FormatCurrent("i18n.terminal_vm.ssh_error_connect_failed_format", ex.Message));
             await ResetSessionAsync();
         }
         catch (Exception ex)
         {
-            ReportFailure("连接失败：" + ex.Message);
+            ReportFailure(Localization.FormatCurrent("i18n.terminal_vm.ssh_error_connect_failed_format", ex.Message));
             await ResetSessionAsync();
         }
         finally
@@ -310,7 +311,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
     public async Task<SshSftpClient> GetSftpAsync(CancellationToken cancellationToken = default)
     {
         if (_sftp is not null) return _sftp;
-        if (!IsConnected) throw new InvalidOperationException("SSH 会话尚未连接");
+        if (!IsConnected) throw new InvalidOperationException(Localization.TCurrent("i18n.terminal_vm.ssh_error_not_connected"));
         _sftp = await _session.OpenSftpAsync(cancellationToken);
         return _sftp;
     }
@@ -508,13 +509,13 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 IsConnected = false;
                 if (ShouldAutoReconnect())
                 {
-                    ReportStage("SSH 会话已结束，正在自动重连…");
+                    ReportStage(Localization.TCurrent("i18n.terminal_vm.ssh_stage_ended_auto_reconnecting"));
                     _ = AutoReconnectAsync();
                 }
                 else
                 {
-                    ReportStage("SSH 会话已结束。");
-                    if (!_closed) NotifySessionEnded(0, "Shell 正常退出");
+                    ReportStage(Localization.TCurrent("i18n.terminal_vm.ssh_stage_ended"));
+                    if (!_closed) NotifySessionEnded(0, Localization.TCurrent("i18n.terminal_vm.ssh_end_reason_shell_exit"));
                 }
             }
         }
@@ -527,13 +528,13 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
                 IsConnected = false;
                 if (ShouldAutoReconnect())
                 {
-                    ReportFailure("SSH 会话已断开：" + ex.Message + "，正在自动重连…");
+                    ReportFailure(Localization.FormatCurrent("i18n.terminal_vm.ssh_error_disconnected_reconnecting_format", ex.Message));
                     _ = AutoReconnectAsync();
                 }
                 else
                 {
-                    ReportFailure("SSH 会话已断开：" + ex.Message);
-                    if (!_closed) NotifySessionEnded(null, "SSH 连接异常断开");
+                    ReportFailure(Localization.FormatCurrent("i18n.terminal_vm.ssh_error_disconnected_format", ex.Message));
+                    if (!_closed) NotifySessionEnded(null, Localization.TCurrent("i18n.terminal_vm.ssh_end_reason_abnormal_disconnect"));
                 }
             }
         }
@@ -553,7 +554,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         {
             var payload = _encoding.EncodeText(_loginPassword + "\r");
             _ = shell.WriteAsync(payload, CancellationToken.None).AsTask();
-            ReportStage("已使用登录后凭据自动应答提示。");
+            ReportStage(Localization.TCurrent("i18n.terminal_vm.ssh_stage_post_login_auto_answered"));
         }
         catch (Exception) { }
     }
@@ -573,7 +574,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         }
         catch (Exception ex)
         {
-            ReportStage("自动应答登录步骤失败：" + ex.Message);
+            ReportStage(Localization.FormatCurrent("i18n.terminal_vm.ssh_error_login_step_answer_failed_format", ex.Message));
         }
     }
 
@@ -586,11 +587,11 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
             try { await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt)); }
             catch (Exception) { return; }
             if (_closed || _isConnecting || _shell is not null) return;
-            ReportStage($"自动重连（第 {attempt}/3 次）…");
+            ReportStage(Localization.FormatCurrent("i18n.terminal_vm.ssh_stage_auto_reconnect_attempt_format", attempt));
             await StartAsync();
             if (IsConnected)
             {
-                ReportStage("自动重连成功。");
+                ReportStage(Localization.TCurrent("i18n.terminal_vm.ssh_stage_auto_reconnect_success"));
                 return;
             }
         }

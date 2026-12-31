@@ -54,9 +54,9 @@ public partial class TransferCenterView : UserControl
     {
         if (ViewModel is not { } vm) return;
         var path = await Attoy.App.Services.AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this),
-            "导出传输历史", $"attoy-transfer-history-{DateTime.Now:yyyyMMdd-HHmmss}.csv", "csv",
-            [Attoy.App.Services.AppFileDialogService.FileType("CSV 表格", "*.csv"),
-             Attoy.App.Services.AppFileDialogService.FileType("JSON 数据", "*.json")]);
+            Localization.TCurrent("i18n.view.transfer_history_export"), $"attoy-transfer-history-{DateTime.Now:yyyyMMdd-HHmmss}.csv", "csv",
+            [Attoy.App.Services.AppFileDialogService.FileType(Localization.TCurrent("i18n.view.transfer_history_file_type_csv"), "*.csv"),
+             Attoy.App.Services.AppFileDialogService.FileType(Localization.TCurrent("i18n.view.transfer_history_file_type_json"), "*.json")]);
         if (!string.IsNullOrWhiteSpace(path)) await vm.ExportVisibleHistoryAsync(path);
     }
 }

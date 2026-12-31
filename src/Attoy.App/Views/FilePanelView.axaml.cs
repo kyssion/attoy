@@ -26,7 +26,7 @@ public partial class FilePanelView : UserControl
     {
         if (DataContext is not FilePanelViewModel panel) return;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new PasswordInputDialog("输入远程账户的 sudo 密码（密码仅保存在当前会话内存，不写入配置或日志）");
+        var dialog = new PasswordInputDialog(Localization.TCurrent("i18n.view.file_panel_sudo_password_prompt"));
         var password = await dialog.ShowDialog<string?>(owner);
         if (!string.IsNullOrEmpty(password)) await panel.EnableSudoAsync(password);
     }
@@ -106,7 +106,7 @@ public partial class FilePanelView : UserControl
     {
         if (e.DataTransfer.TryGetValue(SftpToolbarDragFormat) is not { Length: > 0 } id || DataContext is not FilePanelViewModel { Toolbar: { } toolbar } panel) return;
         var zone = (sender as Control)?.Tag as string ?? "top-left";
-        if (!toolbar.Move(id, zone)) panel.StatusMessage = !string.IsNullOrWhiteSpace(toolbar.LastError) ? toolbar.LastError : "工具栏移动失败。";
+        if (!toolbar.Move(id, zone)) panel.StatusMessage = !string.IsNullOrWhiteSpace(toolbar.LastError) ? toolbar.LastError : Localization.TCurrent("i18n.view.file_panel_toolbar_move_failed");
         e.Handled = true;
     }
 
@@ -120,20 +120,20 @@ public partial class FilePanelView : UserControl
         if (DataContext is not FilePanelViewModel panel) return;
         if (!panel.HasRemote || panel.RemoteBrowser is not { } remote)
         {
-            panel.StatusMessage = "请先连接 SSH 会话后再另存为。";
+            panel.StatusMessage = Localization.TCurrent("i18n.view.file_panel_save_as_requires_ssh");
             return;
         }
         var selected = remote.GetSelectedEntries();
         if (selected.Count != 1 || selected[0].IsDirectory)
         {
-            panel.StatusMessage = "另存为仅支持选择单个远程文件；文件夹或多个文件请使用“下载选中”。";
+            panel.StatusMessage = Localization.TCurrent("i18n.view.file_panel_save_as_single_file_only");
             return;
         }
         var top = TopLevel.GetTopLevel(this);
         if (top is null) return;
         var item = selected[0];
         var extension = Path.GetExtension(item.Name).TrimStart('.');
-        var path = await AppFileDialogService.PickSaveFileAsync(top, "另存为", item.Name,
+        var path = await AppFileDialogService.PickSaveFileAsync(top, Localization.TCurrent("i18n.view.file_panel_save_as"), item.Name,
             string.IsNullOrEmpty(extension) ? null : extension);
         if (!string.IsNullOrWhiteSpace(path)) await panel.DownloadSelectedAsAsync(path);
     }

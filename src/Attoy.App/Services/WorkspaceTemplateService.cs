@@ -34,7 +34,7 @@ public static class WorkspaceTemplateService
             .ToList();
         if (visibleTabs.Count == 0)
         {
-            error = "没有可保存的终端（敏感登录终端不会写入模板）。";
+            error = Localization.TCurrent("i18n.service.workspace_template.no_terminals");
             return null;
         }
         var terminals = new List<WorkspaceTerminal>();
@@ -44,7 +44,7 @@ public static class WorkspaceTemplateService
         {
             if (visibleTabs.Any(panes => panes.Count > 1))
             {
-                error = "当前存在多个标签且包含分屏窗格，无法映射为单一工作区模板；请在单个标签内分屏或只保留单窗格标签。";
+                error = Localization.TCurrent("i18n.service.workspace_template.multiple_tabs_mixed");
                 return null;
             }
             layout = WorkspaceLayout.Tabs;
@@ -67,7 +67,7 @@ public static class WorkspaceTemplateService
         }
         if (terminals.Count == 0)
         {
-            error = "当前终端类型不支持保存为工作区模板。";
+            error = Localization.TCurrent("i18n.service.workspace_template.unsupported_terminal");
             return null;
         }
         return new WorkspaceTemplate

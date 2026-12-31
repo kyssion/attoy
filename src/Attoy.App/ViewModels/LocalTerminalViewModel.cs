@@ -17,18 +17,22 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
     public LocalTerminalViewModel(TerminalPreferences? preferences = null, AppLaunchOptions? launch = null) : base(preferences)
     {
         _launch = launch;
-        StatusText = IsSensitive ? "正在启动 CLI 登录终端…" : "正在启动本地 Shell…";
+        StatusText = IsSensitive
+            ? Localization.TCurrent("i18n.terminal_vm.local_status_starting_login")
+            : Localization.TCurrent("i18n.terminal_vm.local_status_starting_shell");
     }
 
     public override bool IsSensitive => _launch?.Sensitive == true;
     public override string Title => string.IsNullOrWhiteSpace(CustomTitle)
-        ? IsSensitive ? "CLI 登录终端" : "本地终端"
+        ? IsSensitive
+            ? Localization.TCurrent("i18n.terminal_vm.local_title_cli_login_terminal")
+            : Localization.TCurrent("i18n.terminal_vm.local_title_terminal")
         : CustomTitle!;
     public override string Subtitle => IsSensitive
-        ? $"{ShellName} · 敏感登录终端（不入日志/AI上下文/录制）"
-        : $"{ShellName} · 本地 PTY（Porta.Pty / ConPTY）";
+        ? Localization.FormatCurrent("i18n.terminal_vm.local_subtitle_sensitive_format", ShellName)
+        : Localization.FormatCurrent("i18n.terminal_vm.local_subtitle_format", ShellName);
 
-    [ObservableProperty] private string _shellName = "本地 Shell";
+    [ObservableProperty] private string _shellName = Localization.TCurrent("i18n.terminal_vm.local_shell_name_default");
 
     public override TerminalSessionViewModel? DuplicateSession() =>
         IsSensitive
@@ -50,10 +54,10 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
                 var loginProgram = _launch!.LoginProgram!;
                 if (!File.Exists(loginProgram))
                 {
-                    Post(() => StatusText = "CLI 登录程序不存在：" + loginProgram);
+                    Post(() => StatusText = Localization.FormatCurrent("i18n.terminal_vm.local_error_login_program_missing_format", loginProgram));
                     return;
                 }
-                shell = new LocalShellInfo("cli-login", "CLI 登录", loginProgram, _launch.LoginArgs?.ToList() ?? []);
+                shell = new LocalShellInfo("cli-login", Localization.TCurrent("i18n.terminal_vm.local_shell_name_cli_login"), loginProgram, _launch.LoginArgs?.ToList() ?? []);
                 args = shell.Args;
                 _loginTempDirectory = Path.Combine(Path.GetTempPath(), "attoy-cli-login-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(_loginTempDirectory);
@@ -65,14 +69,14 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
                 var customPath = Preferences.LocalShellPath;
                 if (!string.IsNullOrWhiteSpace(customPath) && File.Exists(customPath))
                 {
-                    shell = new LocalShellInfo("custom", "自定义 Shell", customPath, ShellArguments.Split(Preferences.LocalShellArgs));
+                    shell = new LocalShellInfo("custom", Localization.TCurrent("i18n.terminal_vm.local_shell_name_custom"), customPath, ShellArguments.Split(Preferences.LocalShellArgs));
                     args = shell.Args;
                 }
                 else
                 {
                     if (shells.Count == 0)
                     {
-                        Post(() => StatusText = "未检测到可用 Shell（/bin/sh、/bin/bash 等）。");
+                        Post(() => StatusText = Localization.TCurrent("i18n.terminal_vm.local_error_no_shell"));
                         return;
                     }
                     shell = shells[0];
@@ -119,8 +123,8 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
                 ShellName = shell.Name;
                 OnPropertyChanged(nameof(Subtitle));
                 StatusText = IsSensitive
-                    ? $"已启动 {shell.Name}（PID {session.ProcessId}）；敏感登录终端不记录日志/AI上下文/录制"
-                    : $"已启动 {shell.Name}（PID {session.ProcessId}）";
+                    ? Localization.FormatCurrent("i18n.terminal_vm.local_status_started_sensitive_format", shell.Name, session.ProcessId)
+                    : Localization.FormatCurrent("i18n.terminal_vm.local_status_started_format", shell.Name, session.ProcessId);
             });
             if (string.IsNullOrWhiteSpace(_launch?.LoginProgram) && !string.IsNullOrWhiteSpace(_launch?.Command))
             {
@@ -133,7 +137,7 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
         }
         catch (Exception ex)
         {
-            Post(() => StatusText = "启动本地终端失败：" + ex.Message);
+            Post(() => StatusText = Localization.FormatCurrent("i18n.terminal_vm.local_error_start_failed_format", ex.Message));
         }
     }
 
@@ -152,8 +156,12 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
             var exitCode = session.Exited ? session.ExitCode : -1;
             Post(() =>
             {
-                StatusText = exitCode >= 0 ? $"Shell 已退出（代码 {exitCode}）。" : "Shell 已结束。";
-                NotifySessionEnded(exitCode >= 0 ? exitCode : null, exitCode >= 0 ? "本地 Shell 退出" : "本地 Shell 异常退出");
+                StatusText = exitCode >= 0
+                    ? Localization.FormatCurrent("i18n.terminal_vm.local_status_shell_exited_format", exitCode)
+                    : Localization.TCurrent("i18n.terminal_vm.local_status_shell_ended");
+                NotifySessionEnded(exitCode >= 0 ? exitCode : null, exitCode >= 0
+                    ? Localization.TCurrent("i18n.terminal_vm.local_end_reason_shell_exit")
+                    : Localization.TCurrent("i18n.terminal_vm.local_end_reason_shell_abnormal_exit"));
             });
         }
         catch (OperationCanceledException) { }
@@ -162,7 +170,7 @@ public sealed partial class LocalTerminalViewModel : TerminalSessionViewModel
             if (!cancellationToken.IsCancellationRequested)
                 Post(() =>
                 {
-                    StatusText = "本地终端已断开：" + ex.Message;
+                    StatusText = Localization.FormatCurrent("i18n.terminal_vm.local_error_disconnected_format", ex.Message);
                     NotifySessionEnded(null);
                 });
         }

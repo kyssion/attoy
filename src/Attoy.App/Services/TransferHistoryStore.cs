@@ -22,20 +22,20 @@ public sealed record TransferHistoryEntry
     public int FileCount { get; init; }
     public int CompletedFiles { get; init; }
 
-    public string DirectionText => Direction == TransferDirection.Upload ? "上传" : "下载";
+    public string DirectionText => Direction == TransferDirection.Upload ? Localization.TCurrent("i18n.service.transfer_history.upload") : Localization.TCurrent("i18n.service.transfer_history.download");
     public string StateText => State switch
     {
-        TransferState.Completed => "完成",
-        TransferState.Failed => "失败",
-        TransferState.Cancelled => "已取消",
-        TransferState.Skipped => "已跳过",
-        TransferState.Paused => "已暂停",
-        TransferState.Running => "传输中",
-        _ => "等待",
+        TransferState.Completed => Localization.TCurrent("i18n.service.transfer_history.state_completed"),
+        TransferState.Failed => Localization.TCurrent("i18n.service.transfer_history.state_failed"),
+        TransferState.Cancelled => Localization.TCurrent("i18n.service.transfer_history.state_cancelled"),
+        TransferState.Skipped => Localization.TCurrent("i18n.service.transfer_history.state_skipped"),
+        TransferState.Paused => Localization.TCurrent("i18n.service.transfer_history.state_paused"),
+        TransferState.Running => Localization.TCurrent("i18n.service.transfer_history.state_running"),
+        _ => Localization.TCurrent("i18n.service.transfer_history.state_waiting"),
     };
     public string TimeText => Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
     public string SizeText => TransferItem.FormatBytes(TotalBytes);
-    public string FileCountText => IsFolder && FileCount > 0 ? $"{CompletedFiles}/{FileCount} 文件" : string.Empty;
+    public string FileCountText => IsFolder && FileCount > 0 ? Localization.FormatCurrent("i18n.service.transfer_history.file_count", CompletedFiles, FileCount) : string.Empty;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool IsFailed => State == TransferState.Failed;
     public string PathText => string.IsNullOrWhiteSpace(TargetPath) ? SourcePath : TargetPath;

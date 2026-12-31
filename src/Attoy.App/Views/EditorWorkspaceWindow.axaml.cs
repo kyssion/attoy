@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -15,7 +16,11 @@ public partial class EditorWorkspaceWindow : Window
         {
             if (_forceClose || DataContext is not EditorWorkspaceViewModel vm || vm.DirtyCount == 0) return;
             e.Cancel = true;
-            var confirm = new ConfirmDialog("未保存修改", $"有 {vm.DirtyCount} 个标签存在未保存修改，确认放弃并关闭？", "放弃并关闭", "继续编辑");
+            var confirm = new ConfirmDialog(
+                Localization.TCurrent("i18n.view.editor_workspace_unsaved_changes_title"),
+                Localization.FormatCurrent("i18n.view.editor_workspace_unsaved_tabs_message_format", vm.DirtyCount),
+                Localization.TCurrent("i18n.view.editor_workspace_discard_and_close"),
+                Localization.TCurrent("i18n.view.editor_workspace_continue_editing"));
             if (await confirm.ShowDialog<bool>(this))
             {
                 _forceClose = true;
@@ -45,7 +50,11 @@ public partial class EditorWorkspaceWindow : Window
         if (ViewModel is not { } vm) return;
         if (editor.IsDirty)
         {
-            var confirm = new ConfirmDialog("未保存修改", $"「{editor.FileName}」有未保存的修改，确认放弃并关闭？", "放弃并关闭", "继续编辑");
+            var confirm = new ConfirmDialog(
+                Localization.TCurrent("i18n.view.editor_workspace_unsaved_changes_title"),
+                Localization.FormatCurrent("i18n.view.editor_workspace_unsaved_file_message_format", editor.FileName),
+                Localization.TCurrent("i18n.view.editor_workspace_discard_and_close"),
+                Localization.TCurrent("i18n.view.editor_workspace_continue_editing"));
             if (!await confirm.ShowDialog<bool>(this)) return;
         }
         vm.CloseEditor(editor);

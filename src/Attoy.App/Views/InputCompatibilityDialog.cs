@@ -25,7 +25,7 @@ public sealed class InputCompatibilityDialog : Window
             FontWeight = FontWeight.SemiBold,
             TextWrapping = TextWrapping.Wrap,
         });
-        var detail = string.Join("\n", issues.Select(i => $"· {i.Name} U+{i.CodePoint:X4} → 建议替换为 ASCII “{i.Replacement}”"));
+        var detail = string.Join("\n", issues.Select(i => Localization.FormatCurrent("i18n.view.input_compat_issue_detail_format", i.Name, i.CodePoint, i.Replacement)));
         stack.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
         stack.Children.Add(new TextBlock
         {

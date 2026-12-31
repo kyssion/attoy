@@ -12,16 +12,22 @@ public sealed record WorkspaceListItem(WorkspaceTemplate Template)
 {
     public string Id => Template.Id;
     public string Name => Template.Name;
-    public string Summary => $"{Template.Terminals.Count} 个终端 · {Template.Columns} 列 · {Template.Layout}";
-    public string TerminalsLine => string.Join(" · ", Template.Terminals.Select(t => t.IsLocal ? "本地" : (t.Title ?? t.HostId ?? "主机")));
+    public string Summary => Localization.FormatCurrent("i18n.page_vm.workspaces.summary_format", Template.Terminals.Count, Template.Columns, Template.Layout);
+    public string TerminalsLine => string.Join(" · ", Template.Terminals.Select(t => t.IsLocal
+        ? Localization.TCurrent("i18n.page_vm.workspaces.target_local")
+        : (t.Title ?? t.HostId ?? Localization.TCurrent("i18n.page_vm.workspaces.target_host"))));
 }
 
 public sealed record WorkspaceTerminalItem(WorkspaceTerminal Terminal, int Index)
 {
-    public string Summary => $"#{Index + 1} {(Terminal.IsLocal ? "本地" : "主机 " + Terminal.HostId)}" +
+    public string Summary => (Terminal.IsLocal
+            ? Localization.FormatCurrent("i18n.page_vm.workspaces.terminal_summary_local_format", Index + 1)
+            : Localization.FormatCurrent("i18n.page_vm.workspaces.terminal_summary_host_format", Index + 1, Terminal.HostId)) +
         (string.IsNullOrWhiteSpace(Terminal.Title) ? string.Empty : " · " + Terminal.Title) +
         (string.IsNullOrWhiteSpace(Terminal.Command) ? string.Empty : " · " + Terminal.Command);
-    public string Target => Terminal.IsLocal ? "本地" : "主机";
+    public string Target => Terminal.IsLocal
+        ? Localization.TCurrent("i18n.page_vm.workspaces.target_local")
+        : Localization.TCurrent("i18n.page_vm.workspaces.target_host");
 }
 
 public sealed partial class WorkspacesPageViewModel : PageViewModel
@@ -37,24 +43,24 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         _hosts = hosts;
         LayoutOptions =
         [
-            new WorkspaceLayoutOption(WorkspaceLayout.Grid, "网格"),
-            new WorkspaceLayoutOption(WorkspaceLayout.SingleColumn, "单列"),
-            new WorkspaceLayoutOption(WorkspaceLayout.MainRight, "主栏 + 右侧"),
-            new WorkspaceLayoutOption(WorkspaceLayout.MainBottom, "主栏 + 底部"),
-            new WorkspaceLayoutOption(WorkspaceLayout.Tabs, "标签切换"),
+            new WorkspaceLayoutOption(WorkspaceLayout.Grid, Localization.TCurrent("i18n.page_vm.workspaces.layout_grid")),
+            new WorkspaceLayoutOption(WorkspaceLayout.SingleColumn, Localization.TCurrent("i18n.page_vm.workspaces.layout_single_column")),
+            new WorkspaceLayoutOption(WorkspaceLayout.MainRight, Localization.TCurrent("i18n.page_vm.workspaces.layout_main_right")),
+            new WorkspaceLayoutOption(WorkspaceLayout.MainBottom, Localization.TCurrent("i18n.page_vm.workspaces.layout_main_bottom")),
+            new WorkspaceLayoutOption(WorkspaceLayout.Tabs, Localization.TCurrent("i18n.page_vm.workspaces.layout_tabs")),
         ];
         _selectedLayout = LayoutOptions[0];
         TargetOptions =
         [
-            new HostOption("local", "本地终端"),
-            new HostOption("host", "SSH 主机"),
+            new HostOption("local", Localization.TCurrent("i18n.page_vm.workspaces.target_local_terminal")),
+            new HostOption("host", Localization.TCurrent("i18n.page_vm.workspaces.target_ssh_host")),
         ];
         _selectedTarget = TargetOptions[0];
         Reload();
     }
 
-    public override string Title => "工作区";
-    public override string Subtitle => "保存常用终端组合与布局，一次打开。";
+    public override string Title => Localization.TCurrent("i18n.page_vm.workspaces.title");
+    public override string Subtitle => Localization.TCurrent("i18n.page_vm.workspaces.subtitle");
     public IReadOnlyList<WorkspaceLayoutOption> LayoutOptions { get; }
     public IReadOnlyList<HostOption> TargetOptions { get; }
     public ObservableCollection<WorkspaceListItem> Templates { get; } = [];
@@ -64,7 +70,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     [ObservableProperty] private WorkspaceListItem? _selectedTemplate;
     [ObservableProperty] private bool _isEditorOpen;
     [ObservableProperty] private bool _isNewTemplate;
-    [ObservableProperty] private string _editorTitle = "新建工作区模板";
+    [ObservableProperty] private string _editorTitle = Localization.TCurrent("i18n.page_vm.workspaces.editor_title_new");
     [ObservableProperty] private string _name = string.Empty;
     [ObservableProperty] private WorkspaceLayoutOption _selectedLayout;
     [ObservableProperty] private string _columnsText = "2";
@@ -76,7 +82,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     [ObservableProperty] private WorkspaceTerminalItem? _selectedEditorTerminal;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private string _draftTitle = "临时工作区";
+    [ObservableProperty] private string _draftTitle = Localization.TCurrent("i18n.page_vm.workspaces.draft_title_default");
     [ObservableProperty] private bool _isDraftOptionsExpanded = true;
     public string DraftToggleLabel => IsDraftOptionsExpanded ? Localization.TCurrent("workspaces.draft_collapse") : Localization.TCurrent("workspaces.draft_expand");
     partial void OnIsDraftOptionsExpandedChanged(bool value) => OnPropertyChanged(nameof(DraftToggleLabel));
@@ -90,7 +96,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     public bool HasTemplates => Templates.Count > 0;
     public bool IsHostTarget => SelectedTarget.Value == "host";
     public bool IsLocalTarget => !IsHostTarget;
-    public string EmptyText => "还没有工作区模板。点击「新建模板」开始。";
+    public string EmptyText => Localization.TCurrent("i18n.page_vm.workspaces.empty_text");
     public event Action<WorkspaceTemplate>? OpenRequested;
     public event Action<WorkspaceTemplate>? OpenDraftRequested;
     public event Action? CaptureCurrentRequested;
@@ -138,7 +144,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         _editingRevision = _catalog.GetRevision(template.Id);
         IsEditorOpen = true;
         IsNewTemplate = false;
-        EditorTitle = $"编辑工作区模板 · {template.Name}";
+        EditorTitle = Localization.FormatCurrent("i18n.page_vm.workspaces.editor_title_edit_format", template.Name);
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = template.Name;
@@ -159,7 +165,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         SelectedTemplate = null;
         IsEditorOpen = true;
         IsNewTemplate = true;
-        EditorTitle = "新建工作区模板";
+        EditorTitle = Localization.TCurrent("i18n.page_vm.workspaces.editor_title_new");
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = string.Empty;
@@ -185,17 +191,17 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         ErrorMessage = string.Empty;
         if (EditorTerminals.Count >= WorkspaceTemplate.MaxTerminals)
         {
-            ErrorMessage = $"最多 {WorkspaceTemplate.MaxTerminals} 个终端。";
+            ErrorMessage = Localization.FormatCurrent("i18n.page_vm.workspaces.error_max_terminals_format", WorkspaceTemplate.MaxTerminals);
             return;
         }
         if (IsHostTarget && string.IsNullOrWhiteSpace(SelectedHost?.Value))
         {
-            ErrorMessage = "请选择要添加的主机。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.workspaces.error_select_host");
             return;
         }
         if (TerminalCommand.Contains('\n') || TerminalCommand.Contains('\r'))
         {
-            ErrorMessage = "工作区命令必须为单行。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.workspaces.error_command_single_line");
             return;
         }
         var terminal = new WorkspaceTerminal
@@ -215,7 +221,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     [RelayCommand]
     private void RemoveTerminal()
     {
-        if (SelectedEditorTerminal is null) { ErrorMessage = "请选择要移除的终端。"; return; }
+        if (SelectedEditorTerminal is null) { ErrorMessage = Localization.TCurrent("i18n.page_vm.workspaces.error_select_terminal_to_remove"); return; }
         EditorTerminals.Remove(SelectedEditorTerminal);
         RenumberTerminals();
         SelectedEditorTerminal = null;
@@ -234,21 +240,21 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         error = string.Empty;
         if (!int.TryParse(ColumnsText.Trim(), out var columns) || columns is < 1 or > 4)
         {
-            error = "列数必须是 1–4 的整数。";
+            error = Localization.TCurrent("i18n.page_vm.workspaces.error_columns_invalid");
             return false;
         }
         if (EditorTerminals.Count == 0)
         {
-            error = "请至少添加一个终端。";
+            error = Localization.TCurrent("i18n.page_vm.workspaces.error_need_terminal");
             return false;
         }
         var name = Name.Trim();
         if (requireName && string.IsNullOrWhiteSpace(name))
         {
-            error = "名称不能为空。";
+            error = Localization.TCurrent("i18n.page_vm.workspaces.error_name_required");
             return false;
         }
-        if (string.IsNullOrWhiteSpace(name)) name = "临时工作区";
+        if (string.IsNullOrWhiteSpace(name)) name = Localization.TCurrent("i18n.page_vm.workspaces.draft_title_default");
         var built = new WorkspaceTemplate
         {
             Id = IsNewTemplate ? string.Empty : SelectedTemplate?.Template.Id ?? string.Empty,
@@ -263,7 +269,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         var errors = WorkspaceValidator.Validate(built, known);
         if (errors.Count > 0)
         {
-            error = string.Join("；", errors);
+            error = string.Join(Localization.TCurrent("i18n.page_vm.common.list_separator"), errors);
             return false;
         }
         template = built;
@@ -279,7 +285,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
             ErrorMessage = error;
             return;
         }
-        var draftName = string.IsNullOrWhiteSpace(Name) ? (string.IsNullOrWhiteSpace(DraftTitle) ? "临时工作区" : DraftTitle.Trim()) : template.Name;
+        var draftName = string.IsNullOrWhiteSpace(Name) ? (string.IsNullOrWhiteSpace(DraftTitle) ? Localization.TCurrent("i18n.page_vm.workspaces.draft_title_default") : DraftTitle.Trim()) : template.Name;
         template = template with
         {
             Id = string.Empty, SortOrder = 0,
@@ -287,7 +293,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
         };
         DraftTitle = draftName;
         OpenDraftRequested?.Invoke(template);
-        StatusMessage = $"已临时打开工作区「{template.Name}」（未保存为模板）。";
+        StatusMessage = Localization.FormatCurrent("i18n.page_vm.workspaces.status_draft_opened_format", template.Name);
     }
 
     [RelayCommand]
@@ -307,22 +313,24 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
             if (IsNewTemplate) _catalog.Add(template, known);
             else
             {
-                if (SelectedTemplate is null) { ErrorMessage = "请选择要保存的工作区模板。"; return; }
-                _catalog.Update(template, _editingRevision ?? throw new WorkspaceValidationException(["缺少编辑版本"]), known);
+                if (SelectedTemplate is null) { ErrorMessage = Localization.TCurrent("i18n.page_vm.workspaces.error_select_template_to_save"); return; }
+                _catalog.Update(template, _editingRevision ?? throw new WorkspaceValidationException([Localization.TCurrent("i18n.page_vm.common.missing_edit_revision")]), known);
             }
             Reload();
             IsEditorOpen = false;
             IsDeleteConfirming = false;
-            StatusMessage = IsNewTemplate ? "工作区模板已创建。" : "工作区模板已保存。";
+            StatusMessage = IsNewTemplate
+                ? Localization.TCurrent("i18n.page_vm.workspaces.status_template_created")
+                : Localization.TCurrent("i18n.page_vm.workspaces.status_template_saved");
             SelectedTemplate = null;
         }
         catch (WorkspaceValidationException ex)
         {
-            ErrorMessage = string.Join("；", ex.Errors);
+            ErrorMessage = string.Join(Localization.TCurrent("i18n.page_vm.common.list_separator"), ex.Errors);
         }
         catch (Attoy.Core.Records.ConfigConflictException)
         {
-            ErrorMessage = "工作区模板已被其他窗口修改，请重新选择后再编辑。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.workspaces.error_template_conflict");
             Reload();
         }
         catch (Attoy.Core.Records.ConfigStoreException ex)
@@ -336,7 +344,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     private void RequestDelete()
     {
         if (SelectedTemplate is null) return;
-        DeleteConfirmText = $"确认删除工作区模板「{SelectedTemplate.Name}」？";
+        DeleteConfirmText = Localization.FormatCurrent("i18n.page_vm.workspaces.delete_confirm_format", SelectedTemplate.Name);
         IsDeleteConfirming = true;
     }
 
@@ -354,7 +362,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
             IsEditorOpen = false;
             SelectedTemplate = null;
             Reload();
-            StatusMessage = "工作区模板已删除。";
+            StatusMessage = Localization.TCurrent("i18n.page_vm.workspaces.status_template_deleted");
         }
         catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
         {
@@ -385,7 +393,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
             _loading = true;
             SelectedTemplate = Templates.FirstOrDefault(item => item.Id == dragged.Id);
             _loading = false;
-            StatusMessage = $"已调整模板顺序：{dragged.Name}";
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.workspaces.status_template_reordered_format", dragged.Name);
             return true;
         }
         catch (Attoy.Core.Records.ConfigStoreException ex)
@@ -425,7 +433,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     {
         if (SelectedTemplate is null)
         {
-            ErrorMessage = "请选择工作区模板。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.workspaces.error_select_template");
             return;
         }
         OpenRequested?.Invoke(SelectedTemplate.Template);

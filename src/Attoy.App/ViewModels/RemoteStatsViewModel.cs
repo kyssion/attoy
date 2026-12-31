@@ -13,7 +13,7 @@ public sealed record RemoteStatsHistoryItem(DateTimeOffset Timestamp, RemoteStat
     public string CpuText => Sample.CpuPercent.ToString("0.0", CultureInfo.InvariantCulture) + "%";
     public string MemoryText => $"{RemoteStatsFormat.Bytes(Sample.MemoryUsedBytes)} / {RemoteStatsFormat.Bytes(Sample.MemoryTotalBytes)}";
     public string NetworkText => $"↓ {RemoteStatsFormat.Rate(Sample.ReceiveBytesPerSecond)} · ↑ {RemoteStatsFormat.Rate(Sample.SendBytesPerSecond)}";
-    public string Summary => $"CPU {CpuText} · 内存 {MemoryText} · 网络 {NetworkText}";
+    public string Summary => Localization.FormatCurrent("i18n.terminal_vm.stats_summary_format", CpuText, MemoryText, NetworkText);
 }
 
 /// <summary>
@@ -51,9 +51,9 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
     public IReadOnlyList<int> IntervalOptions => RemoteStatsCommand.AllowedIntervals;
 
     [ObservableProperty] private int _intervalSeconds = 2;
-    [ObservableProperty] private string _targetLabel = "未选择 SSH 会话";
+    [ObservableProperty] private string _targetLabel = Localization.TCurrent("i18n.terminal_vm.stats_target_none");
     [ObservableProperty] private bool _isRunning;
-    [ObservableProperty] private string _statusMessage = "未开始监控";
+    [ObservableProperty] private string _statusMessage = Localization.TCurrent("i18n.terminal_vm.stats_status_idle");
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _cpuText = "—";
     [ObservableProperty] private string _memoryText = "—";
@@ -83,7 +83,7 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
     public void Configure(Func<IRemoteCommandRunner?>? runnerFactory, string targetLabel, string? targetKey = null)
     {
         var keyChanged = !string.Equals(_targetKey, targetKey, StringComparison.Ordinal);
-        if (IsRunning && keyChanged) StopCore("目标会话已切换，已停止监控。");
+        if (IsRunning && keyChanged) StopCore(Localization.TCurrent("i18n.terminal_vm.stats_status_target_switched"));
         _runnerFactory = runnerFactory;
         _targetKey = targetKey;
         TargetLabel = targetLabel;
@@ -103,8 +103,8 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
         var runner = _runnerFactory?.Invoke();
         if (runner is null)
         {
-            ErrorMessage = "没有可用的已连接 SSH 会话。请先打开并连接一个 SSH 终端。";
-            StatusMessage = "无法启动监控";
+            ErrorMessage = Localization.TCurrent("i18n.terminal_vm.stats_error_no_session");
+            StatusMessage = Localization.TCurrent("i18n.terminal_vm.stats_status_cannot_start");
             return;
         }
         var session = new RemoteStatsSession(runner, IntervalSeconds);
@@ -112,7 +112,7 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
         _session = session;
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
-        StatusMessage = $"正在启动监控（{TargetLabel}，间隔 {IntervalSeconds} 秒）…";
+        StatusMessage = Localization.FormatCurrent("i18n.terminal_vm.stats_status_starting_format", TargetLabel, IntervalSeconds);
         IsRunning = true;
         _runTask = Task.Run(async () =>
         {
@@ -133,7 +133,7 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanStop))]
-    private void StopMonitoring() => StopCore("已停止监控。");
+    private void StopMonitoring() => StopCore(Localization.TCurrent("i18n.terminal_vm.stats_status_stopped"));
 
     private void StopCore(string status)
     {
@@ -160,7 +160,7 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
         MemoryText = $"{item.MemoryText} ({sample.MemoryPercent.ToString("0.0", CultureInfo.InvariantCulture)}%)";
         SwapText = sample.SwapTotalBytes is { } swapTotal
             ? $"{RemoteStatsFormat.Bytes(sample.SwapUsedBytes ?? 0)} / {RemoteStatsFormat.Bytes(swapTotal)}"
-            : "未提供";
+            : Localization.TCurrent("i18n.terminal_vm.stats_value_not_provided");
         NetworkText = item.NetworkText + (string.IsNullOrEmpty(sample.NetworkInterface) ? string.Empty : $" · {sample.NetworkInterface}");
         LoadText = sample.LoadAverage is { } load
             ? $"{load.OneMinute.ToString("0.00", CultureInfo.InvariantCulture)} / {load.FiveMinutes.ToString("0.00", CultureInfo.InvariantCulture)} / {load.FifteenMinutes.ToString("0.00", CultureInfo.InvariantCulture)}"
@@ -169,9 +169,9 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
             ? "—"
             : string.Join(" · ", sample.Disks.Take(3).Select(d =>
                 $"{d.MountPoint} {d.UsedPercent.ToString("0", CultureInfo.InvariantCulture)}% ({RemoteStatsFormat.Bytes(d.UsedBytes)}/{RemoteStatsFormat.Bytes(d.TotalBytes)})")) +
-              (sample.Disks.Count > 3 ? $" 等 {sample.Disks.Count} 个挂载点" : string.Empty);
+              (sample.Disks.Count > 3 ? Localization.FormatCurrent("i18n.terminal_vm.stats_disks_more_format", sample.Disks.Count) : string.Empty);
         GpusText = sample.Gpus.Count == 0
-            ? "未检测到/未提供"
+            ? Localization.TCurrent("i18n.terminal_vm.stats_gpu_unavailable")
             : string.Join(" · ", sample.Gpus.Select(g =>
                 g.Name +
                 (g.UtilizationPercent is { } util ? $" {util.ToString("0", CultureInfo.InvariantCulture)}%" : string.Empty) +
@@ -180,10 +180,10 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
             ? "—"
             : string.Join(" ", sample.Cores.Take(16).Select(c =>
                 $"{c.Id}:{c.Percent.ToString("0", CultureInfo.InvariantCulture)}%")) +
-              (sample.Cores.Count > 16 ? $" … 共 {sample.Cores.Count} 核" : string.Empty);
+              (sample.Cores.Count > 16 ? Localization.FormatCurrent("i18n.terminal_vm.stats_cores_total_format", sample.Cores.Count) : string.Empty);
         UptimeText = RemoteStatsFormat.Uptime(sample.UptimeSeconds);
         LastUpdateText = item.TimeLabel;
-        StatusMessage = $"监控运行中 · 最近采样 {item.TimeLabel}";
+        StatusMessage = Localization.FormatCurrent("i18n.terminal_vm.stats_status_running_format", item.TimeLabel);
         History.Add(item);
         while (History.Count > MaxHistory) History.RemoveAt(0);
         OnPropertyChanged(nameof(HasHistory));
@@ -200,12 +200,14 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
         {
             // Publish status before the error flag so observers waiting on HasError
             // always see the terminal status as well.
-            StatusMessage = "监控失败";
+            StatusMessage = Localization.TCurrent("i18n.terminal_vm.stats_status_failed");
             ErrorMessage = error.Message;
         }
         else
         {
-            StatusMessage = canceled ? "已停止监控。" : "监控命令已结束。";
+            StatusMessage = canceled
+                ? Localization.TCurrent("i18n.terminal_vm.stats_status_stopped")
+                : Localization.TCurrent("i18n.terminal_vm.stats_status_ended");
         }
         IsRunning = false;
     }
@@ -213,13 +215,14 @@ public sealed partial class RemoteStatsViewModel : ObservableObject, IDisposable
     public Task? RunTask => _runTask;
 
     /// <summary>Stops an active run without changing the configured target.</summary>
-    public void Stop(string status = "已停止监控。") => StopCore(status);
+    public void Stop(string? status = null) =>
+        StopCore(status ?? Localization.TCurrent("i18n.terminal_vm.stats_status_stopped"));
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        StopCore("监控已关闭。");
+        StopCore(Localization.TCurrent("i18n.terminal_vm.stats_status_disposed"));
     }
 }
 
@@ -229,7 +232,7 @@ public sealed record MonitorTargetItem(TerminalSessionViewModel Session)
     public string DisplayName => Session is SshTerminalViewModel ssh && ssh.IsConnected
         ? $"{ssh.HostLabel} · {ssh.Subtitle}"
         : Session.Title;
-    public string Detail => "SSH 已连接 · 可采样远程资源";
+    public string Detail => Localization.TCurrent("i18n.terminal_vm.monitor_target_detail");
 }
 
 /// <summary>Real monitor page: choose an active SSH session and run explicit remote sampling.</summary>
@@ -309,14 +312,14 @@ public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
         RefreshTasks();
     }
 
-    public override string Title => "监控台";
-    public override string Subtitle => "实时资源监控：通过已连接 SSH 会话采样 CPU / 内存 / Swap / 网络 / 负载 / 磁盘 / GPU（需主动开启）";
+    public override string Title => Localization.TCurrent("i18n.terminal_vm.monitor_title");
+    public override string Subtitle => Localization.TCurrent("i18n.terminal_vm.monitor_subtitle");
     public RemoteStatsViewModel Monitor { get; }
     public ObservableCollection<MonitorTargetItem> Targets { get; } = [];
     [ObservableProperty] private MonitorTargetItem? _selectedTarget;
     public bool HasTargets => Targets.Count > 0;
     public bool HasSelectedTarget => SelectedTarget is not null;
-    public string EmptyHint => "还没有已连接的 SSH 会话。请先在「主机」页连接主机并保持一个 SSH 终端打开，再回到这里点击刷新。";
+    public string EmptyHint => Localization.TCurrent("i18n.terminal_vm.monitor_empty_hint");
 
     public void ReloadTargets()
     {
@@ -337,7 +340,7 @@ public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
         if (selected < 0)
         {
             SelectedTarget = null;
-            Monitor.Configure(null, "未选择 SSH 会话", null);
+            Monitor.Configure(null, Localization.TCurrent("i18n.terminal_vm.stats_target_none"), null);
         }
         else if (previousMonitorRunning && Targets[selected].SessionKey != previousKey)
         {
@@ -363,7 +366,7 @@ public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
         OnPropertyChanged(nameof(HasSelectedTarget));
         if (value is null)
         {
-            Monitor.Configure(null, "未选择 SSH 会话", null);
+            Monitor.Configure(null, Localization.TCurrent("i18n.terminal_vm.stats_target_none"), null);
             return;
         }
         Monitor.Configure(() => _runnerFactory(value.Session), value.DisplayName, value.SessionKey);

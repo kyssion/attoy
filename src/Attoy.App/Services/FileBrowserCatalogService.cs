@@ -11,8 +11,8 @@ public static class FileBrowserCatalogService
         var list = new List<FilePlaceItem>();
         if (backend.IsRemote)
         {
-            list.Add(new FilePlaceItem("家目录 (~)", ".", false));
-            list.Add(new FilePlaceItem("根目录 (/)", "/", false));
+            list.Add(new FilePlaceItem(Localization.TCurrent("i18n.service.file_browser.home_tilde"), ".", false));
+            list.Add(new FilePlaceItem(Localization.TCurrent("i18n.service.file_browser.root_slash"), "/", false));
             return list;
         }
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -21,15 +21,15 @@ public static class FileBrowserCatalogService
             if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
                 list.Add(new FilePlaceItem(label, backend.Normalize(path), false));
         }
-        AddLocal("主目录", home);
-        AddLocal("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        AddLocal("下载", string.IsNullOrWhiteSpace(home) ? string.Empty : Path.Combine(home, "Downloads"));
-        AddLocal("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        AddLocal("图片", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
-        AddLocal("音乐", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
-        AddLocal("视频", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));
+        AddLocal(Localization.TCurrent("i18n.service.file_browser.home"), home);
+        AddLocal(Localization.TCurrent("i18n.service.file_browser.desktop"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        AddLocal(Localization.TCurrent("i18n.service.file_browser.downloads"), string.IsNullOrWhiteSpace(home) ? string.Empty : Path.Combine(home, "Downloads"));
+        AddLocal(Localization.TCurrent("i18n.service.file_browser.documents"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        AddLocal(Localization.TCurrent("i18n.service.file_browser.pictures"), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+        AddLocal(Localization.TCurrent("i18n.service.file_browser.music"), Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
+        AddLocal(Localization.TCurrent("i18n.service.file_browser.videos"), Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));
         var root = string.IsNullOrWhiteSpace(home) ? string.Empty : Path.GetPathRoot(home) ?? string.Empty;
-        AddLocal(string.IsNullOrEmpty(root) ? "根目录" : "根目录 (" + root + ")", root);
+        AddLocal(string.IsNullOrEmpty(root) ? Localization.TCurrent("i18n.service.file_browser.root") : Localization.FormatCurrent("i18n.service.file_browser.root_with_path", root), root);
         return list;
     }
 

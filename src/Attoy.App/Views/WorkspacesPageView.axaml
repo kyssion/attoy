@@ -117,7 +117,7 @@
             </StackPanel>
             <StackPanel IsVisible="{Binding IsDraftOptionsExpanded}" Orientation="Horizontal" Spacing="8" Margin="110,0,0,0">
               <TextBlock Text="{loc:Loc workspaces.draft_title}" FontSize="11" VerticalAlignment="Center" />
-              <TextBox Width="240" Text="{Binding DraftTitle, Mode=TwoWay}" PlaceholderText="临时工作区" />
+              <TextBox Width="240" Text="{Binding DraftTitle, Mode=TwoWay}" PlaceholderText="{loc:Loc workspaces.draft_placeholder}" />
             </StackPanel>
             <WrapPanel Margin="110,6,0,0">
               <Button Content="{loc:Loc ui.bb7e22b811}" Command="{Binding OpenDraftCommand}" Margin="0,0,10,4"

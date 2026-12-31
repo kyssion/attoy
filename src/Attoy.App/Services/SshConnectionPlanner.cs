@@ -35,7 +35,7 @@ public sealed class SshConnectionPlanner
         if (!string.IsNullOrEmpty(host.Id)) visited.Add("host:" + host.Id);
         var hops = new List<SshConnectOptions>();
         ResolveJumpChain(host.JumpHostId, hops, visited, stageReporter, 0);
-        if (hops.Count > 8) throw new InvalidOperationException("跳板链最多支持 8 跳");
+        if (hops.Count > 8) throw new InvalidOperationException(Localization.TCurrent("i18n.service.ssh_planner.jump_chain_max"));
         var proxy = ResolveProxy(host.ProxyProfileId, explicitHostSelection: !string.IsNullOrWhiteSpace(host.ProxyProfileId));
         return SshConnectionFactory.Create(
             host, credentials, _services.DataDirectory, _services.Settings,
@@ -45,12 +45,12 @@ public sealed class SshConnectionPlanner
     private void ResolveJumpChain(string? jumpRef, List<SshConnectOptions> hops, HashSet<string> visited, Action<string>? stageReporter, int depth)
     {
         if (string.IsNullOrWhiteSpace(jumpRef)) return;
-        if (depth > 8) throw new InvalidOperationException("跳板链深度超过 8，可能存在循环引用");
+        if (depth > 8) throw new InvalidOperationException(Localization.TCurrent("i18n.service.ssh_planner.jump_chain_depth"));
         var route = _services.JumpRoutes.Get(jumpRef);
         if (route is not null)
         {
             if (!visited.Add("route:" + route.Id))
-                throw new InvalidOperationException($"跳板路由存在循环引用：{route.Name}");
+                throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.ssh_planner.jump_route_cycle", route.Name));
             try
             {
                 foreach (var hostId in route.HostIds)
@@ -65,9 +65,9 @@ public sealed class SshConnectionPlanner
     private void AddJumpHost(string hostId, List<SshConnectOptions> hops, HashSet<string> visited, Action<string>? stageReporter, int depth)
     {
         var hop = _services.Hosts.Get(hostId)
-            ?? throw new InvalidOperationException($"跳板主机或路由不存在：{hostId}");
+            ?? throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.ssh_planner.jump_host_missing", hostId));
         if (!visited.Add("host:" + hop.Id))
-            throw new InvalidOperationException($"跳板链存在循环引用：{hop.Label}");
+            throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.ssh_planner.jump_chain_cycle", hop.Label));
         try
         {
             ResolveJumpChain(hop.JumpHostId, hops, visited, stageReporter, depth);
@@ -76,10 +76,10 @@ public sealed class SshConnectionPlanner
             SshPromptHandler? prompt = _prompt;
             SshBatchPromptHandler? batch = _batch;
             if (_prompt is not null)
-                prompt = (p, ct) => _prompt(p with { Title = $"跳板 {hop.Label} · {p.Title}" }, ct);
+                prompt = (p, ct) => _prompt(p with { Title = Localization.FormatCurrent("i18n.service.ssh_planner.jump_prompt_title", hop.Label, p.Title) }, ct);
             if (_batch is not null)
                 batch = (h, p, u, prompts, attempt, ct) =>
-                    _batch(h, p, u, prompts.Select(item => item with { Title = $"跳板 {hop.Label} · {item.Title}" }).ToList(), attempt, ct);
+                    _batch(h, p, u, prompts.Select(item => item with { Title = Localization.FormatCurrent("i18n.service.ssh_planner.jump_prompt_title", hop.Label, item.Title) }).ToList(), attempt, ct);
             var options = SshConnectionFactory.Create(
                 hop, credentials, _services.DataDirectory, _services.Settings,
                 _verifier, prompt, batch, stageReporter, proxy, hop.ProxyCommand, []);
@@ -148,7 +148,7 @@ public sealed class SshConnectionPlanner
         var profile = _services.ProxyProfiles.Get(profileId);
         if (profile is null)
         {
-            if (explicitHostSelection) throw new InvalidOperationException($"代理配置不存在：{profileId}");
+            if (explicitHostSelection) throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.ssh_planner.proxy_missing", profileId));
             return null;
         }
         ProxyCredentialSecret? secret = null;

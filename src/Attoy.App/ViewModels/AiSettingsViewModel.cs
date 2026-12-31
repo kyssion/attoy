@@ -43,8 +43,36 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
     public ObservableCollection<AiProviderItem> AiProviders { get; } = [];
     public ObservableCollection<AiCliAdapterOption> AiCliAdapterOptions { get; } = [];
     public ObservableCollection<AiCliAdapterStatusItem> DetectedCliAdapters { get; } = [];
-    public IReadOnlyList<AiProviderKindOption> AiProviderKindOptions { get; }
-    public IReadOnlyList<AiReasoningOption> AiReasoningOptions { get; }
+    public IReadOnlyList<AiProviderKindOption> AiProviderKindOptions { get; private set; }
+    public IReadOnlyList<AiReasoningOption> AiReasoningOptions { get; private set; }
+
+    public void NotifyLocalizationChanged()
+    {
+        var kind = SelectedAiProviderKind?.Value;
+        var reasoning = SelectedAiReasoningEffort?.Value;
+        var providerId = SelectedAiProvider?.Id;
+        var adapterId = SelectedAiCliAdapter?.Id;
+        var defaults = SettingsOptionCatalog.Create();
+        _loading = true;
+        try
+        {
+            AiProviderKindOptions = defaults.AiProviderKindOptions;
+            AiReasoningOptions = defaults.AiReasoningOptions;
+            OnPropertyChanged(nameof(AiProviderKindOptions));
+            OnPropertyChanged(nameof(AiReasoningOptions));
+            SelectedAiProviderKind = AiProviderKindOptions.FirstOrDefault(o => o.Value == kind) ?? AiProviderKindOptions[0];
+            SelectedAiReasoningEffort = AiReasoningOptions.FirstOrDefault(o => o.Value == reasoning) ?? AiReasoningOptions[0];
+            AiCliAdapterOptions.Clear();
+            foreach (var adapter in Attoy.Ai.AiCliAdapters.All)
+                AiCliAdapterOptions.Add(new AiCliAdapterOption(adapter.Id, adapter.Name, adapter.Program, adapter.Description));
+            RefreshAiCliItems();
+            SelectedAiCliAdapter = AiCliAdapterOptions.FirstOrDefault(o => o.Id == adapterId) ?? AiCliAdapterOptions.FirstOrDefault();
+            RefreshAiProviders();
+            SelectedAiProvider = AiProviders.FirstOrDefault(p => p.Id == providerId);
+            UpdateAiCliSelectionStatus();
+        }
+        finally { _loading = false; }
+    }
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiProviderItem? _selectedAiProvider;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _aiProviderName = string.Empty;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private AiProviderKindOption _selectedAiProviderKind = null!;
@@ -104,17 +132,17 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
         if (_loading) return;
         if (!int.TryParse(value, out var count) || count is < 1 or > 64)
         {
-            AiInstructionsStatusMessage = "主机数量上限必须在 1–64 之间。";
+            AiInstructionsStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_max_hosts_invalid");
             return;
         }
         try
         {
             _setSetting("ai_max_hosts", count);
-            AiInstructionsStatusMessage = $"已保存 AI 主机/终端上下文上限：{count}。";
+            AiInstructionsStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_max_hosts_saved_format", count);
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            AiInstructionsStatusMessage = "保存主机上限失败：" + ex.Message;
+            AiInstructionsStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_max_hosts_save_failed_format", ex.Message);
         }
     }
 
@@ -158,7 +186,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
     partial void OnAiTransferRootChanged(string value)
     {
         if (_loading) return;
-        _setSetting("ai_transfer_root", (value ?? string.Empty).Trim()); _setStatus("已保存 AI 本机传输根目录。");
+        _setSetting("ai_transfer_root", (value ?? string.Empty).Trim()); _setStatus(Localization.TCurrent("i18n.settings_vm.ai_transfer_root_saved"));
     }
 
     partial void OnAiCustomInstructionsChanged(string value)
@@ -167,23 +195,23 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
         var raw = value ?? string.Empty;
         if (raw.Length > 256)
         {
-            AiInstructionsStatusMessage = "自定义指令最多 256 个字符。";
+            AiInstructionsStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_custom_instructions_too_long");
             return;
         }
         if (raw.Any(char.IsControl))
         {
-            AiInstructionsStatusMessage = "自定义指令不能包含控制字符。";
+            AiInstructionsStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_custom_instructions_control_chars");
             return;
         }
         try
         {
             var trimmed = raw.Trim();
             _setSetting("ai_custom_instructions", trimmed);
-            AiInstructionsStatusMessage = trimmed.Length == 0 ? "已清空 AI 自定义指令。" : "已保存 AI 自定义指令（仅本机保存）。";
+            AiInstructionsStatusMessage = trimmed.Length == 0 ? Localization.TCurrent("i18n.settings_vm.ai_custom_instructions_cleared") : Localization.TCurrent("i18n.settings_vm.ai_custom_instructions_saved");
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            AiInstructionsStatusMessage = "保存 AI 自定义指令失败：" + ex.Message;
+            AiInstructionsStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_custom_instructions_save_failed_format", ex.Message);
         }
     }
 
@@ -211,7 +239,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
         foreach (var adapter in Attoy.Ai.AiCliAdapters.All)
         {
             var discovery = AiCliDiscovery.Discover(adapter.Id);
-            var auth = _aiCliAuthResults.TryGetValue(adapter.Id, out var result) ? AuthSummary(result.State) : "未检查";
+            var auth = _aiCliAuthResults.TryGetValue(adapter.Id, out var result) ? AuthSummary(result.State) : Localization.TCurrent("i18n.settings_vm.ai_cli_auth_unchecked");
             DetectedCliAdapters.Add(new AiCliAdapterStatusItem(
                 adapter.Id, adapter.Name, adapter.Program, discovery.ExecutablePath, discovery.Installed, auth));
         }
@@ -219,30 +247,30 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
 
     private static string AuthSummary(AiCliAuthState state) => state switch
     {
-        AiCliAuthState.Configured => "已登录",
-        AiCliAuthState.SignedOut => "未登录",
-        AiCliAuthState.Failed => "检查失败",
-        _ => "未知/未检查",
+        AiCliAuthState.Configured => Localization.TCurrent("i18n.settings_vm.ai_cli_auth_configured"),
+        AiCliAuthState.SignedOut => Localization.TCurrent("i18n.settings_vm.ai_cli_auth_signed_out"),
+        AiCliAuthState.Failed => Localization.TCurrent("i18n.settings_vm.ai_cli_auth_failed"),
+        _ => Localization.TCurrent("i18n.settings_vm.ai_cli_auth_unknown"),
     };
 
     private void UpdateAiCliSelectionStatus()
     {
         if (SelectedAiCliAdapter is not { } adapter)
         {
-            AiCliStatusMessage = "请选择本机 CLI 适配器。";
+            AiCliStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_cli_select_adapter");
             return;
         }
         AiCliDiscoveryResult discovery;
         try { discovery = AiCliDiscovery.Discover(adapter.Id, AiCliPath); }
         catch (Exception ex)
         {
-            AiCliStatusMessage = "检测本机 CLI 失败：" + ex.Message;
+            AiCliStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_cli_discover_failed_format", ex.Message);
             return;
         }
-        var auth = _aiCliAuthResults.TryGetValue(adapter.Id, out var result) ? result.Message : "尚未检查登录状态。";
+        var auth = _aiCliAuthResults.TryGetValue(adapter.Id, out var result) ? result.Message : Localization.TCurrent("i18n.settings_vm.ai_cli_auth_not_checked");
         AiCliStatusMessage = discovery.Installed
-            ? $"{adapter.Name}：已发现 {discovery.ExecutablePath}；认证：{auth}"
-            : $"{adapter.Name}：{discovery.Message} 认证：{auth}";
+            ? Localization.FormatCurrent("i18n.settings_vm.ai_cli_status_found_format", adapter.Name, discovery.ExecutablePath, auth)
+            : Localization.FormatCurrent("i18n.settings_vm.ai_cli_status_missing_format", adapter.Name, discovery.Message, auth);
     }
 
     partial void OnSelectedAiProviderKindChanged(AiProviderKindOption value)
@@ -269,7 +297,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
     {
         RefreshAiCliItems();
         UpdateAiCliSelectionStatus();
-        AiCliStatusMessage = "已刷新本机 CLI 检测。" + AiCliStatusMessage;
+        AiCliStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_cli_refreshed") + AiCliStatusMessage;
     }
 
     [RelayCommand]
@@ -277,21 +305,21 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
     {
         if (SelectedAiCliAdapter is not { } adapter)
         {
-            AiCliStatusMessage = "请选择要检查认证状态的本机 CLI。";
+            AiCliStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_cli_check_select");
             return;
         }
         var id = adapter.Id;
         var path = AiCliPath;
-        AiCliStatusMessage = $"正在检查 {adapter.Name} 的登录状态…";
+        AiCliStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_cli_checking_format", adapter.Name);
         var result = await CheckCliAuthCoreAsync(id, path);
-        AiCliStatusMessage = $"{adapter.Name}：{result.Message}";
+        AiCliStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_cli_result_format", adapter.Name, result.Message);
     }
 
     public async Task<AiCliAuthResult> RefreshCliAuthAsync(string adapterId, string? executablePath = null, TimeSpan? timeout = null)
     {
         var adapter = Attoy.Ai.AiCliAdapters.Find(adapterId);
         var result = await CheckCliAuthCoreAsync(adapterId, executablePath, timeout);
-        if (adapter is not null) AiCliStatusMessage = $"{adapter.Name}：{result.Message}";
+        if (adapter is not null) AiCliStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_cli_result_format", adapter.Name, result.Message);
         return result;
     }
 
@@ -309,19 +337,19 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
     {
         if (SelectedAiCliAdapter is not { } adapter)
         {
-            AiCliStatusMessage = "请选择要登录的本机 CLI。";
+            AiCliStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_cli_login_select");
             return;
         }
         var discovery = AiCliDiscovery.Discover(adapter.Id, AiCliPath);
         if (!discovery.Installed)
         {
-            AiCliStatusMessage = $"{adapter.Name}：{discovery.Message}";
+            AiCliStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_cli_result_format", adapter.Name, discovery.Message);
             return;
         }
         var preset = Attoy.Ai.AiCliAdapters.Find(adapter.Id);
         AiCliStatusMessage = preset?.LoginClearsCredentials == true
-            ? $"{adapter.Name}：登录前将确认（该登录会清除已有凭据）；登录终端不记录日志/AI上下文/录制/会话恢复。"
-            : $"{adapter.Name}：正在打开敏感登录终端；该终端不记录日志/AI上下文/录制/会话恢复。";
+            ? Localization.FormatCurrent("i18n.settings_vm.ai_cli_login_confirm_format", adapter.Name)
+            : Localization.FormatCurrent("i18n.settings_vm.ai_cli_login_opening_format", adapter.Name);
         OpenCliLoginRequested?.Invoke(adapter.Id, discovery.ExecutablePath);
     }
 
@@ -330,7 +358,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
     {
         if (SelectedAiPreset is not { } preset)
         {
-            AiProviderStatusMessage = "请选择预设服务商。";
+            AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_select_preset");
             return;
         }
         AiProviderName = preset.Name;
@@ -339,7 +367,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
         AiProviderModel = preset.SuggestedModel;
         AiProviderApiKey = string.Empty;
         SelectedAiReasoningEffort = AiReasoningOptions[0];
-        AiProviderStatusMessage = "已应用预设：" + preset.Name + "（API Key 仍需填写并写入保险库）。";
+        AiProviderStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_provider_preset_applied_format", preset.Name);
     }
 
     public void RefreshAiProviders()
@@ -350,7 +378,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
         {
             foreach (var provider in _aiProviders.List()) AiProviders.Add(new AiProviderItem(provider));
         }
-        catch (Exception ex) { AiProviderStatusMessage = "读取 AI 服务商失败：" + ex.Message; }
+        catch (Exception ex) { AiProviderStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_provider_read_failed_format", ex.Message); }
     }
 
     partial void OnSelectedAiProviderChanged(AiProviderItem? value)
@@ -380,7 +408,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
     {
         if (_aiProviders is null || SelectedAiProvider is null)
         {
-            AiProviderStatusMessage = "请选择要更新的 AI 服务商。";
+            AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_select_update");
             return;
         }
         var id = SelectedAiProvider.Id;
@@ -388,18 +416,18 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
         var revision = _aiProviders.GetRevision(id);
         if (existing is null || revision is null)
         {
-            AiProviderStatusMessage = "AI 服务商不存在或已被删除。";
+            AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_not_found");
             return;
         }
         var isCli = SelectedAiProviderKind.Value == AiProviderKind.LocalCli;
         if (isCli && SelectedAiCliAdapter is null)
         {
-            AiProviderStatusMessage = "请选择本机 CLI 适配器。";
+            AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_cli_select_adapter");
             return;
         }
         if (!isCli && !string.IsNullOrEmpty(AiProviderApiKey) && _vault is not { IsUnlocked: true })
         {
-            AiProviderStatusMessage = "保险库未解锁，无法保存 API Key；请先解锁保险库或留空 Key。";
+            AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_vault_locked");
             return;
         }
         try
@@ -429,12 +457,12 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
             AiProviderApiKey = string.Empty;
             RefreshAiProviders();
             SelectedAiProvider = AiProviders.FirstOrDefault(p => p.Id == updated.Id);
-            AiProviderStatusMessage = "已更新 AI 服务商：" + updated.Name;
+            AiProviderStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_provider_updated_format", updated.Name);
         }
         catch (AiProviderValidationException ex) { AiProviderStatusMessage = string.Join("；", ex.Errors); }
         catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
         {
-            AiProviderStatusMessage = "更新失败：" + ex.Message;
+            AiProviderStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_provider_update_failed_format", ex.Message);
         }
     }
 
@@ -461,7 +489,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
             else
             {
                 models = AiCliModelCatalog.KnownModels(adapterId);
-                message = "未发现本机 CLI，使用推荐模型列表。";
+                message = Localization.TCurrent("i18n.settings_vm.ai_cli_no_discovery");
             }
             AiModels.Clear();
             foreach (var model in models) AiModels.Add(model);
@@ -469,14 +497,14 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
                 AiModels.Add(AiProviderModel);
             if (string.IsNullOrWhiteSpace(AiProviderModel) && AiModels.Count > 0)
                 AiProviderModel = AiModels[0];
-            AiProviderModelsStatus = $"本机 CLI：{message}";
+            AiProviderModelsStatus = Localization.FormatCurrent("i18n.settings_vm.ai_provider_models_cli_format", message);
             return;
         }
-        if (_aiClient is null) { AiProviderModelsStatus = "AI 客户端不可用。"; return; }
+        if (_aiClient is null) { AiProviderModelsStatus = Localization.TCurrent("i18n.settings_vm.ai_client_unavailable"); return; }
         var endpoint = AiProviderEndpoint?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(endpoint) || !Uri.TryCreate(endpoint, UriKind.Absolute, out _))
         {
-            AiProviderModelsStatus = "请先填写有效的 Endpoint。";
+            AiProviderModelsStatus = Localization.TCurrent("i18n.settings_vm.ai_endpoint_invalid");
             return;
         }
         var apiKey = AiProviderApiKey;
@@ -493,7 +521,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
             Endpoint = endpoint,
             Model = string.IsNullOrWhiteSpace(AiProviderModel) ? "pending" : AiProviderModel,
         };
-        AiProviderModelsStatus = "正在获取模型列表…";
+        AiProviderModelsStatus = Localization.TCurrent("i18n.settings_vm.ai_models_fetching");
         try
         {
             var models = await _aiClient.ListModelsAsync(provider, string.IsNullOrWhiteSpace(apiKey) ? null : apiKey);
@@ -503,31 +531,31 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
                 AiModels.Add(AiProviderModel);
             if (string.IsNullOrWhiteSpace(AiProviderModel) && AiModels.Count > 0)
                 AiProviderModel = AiModels[0];
-            AiProviderModelsStatus = $"已获取 {models.Count} 个模型。";
+            AiProviderModelsStatus = Localization.FormatCurrent("i18n.settings_vm.ai_models_fetched_format", models.Count);
         }
         catch (OperationCanceledException)
         {
-            AiProviderModelsStatus = "获取模型列表已取消。";
+            AiProviderModelsStatus = Localization.TCurrent("i18n.settings_vm.ai_models_fetch_cancelled");
         }
         catch (Exception ex) when (ex is AiProviderException or HttpRequestException or TaskCanceledException or NotSupportedException or IOException)
         {
-            AiProviderModelsStatus = "获取模型失败：" + (ex is TaskCanceledException ? "请求超时" : ex.Message);
+            AiProviderModelsStatus = Localization.FormatCurrent("i18n.settings_vm.ai_models_fetch_failed_format", ex is TaskCanceledException ? Localization.TCurrent("i18n.settings_vm.ai_models_fetch_timeout") : ex.Message);
         }
     }
 
     [RelayCommand]
     private void AddAiProvider()
     {
-        if (_aiProviders is null) { AiProviderStatusMessage = "AI 服务商目录不可用。"; return; }
+        if (_aiProviders is null) { AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_catalog_unavailable"); return; }
         if (SelectedAiProvider is not null)
         {
-            AiProviderStatusMessage = "请先取消选择或点击「新建」再添加。";
+            AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_add_deselect_first");
             return;
         }
         var isCli = SelectedAiProviderKind.Value == AiProviderKind.LocalCli;
         if (isCli && SelectedAiCliAdapter is null)
         {
-            AiProviderStatusMessage = "请选择本机 CLI 适配器。";
+            AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_cli_select_adapter");
             return;
         }
         try
@@ -547,7 +575,7 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
                 if (_vault is not { IsUnlocked: true })
                 {
                     _aiProviders.Delete(provider.Id);
-                    AiProviderStatusMessage = "保险库未解锁，无法保存 API Key；请先解锁保险库或留空 Key。";
+                    AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_vault_locked");
                     return;
                 }
                 _vault.SetSecret(provider.ApiKeyVaultName, AiProviderApiKey);
@@ -557,19 +585,19 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
             AiProviderApiKey = string.Empty;
             SelectedAiProvider = null;
             RefreshAiProviders();
-            AiProviderStatusMessage = "已添加 AI 服务商：" + provider.Name;
+            AiProviderStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_provider_added_format", provider.Name);
         }
         catch (AiProviderValidationException ex) { AiProviderStatusMessage = string.Join("；", ex.Errors); }
         catch (Exception ex) when (ex is Attoy.Security.VaultException or Attoy.Core.Records.ConfigStoreException)
         {
-            AiProviderStatusMessage = "添加失败：" + ex.Message;
+            AiProviderStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_provider_add_failed_format", ex.Message);
         }
     }
 
     [RelayCommand]
     private void DeleteAiProvider()
     {
-        if (_aiProviders is null || SelectedAiProvider is null) { AiProviderStatusMessage = "请选择要删除的 AI 服务商。"; return; }
+        if (_aiProviders is null || SelectedAiProvider is null) { AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_select_delete"); return; }
         try
         {
             var id = SelectedAiProvider.Id;
@@ -578,11 +606,11 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
             try { if (_vault is { IsUnlocked: true } && !string.IsNullOrEmpty(vaultName)) _vault.DeleteSecret(vaultName); } catch (Exception) { }
             SelectedAiProvider = null;
             RefreshAiProviders();
-            AiProviderStatusMessage = "AI 服务商已删除。";
+            AiProviderStatusMessage = Localization.TCurrent("i18n.settings_vm.ai_provider_deleted");
         }
         catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
         {
-            AiProviderStatusMessage = "删除失败：" + ex.Message;
+            AiProviderStatusMessage = Localization.FormatCurrent("i18n.settings_vm.ai_provider_delete_failed_format", ex.Message);
         }
     }
 

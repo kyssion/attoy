@@ -50,7 +50,7 @@ public sealed class UpdateService
                 : $"https://api.github.com/repos/{Repository}/releases/latest";
             using var response = await _http.GetAsync(url, cancellationToken);
             if (!response.IsSuccessStatusCode)
-                return new UpdateCheckResult(false, null, $"检查更新失败：GitHub API 返回 {(int)response.StatusCode}");
+                return new UpdateCheckResult(false, null, Localization.FormatCurrent("i18n.service.update.check_failed_http", (int)response.StatusCode));
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             using var document = JsonDocument.Parse(body);
             JsonElement release;
@@ -65,7 +65,7 @@ public sealed class UpdateService
                     found = true;
                     break;
                 }
-                if (!found) return new UpdateCheckResult(false, null, "当前通道还没有发布版本。");
+                if (!found) return new UpdateCheckResult(false, null, Localization.TCurrent("i18n.service.update.no_release"));
             }
             else
             {
@@ -94,12 +94,12 @@ public sealed class UpdateService
             }
             var info = new UpdateInfo(version, tag, releaseUrl, notes, download);
             if (IsNewer(version, _currentVersion))
-                return new UpdateCheckResult(true, info, $"发现新版本 {tag}（当前 {_currentVersion}）。");
-            return new UpdateCheckResult(false, info, "当前已是最新版本。");
+                return new UpdateCheckResult(true, info, Localization.FormatCurrent("i18n.service.update.new_version", tag, _currentVersion));
+            return new UpdateCheckResult(false, info, Localization.TCurrent("i18n.service.update.up_to_date"));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
-            return new UpdateCheckResult(false, null, "检查更新失败：" + ex.Message);
+            return new UpdateCheckResult(false, null, Localization.FormatCurrent("i18n.service.update.check_failed", ex.Message));
         }
     }
 

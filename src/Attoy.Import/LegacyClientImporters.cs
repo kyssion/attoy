@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Attoy.Core.Hosts;
+using Attoy.Core.I18n;
 
 namespace Attoy.Import;
 
@@ -95,7 +96,7 @@ public sealed class PuTTYImporter : IHostImporter
     {
         if (!values.TryGetValue("HostName", out var hostName) || string.IsNullOrWhiteSpace(hostName))
         {
-            warnings.Add($"{source}: 缺少 HostName，已跳过 {name}");
+            warnings.Add(Localization.FormatCurrent("i18n.import.putty.missing_hostname", source, name));
             return;
         }
         var host = hostName.Trim();
@@ -115,7 +116,7 @@ public sealed class PuTTYImporter : IHostImporter
         };
         if (protocol is not (null or "" or "ssh" or "ssh2" or "telnet"))
         {
-            warnings.Add($"{source}: 跳过不支持的 PuTTY 协议 {protocol} ({name})");
+            warnings.Add(Localization.FormatCurrent("i18n.import.putty.unsupported_protocol", source, protocol, name));
             return;
         }
         entries.Add(new ImportedHostEntry(new Host
@@ -161,18 +162,18 @@ public sealed class XshellImporter : IHostImporter
             var count = 0;
             foreach (var entry in archive.Entries.Where(e => e.Name.EndsWith(".xsh", StringComparison.OrdinalIgnoreCase)))
             {
-                if (entry.Length > 1024 * 1024) { warnings.Add($"{file.Name}: 跳过超大条目 {entry.FullName}"); continue; }
+                if (entry.Length > 1024 * 1024) { warnings.Add(Localization.FormatCurrent("i18n.import.xshell.oversized_entry", file.Name, entry.FullName)); continue; }
                 using var reader = new StreamReader(entry.Open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
                 var text = reader.ReadToEnd();
                 ParseXshText(entry.Name, text, entries, warnings);
                 count++;
             }
-            if (count == 0) warnings.Add($"{file.Name}: .xts 归档中没有 .xsh 会话（可能已加密或格式不受支持）");
+            if (count == 0) warnings.Add(Localization.FormatCurrent("i18n.import.xshell.xts_no_sessions", file.Name));
             return count > 0;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            warnings.Add($"{file.Name}: 无法读取 .xts（可能已加密或不是 ZIP）：{ex.Message}");
+            warnings.Add(Localization.FormatCurrent("i18n.import.xshell.xts_read_failed", file.Name, ex.Message));
             return false;
         }
     }
@@ -192,7 +193,7 @@ public sealed class XshellImporter : IHostImporter
             ?? new Dictionary<string, string>();
         if (!connection.TryGetValue("Host", out var host) && !connection.ContainsKey("Protocol"))
         {
-            warnings.Add($"{fileName}: 缺少 [CONNECTION]，已跳过");
+            warnings.Add(Localization.FormatCurrent("i18n.import.xshell.missing_connection", fileName));
             return;
         }
         var protocol = connection.GetValueOrDefault("Protocol")?.Trim().ToUpperInvariant();
@@ -204,7 +205,7 @@ public sealed class XshellImporter : IHostImporter
         };
         if (protocol is not (null or "" or "SSH" or "SSH2" or "TELNET"))
         {
-            warnings.Add($"{fileName}: 跳过不支持的协议 {protocol}");
+            warnings.Add(Localization.FormatCurrent("i18n.import.xshell.unsupported_protocol", fileName, protocol));
             return;
         }
         var auth = parsed.FirstOrDefault(s => s.Name.Equals("CONNECTION:AUTHENTICATION", StringComparison.OrdinalIgnoreCase)).Values
@@ -300,7 +301,7 @@ public sealed class MobaXtermImporter : IHostImporter
         var type = fields[0];
         if (type is not ("0" or "1"))
         {
-            warnings.Add($"{source}: 跳过不支持的 MobaXterm 类型 {type} ({name})");
+            warnings.Add(Localization.FormatCurrent("i18n.import.mobaxterm.unsupported_type", source, type, name));
             return;
         }
         var kind = type == "0" ? HostProtocol.Ssh : HostProtocol.Telnet;
@@ -345,14 +346,14 @@ public sealed class WinScpImporter : IHostImporter
             var protocolText = values.GetValueOrDefault("FSProtocol");
             if (int.TryParse(protocolText, out var proto) && proto is < 0 or > 2)
             {
-                warnings.Add($"{section.Name}: 跳过非 SFTP/SCP 会话（FSProtocol={proto}）");
+                warnings.Add(Localization.FormatCurrent("i18n.import.winscp.unsupported_protocol", section.Name, proto));
                 continue;
             }
             var host = Decode(values.GetValueOrDefault("HostName"));
             var user = Decode(values.GetValueOrDefault("UserName"));
             if (string.IsNullOrWhiteSpace(host))
             {
-                warnings.Add($"{section.Name}: 缺少 HostName，已跳过");
+                warnings.Add(Localization.FormatCurrent("i18n.import.winscp.missing_hostname", section.Name));
                 continue;
             }
             var at = host.LastIndexOf('@');
@@ -643,7 +644,7 @@ public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
                 using var doc = JsonDocument.Parse(ImportUtil.ReadAllText(file.FullName), LenientJson);
                 if (doc.RootElement.ValueKind != JsonValueKind.Array)
                 {
-                    warnings.Add($"{file.Name}: user.sessions 不是数组，已跳过");
+                    warnings.Add(Localization.FormatCurrent("i18n.import.windterm.sessions_not_array", file.Name));
                     continue;
                 }
                 var unreadable = 0;
@@ -657,7 +658,7 @@ public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
                         : (HostProtocol?)null;
                     if (kind is null)
                     {
-                        warnings.Add($"{file.Name}: 跳过不支持的 WindTerm 协议 {protocol}");
+                        warnings.Add(Localization.FormatCurrent("i18n.import.windterm.unsupported_protocol", file.Name, protocol));
                         skipped++;
                         continue;
                     }
@@ -706,7 +707,7 @@ public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
                             {
                                 unreadable++;
                                 if (login.Encrypted || IsEncrypted(loginField))
-                                    warnings.Add($"{file.Name}: WindTerm 保存的登录信息无法解锁（仅导入主机，不包含密码）");
+                                    warnings.Add(Localization.FormatCurrent("i18n.import.windterm.login_locked", file.Name));
                             }
                         }
                     }
@@ -720,13 +721,13 @@ public sealed class WindTermImporter : IHostImporter, IUnlockableHostImporter
                     entries.Add(entry);
                 }
                 if (unreadable > 0 && !needsUnlock)
-                    warnings.Add($"{file.Name}: {unreadable} 个 WindTerm 保存的登录信息无法读取");
+                    warnings.Add(Localization.FormatCurrent("i18n.import.windterm.login_unreadable", file.Name, unreadable));
             }
             catch (Exception ex) when (ex is JsonException or IOException) { warnings.Add($"{file.Name}: {ex.Message}"); }
             finally { if (material is not null) Array.Clear(material); }
         }
         if (masterPassword is not null && decryptedCount == 0 && files.Any(file => new WindTermImporter().RequiresPassword(file.FullName)))
-            throw new InvalidDataException("WindTerm 主密码错误，无法解锁保存的登录信息。");
+            throw new InvalidDataException(Localization.TCurrent("i18n.import.windterm.bad_master_password"));
         return new HostImportParseResult(entries, warnings, skipped);
     }
 
@@ -810,7 +811,7 @@ public sealed class ElectermImporter : IHostImporter
             var type = GetString(bookmark, "type");
             if (type.Length > 0 && !type.Equals("ssh", StringComparison.OrdinalIgnoreCase) && !type.Equals("telnet", StringComparison.OrdinalIgnoreCase))
             {
-                warnings.Add($"跳过不支持的 Electerm 类型 {type}");
+                warnings.Add(Localization.FormatCurrent("i18n.import.electerm.unsupported_type", type));
                 continue;
             }
             var kind = type.Equals("telnet", StringComparison.OrdinalIgnoreCase) ? HostProtocol.Telnet : HostProtocol.Ssh;
@@ -826,7 +827,7 @@ public sealed class ElectermImporter : IHostImporter
                 Port = ImportUtil.ParsePort(portText, HostDefaults.DefaultPort(kind)),
                 User = ImportUtil.Clean(kind == HostProtocol.Telnet ? string.Empty : GetString(bookmark, "username"), 128),
                 Group = ImportUtil.Clean(GroupPath(owner.GetValueOrDefault(id) ?? string.Empty), HostValidator.MaxGroupLength),
-                Notes = "Imported from Electerm（不含密码）",
+                Notes = Localization.TCurrent("i18n.import.electerm.import_note"),
             }, Path.GetFileName(path)));
         }
         return new HostImportParseResult(entries, warnings);

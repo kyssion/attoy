@@ -13,19 +13,21 @@ public sealed partial class FilePropertiesViewModel : ObservableObject
     public FilePropertiesViewModel(IFileBackend backend, IReadOnlyList<FileEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(backend);
-        if (entries.Count == 0) throw new ArgumentException("没有可查看属性的条目", nameof(entries));
+        if (entries.Count == 0) throw new ArgumentException(Localization.TCurrent("i18n.vm.file_properties.no_entries"), nameof(entries));
         _backend = backend;
         _entries = entries;
         var single = entries.Count == 1 ? entries[0] : null;
-        Title = single is null ? $"属性（{entries.Count} 项）" : "属性 · " + single.Name;
-        NameText = single?.Name ?? $"{entries.Count} 项";
+        Title = single is null
+            ? Localization.FormatCurrent("i18n.vm.file_properties.title_multi_format", entries.Count)
+            : Localization.FormatCurrent("i18n.vm.file_properties.title_single_format", single.Name);
+        NameText = single?.Name ?? Localization.FormatCurrent("i18n.vm.file_properties.items_count_format", entries.Count);
         PathText = single?.FullPath ?? backend.Parent(entries[0].FullPath);
-        TypeText = single is null ? "多项" : KindText(single.Kind);
+        TypeText = single is null ? Localization.TCurrent("i18n.vm.file_properties.multi_type") : KindText(single.Kind);
         ModifiedText = single?.Modified?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "—";
         PermissionsText = single is not null && !string.IsNullOrWhiteSpace(single.Permissions) ? single.Permissions : "—";
         var hasDirectory = entries.Any(entry => entry.Kind == FileEntryKind.Directory);
         _sizeText = hasDirectory
-            ? "正在计算…"
+            ? Localization.TCurrent("i18n.vm.file_properties.calculating")
             : TransferItem.FormatBytes(entries.Sum(entry => Math.Max(0, entry.Size)));
     }
 
@@ -57,7 +59,7 @@ public sealed partial class FilePropertiesViewModel : ObservableObject
     {
         if (IsBusy) return;
         IsBusy = true;
-        StatusMessage = "正在读取属性…";
+        StatusMessage = Localization.TCurrent("i18n.vm.file_properties.reading_status");
         try
         {
             long totalBytes = 0;
@@ -93,14 +95,23 @@ public sealed partial class FilePropertiesViewModel : ObservableObject
             SizeText = TransferItem.FormatBytes(totalBytes);
             if (hasDirectory)
             {
-                var summary = $"{fileCount} 个文件 / {directoryCount} 个目录 · 共 {TransferItem.FormatBytes(totalBytes)}";
-                if (skippedLinks > 0) summary += $" · 跳过 {skippedLinks} 个符号链接";
-                if (readErrors > 0) summary += $" · {readErrors} 个目录无法读取";
+                var summary = Localization.FormatCurrent(
+                    "i18n.vm.file_properties.summary_folders_format",
+                    fileCount,
+                    directoryCount,
+                    TransferItem.FormatBytes(totalBytes));
+                if (skippedLinks > 0)
+                    summary += Localization.FormatCurrent("i18n.vm.file_properties.summary_skipped_links_suffix_format", skippedLinks);
+                if (readErrors > 0)
+                    summary += Localization.FormatCurrent("i18n.vm.file_properties.summary_unreadable_dirs_suffix_format", readErrors);
                 FolderSummary = summary;
             }
             else if (_entries.Count > 1)
             {
-                FolderSummary = $"{fileCount} 个文件 · 共 {TransferItem.FormatBytes(totalBytes)}";
+                FolderSummary = Localization.FormatCurrent(
+                    "i18n.vm.file_properties.summary_files_format",
+                    fileCount,
+                    TransferItem.FormatBytes(totalBytes));
             }
             else
             {
@@ -108,18 +119,20 @@ public sealed partial class FilePropertiesViewModel : ObservableObject
             }
             if (limitReason is not null)
             {
-                ErrorMessage = limitReason + "，文件夹大小仅统计已扫描部分。";
+                ErrorMessage = Localization.FormatCurrent("i18n.vm.file_properties.limit_reason_suffix_format", limitReason);
                 StatusMessage = string.Empty;
             }
             else
             {
                 ErrorMessage = string.Empty;
-                StatusMessage = hasDirectory ? "已计算文件夹大小（不跟随符号链接）。" : "属性已更新。";
+                StatusMessage = hasDirectory
+                    ? Localization.TCurrent("i18n.vm.file_properties.folder_size_done_status")
+                    : Localization.TCurrent("i18n.vm.file_properties.properties_updated_status");
             }
         }
         catch (Exception ex)
         {
-            ErrorMessage = "读取属性失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.vm.file_properties.read_properties_failed_format", ex.Message);
             StatusMessage = string.Empty;
         }
         finally
@@ -130,9 +143,9 @@ public sealed partial class FilePropertiesViewModel : ObservableObject
 
     private static string KindText(FileEntryKind kind) => kind switch
     {
-        FileEntryKind.Directory => "目录",
-        FileEntryKind.Link => "符号链接",
-        FileEntryKind.File => "文件",
-        _ => "其他",
+        FileEntryKind.Directory => Localization.TCurrent("i18n.vm.file_properties.kind_directory"),
+        FileEntryKind.Link => Localization.TCurrent("i18n.vm.file_properties.kind_link"),
+        FileEntryKind.File => Localization.TCurrent("i18n.vm.file_properties.kind_file"),
+        _ => Localization.TCurrent("i18n.vm.file_properties.kind_other"),
     };
 }

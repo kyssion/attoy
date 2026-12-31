@@ -6,20 +6,20 @@ public static class MarkdownDocumentResources
     public static string ResolveImagePath(IFileBackend backend, string documentPath, string url)
     {
         ArgumentNullException.ThrowIfNull(backend);
-        if (string.IsNullOrWhiteSpace(documentPath)) throw new ArgumentException("文档路径不能为空。", nameof(documentPath));
+        if (string.IsNullOrWhiteSpace(documentPath)) throw new ArgumentException(Localization.TCurrent("i18n.service.markdown.doc_path_empty"), nameof(documentPath));
         var cleaned = (url ?? string.Empty).Trim();
-        if (cleaned.Length == 0) throw new ArgumentException("图片地址为空。", nameof(url));
+        if (cleaned.Length == 0) throw new ArgumentException(Localization.TCurrent("i18n.service.markdown.image_url_empty"), nameof(url));
         if (cleaned.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
             cleaned.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
             cleaned.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
             cleaned.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ||
             cleaned.StartsWith("//", StringComparison.Ordinal))
-            throw new NotSupportedException("Markdown 预览仅支持加载当前文件所在本地/远程后端的相对或绝对路径图片。");
+            throw new NotSupportedException(Localization.TCurrent("i18n.service.markdown.unsupported_image_source"));
         var queryOrFragment = cleaned.IndexOfAny(['?', '#']);
         if (queryOrFragment >= 0) cleaned = cleaned[..queryOrFragment];
-        if (cleaned.Length == 0) throw new ArgumentException("图片地址为空。", nameof(url));
+        if (cleaned.Length == 0) throw new ArgumentException(Localization.TCurrent("i18n.service.markdown.image_url_empty"), nameof(url));
         var decoded = DecodePath(cleaned.Replace('\\', '/'));
-        if (decoded.Length == 0) throw new ArgumentException("图片地址为空。", nameof(url));
+        if (decoded.Length == 0) throw new ArgumentException(Localization.TCurrent("i18n.service.markdown.image_url_empty"), nameof(url));
         var resolved = decoded.StartsWith('/')
             ? backend.Combine("/", decoded.TrimStart('/'))
             : backend.Combine(backend.Parent(backend.Normalize(documentPath)), decoded);

@@ -49,7 +49,7 @@ public sealed class AiWebService : IDisposable
     public async Task<string> SearchAsync(string query, int limit = 5, CancellationToken cancellationToken = default)
     {
         var text = (query ?? string.Empty).Trim();
-        if (text.Length is < 1 or > MaxQueryLength) throw new AiWebException("query 长度必须在 1–500 字符之间");
+        if (text.Length is < 1 or > MaxQueryLength) throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.query_length"));
         limit = limit is < 1 or > 10 ? 5 : limit;
         var uri = new Uri(_searchEndpoint + (_searchEndpoint.Query.Length > 0 ? "&" : "?") +
             "format=rss&count=" + limit + "&q=" + Uri.EscapeDataString(text));
@@ -57,14 +57,14 @@ public sealed class AiWebService : IDisposable
         request.Headers.TryAddWithoutValidation("Accept", "application/rss+xml, application/xml, text/xml");
         using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
-            throw new AiWebException($"搜索失败（HTTP {(int)response.StatusCode}）");
+            throw new AiWebException(Localization.FormatCurrent("i18n.service.ai_web.search_failed", (int)response.StatusCode));
         var body = await ReadLimitedAsync(response, cancellationToken).ConfigureAwait(false);
         var xml = Encoding.UTF8.GetString(body);
         try
         {
             var document = XDocument.Parse(xml);
             var items = document.Descendants("item").Take(limit).ToList();
-            if (items.Count == 0) return "没有搜索结果。";
+            if (items.Count == 0) return Localization.TCurrent("i18n.service.ai_web.no_results");
             var builder = new StringBuilder();
             var index = 1;
             foreach (var item in items)
@@ -81,7 +81,7 @@ public sealed class AiWebService : IDisposable
         }
         catch (Exception ex) when (ex is System.Xml.XmlException)
         {
-            throw new AiWebException("搜索结果无法解析", ex);
+            throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.search_parse_failed"), ex);
         }
     }
 
@@ -96,39 +96,39 @@ public sealed class AiWebService : IDisposable
             if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
                 or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
             {
-                if (redirect == 3) throw new AiWebException("重定向次数过多");
-                var location = response.Headers.Location ?? throw new AiWebException("重定向缺少 Location");
+                if (redirect == 3) throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.too_many_redirects"));
+                var location = response.Headers.Location ?? throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.redirect_missing_location"));
                 var next = location.IsAbsoluteUri ? location : new Uri(current, location);
                 current = ValidatePublicHttpsUrl(next.AbsoluteUri);
                 continue;
             }
             if (!response.IsSuccessStatusCode)
-                throw new AiWebException($"读取网页失败（HTTP {(int)response.StatusCode}）");
+                throw new AiWebException(Localization.FormatCurrent("i18n.service.ai_web.fetch_failed", (int)response.StatusCode));
             var contentLength = response.Content.Headers.ContentLength;
-            if (contentLength is > MaxResponseBytes) throw new AiWebException("网页超过 2 MiB 上限");
+            if (contentLength is > MaxResponseBytes) throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.page_too_large"));
             var bytes = await ReadLimitedAsync(response, cancellationToken).ConfigureAwait(false);
             var contentType = response.Content.Headers.ContentType?.MediaType ?? "text/plain";
             var text = DecodeBody(bytes);
             if (contentType.Contains("html", StringComparison.OrdinalIgnoreCase))
                 text = ExtractText(text);
             text = text.Trim();
-            if (text.Length == 0) return "网页没有可读文本。";
+            if (text.Length == 0) return Localization.TCurrent("i18n.service.ai_web.no_text");
             var header = $"URL: {current.AbsoluteUri}\n\n";
-            if (text.Length > MaxOutputChars) text = text[..MaxOutputChars] + "\n…（内容已截断）";
+            if (text.Length > MaxOutputChars) text = text[..MaxOutputChars] + "\n" + Localization.TCurrent("i18n.service.ai_web.content_truncated");
             return header + text;
         }
-        throw new AiWebException("重定向次数过多");
+        throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.too_many_redirects"));
     }
 
     public static Uri ValidatePublicHttpsUrl(string? url)
     {
         var text = (url ?? string.Empty).Trim();
-        if (text.Length is < 1 or > MaxUrlLength) throw new AiWebException("url 长度必须在 1–4096 字符之间");
+        if (text.Length is < 1 or > MaxUrlLength) throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.url_length"));
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
             string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment))
-            throw new AiWebException("url 必须是无凭据、无 fragment 的公共 HTTPS 地址");
+            throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.url_invalid"));
         if (IsBlockedHost(uri.Host))
-            throw new AiWebException("拒绝访问本机或私有网络地址");
+            throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.blocked_host"));
         return uri;
     }
 
@@ -165,7 +165,7 @@ public sealed class AiWebService : IDisposable
         {
             var read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
             if (read <= 0) break;
-            if (buffer.Length + read > MaxResponseBytes) throw new AiWebException("响应超过 2 MiB 上限");
+            if (buffer.Length + read > MaxResponseBytes) throw new AiWebException(Localization.TCurrent("i18n.service.ai_web.response_too_large"));
             buffer.Write(chunk, 0, read);
         }
         return buffer.ToArray();

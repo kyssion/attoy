@@ -102,13 +102,13 @@ public sealed class AiHostUploadService
             if (result.Count >= MaxFiles) break;
             var rawName = name ?? string.Empty;
             if (rawName.IndexOfAny(['/', '\\']) >= 0)
-                throw new ArgumentException("上传文件名无效：" + name);
+                throw new ArgumentException(Localization.FormatCurrent("i18n.service.ai_upload.invalid_name", name));
             var clean = rawName.Trim();
             if (clean.Length == 0 || clean is "." or ".." || clean.Length > 255 || clean.Any(char.IsControl))
-                throw new ArgumentException("上传文件名无效：" + name);
-            try { FileNameValidator.Validate(clean, "上传文件名"); }
+                throw new ArgumentException(Localization.FormatCurrent("i18n.service.ai_upload.invalid_name", name));
+            try { FileNameValidator.Validate(clean, Localization.TCurrent("i18n.service.ai_upload.file_name_label")); }
             catch (ArgumentException ex) { throw new ArgumentException(ex.Message); }
-            if (size <= 0 || size > MaxFileBytes) throw new ArgumentException($"附件「{clean}」超过 8 MiB 上限。");
+            if (size <= 0 || size > MaxFileBytes) throw new ArgumentException(Localization.FormatCurrent("i18n.service.ai_upload.attachment_too_large", clean));
             result.Add(new AiUploadCandidate(TempPrefix + Guid.NewGuid().ToString("N")[..12], clean, size, clean));
         }
         return result;
@@ -126,8 +126,8 @@ public sealed class AiHostUploadService
         ArgumentNullException.ThrowIfNull(localPathsByTempId);
         ArgumentNullException.ThrowIfNull(backend);
         if (string.IsNullOrWhiteSpace(remoteDirectory) || remoteDirectory.Any(char.IsControl))
-            throw new ArgumentException("远程目录无效。", nameof(remoteDirectory));
-        if (plan.Count > MaxFiles) throw new ArgumentException("一次最多上传 4 个附件。");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.ai_upload.remote_directory_invalid"), nameof(remoteDirectory));
+        if (plan.Count > MaxFiles) throw new ArgumentException(Localization.FormatCurrent("i18n.service.ai_upload.too_many_files", MaxFiles));
         var directory = backend.Normalize(remoteDirectory);
         if (!await backend.ExistsAsync(directory, cancellationToken))
             await backend.CreateDirectoryAsync(directory, cancellationToken);
@@ -136,12 +136,12 @@ public sealed class AiHostUploadService
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!localPathsByTempId.TryGetValue(item.TempId, out var localPath) || !File.Exists(localPath))
-                throw new FileNotFoundException("待上传附件不存在。", item.Name);
+                throw new FileNotFoundException(Localization.TCurrent("i18n.service.ai_upload.attachment_missing"), item.Name);
             var size = new FileInfo(localPath).Length;
-            if (size > MaxFileBytes) throw new IOException($"附件「{item.Name}」超过 8 MiB 上限。");
+            if (size > MaxFileBytes) throw new IOException(Localization.FormatCurrent("i18n.service.ai_upload.attachment_too_large", item.Name));
             var target = backend.Combine(directory, item.RemoteName);
             if (!allowOverwrite && await backend.ExistsAsync(target, cancellationToken))
-                throw new IOException($"远程文件已存在：{item.RemoteName}（未允许覆盖）。");
+                throw new IOException(Localization.FormatCurrent("i18n.service.ai_upload.remote_exists", item.RemoteName));
             await backend.UploadAtomicAsync(localPath, target, null, cancellationToken);
             uploaded.Add(item.RemoteName);
         }
@@ -241,14 +241,14 @@ public static class AiCliModelService
         var adapter = (adapterId ?? string.Empty).Trim().ToLowerInvariant();
         var fallback = AiCliModelCatalog.KnownModels(adapter);
         if (string.IsNullOrWhiteSpace(executablePath))
-            return new AiCliModelDiscoveryResult(fallback, false, "未发现可执行文件，使用推荐模型列表（仍可手动输入模型名）。");
+            return new AiCliModelDiscoveryResult(fallback, false, Localization.TCurrent("i18n.service.ai_cli_models.executable_missing"));
         var workDir = Path.Combine(Path.GetTempPath(), "attoy-ai-models-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(workDir);
             var request = BuildRequest(adapter, executablePath, workDir);
             if (request is null)
-                return new AiCliModelDiscoveryResult(fallback, false, "该 CLI 适配器暂不支持非交互模型枚举，使用推荐模型列表。");
+                return new AiCliModelDiscoveryResult(fallback, false, Localization.TCurrent("i18n.service.ai_cli_models.adapter_unsupported"));
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(timeout is { } limit && limit > TimeSpan.Zero ? limit : TimeSpan.FromSeconds(8));
             int exitCode;
@@ -261,17 +261,17 @@ public static class AiCliModelService
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return new AiCliModelDiscoveryResult(fallback, false, "CLI 模型列表探测超时，使用推荐模型列表。");
+                return new AiCliModelDiscoveryResult(fallback, false, Localization.TCurrent("i18n.service.ai_cli_models.discovery_timeout"));
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
             {
-                return new AiCliModelDiscoveryResult(fallback, false, "CLI 模型列表探测失败（" + ex.GetType().Name + "），使用推荐模型列表。");
+                return new AiCliModelDiscoveryResult(fallback, false, Localization.FormatCurrent("i18n.service.ai_cli_models.discovery_failed", ex.GetType().Name));
             }
             if (exitCode != 0)
-                return new AiCliModelDiscoveryResult(fallback, false, $"CLI 未返回模型列表（exit {exitCode}），使用推荐模型列表。");
+                return new AiCliModelDiscoveryResult(fallback, false, Localization.FormatCurrent("i18n.service.ai_cli_models.exit_nonzero", exitCode));
             var parsed = Parse(adapter, stdout);
             if (parsed.Count == 0)
-                return new AiCliModelDiscoveryResult(fallback, false, "CLI 未返回可识别的模型列表，使用推荐模型列表。");
+                return new AiCliModelDiscoveryResult(fallback, false, Localization.TCurrent("i18n.service.ai_cli_models.unrecognized"));
             var models = new List<string> { "default" };
             foreach (var model in parsed)
             {
@@ -283,8 +283,8 @@ public static class AiCliModelService
                 if (models.Count >= MaxModels) break;
             }
             if (models.Count <= 1)
-                return new AiCliModelDiscoveryResult(fallback, false, "CLI 未返回可用模型，使用推荐模型列表。");
-            return new AiCliModelDiscoveryResult(models, true, $"已从 CLI 动态获取 {models.Count - 1} 个模型（当前列表以 CLI 返回为准）。");
+                return new AiCliModelDiscoveryResult(fallback, false, Localization.TCurrent("i18n.service.ai_cli_models.no_models"));
+            return new AiCliModelDiscoveryResult(models, true, Localization.FormatCurrent("i18n.service.ai_cli_models.discovered", models.Count - 1));
         }
         finally
         {
@@ -580,7 +580,7 @@ public static class AiCliModelService
         };
         foreach (var arg in request.Arguments) psi.ArgumentList.Add(arg);
         foreach (var (key, value) in request.Environment) psi.Environment[key] = value;
-        using var process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("无法启动 CLI 进程。");
+        using var process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException(Localization.TCurrent("i18n.service.ai_cli_models.start_process_failed"));
         var stdoutTask = process.StandardOutput.ReadToEndAsync(token);
         var stderrTask = process.StandardError.ReadToEndAsync(token);
         if (request.StandardInput is not null)

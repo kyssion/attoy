@@ -25,7 +25,7 @@ public static class McpCli
                         "observe" => McpAccessLevel.Observe,
                         "ask" => McpAccessLevel.Ask,
                         "all" => McpAccessLevel.All,
-                        _ => throw new ArgumentException("--access 必须是 observe/ask/all"),
+                        _ => throw new ArgumentException(Localization.TCurrent("i18n.service.mcp_cli.invalid_access")),
                     };
                     break;
                 case "--allow-shell":

@@ -1,3 +1,5 @@
+using Attoy.Core.I18n;
+
 namespace Attoy.Remote;
 
 /// <summary>Streams one fixed remote command line by line (implemented over SSH exec).</summary>
@@ -49,7 +51,7 @@ public sealed class RemoteStatsSession
             {
                 timeout.CancelAfter(_stallTimeout);
                 if (!decoder.TryAccept(line, out var sample, out var error))
-                    throw new RemoteStatsException(error ?? "监控采样失败。");
+                    throw new RemoteStatsException(error ?? Localization.TCurrent("i18n.remote.stats_sampling_failed"));
                 if (sample is not null)
                 {
                     receivedSample = true;
@@ -60,10 +62,10 @@ public sealed class RemoteStatsSession
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new RemoteStatsTimeoutException(receivedSample ? "监控采样超时：未收到新的读数。" : "监控启动超时：未收到服务器读数。");
+            throw new RemoteStatsTimeoutException(receivedSample ? Localization.TCurrent("i18n.remote.stats_sample_timeout") : Localization.TCurrent("i18n.remote.stats_start_timeout"));
         }
 
         if (!receivedSample && !cancellationToken.IsCancellationRequested)
-            throw new RemoteStatsException("监控命令在返回读数之前结束。");
+            throw new RemoteStatsException(Localization.TCurrent("i18n.remote.stats_command_ended_early"));
     }
 }

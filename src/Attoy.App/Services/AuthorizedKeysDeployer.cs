@@ -11,7 +11,7 @@ public static class AuthorizedKeysDeployer
     {
         var line = (publicKey ?? string.Empty).Trim();
         if (line.Length == 0 || line.Any(char.IsControl) || !line.Contains(' '))
-            throw new ArgumentException("公钥内容无效");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.authorized_keys.invalid_public_key"));
         await sftp.CreateDirectoryAsync(".ssh", createParents: true, cancellationToken);
         var existing = string.Empty;
         try { existing = System.Text.Encoding.UTF8.GetString(await sftp.ReadAllBytesAsync(AuthorizedKeysPath, cancellationToken)); }

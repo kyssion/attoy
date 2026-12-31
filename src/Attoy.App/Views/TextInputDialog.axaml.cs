@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
@@ -5,7 +6,7 @@ namespace Attoy.App.Views;
 
 public partial class TextInputDialog : Window
 {
-    public TextInputDialog() : this("名称", string.Empty) { }
+    public TextInputDialog() : this(Localization.TCurrent("i18n.view.text_input_default_title"), string.Empty) { }
 
     public TextInputDialog(string title, string initialValue)
     {

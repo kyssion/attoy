@@ -78,7 +78,7 @@ public sealed class SessionLogCoordinator
                 {
                     try
                     {
-                        var source = session is SshTerminalViewModel ssh ? ssh.HostLabel : "本地终端";
+                        var source = session is SshTerminalViewModel ssh ? ssh.HostLabel : Localization.TCurrent("i18n.service.session_log.local_terminal");
                         _history.Add(safeCommand, source);
                     }
                     catch (Exception ex) { AppLog.RecordException("command-history", ex); }
@@ -103,7 +103,7 @@ public sealed class SessionLogCoordinator
         if (!_sessionLogIds.Remove(session, out var logId)) return;
         try
         {
-            var safeReason = SessionLogRedactor.Redact(string.IsNullOrWhiteSpace(reason) ? "关闭会话" : reason);
+            var safeReason = SessionLogRedactor.Redact(string.IsNullOrWhiteSpace(reason) ? Localization.TCurrent("i18n.service.session_log.close_session") : reason);
             _logs.EndSession(logId, safeReason);
             _changed?.Invoke();
         }
@@ -113,12 +113,13 @@ public sealed class SessionLogCoordinator
         }
     }
 
-    public void EndAll(string reason = "关闭窗口")
+    public void EndAll(string? reason = null)
     {
+        var effectiveReason = reason ?? Localization.TCurrent("i18n.service.session_log.close_window");
         foreach (var pair in _sessionLogIds.ToList())
         {
             _sessionLogIds.Remove(pair.Key);
-            try { _logs.EndSession(pair.Value, reason); }
+            try { _logs.EndSession(pair.Value, effectiveReason); }
             catch (Exception ex) { AppLog.RecordException("session-log", ex); }
         }
         _changed?.Invoke();

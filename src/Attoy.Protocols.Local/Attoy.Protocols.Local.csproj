@@ -8,4 +8,8 @@
     <PackageReference Include="Porta.Pty" Version="2.2.6" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Attoy.Core\Attoy.Core.csproj" />
+  </ItemGroup>
+
 </Project>

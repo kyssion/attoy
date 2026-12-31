@@ -55,9 +55,9 @@ public static class AiMentionParser
     public static string FormatHint(IReadOnlyList<AiMentionTarget>? targets, int maxMentions = MaxMentions)
     {
         if (targets is null || targets.Count == 0)
-            return "未发现可提及终端；打开非敏感终端后输入 @标题 可附带其屏幕上下文。";
+            return Localization.TCurrent("i18n.service.ai_mention.none");
         var shown = targets.Take(6).Select(target => "@" + target.Title);
         var suffix = targets.Count > 6 ? " …" : string.Empty;
-        return "可用 @ 提及：" + string.Join(" · ", shown) + suffix + "（最多 " + Math.Clamp(maxMentions, 1, 64) + " 个，仅读取非敏感终端）";
+        return Localization.FormatCurrent("i18n.service.ai_mention.available", string.Join(" · ", shown), suffix, Math.Clamp(maxMentions, 1, 64));
     }
 }

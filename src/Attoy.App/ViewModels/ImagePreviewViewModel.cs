@@ -16,14 +16,14 @@ public sealed partial class ImagePreviewViewModel : ObservableObject
         _entry = entry;
     }
 
-    public string Title => "图片预览 · " + _entry.Name;
+    public string Title => Localization.FormatCurrent("i18n.vm.image_preview.title_format", _entry.Name);
     public string FilePath => _entry.FullPath;
 
     [ObservableProperty] private Bitmap? _image;
     [ObservableProperty] private bool _hasImage;
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private string _infoText = string.Empty;
-    [ObservableProperty] private string _statusMessage = "正在加载图片…";
+    [ObservableProperty] private string _statusMessage = Localization.TCurrent("i18n.vm.image_preview.loading_status");
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private double _zoom = 1.0;
     [ObservableProperty] private double _scaledWidth;
@@ -69,7 +69,7 @@ public sealed partial class ImagePreviewViewModel : ObservableObject
         if (IsLoading) return;
         IsLoading = true;
         ErrorMessage = string.Empty;
-        StatusMessage = "正在加载图片…";
+        StatusMessage = Localization.TCurrent("i18n.vm.image_preview.loading_status");
         try
         {
             var data = await ImagePreviewService.LoadAsync(_backend, _entry);
@@ -79,9 +79,13 @@ public sealed partial class ImagePreviewViewModel : ObservableObject
             _pixelWidth = data.Info.Width;
             _pixelHeight = data.Info.Height;
             ApplyZoom();
-            InfoText = $"{data.Info.Format} · {data.Info.Width}×{data.Info.Height} · " +
-                       $"{TransferItem.FormatBytes(data.Info.ByteLength)} · 只读预览（上限 1600 万像素 / 32 MiB）";
-            StatusMessage = "已加载图片预览。";
+            InfoText = Localization.FormatCurrent(
+                "i18n.vm.image_preview.info_format",
+                data.Info.Format,
+                data.Info.Width,
+                data.Info.Height,
+                TransferItem.FormatBytes(data.Info.ByteLength));
+            StatusMessage = Localization.TCurrent("i18n.vm.image_preview.loaded_status");
         }
         catch (Exception ex)
         {
@@ -89,7 +93,7 @@ public sealed partial class ImagePreviewViewModel : ObservableObject
             HasImage = false;
             InfoText = string.Empty;
             StatusMessage = string.Empty;
-            ErrorMessage = "无法预览图片：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.vm.image_preview.load_failed_format", ex.Message);
         }
         finally
         {

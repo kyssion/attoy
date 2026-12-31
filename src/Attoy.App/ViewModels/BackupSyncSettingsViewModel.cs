@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Attoy.App.Services;
 using Attoy.Core.Settings;
 using Attoy.Infrastructure.Storage;
 using Attoy.Security;
@@ -50,7 +51,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
 
     public IReadOnlyList<ThemeOption> SyncBackendOptions { get; private set; } = [];
     public ObservableCollection<SyncScopeItem> SyncScopes { get; } = [];
-    [ObservableProperty] private ThemeOption _selectedSyncBackend = new(string.Empty, "未配置");
+    [ObservableProperty] private ThemeOption _selectedSyncBackend = new(string.Empty, Localization.TCurrent("i18n.settings_vm.sync_backend_unconfigured"));
     [ObservableProperty] private string _syncWebDavUrl = string.Empty;
     [ObservableProperty] private string _syncWebDavPath = "attoy-sync.bin";
     [ObservableProperty] private string _syncWebDavUsername = string.Empty;
@@ -105,29 +106,29 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
     {
         SyncBackendOptions =
         [
-            new ThemeOption(string.Empty, "未配置"),
+            new ThemeOption(string.Empty, Localization.TCurrent("i18n.settings_vm.sync_backend_unconfigured")),
             new ThemeOption("webdav", "WebDAV"),
-            new ThemeOption("s3", "S3 兼容存储"),
+            new ThemeOption("s3", Localization.TCurrent("i18n.settings_vm.sync_backend_s3")),
             new ThemeOption("gist", "GitHub Gist"),
-            new ThemeOption("gitee", "Gitee 代码片段"),
+            new ThemeOption("gitee", Localization.TCurrent("i18n.settings_vm.sync_backend_gitee")),
             new ThemeOption("gitea", "Gitea / Forgejo"),
             new ThemeOption("gitlab", "GitLab"),
         ];
         SyncScopes.Clear();
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Settings, Label = "设置（共享设置）" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Hosts, Label = "主机" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Snippets, Label = "快捷命令" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Highlights, Label = "高亮规则" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Triggers, Label = "输出触发器" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.JumpRoutes, Label = "跳板路由" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Forwards, Label = "端口转发" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.ProxyProfiles, Label = "代理配置" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.WorkspaceTemplates, Label = "工作区模板" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Keychain, Label = "密钥链（仅元数据/公钥）" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Identities, Label = "身份与自动填充规则" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.AiProviders, Label = "AI 服务商配置" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Notes, Label = "笔记" });
-        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.FileBookmarks, Label = "文件书签" });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Settings, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_settings") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Hosts, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_hosts") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Snippets, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_snippets") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Highlights, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_highlights") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Triggers, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_triggers") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.JumpRoutes, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_jump_routes") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Forwards, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_forwards") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.ProxyProfiles, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_proxy_profiles") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.WorkspaceTemplates, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_workspace_templates") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Keychain, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_keychain") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Identities, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_identities") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.AiProviders, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_ai_providers") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.Notes, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_notes") });
+        SyncScopes.Add(new SyncScopeItem { Scope = SyncScope.FileBookmarks, Label = Localization.TCurrent("i18n.settings_vm.sync_scope_file_bookmarks") });
         RefreshControls();
     }
 
@@ -198,9 +199,9 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
     private void RequireSecret(string field, string secretName, string label)
     {
         if (string.IsNullOrEmpty(field) && string.IsNullOrEmpty(ReadVaultSecret(secretName)))
-            throw new InvalidOperationException($"请填写 {label}（将写入保险库）。");
+            throw new InvalidOperationException(Localization.FormatCurrent("i18n.settings_vm.sync_secret_required_format", label));
         if (!string.IsNullOrEmpty(field) && _vault is not { IsUnlocked: true })
-            throw new InvalidOperationException($"请先解锁保险库再保存 {label}。");
+            throw new InvalidOperationException(Localization.FormatCurrent("i18n.settings_vm.sync_secret_vault_locked_format", label));
     }
 
     [RelayCommand]
@@ -210,20 +211,20 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
         {
             var backend = SelectedSyncBackend?.Value ?? string.Empty;
             if (ReadSyncScopes() == SyncScope.None)
-                throw new InvalidOperationException("至少启用一个同步范围。");
+                throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_no_scopes"));
             if (!string.IsNullOrEmpty(SyncEncryptionPassword) && _vault is not { IsUnlocked: true })
-                throw new InvalidOperationException("请先解锁保险库再保存同步加密密码。");
+                throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_vault_locked_encryption"));
             switch (backend)
             {
                 case "webdav":
                     if (!Uri.TryCreate(SyncWebDavUrl.Trim(), UriKind.Absolute, out var webdavUri) || webdavUri.Scheme is not ("http" or "https"))
-                        throw new InvalidOperationException("WebDAV 地址必须是 http(s) 绝对地址。");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_webdav_invalid_url"));
                     if (webdavUri.Scheme == "http" && !SyncWebDavAllowInsecure)
-                        throw new InvalidOperationException("WebDAV 默认要求 HTTPS；如使用局域网 HTTP 请勾选允许不安全 HTTP。");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_webdav_https_required"));
                     if (string.IsNullOrWhiteSpace(SyncWebDavPath) || SyncWebDavPath.Contains("..", StringComparison.Ordinal))
-                        throw new InvalidOperationException("WebDAV 远程路径无效。");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_webdav_invalid_path"));
                     if (!string.IsNullOrEmpty(SyncWebDavPassword) && _vault is not { IsUnlocked: true })
-                        throw new InvalidOperationException("请先解锁保险库再保存 WebDAV 密码。");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_vault_locked_webdav_password"));
                     _setSetting("sync_webdav_url", SyncWebDavUrl.Trim());
                     _setSetting("sync_webdav_path", SyncWebDavPath.Trim());
                     _setSetting("sync_webdav_username", SyncWebDavUsername.Trim());
@@ -232,11 +233,11 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                     break;
                 case "s3":
                     if (!Uri.TryCreate(SyncS3Endpoint.Trim(), UriKind.Absolute, out var s3Uri) || s3Uri.Scheme is not ("http" or "https"))
-                        throw new InvalidOperationException("S3 Endpoint 必须是 http(s) 绝对地址。");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_s3_invalid_endpoint"));
                     if (s3Uri.Scheme == "http" && !SyncS3AllowInsecure)
-                        throw new InvalidOperationException("S3 默认要求 HTTPS；如使用局域网 HTTP 请勾选允许不安全 HTTP。");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_s3_https_required"));
                     if (string.IsNullOrWhiteSpace(SyncS3Bucket) || string.IsNullOrWhiteSpace(SyncS3Key) || string.IsNullOrWhiteSpace(SyncS3AccessKey))
-                        throw new InvalidOperationException("请填写 S3 Bucket、Object Key 与 Access Key。");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_s3_required_fields"));
                     RequireSecret(SyncS3SecretKey, S3SecretSecret, "S3 Secret Key");
                     _setSetting("sync_s3_endpoint", SyncS3Endpoint.Trim());
                     _setSetting("sync_s3_region", string.IsNullOrWhiteSpace(SyncS3Region) ? "us-east-1" : SyncS3Region.Trim());
@@ -249,13 +250,13 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                     break;
                 case "gist":
                 case "gitee":
-                    if (string.IsNullOrWhiteSpace(SyncGistId)) throw new InvalidOperationException("请填写 Gist / 代码片段 ID。");
+                    if (string.IsNullOrWhiteSpace(SyncGistId)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_gist_invalid_id"));
                     if (string.IsNullOrWhiteSpace(SyncGistFile) || SyncGistFile.IndexOfAny(['/', '\\']) >= 0)
-                        throw new InvalidOperationException("Gist 文件名不能包含路径分隔符。");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_gist_invalid_filename"));
                     if (!string.IsNullOrWhiteSpace(SyncGistApi))
                     {
                         if (!Uri.TryCreate(SyncGistApi.Trim(), UriKind.Absolute, out var apiUri) || apiUri.Scheme is not ("http" or "https"))
-                            throw new InvalidOperationException("Gist API 地址必须是 http(s) 绝对地址。");
+                            throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_gist_invalid_api"));
                     }
                     RequireSecret(SyncGistToken, TokenSecretName(backend), "Gist Token");
                     _setSetting("sync_gist_id", SyncGistId.Trim());
@@ -265,15 +266,15 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                     break;
                 case "gitea":
                 case "gitlab":
-                    if (string.IsNullOrWhiteSpace(SyncRepoRepository)) throw new InvalidOperationException("请填写仓库路径（owner/name 或 GitLab 完整路径）。");
+                    if (string.IsNullOrWhiteSpace(SyncRepoRepository)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_repo_repository_required"));
                     if (!string.IsNullOrWhiteSpace(SyncRepoServer))
                     {
                         if (!Uri.TryCreate(SyncRepoServer.Trim(), UriKind.Absolute, out var repoUri) || repoUri.Scheme is not ("http" or "https"))
-                            throw new InvalidOperationException("仓库服务地址必须是 http(s) 绝对地址。");
+                            throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_repo_invalid_server"));
                     }
                     if (string.IsNullOrWhiteSpace(SyncRepoBranch) || string.IsNullOrWhiteSpace(SyncRepoPath))
-                        throw new InvalidOperationException("请填写分支与仓库文件路径。");
-                    RequireSecret(SyncRepoToken, TokenSecretName(backend), "仓库 Token");
+                        throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_repo_branch_and_path_required"));
+                    RequireSecret(SyncRepoToken, TokenSecretName(backend), Localization.TCurrent("i18n.settings_vm.sync_repo_token_label"));
                     _setSetting("sync_repo_server", SyncRepoServer.Trim());
                     _setSetting("sync_repo_repository", SyncRepoRepository.Trim());
                     _setSetting("sync_repo_branch", SyncRepoBranch.Trim());
@@ -283,7 +284,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                 case "":
                     break;
                 default:
-                    throw new InvalidOperationException("该同步后端尚未实现。");
+                    throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_backend_not_implemented"));
             }
             _setSetting("sync_backend", backend);
             _setSetting("sync_auto", SyncAuto);
@@ -294,28 +295,28 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                 SyncEncryptionPassword = string.Empty;
             }
             SyncStatusMessage = backend.Length == 0
-                ? "同步配置已保存（未配置后端）。"
-                : $"同步配置已保存（{SelectedSyncBackend?.Label}）。";
+                ? Localization.TCurrent("i18n.settings_vm.sync_saved_unconfigured")
+                : Localization.FormatCurrent("i18n.settings_vm.sync_saved_format", SelectedSyncBackend?.Label);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or SettingException or Attoy.Core.Records.ConfigConflictException or Attoy.Security.VaultException)
         {
-            SyncStatusMessage = "保存同步配置失败：" + ex.Message;
+            SyncStatusMessage = Localization.FormatCurrent("i18n.settings_vm.sync_save_failed_format", ex.Message);
         }
     }
 
     private (ISyncBackend Backend, SyncService Service) CreateSync()
     {
-        if (_store is null) throw new InvalidOperationException("数据存储不可用。");
+        if (_store is null) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_store_unavailable"));
         var backendName = _settings.GetString("sync_backend");
         var encryption = ReadVaultSecret(EncryptionPasswordSecret);
-        if (string.IsNullOrEmpty(encryption)) throw new InvalidOperationException("请先设置同步加密密码并保存配置。");
+        if (string.IsNullOrEmpty(encryption)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_encryption_missing"));
         ISyncBackend backend;
         switch (backendName)
         {
             case "webdav":
             {
                 var url = _settings.GetString("sync_webdav_url");
-                if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException("请先配置 WebDAV 地址。");
+                if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_webdav_url_missing"));
                 backend = new WebDavSyncBackend(new WebDavSyncOptions
                 {
                     BaseUri = new Uri(url),
@@ -329,9 +330,9 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
             case "s3":
             {
                 var endpoint = _settings.GetString("sync_s3_endpoint");
-                if (string.IsNullOrWhiteSpace(endpoint)) throw new InvalidOperationException("请先配置 S3 Endpoint。");
+                if (string.IsNullOrWhiteSpace(endpoint)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_s3_endpoint_missing"));
                 var secret = ReadVaultSecret(S3SecretSecret);
-                if (string.IsNullOrEmpty(secret)) throw new InvalidOperationException("请先设置 S3 Secret Key 并保存配置。");
+                if (string.IsNullOrEmpty(secret)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_s3_secret_missing"));
                 backend = new S3SyncBackend(new S3SyncOptions
                 {
                     Endpoint = new Uri(endpoint),
@@ -349,7 +350,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
             case "gitee":
             {
                 var token = ReadVaultSecret(TokenSecretName(backendName));
-                if (string.IsNullOrEmpty(token)) throw new InvalidOperationException("请先设置 Gist Token 并保存配置。");
+                if (string.IsNullOrEmpty(token)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_gist_token_missing"));
                 var api = _settings.GetString("sync_gist_api");
                 backend = new GistSyncBackend(new GistSyncOptions
                 {
@@ -365,7 +366,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
             case "gitlab":
             {
                 var token = ReadVaultSecret(TokenSecretName(backendName));
-                if (string.IsNullOrEmpty(token)) throw new InvalidOperationException("请先设置仓库 Token 并保存配置。");
+                if (string.IsNullOrEmpty(token)) throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_repo_token_missing"));
                 var server = _settings.GetString("sync_repo_server");
                 backend = new RepoFileSyncBackend(new RepoFileSyncOptions
                 {
@@ -379,7 +380,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                 break;
             }
             default:
-                throw new InvalidOperationException("请先选择并保存同步后端。");
+                throw new InvalidOperationException(Localization.TCurrent("i18n.settings_vm.sync_error_backend_not_selected"));
         }
         var scopes = ReadSyncScopes();
         if (scopes == SyncScope.None) scopes = SyncScope.All;
@@ -396,7 +397,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
             {
                 SyncStatusMessage = backend is ISyncConnectableBackend connectable
                     ? await connectable.TestAsync()
-                    : "该后端不支持连接测试。";
+                    : Localization.TCurrent("i18n.settings_vm.sync_test_unsupported");
             }
             finally
             {
@@ -406,7 +407,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or SyncBackendException or HttpRequestException or TaskCanceledException)
         {
             var kind = SyncFailureClassifier.Classify(ex);
-            SyncStatusMessage = $"连接测试失败[{SyncFailureClassifier.Describe(kind)}]：{ex.Message}";
+            SyncStatusMessage = Localization.FormatCurrent("i18n.settings_vm.sync_test_failed_format", SyncFailureClassifier.Describe(kind), ex.Message);
         }
     }
 
@@ -423,17 +424,17 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
             var (backend, service) = CreateSync();
             try
             {
-                if (!silent) SyncStatusMessage = "正在同步…";
+                if (!silent) SyncStatusMessage = Localization.TCurrent("i18n.settings_vm.sync_status_syncing");
                 var result = await service.SyncAsync();
                 if (result.Success)
                 {
-                    SyncStatusMessage = $"同步完成：拉取 {result.Pulled} 条，应用 {result.Applied} 条，推送 {result.Pushed} 条。";
+                    SyncStatusMessage = Localization.FormatCurrent("i18n.settings_vm.sync_success_format", result.Pulled, result.Applied, result.Pushed);
                     SyncCompleted?.Invoke();
                 }
                 else
                 {
                     var kind = SyncFailureClassifier.Classify(result.Error);
-                    SyncStatusMessage = $"同步失败[{SyncFailureClassifier.Describe(kind)}]：{result.Error}";
+                    SyncStatusMessage = Localization.FormatCurrent("i18n.settings_vm.sync_failed_format", SyncFailureClassifier.Describe(kind), result.Error);
                 }
             }
             finally
@@ -444,7 +445,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or BackupException or SyncBackendException or HttpRequestException or TaskCanceledException or IOException or SyncBusyException)
         {
             var kind = SyncFailureClassifier.Classify(ex);
-            if (!silent) SyncStatusMessage = $"同步失败[{SyncFailureClassifier.Describe(kind)}]：{ex.Message}";
+            if (!silent) SyncStatusMessage = Localization.FormatCurrent("i18n.settings_vm.sync_failed_format", SyncFailureClassifier.Describe(kind), ex.Message);
         }
         finally
         {
@@ -454,7 +455,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
 
     public void ExportBackup(string path, string password)
     {
-        if (_store is null) { BackupStatusMessage = "数据存储不可用。"; return; }
+        if (_store is null) { BackupStatusMessage = Localization.TCurrent("i18n.settings_vm.sync_error_store_unavailable"); return; }
         try
         {
             var options = new BackupOptions
@@ -463,17 +464,17 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                 SchemesDirectory = string.IsNullOrEmpty(DataDirectory) ? null : Path.Combine(DataDirectory, "schemes"),
             };
             BackupService.ExportToFile(_store, path, password, options);
-            BackupStatusMessage = $"已导出加密备份：{Path.GetFileName(path)}";
+            BackupStatusMessage = Localization.FormatCurrent("i18n.settings_vm.backup_exported_format", Path.GetFileName(path));
         }
         catch (Exception ex) when (ex is BackupException or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            BackupStatusMessage = "导出备份失败：" + ex.Message;
+            BackupStatusMessage = Localization.FormatCurrent("i18n.settings_vm.backup_export_failed_format", ex.Message);
         }
     }
 
     public void ImportBackup(string path, string password)
     {
-        if (_store is null) { BackupStatusMessage = "数据存储不可用。"; return; }
+        if (_store is null) { BackupStatusMessage = Localization.TCurrent("i18n.settings_vm.sync_error_store_unavailable"); return; }
         try
         {
             var options = new BackupRestoreOptions
@@ -482,19 +483,19 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                 SchemesDirectory = string.IsNullOrEmpty(DataDirectory) ? null : Path.Combine(DataDirectory, "schemes"),
             };
             var result = BackupService.ImportFromFile(_store, path, password, options);
-            BackupStatusMessage = $"已导入备份：恢复 {result.Applied} 条记录、{result.FilesRestored} 个文件（已保留 .before-restore 副本）。";
+            BackupStatusMessage = Localization.FormatCurrent("i18n.settings_vm.backup_imported_format", result.Applied, result.FilesRestored);
             _refreshFromSettings();
             BackupImported?.Invoke();
         }
         catch (Exception ex) when (ex is BackupException or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            BackupStatusMessage = "导入备份失败：" + ex.Message;
+            BackupStatusMessage = Localization.FormatCurrent("i18n.settings_vm.backup_import_failed_format", ex.Message);
         }
     }
 
     public void ImportMottyData(string mottyDataDirectory)
     {
-        if (_store is null) { BackupStatusMessage = "数据存储不可用。"; return; }
+        if (_store is null) { BackupStatusMessage = Localization.TCurrent("i18n.settings_vm.sync_error_store_unavailable"); return; }
         try
         {
             var result = MottyDataImporter.Import(_store, mottyDataDirectory, new MottyImportOptions
@@ -502,7 +503,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
                 KnownHostsPath = string.IsNullOrEmpty(DataDirectory) ? null : Path.Combine(DataDirectory, "known_hosts"),
                 SchemesDirectory = string.IsNullOrEmpty(DataDirectory) ? null : Path.Combine(DataDirectory, "schemes"),
             });
-            BackupStatusMessage = $"已从 Motty 导入：主机 {result.ImportedHosts}、快捷命令 {result.ImportedSnippets}、高亮规则 {result.ImportedHighlights}、跳过 {result.Skipped}、文件 {result.FilesRestored}。";
+            BackupStatusMessage = Localization.FormatCurrent("i18n.settings_vm.motty_imported_format", result.ImportedHosts, result.ImportedSnippets, result.ImportedHighlights, result.Skipped, result.FilesRestored);
             if (result.Preview.Warnings.Count > 0)
                 BackupStatusMessage += " " + string.Join(" ", result.Preview.Warnings.Take(2));
             _refreshFromSettings();
@@ -510,7 +511,7 @@ public sealed partial class BackupSyncSettingsViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is MottyImportException or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            BackupStatusMessage = "导入 Motty 数据失败：" + ex.Message;
+            BackupStatusMessage = Localization.FormatCurrent("i18n.settings_vm.motty_import_failed_format", ex.Message);
         }
     }
 }

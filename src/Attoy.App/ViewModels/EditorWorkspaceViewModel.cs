@@ -24,8 +24,11 @@ public sealed partial class EditorWorkspaceViewModel : ObservableObject, IDispos
     public bool HasEditors => Editors.Count > 0;
     public int TabCount => Editors.Count;
     public int DirtyCount => Editors.Count(editor => editor.IsDirty);
-    public string WindowTitle => SelectedEditor is { } selected ? $"{selected.TabTitle} — 编辑器" : "编辑器";
-    public string TabSummary => $"{TabCount} 个标签" + (DirtyCount > 0 ? $" · {DirtyCount} 个未保存" : string.Empty);
+    public string WindowTitle => SelectedEditor is { } selected
+        ? Localization.FormatCurrent("i18n.vm.editor_workspace.window_title_format", selected.TabTitle)
+        : Localization.TCurrent("i18n.vm.editor_workspace.window_title_default");
+    public string TabSummary => Localization.FormatCurrent("i18n.vm.editor_workspace.tab_summary_format", TabCount)
+        + (DirtyCount > 0 ? Localization.FormatCurrent("i18n.vm.editor_workspace.dirty_summary_suffix_format", DirtyCount) : string.Empty);
 
     public void AddEditor(FileEditorViewModel editor, bool select = true)
     {

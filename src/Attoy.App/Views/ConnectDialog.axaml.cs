@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Attoy.Core.Hosts;
@@ -21,14 +22,14 @@ public partial class ConnectDialog : Window
     private readonly Host _host;
     private readonly bool _vaultAvailable;
 
-    public ConnectDialog() : this(new Host { Label = "主机", Address = "127.0.0.1", User = "user" }, null, false) { }
+    public ConnectDialog() : this(new Host { Label = Localization.TCurrent("i18n.view.connect_default_host_label"), Address = "127.0.0.1", User = "user" }, null, false) { }
 
     public ConnectDialog(Host host, HostCredentialSecret? saved, bool vaultAvailable, IReadOnlyList<KeychainEntry>? keychain = null)
     {
         _host = host;
         _vaultAvailable = vaultAvailable;
         InitializeComponent();
-        HeaderText.Text = $"连接到 {host.Label}";
+        HeaderText.Text = Localization.FormatCurrent("i18n.view.connect_header_format", host.Label);
         SubText.Text = $"{host.User}@{host.Address}:{host.Port} · {host.Protocol.ToString().ToUpperInvariant()}";
         IdentityBox.Text = host.IdentityFile ?? string.Empty;
         PasswordBox.Text = saved?.Password ?? string.Empty;
@@ -38,12 +39,12 @@ public partial class ConnectDialog : Window
         SaveCheck.IsChecked = false;
         SaveCheck.IsEnabled = vaultAvailable;
         VaultHintText.Text = vaultAvailable
-            ? "凭据仅用于本次连接；勾选保存后将加密写入本机保险库（AES-256-GCM，密钥保存在系统凭据存储）。"
-            : "保险库当前不可用或已锁定；本次填写的凭据不会保存。";
+            ? Localization.TCurrent("i18n.view.connect_vault_hint_available")
+            : Localization.TCurrent("i18n.view.connect_vault_hint_unavailable");
         if (vaultAvailable && keychain is { Count: > 0 })
         {
-            var choices = new List<KeychainChoice> { new(null, "不使用密钥链") };
-            choices.AddRange(keychain.Select(entry => new KeychainChoice(entry.Id, $"{entry.Name}（{entry.KeyType}）")));
+            var choices = new List<KeychainChoice> { new(null, Localization.TCurrent("i18n.view.connect_keychain_none")) };
+            choices.AddRange(keychain.Select(entry => new KeychainChoice(entry.Id, Localization.FormatCurrent("i18n.view.connect_keychain_display_format", entry.Name, entry.KeyType))));
             KeychainCombo.ItemsSource = choices;
             KeychainCombo.SelectedIndex = 0;
             KeychainPanel.IsVisible = true;
@@ -71,12 +72,12 @@ public partial class ConnectDialog : Window
         var save = SaveCheck.IsChecked == true && _vaultAvailable;
         if (password.Length == 0 && identity.Length == 0 && !useAgent && string.IsNullOrEmpty(keychainId))
         {
-            ShowError("请填写密码、私钥文件、选择密钥链密钥，或勾选使用 SSH agent 中的至少一种认证方式。");
+            ShowError(Localization.TCurrent("i18n.view.connect_auth_method_required"));
             return;
         }
         if (identity.Length > 0 && !File.Exists(identity))
         {
-            ShowError("私钥文件不存在：" + identity);
+            ShowError(Localization.FormatCurrent("i18n.view.connect_identity_file_missing_format", identity));
             return;
         }
         if (otp.Length > 0)
@@ -86,11 +87,11 @@ public partial class ConnectDialog : Window
                 var generated = otp.StartsWith("otpauth://", StringComparison.OrdinalIgnoreCase)
                     ? OtpGenerator.ComputeTotp(OtpGenerator.ParseUri(otp), DateTimeOffset.UtcNow)
                     : OtpGenerator.ComputeTotp(new OtpSecret { Base32Secret = otp }, DateTimeOffset.UtcNow);
-                if (generated.Length is < 6 or > 8) throw new FormatException("OTP 位数无效");
+                if (generated.Length is < 6 or > 8) throw new FormatException(Localization.TCurrent("i18n.view.connect_otp_digits_invalid"));
             }
             catch (Exception ex) when (ex is FormatException or ArgumentException)
             {
-                ShowError("OTP 密钥无效（需要 Base32 或 otpauth:// URI）：" + ex.Message);
+                ShowError(Localization.FormatCurrent("i18n.view.connect_otp_secret_invalid_format", ex.Message));
                 return;
             }
         }

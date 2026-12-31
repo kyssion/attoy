@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Core.Hosts;
 
@@ -161,111 +162,111 @@ public static class HostValidator
     {
         var errors = new List<string>();
         if (host.Version != Host.CurrentModelVersion)
-            errors.Add($"不支持的主机版本：{host.Version}");
-        if (host.Label is null || host.Label.Trim().Length == 0) errors.Add("名称不能为空");
+            errors.Add(Localization.FormatCurrent("i18n.core.host.unsupported_version_format", host.Version));
+        if (host.Label is null || host.Label.Trim().Length == 0) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
         else
         {
-            if (host.Label.Length > MaxLabelLength) errors.Add($"名称不能超过 {MaxLabelLength} 个字符");
-            if (HasControl(host.Label)) errors.Add("名称不能包含控制字符");
+            if (host.Label.Length > MaxLabelLength) errors.Add(Localization.FormatCurrent("i18n.core.host.label_too_long", MaxLabelLength));
+            if (HasControl(host.Label)) errors.Add(Localization.TCurrent("i18n.core.host.label_control_chars"));
         }
 
-        if (host.Address is null) errors.Add("地址不能为空");
+        if (host.Address is null) errors.Add(Localization.TCurrent("i18n.core.host.address_required"));
         else
         {
-            if (host.Address.Length > MaxAddressLength) errors.Add($"地址不能超过 {MaxAddressLength} 个字符");
-            if (host.Address.Any(char.IsWhiteSpace) || HasControl(host.Address)) errors.Add("地址不能包含空白或控制字符");
+            if (host.Address.Length > MaxAddressLength) errors.Add(Localization.FormatCurrent("i18n.core.host.address_too_long", MaxAddressLength));
+            if (host.Address.Any(char.IsWhiteSpace) || HasControl(host.Address)) errors.Add(Localization.TCurrent("i18n.core.host.address_invalid_chars"));
             if (host.Protocol != HostProtocol.Local && host.Address.Trim().Length == 0)
-                errors.Add("此协议需要填写地址");
+                errors.Add(Localization.TCurrent("i18n.core.host.address_required_for_protocol"));
         }
 
-        if (host.Port < 1 || host.Port > 65535) errors.Add("端口必须在 1–65535 之间");
+        if (host.Port < 1 || host.Port > 65535) errors.Add(Localization.TCurrent("i18n.core.host.port_range"));
 
-        if (host.User is null) errors.Add("用户名不能为空值");
+        if (host.User is null) errors.Add(Localization.TCurrent("i18n.core.host.user_required"));
         else
         {
-            if (host.User.Length > 256) errors.Add("用户名不能超过 256 个字符");
-            if (HasControl(host.User) || host.User.Any(char.IsWhiteSpace)) errors.Add("用户名不能包含空白或控制字符");
+            if (host.User.Length > 256) errors.Add(Localization.TCurrent("i18n.core.host.user_too_long"));
+            if (HasControl(host.User) || host.User.Any(char.IsWhiteSpace)) errors.Add(Localization.TCurrent("i18n.core.host.user_invalid_chars"));
         }
 
-        if (host.Notes is null) errors.Add("备注不能为空值");
+        if (host.Notes is null) errors.Add(Localization.TCurrent("i18n.core.host.notes_required"));
         else
         {
-            if (host.Notes.Length > MaxNotesLength) errors.Add($"备注不能超过 {MaxNotesLength} 个字符");
-            if (HasControl(host.Notes)) errors.Add("备注不能包含控制字符");
+            if (host.Notes.Length > MaxNotesLength) errors.Add(Localization.FormatCurrent("i18n.core.host.notes_too_long", MaxNotesLength));
+            if (HasControl(host.Notes)) errors.Add(Localization.TCurrent("i18n.core.host.notes_control_chars"));
         }
 
-        if (host.Group is null) errors.Add("分组不能为空值");
+        if (host.Group is null) errors.Add(Localization.TCurrent("i18n.core.host.group_required"));
         else
         {
-            if (host.Group.Length > MaxGroupLength) errors.Add($"分组不能超过 {MaxGroupLength} 个字符");
-            if (HasControl(host.Group)) errors.Add("分组不能包含控制字符");
+            if (host.Group.Length > MaxGroupLength) errors.Add(Localization.FormatCurrent("i18n.core.host.group_too_long", MaxGroupLength));
+            if (HasControl(host.Group)) errors.Add(Localization.TCurrent("i18n.core.host.group_control_chars"));
         }
 
-        if (host.Tags is null) errors.Add("标签不能为空值");
+        if (host.Tags is null) errors.Add(Localization.TCurrent("i18n.core.host.tags_required"));
         else
         {
-            if (host.Tags.Count > MaxTags) errors.Add($"最多允许 {MaxTags} 个标签");
+            if (host.Tags.Count > MaxTags) errors.Add(Localization.FormatCurrent("i18n.core.host.tags_max", MaxTags));
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var tag in host.Tags)
             {
-                if (string.IsNullOrWhiteSpace(tag) || tag.Length > MaxTagLength) errors.Add("每个标签需为 1–64 个可见字符");
-                else if (HasControl(tag)) errors.Add("标签不能包含控制字符");
-                else if (!seen.Add(tag)) errors.Add($"标签重复：{tag}");
+                if (string.IsNullOrWhiteSpace(tag) || tag.Length > MaxTagLength) errors.Add(Localization.TCurrent("i18n.core.host.tag_invalid"));
+                else if (HasControl(tag)) errors.Add(Localization.TCurrent("i18n.core.host.tag_control_chars"));
+                else if (!seen.Add(tag)) errors.Add(Localization.FormatCurrent("i18n.core.host.tag_duplicate", tag));
             }
         }
 
-        if (host.Environment is null) errors.Add("环境变量不能为空值");
+        if (host.Environment is null) errors.Add(Localization.TCurrent("i18n.core.host.env_required"));
         else
         {
             foreach (var (name, value) in host.Environment)
             {
-                if (!IsValidEnvName(name)) errors.Add($"环境变量名无效：{name}");
-                if (value is null || HasControl(value)) errors.Add($"环境变量 {name} 的值无效");
-                if (value is not null && value.Length > 4096) errors.Add($"环境变量 {name} 的值过长");
+                if (!IsValidEnvName(name)) errors.Add(Localization.FormatCurrent("i18n.core.host.env_name_invalid", name));
+                if (value is null || HasControl(value)) errors.Add(Localization.FormatCurrent("i18n.core.host.env_value_invalid", name));
+                if (value is not null && value.Length > 4096) errors.Add(Localization.FormatCurrent("i18n.core.host.env_value_too_long", name));
             }
         }
 
         if (host.LoginCommand is not null)
         {
-            if (host.LoginCommand.Length > 1000) errors.Add("登录后命令不能超过 1000 个字符");
+            if (host.LoginCommand.Length > 1000) errors.Add(Localization.TCurrent("i18n.core.host.login_command_too_long"));
             if (HasControl(host.LoginCommand.Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal)))
-                errors.Add("登录后命令包含无效控制字符");
+                errors.Add(Localization.TCurrent("i18n.core.host.login_command_control_chars"));
         }
 
-        if (host.LoginSteps is null) errors.Add("登录步骤不能为空值");
+        if (host.LoginSteps is null) errors.Add(Localization.TCurrent("i18n.core.host.login_steps_required"));
         else
         {
-            if (host.LoginSteps.Count > MaxLoginSteps) errors.Add($"登录步骤最多允许 {MaxLoginSteps} 条");
+            if (host.LoginSteps.Count > MaxLoginSteps) errors.Add(Localization.FormatCurrent("i18n.core.host.login_steps_max", MaxLoginSteps));
             foreach (var step in host.LoginSteps)
             {
-                if (step is null) { errors.Add("登录步骤不能包含空项"); continue; }
+                if (step is null) { errors.Add(Localization.TCurrent("i18n.core.host.login_step_null")); continue; }
                 var expect = step.Expect ?? string.Empty;
                 var send = step.Send ?? string.Empty;
-                if (expect.Trim().Length == 0) errors.Add("登录步骤的期望文本不能为空");
+                if (expect.Trim().Length == 0) errors.Add(Localization.TCurrent("i18n.core.host.login_step_expect_required"));
                 else if (expect.Length > MaxLoginStepExpectLength)
-                    errors.Add($"登录步骤期望文本不能超过 {MaxLoginStepExpectLength} 个字符");
-                if (HasControl(expect)) errors.Add("登录步骤期望文本不能包含控制字符");
+                    errors.Add(Localization.FormatCurrent("i18n.core.host.login_step_expect_too_long", MaxLoginStepExpectLength));
+                if (HasControl(expect)) errors.Add(Localization.TCurrent("i18n.core.host.login_step_expect_control_chars"));
                 if (send.Length > MaxLoginStepSendLength)
-                    errors.Add($"登录步骤发送内容不能超过 {MaxLoginStepSendLength} 个字符");
-                if (HasControl(send)) errors.Add("登录步骤发送内容不能包含控制字符");
+                    errors.Add(Localization.FormatCurrent("i18n.core.host.login_step_send_too_long", MaxLoginStepSendLength));
+                if (HasControl(send)) errors.Add(Localization.TCurrent("i18n.core.host.login_step_send_control_chars"));
             }
         }
 
         if (host.IdentityFile is not null && (host.IdentityFile.Length > 4096 || HasControl(host.IdentityFile)))
-            errors.Add("私钥文件路径无效");
+            errors.Add(Localization.TCurrent("i18n.core.host.identity_file_invalid"));
         if (host.StartFolder is not null && (host.StartFolder.Length > 4096 || HasControl(host.StartFolder)))
-            errors.Add("起始目录无效");
+            errors.Add(Localization.TCurrent("i18n.core.host.start_folder_invalid"));
         if (host.JumpHostId is not null && host.JumpHostId.Length > 256)
-            errors.Add("跳板主机 ID 无效");
+            errors.Add(Localization.TCurrent("i18n.core.host.jump_host_id_invalid"));
         if (host.ProxyProfileId is not null && host.ProxyProfileId.Length > 256)
-            errors.Add("代理配置 ID 无效");
+            errors.Add(Localization.TCurrent("i18n.core.host.proxy_profile_id_invalid"));
         if (host.ProxyCommand is not null &&
             (host.ProxyCommand.Length > 2048 || HasControl(host.ProxyCommand)))
-            errors.Add("ProxyCommand 无效或过长");
+            errors.Add(Localization.TCurrent("i18n.core.host.proxy_command_invalid"));
         if (host.Encoding is not null && (host.Encoding.Length > 64 || HasControl(host.Encoding)))
-            errors.Add("编码无效");
-        if (host.KeepAliveSeconds is < 0 or > 86400) errors.Add("保活间隔必须为 0–86400 秒");
-        if (host.KeepAliveCountMax is < 0 or > 100) errors.Add("保活次数必须为 0–100");
+            errors.Add(Localization.TCurrent("i18n.core.host.encoding_invalid"));
+        if (host.KeepAliveSeconds is < 0 or > 86400) errors.Add(Localization.TCurrent("i18n.core.host.keepalive_interval_range"));
+        if (host.KeepAliveCountMax is < 0 or > 100) errors.Add(Localization.TCurrent("i18n.core.host.keepalive_count_range"));
 
         return errors;
     }

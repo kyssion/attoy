@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Attoy.Core.I18n;
 
 namespace Attoy.Sync;
 
@@ -147,15 +148,15 @@ public sealed class S3SyncBackend : ISyncConnectableBackend, IDisposable
         ArgumentNullException.ThrowIfNull(options);
         if (options.Endpoint is null || !options.Endpoint.IsAbsoluteUri ||
             options.Endpoint.Scheme is not ("http" or "https"))
-            throw new ArgumentException("S3 Endpoint 必须是 http(s) 绝对地址", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.s3.endpoint_invalid"), nameof(options));
         if (options.Endpoint.Scheme == "http" && !options.AllowInsecureHttp)
-            throw new ArgumentException("S3 默认要求 HTTPS；如使用局域网 HTTP 请显式允许不安全 HTTP", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.s3.https_required"), nameof(options));
         if (string.IsNullOrWhiteSpace(options.Bucket) || options.Bucket.IndexOfAny(['/', '\\', ' ', '\0', '\r', '\n']) >= 0)
-            throw new ArgumentException("S3 bucket 无效", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.s3.bucket_invalid"), nameof(options));
         if (string.IsNullOrWhiteSpace(options.Key) || options.Key.IndexOfAny(['\0', '\r', '\n']) >= 0)
-            throw new ArgumentException("S3 object key 无效", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.s3.key_invalid"), nameof(options));
         if (string.IsNullOrWhiteSpace(options.AccessKey) || string.IsNullOrWhiteSpace(options.SecretKey))
-            throw new ArgumentException("S3 需要 Access Key 与 Secret Key", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.s3.credentials_required"), nameof(options));
         _options = options with
         {
             Region = string.IsNullOrWhiteSpace(options.Region) ? "us-east-1" : options.Region.Trim(),
@@ -179,13 +180,13 @@ public sealed class S3SyncBackend : ISyncConnectableBackend, IDisposable
         using var response = await SendAsync(HttpMethod.Get, null, null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new SyncBackendException($"S3 认证失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.s3.auth_failed", (int)response.StatusCode));
         if (!response.IsSuccessStatusCode)
-            throw new SyncBackendException($"S3 读取失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.s3.read_failed", (int)response.StatusCode));
         if (response.Content.Headers.ContentLength is > MaxPayloadBytes)
-            throw new SyncBackendException("S3 远端同步对象超过 64 MiB 上限");
+            throw new SyncBackendException(Localization.TCurrent("i18n.sync.s3.remote_too_large"));
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        if (bytes.Length > MaxPayloadBytes) throw new SyncBackendException("S3 远端同步对象超过 64 MiB 上限");
+        if (bytes.Length > MaxPayloadBytes) throw new SyncBackendException(Localization.TCurrent("i18n.sync.s3.remote_too_large"));
         return new SyncRemoteState(response.Headers.ETag?.ToString(), bytes);
     }
 
@@ -193,7 +194,7 @@ public sealed class S3SyncBackend : ISyncConnectableBackend, IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(encryptedPayload);
-        if (encryptedPayload.Length > MaxPayloadBytes) return SyncPushResult.Failed("同步载荷超过 64 MiB 上限");
+        if (encryptedPayload.Length > MaxPayloadBytes) return SyncPushResult.Failed(Localization.TCurrent("i18n.sync.payload_too_large"));
         try
         {
             using var response = await SendAsync(HttpMethod.Put, encryptedPayload, request =>
@@ -207,23 +208,23 @@ public sealed class S3SyncBackend : ISyncConnectableBackend, IDisposable
             if (response.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
                 return SyncPushResult.ConflictResult();
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                return SyncPushResult.Failed($"S3 认证失败（HTTP {(int)response.StatusCode}）");
+                return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.s3.auth_failed", (int)response.StatusCode));
             if (!response.IsSuccessStatusCode)
-                return SyncPushResult.Failed($"S3 上传失败（HTTP {(int)response.StatusCode}）");
+                return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.s3.upload_failed", (int)response.StatusCode));
             return SyncPushResult.Ok(response.Headers.ETag?.ToString());
         }
         catch (SyncBackendException ex) { return SyncPushResult.Failed(ex.Message); }
-        catch (HttpRequestException ex) { return SyncPushResult.Failed("S3 网络错误：" + ex.Message); }
+        catch (HttpRequestException ex) { return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.s3.network_error", ex.Message)); }
     }
 
     public async Task<string> TestAsync(CancellationToken cancellationToken = default)
     {
         using var response = await SendAsync(HttpMethod.Get, null, null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new SyncBackendException($"S3 认证失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.s3.auth_failed", (int)response.StatusCode));
         if (response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound)
-            return "S3 连接成功";
-        throw new SyncBackendException($"S3 连接测试失败（HTTP {(int)response.StatusCode}）");
+            return Localization.TCurrent("i18n.sync.s3.connect_success");
+        throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.s3.test_failed", (int)response.StatusCode));
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, byte[]? body,

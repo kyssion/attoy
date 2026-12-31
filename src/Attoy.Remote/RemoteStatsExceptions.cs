@@ -1,3 +1,5 @@
+using Attoy.Core.I18n;
+
 namespace Attoy.Remote;
 
 /// <summary>Result or failure kind for one line of the bounded monitor protocol.</summary>
@@ -9,7 +11,7 @@ public class RemoteStatsException : Exception
 public sealed class RemoteStatsUnsupportedException : RemoteStatsException
 {
     public RemoteStatsUnsupportedException(string platform)
-        : base($"服务器平台不受支持：{platform}") => Platform = platform;
+        : base(Localization.FormatCurrent("i18n.remote.stats_unsupported_platform", platform)) => Platform = platform;
     public string Platform { get; }
 }
 

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Core.Highlights;
@@ -75,17 +76,17 @@ public static class HighlightValidator
     public static IReadOnlyList<string> Validate(HighlightRule rule)
     {
         var errors = new List<string>();
-        if (rule.Version != HighlightRule.CurrentModelVersion) errors.Add("不支持的高亮规则版本");
-        if (string.IsNullOrWhiteSpace(rule.Name)) errors.Add("名称不能为空");
-        else if (rule.Name.Length > 256 || rule.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (string.IsNullOrWhiteSpace(rule.Pattern)) errors.Add("匹配内容不能为空");
-        else if (rule.Pattern.Length > MaxPatternLength) errors.Add($"匹配内容不能超过 {MaxPatternLength} 个字符");
+        if (rule.Version != HighlightRule.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.highlight.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(rule.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (rule.Name.Length > 256 || rule.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (string.IsNullOrWhiteSpace(rule.Pattern)) errors.Add(Localization.TCurrent("i18n.core.common.pattern_required"));
+        else if (rule.Pattern.Length > MaxPatternLength) errors.Add(Localization.FormatCurrent("i18n.core.common.pattern_too_long", MaxPatternLength));
         else if (rule.IsRegex)
         {
             try { _ = new Regex(rule.Pattern, RegexOptions.None, TimeSpan.FromMilliseconds(50)); }
-            catch (ArgumentException ex) { errors.Add("正则表达式无效：" + ex.Message); }
+            catch (ArgumentException ex) { errors.Add(Localization.FormatCurrent("i18n.core.common.invalid_regex_format", ex.Message)); }
         }
-        if (!HighlightColor.IsValidColor(rule.Color)) errors.Add("颜色必须是 red/yellow/green/cyan/blue/magenta 或 #rgb/#rrggbb");
+        if (!HighlightColor.IsValidColor(rule.Color)) errors.Add(Localization.TCurrent("i18n.core.highlight.color_invalid"));
         return errors;
     }
 
@@ -101,18 +102,17 @@ public static class HighlightValidator
 
 public static class BuiltInHighlightRules
 {
-    public static IReadOnlyList<HighlightRule> All { get; } =
-    [
-        Rule("builtin:error", "错误/失败", "ERROR|FATAL|CRITICAL|失败|错误", true, true, "red", 100),
-        Rule("builtin:warn", "警告", "WARN|WARNING|警告", true, true, "yellow", 90),
-        Rule("builtin:info", "信息/成功", "INFO|SUCCESS|成功", true, true, "green", 80),
-        Rule("builtin:debug", "调试", "DEBUG", true, true, "blue", 70),
-        Rule("builtin:trace", "跟踪", "TRACE", true, true, "magenta", 60),
+    public static IReadOnlyList<HighlightRule> All => [
+        Rule("builtin:error", Localization.TCurrent("i18n.core.highlight.builtin_error"), "ERROR|FATAL|CRITICAL|失败|错误", true, true, "red", 100),
+        Rule("builtin:warn", Localization.TCurrent("i18n.core.highlight.builtin_warn"), "WARN|WARNING|警告", true, true, "yellow", 90),
+        Rule("builtin:info", Localization.TCurrent("i18n.core.highlight.builtin_info"), "INFO|SUCCESS|成功", true, true, "green", 80),
+        Rule("builtin:debug", Localization.TCurrent("i18n.core.highlight.builtin_debug"), "DEBUG", true, true, "blue", 70),
+        Rule("builtin:trace", Localization.TCurrent("i18n.core.highlight.builtin_trace"), "TRACE", true, true, "magenta", 60),
         Rule("builtin:url", "URL", @"https?://[^\s""<>]+", true, true, "cyan", 50),
         Rule("builtin:ipv4", "IPv4", @"\b(?:\d{1,3}\.){3}\d{1,3}\b", true, true, "cyan", 40),
         Rule("builtin:mac", "MAC", @"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b", true, true, "blue", 30),
         Rule("builtin:uuid", "UUID", @"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", true, true, "magenta", 20),
-        Rule("builtin:datetime", "日期时间", @"\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?\b", true, true, "yellow", 10),
+        Rule("builtin:datetime", Localization.TCurrent("i18n.core.highlight.builtin_datetime"), @"\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?\b", true, true, "yellow", 10),
     ];
 
     private static HighlightRule Rule(string id, string name, string pattern, bool regex, bool enabled, string color, int priority) =>
@@ -168,9 +168,9 @@ public sealed class HighlightCatalog
         var normalized = HighlightValidator.Normalize(rule);
         if (string.IsNullOrEmpty(normalized.Id)) normalized = normalized with { Id = HighlightValidator.NewId() };
         Validate(normalized);
-        if (List().Count >= HighlightValidator.MaxRules) throw new HighlightValidationException([$"最多 {HighlightValidator.MaxRules} 条自定义高亮规则"]);
+        if (List().Count >= HighlightValidator.MaxRules) throw new HighlightValidationException([Localization.FormatCurrent("i18n.core.highlight.max_rules", HighlightValidator.MaxRules)]);
         var existing = _store.GetRecord(RecordKinds.Highlight, normalized.Id);
-        if (existing is { Deleted: false }) throw new HighlightValidationException(["高亮规则 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new HighlightValidationException([Localization.TCurrent("i18n.core.highlight.id_exists")]);
         var change = new Change { Writer = "highlight-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.Highlight, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.Highlight, normalized.Id)] = null;
@@ -182,7 +182,7 @@ public sealed class HighlightCatalog
     {
         var normalized = HighlightValidator.Normalize(rule);
         Validate(normalized);
-        if (string.IsNullOrEmpty(normalized.Id)) throw new HighlightValidationException(["高亮规则 ID 不能为空"]);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new HighlightValidationException([Localization.TCurrent("i18n.core.highlight.id_required")]);
         var change = new Change { Writer = "highlight-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.Highlight, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.Highlight, normalized.Id)] = expected;
@@ -247,7 +247,7 @@ public static class HighlightRuleImportExport
                     : doc.RootElement.TryGetProperty("rules", out var nested) ? nested : default;
                 if (array.ValueKind != JsonValueKind.Array)
                 {
-                    return new HighlightImportResult([], 1, ["JSON 中缺少规则数组"]);
+                    return new HighlightImportResult([], 1, [Localization.TCurrent("i18n.core.highlight.import_missing_array")]);
                 }
                 var index = 0;
                 foreach (var item in array.EnumerateArray())
@@ -265,14 +265,14 @@ public static class HighlightRuleImportExport
                     if (name.Length == 0) name = pattern.Length <= 40 ? pattern : pattern[..40];
                     var rule = HighlightValidator.Normalize(new HighlightRule { Name = name, Pattern = pattern, IsRegex = regex, CaseSensitive = caseSensitive, Color = color, Enabled = enabled, Priority = priority });
                     var errors = HighlightValidator.Validate(rule);
-                    if (errors.Count > 0) { skipped++; messages.Add($"第 {index} 条：{string.Join("；", errors)}"); continue; }
+                    if (errors.Count > 0) { skipped++; messages.Add(Localization.FormatCurrent("i18n.core.common.item_index_errors", index, string.Join(Localization.TCurrent("i18n.core.common.list_separator"), errors))); continue; }
                     rules.Add(rule);
                 }
                 return new HighlightImportResult(rules, skipped, messages);
             }
             catch (JsonException ex)
             {
-                return new HighlightImportResult([], 1, ["JSON 解析失败：" + ex.Message]);
+                return new HighlightImportResult([], 1, [Localization.FormatCurrent("i18n.core.common.json_parse_failed_format", ex.Message)]);
             }
         }
         var lineIndex = 0;
@@ -287,7 +287,7 @@ public static class HighlightRuleImportExport
             var regex = parts.Length > 2 && (parts[2].Equals("regex", StringComparison.OrdinalIgnoreCase) || parts[2].Equals("re", StringComparison.OrdinalIgnoreCase));
             var rule = HighlightValidator.Normalize(new HighlightRule { Name = pattern.Length <= 40 ? pattern : pattern[..40], Pattern = pattern, Color = color, IsRegex = regex });
             var errors = HighlightValidator.Validate(rule);
-            if (errors.Count > 0) { skipped++; messages.Add($"第 {lineIndex} 行：{string.Join("；", errors)}"); continue; }
+            if (errors.Count > 0) { skipped++; messages.Add(Localization.FormatCurrent("i18n.core.highlight.import_line_errors", lineIndex, string.Join(Localization.TCurrent("i18n.core.common.list_separator"), errors))); continue; }
             rules.Add(rule);
         }
         return new HighlightImportResult(rules, skipped, messages);

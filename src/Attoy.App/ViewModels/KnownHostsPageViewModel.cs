@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Attoy.App.Services;
 using Attoy.Protocols.Ssh;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -10,9 +11,9 @@ public sealed record KnownHostEntryItem(KnownHostEntry Entry)
     public string HostsDisplay => string.Join(", ", Entry.HostPatterns);
     public string MarkerDisplay => Entry.Marker switch
     {
-        "@revoked" => "已撤销",
-        "@cert-authority" => "证书颁发机构",
-        null => "已信任",
+        "@revoked" => Localization.TCurrent("i18n.vm.known_hosts.marker_revoked"),
+        "@cert-authority" => Localization.TCurrent("i18n.vm.known_hosts.marker_cert_authority"),
+        null => Localization.TCurrent("i18n.vm.known_hosts.marker_trusted"),
         _ => Entry.Marker,
     };
     public bool IsRevoked => Entry.Marker == "@revoked";
@@ -26,10 +27,10 @@ public sealed record KnownHostEntryItem(KnownHostEntry Entry)
         get
         {
             var flags = new List<string>();
-            if (Entry.Hashed) flags.Add("哈希主机名");
-            if (Entry.HostPatterns.Any(pattern => pattern.Contains('*') || pattern.Contains('?'))) flags.Add("通配符");
-            if (Entry.HostPatterns.Any(pattern => pattern.StartsWith('!'))) flags.Add("包含否定模式");
-            flags.Add($"第 {Entry.LineNumber} 行");
+            if (Entry.Hashed) flags.Add(Localization.TCurrent("i18n.vm.known_hosts.flag_hashed"));
+            if (Entry.HostPatterns.Any(pattern => pattern.Contains('*') || pattern.Contains('?'))) flags.Add(Localization.TCurrent("i18n.vm.known_hosts.flag_wildcard"));
+            if (Entry.HostPatterns.Any(pattern => pattern.StartsWith('!'))) flags.Add(Localization.TCurrent("i18n.vm.known_hosts.flag_negation"));
+            flags.Add(Localization.FormatCurrent("i18n.vm.known_hosts.line_number_format", Entry.LineNumber));
             return string.Join(" · ", flags);
         }
     }
@@ -56,8 +57,8 @@ public sealed partial class KnownHostsPageViewModel : PageViewModel
     }
 
     public string KnownHostsPath => _store.Path;
-    public override string Title => "已知主机";
-    public override string Subtitle => "查看指纹并管理本机 known_hosts 中的主机密钥。";
+    public override string Title => Localization.TCurrent("i18n.vm.known_hosts.title");
+    public override string Subtitle => Localization.TCurrent("i18n.vm.known_hosts.subtitle");
     public ObservableCollection<KnownHostEntryItem> Entries { get; } = [];
     public ObservableCollection<KnownHostEntryItem> FilteredEntries { get; } = [];
 
@@ -73,8 +74,8 @@ public sealed partial class KnownHostsPageViewModel : PageViewModel
     public bool HasSelection => SelectedEntry is not null;
     public bool HasEntries => FilteredEntries.Count > 0;
     public string EmptyListText => Entries.Count == 0
-        ? "还没有信任的主机密钥。通过 SSH 连接并确认主机密钥后会出现在这里。"
-        : "没有匹配的主机密钥记录。";
+        ? Localization.TCurrent("i18n.vm.known_hosts.empty_no_trust")
+        : Localization.TCurrent("i18n.vm.known_hosts.empty_no_match");
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
@@ -98,7 +99,10 @@ public sealed partial class KnownHostsPageViewModel : PageViewModel
     private void RequestDelete()
     {
         if (SelectedEntry is null) return;
-        DeleteConfirmText = $"确认删除主机密钥「{SelectedEntry.HostsDisplay}」（{SelectedEntry.KeyType}）？删除后下次连接会重新要求确认主机密钥。";
+        DeleteConfirmText = Localization.FormatCurrent(
+            "i18n.vm.known_hosts.delete_confirm_format",
+            SelectedEntry.HostsDisplay,
+            SelectedEntry.KeyType);
         IsDeleteConfirming = true;
     }
 
@@ -116,13 +120,13 @@ public sealed partial class KnownHostsPageViewModel : PageViewModel
             IsDeleteConfirming = false;
             ReloadList();
             StatusMessage = removed
-                ? $"已删除 {selected.HostsDisplay} 的主机密钥记录。"
-                : "记录已不存在或文件已变化，已刷新列表。";
+                ? Localization.FormatCurrent("i18n.vm.known_hosts.deleted_status_format", selected.HostsDisplay)
+                : Localization.TCurrent("i18n.vm.known_hosts.record_changed_status");
         }
         catch (SshConnectionException ex)
         {
             IsDeleteConfirming = false;
-            ErrorMessage = "删除主机密钥失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.vm.known_hosts.delete_failed_format", ex.Message);
         }
     }
 
@@ -137,7 +141,7 @@ public sealed partial class KnownHostsPageViewModel : PageViewModel
         catch (SshConnectionException ex)
         {
             entries = [];
-            ErrorMessage = "读取 known_hosts 失败：" + ex.Message;
+            ErrorMessage = Localization.FormatCurrent("i18n.vm.known_hosts.read_failed_format", ex.Message);
         }
         SelectedEntry = null;
         IsDeleteConfirming = false;

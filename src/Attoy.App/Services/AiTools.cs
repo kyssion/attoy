@@ -41,7 +41,7 @@ public sealed class AiToolHost : IDisposable
     {
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _remoteExecutor = remoteExecutor ?? (() => null);
-        _hostLabel = hostLabel ?? (() => "当前 SSH 会话");
+        _hostLabel = hostLabel ?? (() => Localization.TCurrent("i18n.ai_tools.host_current_ssh_session"));
         _remoteStreamRunner = remoteStreamRunner ?? (() => null);
         _fileBackendProvider = fileBackendProvider ?? (_ => Task.FromResult<IFileBackend?>(null));
         Web = webService;
@@ -72,14 +72,18 @@ public sealed class AiToolHost : IDisposable
             .OrderBy(host => host.Label, StringComparer.OrdinalIgnoreCase)
             .Take(100)
             .ToList();
-        if (hosts.Count == 0) return "没有匹配的主机。";
+        if (hosts.Count == 0) return Localization.TCurrent("i18n.ai_tools.host_query_no_match");
         var builder = new StringBuilder();
         foreach (var host in hosts)
         {
-            var tags = host.Tags.Count == 0 ? string.Empty : " · 标签 " + string.Join(",", host.Tags);
-            var group = string.IsNullOrWhiteSpace(host.Group) ? string.Empty : " · 分组 " + host.Group;
-            var credential = string.IsNullOrWhiteSpace(host.CredentialId) ? "无" : "有";
-            builder.AppendLine($"- {host.Label} | {host.Protocol} | {host.User}@{host.Address}:{host.Port}{group}{tags} | 认证 {host.AuthMethod} | 保险库凭据 {credential} | ID {host.Id}");
+            var tags = host.Tags.Count == 0 ? string.Empty : Localization.FormatCurrent("i18n.ai_tools.host_query_tags_suffix", string.Join(",", host.Tags));
+            var group = string.IsNullOrWhiteSpace(host.Group) ? string.Empty : Localization.FormatCurrent("i18n.ai_tools.host_query_group_suffix", host.Group);
+            var credential = string.IsNullOrWhiteSpace(host.CredentialId)
+                ? Localization.TCurrent("i18n.ai_tools.none")
+                : Localization.TCurrent("i18n.ai_tools.credential_present");
+            builder.AppendLine(Localization.FormatCurrent("i18n.ai_tools.host_query_host_line",
+                host.Label, host.Protocol, host.User, host.Address, host.Port, group, tags,
+                host.AuthMethod, credential, host.Id));
         }
         return builder.ToString().TrimEnd();
     }
@@ -94,7 +98,7 @@ public sealed class AiToolHost : IDisposable
             .OrderBy(definition => definition.Key, StringComparer.Ordinal)
             .Take(50)
             .ToList();
-        if (matches.Count == 0) return "没有匹配的设置项。";
+        if (matches.Count == 0) return Localization.TCurrent("i18n.ai_tools.settings_search_no_match");
         var builder = new StringBuilder();
         foreach (var definition in matches)
         {
@@ -109,12 +113,13 @@ public sealed class AiToolHost : IDisposable
     public string ListForwards()
     {
         var rules = _services.Forwards.List().OrderBy(rule => rule.Name, StringComparer.OrdinalIgnoreCase).Take(100).ToList();
-        if (rules.Count == 0) return "没有保存的端口转发规则。";
+        if (rules.Count == 0) return Localization.TCurrent("i18n.ai_tools.forward_list_empty");
         var builder = new StringBuilder();
         foreach (var rule in rules)
         {
             var target = rule.Type is ForwardType.Socks5 ? "SOCKS5" : $"{rule.TargetHost}:{rule.TargetPort}";
-            builder.AppendLine($"- {rule.Name} | {rule.Type} | 主机 {rule.HostId} | {rule.BindAddress}:{rule.BindPort} → {target} | AutoStart={rule.AutoStart} | ID {rule.Id}");
+            builder.AppendLine(Localization.FormatCurrent("i18n.ai_tools.forward_list_line",
+                rule.Name, rule.Type, rule.HostId, rule.BindAddress, rule.BindPort, target, rule.AutoStart, rule.Id));
         }
         return builder.ToString().TrimEnd();
     }
@@ -131,7 +136,7 @@ internal static class AiToolArguments
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
-                error = "工具参数必须是 JSON 对象。";
+                error = Localization.TCurrent("i18n.ai_tools.invalid_json_object");
                 return false;
             }
             root = doc.RootElement.Clone();
@@ -139,7 +144,7 @@ internal static class AiToolArguments
         }
         catch (JsonException ex)
         {
-            error = "工具参数不是合法 JSON：" + ex.Message;
+            error = Localization.FormatCurrent("i18n.ai_tools.invalid_json", ex.Message);
             return false;
         }
     }
@@ -151,13 +156,19 @@ internal static class AiToolArguments
         var value = element.GetString() ?? string.Empty;
         return value.Length <= maxLength ? value : value[..maxLength];
     }
+
+    public static string QuoteJson(string value) =>
+        "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t") + "\"";
 }
 
 public sealed class TerminalExecTool : AiTool
 {
     public override string Name => "terminal_exec";
-    public override string Description => "在当前已连接的 SSH 会话执行一条 shell 命令；输出有界并按结果返回，非低风险调用需要审批。";
-    public override string ParametersJsonSchema => "{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"要在当前 SSH 会话执行的 shell 命令\"}},\"required\":[\"command\"],\"additionalProperties\":false}";
+    public override string Description => Localization.TCurrent("i18n.ai_tools.terminal_exec_description");
+    public override string ParametersJsonSchema =>
+        "{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\",\"description\":"
+        + AiToolArguments.QuoteJson(Localization.TCurrent("i18n.ai_tools.terminal_exec_schema_command"))
+        + "}},\"required\":[\"command\"],\"additionalProperties\":false}";
     public override AiRiskLevel BaseRisk => AiRiskLevel.High;
 
     public override AiRiskLevel AssessRisk(string argumentsJson)
@@ -171,7 +182,7 @@ public sealed class TerminalExecTool : AiTool
     {
         if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out _)) return Description;
         var command = AiToolArguments.GetString(root, "command", 400) ?? string.Empty;
-        return "将在当前 SSH 会话执行命令：" + Format(command);
+        return Localization.FormatCurrent("i18n.ai_tools.terminal_exec_impact", Format(command));
     }
 
     public override async Task<AiToolExecutionResult> ExecuteAsync(AiToolHost host, string argumentsJson, CancellationToken cancellationToken = default)
@@ -180,16 +191,16 @@ public sealed class TerminalExecTool : AiTool
             return new AiToolExecutionResult(false, error);
         var command = AiToolArguments.GetString(root, "command", 4001)?.Trim();
         if (string.IsNullOrWhiteSpace(command))
-            return new AiToolExecutionResult(false, "缺少 command 参数。");
+            return new AiToolExecutionResult(false, Localization.TCurrent("i18n.ai_tools.missing_command"));
         if (command.Length > 4000)
-            return new AiToolExecutionResult(false, "command 参数超过 4000 字符上限。");
+            return new AiToolExecutionResult(false, Localization.FormatCurrent("i18n.ai_tools.command_too_long", 4000));
         var executor = host.GetRemoteExecutor();
         if (executor is null)
-            return new AiToolExecutionResult(false, "没有已连接的 SSH 会话，无法执行命令。");
+            return new AiToolExecutionResult(false, Localization.TCurrent("i18n.ai_tools.no_ssh_session_command"));
         var result = await executor.RunAsync(command, 64 * 1024, cancellationToken);
         var output = BuildOutput(result);
         var truncated = result.Truncated || output.Length > 12000;
-        if (output.Length > 12000) output = output[..12000] + "\n…（输出已截断）";
+        if (output.Length > 12000) output = output[..12000] + Localization.TCurrent("i18n.ai_tools.terminal_exec_truncated");
         return new AiToolExecutionResult(result.Success, output, truncated);
     }
 
@@ -215,8 +226,11 @@ public sealed class TerminalExecTool : AiTool
 public sealed class HostQueryTool : AiTool
 {
     public override string Name => "host_query";
-    public override string Description => "查询已保存主机（名称、协议、地址、用户、分组、标签、认证方式），可按关键字过滤。";
-    public override string ParametersJsonSchema => "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"可选关键字：名称/地址/用户/分组/标签\"}},\"additionalProperties\":false}";
+    public override string Description => Localization.TCurrent("i18n.ai_tools.host_query_description");
+    public override string ParametersJsonSchema =>
+        "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":"
+        + AiToolArguments.QuoteJson(Localization.TCurrent("i18n.ai_tools.host_query_schema_query"))
+        + "}},\"additionalProperties\":false}";
     public override AiRiskLevel BaseRisk => AiRiskLevel.Low;
 
     public override Task<AiToolExecutionResult> ExecuteAsync(AiToolHost host, string argumentsJson, CancellationToken cancellationToken = default)
@@ -231,8 +245,11 @@ public sealed class HostQueryTool : AiTool
 public sealed class SettingsSearchTool : AiTool
 {
     public override string Name => "settings_search";
-    public override string Description => "搜索已注册设置项的键名、当前值和说明。";
-    public override string ParametersJsonSchema => "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"可选关键字：设置键名或说明\"}},\"additionalProperties\":false}";
+    public override string Description => Localization.TCurrent("i18n.ai_tools.settings_search_description");
+    public override string ParametersJsonSchema =>
+        "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":"
+        + AiToolArguments.QuoteJson(Localization.TCurrent("i18n.ai_tools.settings_search_schema_query"))
+        + "}},\"additionalProperties\":false}";
     public override AiRiskLevel BaseRisk => AiRiskLevel.Low;
 
     public override Task<AiToolExecutionResult> ExecuteAsync(AiToolHost host, string argumentsJson, CancellationToken cancellationToken = default)
@@ -247,7 +264,7 @@ public sealed class SettingsSearchTool : AiTool
 public sealed class ForwardListTool : AiTool
 {
     public override string Name => "forward_list";
-    public override string Description => "列出已保存的端口转发规则（本地/远程/SOCKS5/HTTP CONNECT）。";
+    public override string Description => Localization.TCurrent("i18n.ai_tools.forward_list_description");
     public override string ParametersJsonSchema => "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
     public override AiRiskLevel BaseRisk => AiRiskLevel.Low;
 
@@ -262,7 +279,7 @@ public sealed class ForwardListTool : AiTool
 public sealed class WebSearchTool : AiTool
 {
     public override string Name => "web_search";
-    public override string Description => "在本机搜索公共网页（Bing RSS），返回标题、URL 与摘要；查询词会发送给 Bing，不要放入私密信息。同一用户请求的首次联网调用需要审批。";
+    public override string Description => Localization.TCurrent("i18n.ai_tools.web_search_description");
     public override string ParametersJsonSchema => "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10,\"default\":5}},\"required\":[\"query\"],\"additionalProperties\":false}";
     public override AiRiskLevel BaseRisk => AiRiskLevel.Medium;
 
@@ -270,7 +287,7 @@ public sealed class WebSearchTool : AiTool
     {
         if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out _)) return Description;
         var query = AiToolArguments.GetString(root, "query", 500) ?? string.Empty;
-        return "将在本机搜索公共网页，查询词会发送给 Bing：" + AiToolParsing.Format(query, 200);
+        return Localization.FormatCurrent("i18n.ai_tools.web_search_impact", AiToolParsing.Format(query, 200));
     }
 
     public override async Task<AiToolExecutionResult> ExecuteAsync(AiToolHost host, string argumentsJson, CancellationToken cancellationToken = default)
@@ -278,22 +295,22 @@ public sealed class WebSearchTool : AiTool
         if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out var error))
             return new AiToolExecutionResult(false, error);
         var query = AiToolArguments.GetString(root, "query", 501)?.Trim();
-        if (string.IsNullOrWhiteSpace(query)) return new AiToolExecutionResult(false, "缺少 query 参数。");
-        if (query.Length > AiWebService.MaxQueryLength) return new AiToolExecutionResult(false, "query 超过 500 字符上限。");
+        if (string.IsNullOrWhiteSpace(query)) return new AiToolExecutionResult(false, Localization.TCurrent("i18n.ai_tools.missing_query"));
+        if (query.Length > AiWebService.MaxQueryLength) return new AiToolExecutionResult(false, Localization.TCurrent("i18n.ai_tools.query_too_long"));
         var limit = 5;
         if (root.TryGetProperty("limit", out var limitElement))
         {
             if (limitElement.ValueKind != JsonValueKind.Number || !limitElement.TryGetInt32(out limit) || limit is < 1 or > 10)
-                return new AiToolExecutionResult(false, "limit 必须是 1..10 的整数。");
+                return new AiToolExecutionResult(false, Localization.TCurrent("i18n.ai_tools.limit_range_invalid"));
         }
-        if (host.Web is null) return new AiToolExecutionResult(false, "联网搜索工具不可用。");
+        if (host.Web is null) return new AiToolExecutionResult(false, Localization.TCurrent("i18n.ai_tools.web_search_unavailable"));
         try
         {
             return new AiToolExecutionResult(true, await host.Web.SearchAsync(query, limit, cancellationToken));
         }
         catch (Exception ex) when (ex is AiWebException or HttpRequestException or TaskCanceledException or IOException)
         {
-            return new AiToolExecutionResult(false, "联网搜索失败：" + ex.Message);
+            return new AiToolExecutionResult(false, Localization.FormatCurrent("i18n.ai_tools.web_search_failed", ex.Message));
         }
     }
 }
@@ -301,7 +318,7 @@ public sealed class WebSearchTool : AiTool
 public sealed class WebFetchTool : AiTool
 {
     public override string Name => "web_fetch";
-    public override string Description => "在本机读取公共 HTTPS 网页并返回有界文本；URL 会发送给对应网站，不要放入凭据或私密信息。同一用户请求的首次联网调用需要审批。";
+    public override string Description => Localization.TCurrent("i18n.ai_tools.web_fetch_description");
     public override string ParametersJsonSchema => "{\"type\":\"object\",\"properties\":{\"url\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":4096}},\"required\":[\"url\"],\"additionalProperties\":false}";
     public override AiRiskLevel BaseRisk => AiRiskLevel.Medium;
 
@@ -309,7 +326,7 @@ public sealed class WebFetchTool : AiTool
     {
         if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out _)) return Description;
         var url = AiToolArguments.GetString(root, "url", 4096) ?? string.Empty;
-        return "将在本机读取公共 HTTPS 网页：" + AiToolParsing.Format(url, 300);
+        return Localization.FormatCurrent("i18n.ai_tools.web_fetch_impact", AiToolParsing.Format(url, 300));
     }
 
     public override async Task<AiToolExecutionResult> ExecuteAsync(AiToolHost host, string argumentsJson, CancellationToken cancellationToken = default)
@@ -317,7 +334,7 @@ public sealed class WebFetchTool : AiTool
         if (!AiToolArguments.TryParseObject(argumentsJson, out var root, out var error))
             return new AiToolExecutionResult(false, error);
         var url = AiToolArguments.GetString(root, "url", AiWebService.MaxUrlLength + 1)?.Trim();
-        if (string.IsNullOrWhiteSpace(url)) return new AiToolExecutionResult(false, "缺少 url 参数。");
+        if (string.IsNullOrWhiteSpace(url)) return new AiToolExecutionResult(false, Localization.TCurrent("i18n.ai_tools.missing_url"));
         try
         {
             _ = AiWebService.ValidatePublicHttpsUrl(url);
@@ -326,14 +343,14 @@ public sealed class WebFetchTool : AiTool
         {
             return new AiToolExecutionResult(false, ex.Message);
         }
-        if (host.Web is null) return new AiToolExecutionResult(false, "网页读取工具不可用。");
+        if (host.Web is null) return new AiToolExecutionResult(false, Localization.TCurrent("i18n.ai_tools.web_fetch_unavailable"));
         try
         {
             return new AiToolExecutionResult(true, await host.Web.FetchAsync(url, cancellationToken));
         }
         catch (Exception ex) when (ex is AiWebException or HttpRequestException or TaskCanceledException or IOException)
         {
-            return new AiToolExecutionResult(false, "读取网页失败：" + ex.Message);
+            return new AiToolExecutionResult(false, Localization.FormatCurrent("i18n.ai_tools.web_fetch_failed", ex.Message));
         }
     }
 }

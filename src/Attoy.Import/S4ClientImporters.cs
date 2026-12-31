@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Attoy.Core.Hosts;
+using Attoy.Core.I18n;
 
 namespace Attoy.Import;
 
@@ -76,7 +77,7 @@ public sealed class SecureCrtImporter : IHostImporter
             var protocol = Get("Protocol Name", "Protocol");
             if (protocol.Length > 0 && protocol is not ("SSH2" or "SSH1" or "SSH" or "Telnet"))
             {
-                warnings.Add($"{file.Name}: 跳过不支持的 SecureCRT 协议 {protocol}");
+                warnings.Add(Localization.FormatCurrent("i18n.import.securecrt.unsupported_protocol", file.Name, protocol));
                 continue;
             }
             var entry = S4ImportUtil.EntryFromValues(file.Name, Get("SessionName", "Name"),
@@ -122,7 +123,7 @@ public sealed class FinalShellImporter : IHostImporter
                     if (entry is not null) entries.Add(entry);
                 }
             }
-            catch (JsonException ex) { warnings.Add($"{file.Name}: JSON 解析失败：{ex.Message}"); }
+            catch (JsonException ex) { warnings.Add(Localization.FormatCurrent("i18n.import.common.json_parse_failed", file.Name, ex.Message)); }
         }
         return new HostImportParseResult(entries, warnings);
     }
@@ -241,7 +242,7 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
     public HostImportParseResult ParseWithPassword(string path, string masterPassword)
     {
         ArgumentNullException.ThrowIfNull(masterPassword);
-        if (masterPassword.Length == 0) throw new InvalidDataException("需要 UniTerm 导出密码。");
+        if (masterPassword.Length == 0) throw new InvalidDataException(Localization.TCurrent("i18n.import.uniterm.password_required"));
         return ParseInternal(path, masterPassword);
     }
 
@@ -259,7 +260,7 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
         var entries = new List<ImportedHostEntry>();
         var skipped = 0;
         var file = ResolveFile(path);
-        if (file is null) return new HostImportParseResult([], ["未找到 UniTerm 导出文件（.utm/.json）。"], 1);
+        if (file is null) return new HostImportParseResult([], [Localization.TCurrent("i18n.import.uniterm.file_not_found")], 1);
         JsonDocument doc;
         try
         {
@@ -267,7 +268,7 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
-            return new HostImportParseResult([], ["UniTerm 解析失败：" + ex.Message], 1);
+            return new HostImportParseResult([], [Localization.FormatCurrent("i18n.import.uniterm.parse_failed", ex.Message)], 1);
         }
         using (doc)
         {
@@ -277,8 +278,8 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
                 !string.Equals(format.GetString(), "uniterm", StringComparison.OrdinalIgnoreCase))
             {
                 if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("encrypted", out var legacyEnc) && legacyEnc.ValueKind == JsonValueKind.True)
-                    return new HostImportParseResult([], ["UniTerm 导出已加密但缺少格式信息，当前跳过加密导出。"], 1);
-                return new HostImportParseResult([], ["不是 UniTerm 导出文件（缺少 format=uniterm）。"], 1);
+                    return new HostImportParseResult([], [Localization.TCurrent("i18n.import.uniterm.encrypted_without_format")], 1);
+                return new HostImportParseResult([], [Localization.TCurrent("i18n.import.uniterm.invalid_format")], 1);
             }
             var encrypted = root.TryGetProperty("encrypted", out var enc) && enc.ValueKind == JsonValueKind.True;
             byte[]? key = null;
@@ -286,7 +287,7 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
             {
                 if (password is null)
                 {
-                    warnings.Add("UniTerm 导出已加密：已导入主机，未解密保存的登录密码（输入导出密码后可解锁密码）。");
+                    warnings.Add(Localization.TCurrent("i18n.import.uniterm.encrypted_warning"));
                 }
                 else
                 {
@@ -324,13 +325,13 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
                         if (!UniTermCrypto.TryDecryptField(rawPassword, key!, out var decrypted) ||
                             !UniTermCrypto.TryDecryptField(JsonString(item, "keyContent"), key!, out _) ||
                             !UniTermCrypto.TryDecryptField(JsonString(item, "totpSecret"), key!, out _))
-                            throw new InvalidDataException("UniTerm 导出密码错误或文件已损坏，无法解锁保存的登录信息。");
+                            throw new InvalidDataException(Localization.TCurrent("i18n.import.uniterm.bad_password_or_corrupt"));
                         passwordCandidate = decrypted;
                     }
                     else
                     {
                         if (rawPassword.StartsWith(UniTermCrypto.Prefix, StringComparison.Ordinal))
-                            warnings.Add($"{file.Name}: 发现未标记 encrypted 的加密字段，已跳过该密码。");
+                            warnings.Add(Localization.FormatCurrent("i18n.import.uniterm.unmarked_encrypted_field", file.Name));
                         else
                             passwordCandidate = rawPassword;
                     }
@@ -361,7 +362,7 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
                 }
             }
             if (plaintextSecrets > 0)
-                warnings.Add($"{file.Name}: 检测到 {plaintextSecrets} 个明文密码，需确认后导入并存入保险库。");
+                warnings.Add(Localization.FormatCurrent("i18n.import.common.plaintext_passwords_confirm", file.Name, plaintextSecrets));
             if (key is not null) Array.Clear(key);
         }
         return new HostImportParseResult(entries, warnings, skipped);
@@ -370,17 +371,17 @@ public sealed class UniTermImporter : IHostImporter, IUnlockableHostImporter
     private static byte[] DeriveKey(JsonElement root, string password)
     {
         if (!root.TryGetProperty("kdf", out var kdf) || kdf.ValueKind != JsonValueKind.Object)
-            throw new InvalidDataException("UniTerm 导出缺少加密参数。");
+            throw new InvalidDataException(Localization.TCurrent("i18n.import.uniterm.missing_crypto_params"));
         var algo = JsonString(kdf, "algo");
         if (!string.Equals(algo, "pbkdf2-sha256", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("不支持的 UniTerm 导出加密参数。");
+            throw new InvalidDataException(Localization.TCurrent("i18n.import.uniterm.unsupported_crypto_params"));
         if (!kdf.TryGetProperty("iterations", out var iter) || !iter.TryGetInt32(out var iterations) ||
             iterations <= 0 || iterations > UniTermCrypto.MaxIterations)
-            throw new InvalidDataException("无效的 UniTerm 导出加密参数。");
+            throw new InvalidDataException(Localization.TCurrent("i18n.import.uniterm.invalid_crypto_params"));
         byte[] salt;
         try { salt = Convert.FromBase64String(JsonString(kdf, "salt")); }
-        catch (FormatException) { throw new InvalidDataException("无效的 UniTerm 导出加密参数。"); }
-        if (salt.Length is 0 or > 1024) throw new InvalidDataException("无效的 UniTerm 导出加密参数。");
+        catch (FormatException) { throw new InvalidDataException(Localization.TCurrent("i18n.import.uniterm.invalid_crypto_params")); }
+        if (salt.Length is 0 or > 1024) throw new InvalidDataException(Localization.TCurrent("i18n.import.uniterm.invalid_crypto_params"));
         return UniTermCrypto.DeriveKey(password, salt, iterations);
     }
 
@@ -445,13 +446,13 @@ public sealed class NetcattyImporter : IHostImporter
         {
             return JsonHostCollectionImporter.ParseText(ImportUtil.ReadAllText(path), Path.GetFileName(path), "Netcatty", "Imported from Netcatty", inspectPasswords: true, warnings);
         }
-        if (files.Count == 0) return new HostImportParseResult([], ["未找到 Netcatty 导出 CSV 文件。"], 1);
+        if (files.Count == 0) return new HostImportParseResult([], [Localization.TCurrent("i18n.import.netcatty.file_not_found")], 1);
         foreach (var file in files)
         {
             try
             {
                 var rows = ParseCsv(ImportUtil.ReadAllText(file.FullName));
-                if (rows.Count == 0) { warnings.Add($"{file.Name}: 文件为空"); skipped++; continue; }
+                if (rows.Count == 0) { warnings.Add(Localization.FormatCurrent("i18n.import.common.file_empty", file.Name)); skipped++; continue; }
                 var header = rows[0].Select(cell => cell.Trim().TrimStart('\uFEFF').ToLowerInvariant()).ToList();
                 int Column(params string[] names)
                 {
@@ -472,7 +473,7 @@ public sealed class NetcattyImporter : IHostImporter
                 var cKey = Column("keypath");
                 if (cHost < 0)
                 {
-                    warnings.Add($"{file.Name}: 不是 Netcatty 导出（缺少 Hostname/IP 列）");
+                    warnings.Add(Localization.FormatCurrent("i18n.import.netcatty.invalid_csv", file.Name));
                     skipped++;
                     continue;
                 }
@@ -506,11 +507,11 @@ public sealed class NetcattyImporter : IHostImporter
                     entries.Add(entry);
                 }
                 if (plaintextCount > 0)
-                    warnings.Add($"{file.Name}: 检测到 {plaintextCount} 个明文密码，需确认后导入并存入保险库。");
+                    warnings.Add(Localization.FormatCurrent("i18n.import.common.plaintext_passwords_confirm", file.Name, plaintextCount));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                warnings.Add($"{file.Name}: 读取失败：{ex.Message}");
+                warnings.Add(Localization.FormatCurrent("i18n.import.common.read_failed", file.Name, ex.Message));
                 skipped++;
             }
         }
@@ -602,7 +603,7 @@ public sealed class RemoteDesktopManagerImporter : IHostImporter
                     if (entry is not null) entries.Add(entry);
                 }
             }
-            catch (Exception ex) when (ex is System.Xml.XmlException or InvalidOperationException) { warnings.Add($"{file.Name}: XML 解析失败：{ex.Message}"); }
+            catch (Exception ex) when (ex is System.Xml.XmlException or InvalidOperationException) { warnings.Add(Localization.FormatCurrent("i18n.import.common.xml_parse_failed", file.Name, ex.Message)); }
         }
         return new HostImportParseResult(entries, warnings);
     }
@@ -628,7 +629,7 @@ public sealed class MRemoteNgImporter : IHostImporter
                     var protocol = node.Attribute("Protocol")?.Value ?? "SSH2";
                     if (protocol.StartsWith("RDP", StringComparison.OrdinalIgnoreCase) || protocol.StartsWith("VNC", StringComparison.OrdinalIgnoreCase))
                     {
-                        warnings.Add($"{file.Name}: 跳过桌面协议节点 {node.Attribute("Name")?.Value} ({protocol})");
+                        warnings.Add(Localization.FormatCurrent("i18n.import.mremoteng.skipped_desktop_node", file.Name, node.Attribute("Name")?.Value, protocol));
                         continue;
                     }
                     var entry = S4ImportUtil.EntryFromValues(file.Name, node.Attribute("Name")?.Value ?? "", hostname,
@@ -637,7 +638,7 @@ public sealed class MRemoteNgImporter : IHostImporter
                     if (entry is not null) entries.Add(entry);
                 }
             }
-            catch (Exception ex) when (ex is System.Xml.XmlException or InvalidOperationException) { warnings.Add($"{file.Name}: XML 解析失败：{ex.Message}"); }
+            catch (Exception ex) when (ex is System.Xml.XmlException or InvalidOperationException) { warnings.Add(Localization.FormatCurrent("i18n.import.common.xml_parse_failed", file.Name, ex.Message)); }
         }
         return new HostImportParseResult(entries, warnings);
     }
@@ -661,7 +662,7 @@ internal static class JsonHostCollectionImporter
                 warnings.AddRange(parsed.Warnings);
                 skipped += parsed.Skipped;
             }
-            catch (JsonException ex) { warnings.Add($"{file.Name}: JSON 解析失败：{ex.Message}"); skipped++; }
+            catch (JsonException ex) { warnings.Add(Localization.FormatCurrent("i18n.import.common.json_parse_failed", file.Name, ex.Message)); skipped++; }
         }
         return new HostImportParseResult(entries, warnings, skipped);
     }
@@ -698,7 +699,7 @@ internal static class JsonHostCollectionImporter
             entries.Add(entry);
         }
         if (plaintextPasswords > 0)
-            warnings.Add($"{source}: 检测到 {plaintextPasswords} 个明文密码，需用户确认后才可导入（满足条件的已作为候选，不自动写入保险库）");
+            warnings.Add(Localization.FormatCurrent("i18n.import.common.plaintext_passwords_candidates", source, plaintextPasswords));
         return new HostImportParseResult(entries, warnings, skipped);
     }
 

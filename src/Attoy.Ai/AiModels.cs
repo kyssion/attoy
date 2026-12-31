@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Ai;
@@ -67,22 +68,22 @@ public static class AiProviderValidator
     public static IReadOnlyList<string> Validate(AiProvider provider)
     {
         var errors = new List<string>();
-        if (provider.Version != AiProvider.CurrentModelVersion) errors.Add("不支持的 AI 服务商版本");
-        if (string.IsNullOrWhiteSpace(provider.Name)) errors.Add("名称不能为空");
-        else if (provider.Name.Length > 256 || provider.Name.Any(char.IsControl)) errors.Add("名称无效");
+        if (provider.Version != AiProvider.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.ai_core.provider_invalid_version"));
+        if (string.IsNullOrWhiteSpace(provider.Name)) errors.Add(Localization.TCurrent("i18n.ai_core.provider_name_empty"));
+        else if (provider.Name.Length > 256 || provider.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.ai_core.provider_name_invalid"));
         if (provider.Kind == AiProviderKind.LocalCli)
         {
-            if (AiCliAdapters.Find(provider.CliAdapterId) is null) errors.Add("本机 CLI 适配器无效");
-            if (provider.CliPath.Length > 1024 || provider.CliPath.Any(char.IsControl)) errors.Add("CLI 路径无效");
+            if (AiCliAdapters.Find(provider.CliAdapterId) is null) errors.Add(Localization.TCurrent("i18n.ai_core.provider_cli_adapter_invalid"));
+            if (provider.CliPath.Length > 1024 || provider.CliPath.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.ai_core.provider_cli_path_invalid"));
         }
         else
         {
             if (!Uri.TryCreate(provider.Endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-                errors.Add("Endpoint 必须是 http(s) 绝对地址");
-            if (string.IsNullOrWhiteSpace(provider.Model)) errors.Add("模型不能为空");
+                errors.Add(Localization.TCurrent("i18n.ai_core.provider_endpoint_invalid"));
+            if (string.IsNullOrWhiteSpace(provider.Model)) errors.Add(Localization.TCurrent("i18n.ai_core.provider_model_empty"));
         }
-        if (provider.MaxTokens is < 1 or > 32768) errors.Add("最大输出 token 必须在 1–32768 之间");
-        if (!AiReasoningLevels.IsValid(provider.ReasoningEffort)) errors.Add("推理档位无效");
+        if (provider.MaxTokens is < 1 or > 32768) errors.Add(Localization.TCurrent("i18n.ai_core.provider_max_tokens_out_of_range"));
+        if (!AiReasoningLevels.IsValid(provider.ReasoningEffort)) errors.Add(Localization.TCurrent("i18n.ai_core.provider_reasoning_effort_invalid"));
         return errors;
     }
 
@@ -151,7 +152,7 @@ public sealed class AiProviderCatalog
         if (string.IsNullOrEmpty(normalized.ApiKeyVaultName)) normalized = normalized with { ApiKeyVaultName = AiProvider.VaultName(normalized.Id) };
         Validate(normalized);
         var existing = _store.GetRecord(RecordKinds.AiProvider, normalized.Id);
-        if (existing is { Deleted: false }) throw new AiProviderValidationException(["AI 服务商 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new AiProviderValidationException([Localization.TCurrent("i18n.ai_core.provider_duplicate_id")]);
         var change = new Change { Writer = "ai-provider-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.AiProvider, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.AiProvider, normalized.Id)] = null;

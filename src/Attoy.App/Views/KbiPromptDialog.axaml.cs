@@ -1,3 +1,4 @@
+using Attoy.App.Services;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Attoy.Protocols.Ssh;
@@ -14,7 +15,7 @@ public partial class KbiPromptDialog : Window
     public KbiPromptDialog(string host, int port, string user, IReadOnlyList<SshPrompt> prompts, int attempt)
     {
         InitializeComponent();
-        HeaderText.Text = $"{user}@{host}:{port}" + (attempt > 1 ? $"（第 {attempt} 次尝试）" : "");
+        HeaderText.Text = $"{user}@{host}:{port}" + (attempt > 1 ? Localization.FormatCurrent("i18n.view.prompt_attempt_suffix_format", attempt) : "");
         var instruction = prompts.Select(p => p.Instruction).FirstOrDefault(i => !string.IsNullOrWhiteSpace(i));
         if (!string.IsNullOrWhiteSpace(instruction))
         {

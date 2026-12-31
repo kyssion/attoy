@@ -53,7 +53,7 @@ internal sealed class MainWindowTerminalActionCoordinator
             : _workspace.SelectedSession is { } single ? [single] : [];
         if (targets.Count == 0)
         {
-            _showToast("快捷命令", "请先打开一个终端标签，再发送快捷命令。");
+            _showToast(Localization.TCurrent("main.snippet.no_terminal"), Localization.TCurrent("main.snippet.no_terminal_body"));
             return;
         }
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -73,17 +73,19 @@ internal sealed class MainWindowTerminalActionCoordinator
             foreach (var target in targets)
                 await target.SendInputAsync(Encoding.UTF8.GetBytes(payload));
             AppLog.Info("snippet", $"sent snippet {snippet.Name} to {targets.Count} target(s)");
-            _showStatus(targets.Count > 1 ? $"已向 {targets.Count} 个终端发送快捷命令：{snippet.Name}" : $"已发送快捷命令：{snippet.Name}");
+            _showStatus(targets.Count > 1
+                ? Localization.FormatCurrent("main.snippet.sent_multi_format", targets.Count, snippet.Name)
+                : Localization.FormatCurrent("main.snippet.sent_format", snippet.Name));
             if (snippet.Background)
             {
-                _showToast("快捷命令已后台执行", $"「{snippet.Name}」已发送到 {targets.Count} 个终端，等待命令完成事件…");
+                _showToast(Localization.TCurrent("main.snippet.background"), Localization.FormatCurrent("main.snippet.background_body_format", snippet.Name, targets.Count));
                 TrackBackgroundSnippet(snippet.Name, targets);
             }
         }
         catch (Exception ex)
         {
             AppLog.RecordException("snippet", ex);
-            _showToast("快捷命令发送失败", ex.Message);
+            _showToast(Localization.TCurrent("main.snippet.send_failed"), ex.Message);
         }
     }
 
@@ -108,7 +110,8 @@ internal sealed class MainWindowTerminalActionCoordinator
             }
             Cleanup();
             Dispatcher.UIThread.Post(() =>
-                _showToast($"快捷命令「{name}」完成", exitCode is > 0 ? $"退出码 {exitCode}（失败）" : "已正常完成"));
+                _showToast(Localization.FormatCurrent("main.snippet.completed_title_format", name),
+                    exitCode is > 0 ? Localization.FormatCurrent("main.snippet.exit_code_failed_format", exitCode) : Localization.TCurrent("main.snippet.completed_ok")));
         }
         foreach (var target in targets)
             target.CommandCompleted += Handler;
@@ -124,31 +127,31 @@ internal sealed class MainWindowTerminalActionCoordinator
             if (!timedOut) return;
             Cleanup();
             Dispatcher.UIThread.Post(() =>
-                _showToast($"快捷命令「{name}」未检测到完成事件", "命令可能仍在运行或终端未启用 Shell 集成。"));
+                _showToast(Localization.FormatCurrent("main.snippet.timeout_title_format", name), Localization.TCurrent("main.snippet.timeout_body")));
         });
     }
 
     public void ToggleOutputLogging()
     {
         var session = _workspace.SelectedSession;
-        if (session is null) { _showToast("输出日志", "请先打开一个终端标签。"); return; }
-        if (session.IsSensitive) { _showToast("输出日志", "敏感登录终端不记录输出日志。"); return; }
+        if (session is null) { _showToast(Localization.TCurrent("main.output_log.title"), Localization.TCurrent("main.output_log.no_terminal")); return; }
+        if (session.IsSensitive) { _showToast(Localization.TCurrent("main.output_log.title"), Localization.TCurrent("main.output_log.sensitive")); return; }
         if (session.IsOutputLogging)
         {
             var previous = session.OutputLogPath;
             session.StopOutputLogging();
             AppLog.Info("output-log", $"stopped {previous}");
-            _showStatus("已停止终端输出日志：" + previous);
+            _showStatus(Localization.FormatCurrent("main.output_log.stopped_format", previous));
             return;
         }
         try
         {
             var path = StartOutputLoggingForSession(session);
-            _showStatus("正在记录终端输出日志：" + path);
+            _showStatus(Localization.FormatCurrent("main.output_log.recording_format", path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            _showToast("输出日志启动失败", ex.Message);
+            _showToast(Localization.TCurrent("main.output_log.start_failed"), ex.Message);
         }
     }
 
@@ -195,8 +198,8 @@ internal sealed class MainWindowTerminalActionCoordinator
                 windowActive = _window() is { IsActive: true };
             if (!windowActive && _readSettingBool("notifications_enabled", true))
             {
-                _setLastNotification("终端等待密码输入");
-                _notifyWithFocus("Attoy · 等待输入密码", "终端会话正在等待密码输入，请返回应用窗口继续。", session);
+                _setLastNotification(Localization.TCurrent("main.notify.waiting_password"));
+                _notifyWithFocus(Localization.TCurrent("main.notify.waiting_password_title"), Localization.TCurrent("main.notify.waiting_password_body"), session);
             }
             var candidates = ResolveAutofillCandidates(session, promptText);
             if (candidates.Count == 0) return;
@@ -205,7 +208,7 @@ internal sealed class MainWindowTerminalActionCoordinator
             {
                 await session.SendInputAsync(Encoding.UTF8.GetBytes(auto.Value + "\r"));
                 AppLog.Info("autofill", $"sent {auto.Label} without confirmation");
-                _showStatus($"已自动填充：{auto.Label}");
+                _showStatus(Localization.FormatCurrent("main.autofill.auto_format", auto.Label));
                 return;
             }
             var owner = _window();
@@ -215,7 +218,7 @@ internal sealed class MainWindowTerminalActionCoordinator
             if (selected is null) return;
             await session.SendInputAsync(Encoding.UTF8.GetBytes(selected.Value + "\r"));
             AppLog.Info("autofill", $"sent {selected.Label}");
-            _showStatus($"已填充：{selected.Label}");
+            _showStatus(Localization.FormatCurrent("main.autofill.filled_format", selected.Label));
         }
         catch (Exception ex)
         {
@@ -233,12 +236,12 @@ internal sealed class MainWindowTerminalActionCoordinator
         if (selected.Count == 0)
         {
             _workspace.ClearBroadcastTargets();
-            _showStatus("广播目标：当前标签全部窗格。");
+            _showStatus(Localization.TCurrent("main.broadcast.all_panes"));
         }
         else
         {
             _workspace.SetBroadcastTargets(selected);
-            _showStatus($"广播目标：已选择 {selected.Count} 个终端。");
+            _showStatus(Localization.FormatCurrent("main.broadcast.selected_format", selected.Count));
         }
     }
 
@@ -253,17 +256,17 @@ internal sealed class MainWindowTerminalActionCoordinator
     private async Task SendHistoryCommandAsync(string command, bool withEnter)
     {
         var session = _workspace.SelectedSession;
-        if (session is null) { _showToast("命令历史", "请先打开一个终端标签。"); return; }
+        if (session is null) { _showToast(Localization.TCurrent("main.history.title"), Localization.TCurrent("main.history.no_terminal")); return; }
         var payload = "\u0015" + command + (withEnter ? "\r" : string.Empty);
         try
         {
             await session.SendInputAsync(Encoding.UTF8.GetBytes(payload));
-            _showStatus(withEnter ? "已发送历史命令：" + command : "已回填历史命令：" + command);
+            _showStatus(withEnter ? Localization.FormatCurrent("main.history.sent_format", command) : Localization.FormatCurrent("main.history.filled_format", command));
         }
         catch (Exception ex)
         {
             AppLog.RecordException("command-history", ex);
-            _showToast("发送历史命令失败", ex.Message);
+            _showToast(Localization.TCurrent("main.history.send_failed"), ex.Message);
         }
     }
 
@@ -272,13 +275,13 @@ internal sealed class MainWindowTerminalActionCoordinator
         var owner = _window();
         if (owner is null) return;
         var session = _workspace.SelectedSession;
-        if (session is null) { _showToast("命令补全", "请先打开一个终端标签。"); return; }
+        if (session is null) { _showToast(Localization.TCurrent("main.completion.title"), Localization.TCurrent("main.completion.no_terminal")); return; }
         var line = session.CurrentInputLine;
         var history = _services.CommandHistory.Search(null, 500).Select(e => e.Command);
         var candidates = CommandCompletionService.Suggest(line, history);
         if (candidates.Count == 0)
         {
-            _showToast("命令补全", string.IsNullOrWhiteSpace(line) ? "当前输入为空，没有可补全的内容。" : "没有匹配当前输入的补全候选。");
+            _showToast(Localization.TCurrent("main.completion.title"), Localization.TCurrent(string.IsNullOrWhiteSpace(line) ? "main.completion.empty_input" : "main.completion.no_match"));
             return;
         }
         var window = new CommandCompletionWindow(line, candidates,
@@ -293,14 +296,14 @@ internal sealed class MainWindowTerminalActionCoordinator
     private void ToggleRecordingFormat(string extension)
     {
         var session = _workspace.SelectedSession;
-        if (session is null) { _showToast("终端录制", "请先打开一个终端标签。"); return; }
-        if (session.IsSensitive) { _showToast("终端录制", "敏感登录终端不参与录制。"); return; }
+        if (session is null) { _showToast(Localization.TCurrent("main.recording.title"), Localization.TCurrent("main.recording.no_terminal")); return; }
+        if (session.IsSensitive) { _showToast(Localization.TCurrent("main.recording.title"), Localization.TCurrent("main.recording.sensitive")); return; }
         if (session.IsRecording)
         {
             var previous = session.RecordingPath;
             session.StopRecording();
             AppLog.Info("recording", $"stopped {previous}");
-            _showStatus("已停止终端录制：" + previous);
+            _showStatus(Localization.FormatCurrent("main.recording.stopped_format", previous));
             return;
         }
         try
@@ -310,11 +313,11 @@ internal sealed class MainWindowTerminalActionCoordinator
             var path = Path.Combine(dir, $"terminal-{DateTime.Now:yyyyMMdd-HHmmss}{extension}");
             session.StartRecording(path);
             AppLog.Info("recording", $"started {path}");
-            _showStatus("正在录制终端输出：" + path);
+            _showStatus(Localization.FormatCurrent("main.recording.recording_format", path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _showToast("录制启动失败", ex.Message);
+            _showToast(Localization.TCurrent("main.recording.start_failed"), ex.Message);
         }
     }
 
@@ -327,12 +330,12 @@ internal sealed class MainWindowTerminalActionCoordinator
             var recording = AsciicastPlayer.Load(path);
             var window = new TerminalReplayWindow(recording);
             window.Show(owner);
-            _showStatus("正在回放录制：" + recording.Summary);
+            _showStatus(Localization.FormatCurrent("main.recording.replaying_format", recording.Summary));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
             AppLog.RecordException("recording", ex);
-            _showToast("无法打开录制", ex.Message);
+            _showToast(Localization.TCurrent("main.recording.open_failed"), ex.Message);
         }
         await Task.CompletedTask;
     }
@@ -344,14 +347,14 @@ internal sealed class MainWindowTerminalActionCoordinator
         try
         {
             var path = await AppFileDialogService.PickOpenFileAsync(owner,
-                "打开终端录制文件（.cast / .mottyrec）",
-                filters: [AppFileDialogService.FileType("终端录制", "*.cast", "*.mottyrec")]);
+                Localization.TCurrent("main.recording.open_dialog_title"),
+                filters: [AppFileDialogService.FileType(Localization.TCurrent("main.recording.filter"), "*.cast", "*.mottyrec")]);
             if (!string.IsNullOrEmpty(path)) await ReplayRecordingFileAsync(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLog.RecordException("recording", ex);
-            _showToast("无法打开录制", ex.Message);
+            _showToast(Localization.TCurrent("main.recording.open_failed"), ex.Message);
         }
     }
 
@@ -360,7 +363,7 @@ internal sealed class MainWindowTerminalActionCoordinator
         var block = _workspace.SelectedSession?.LastCommandBlock;
         if (block is null)
         {
-            _showToast("命令块", "当前终端还没有完成的命令块（需要 Shell 集成提示符标记）。");
+            _showToast(Localization.TCurrent("main.command_block.title"), Localization.TCurrent("main.command_block.none"));
             return;
         }
         var text = string.IsNullOrEmpty(block.Command) ? block.Output : block.Command + "\n" + block.Output;
@@ -368,12 +371,12 @@ internal sealed class MainWindowTerminalActionCoordinator
         {
             var clipboard = _window()?.Clipboard;
             if (clipboard is not null) await clipboard.SetTextAsync(text);
-            _showStatus("已复制最近命令块：" + block.Command);
+            _showStatus(Localization.FormatCurrent("main.command_block.copied_format", block.Command));
         }
         catch (Exception ex)
         {
             AppLog.RecordException("command-block", ex);
-            _showToast("复制失败", ex.Message);
+            _showToast(Localization.TCurrent("main.command_block.copy_failed"), ex.Message);
         }
     }
 }

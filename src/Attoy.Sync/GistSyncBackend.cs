@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Sync;
 
@@ -33,16 +34,16 @@ public sealed class GistSyncBackend : ISyncConnectableBackend, IDisposable
     public GistSyncBackend(GistSyncOptions options, HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (string.IsNullOrWhiteSpace(options.Token)) throw new ArgumentException("Gist Token 不能为空", nameof(options));
+        if (string.IsNullOrWhiteSpace(options.Token)) throw new ArgumentException(Localization.TCurrent("i18n.sync.gist.token_required"), nameof(options));
         if (string.IsNullOrWhiteSpace(options.GistId) || options.GistId.IndexOfAny(['/', '\\', '?', '#', '\0', '\r', '\n']) >= 0)
-            throw new ArgumentException("Gist ID 无效", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.gist.id_invalid"), nameof(options));
         if (string.IsNullOrWhiteSpace(options.FileName) || options.FileName.IndexOfAny(['/', '\\', '\0', '\r', '\n']) >= 0)
-            throw new ArgumentException("Gist 文件名不能包含路径分隔符", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.gist.filename_invalid"), nameof(options));
         _apiBase = options.ApiBase ?? new Uri(options.Provider == GistProvider.Gitee ? "https://gitee.com/api/v5" : "https://api.github.com");
         if (!_apiBase.IsAbsoluteUri || _apiBase.Scheme is not ("http" or "https"))
-            throw new ArgumentException("Gist API 地址必须是 http(s) 绝对地址", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.gist.api_url_invalid"), nameof(options));
         if (_apiBase.Scheme == "http" && !options.AllowInsecureHttp)
-            throw new ArgumentException("Gist 默认要求 HTTPS；如使用局域网 HTTP 请显式允许不安全 HTTP", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.gist.https_required"), nameof(options));
         _options = options;
         if (handler is null)
         {
@@ -59,9 +60,9 @@ public sealed class GistSyncBackend : ISyncConnectableBackend, IDisposable
         using var response = await SendAsync(HttpMethod.Get, $"/gists/{Uri.EscapeDataString(_options.GistId)}", null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new SyncBackendException($"Gist 认证失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.gist.auth_failed", (int)response.StatusCode));
         if (!response.IsSuccessStatusCode)
-            throw new SyncBackendException($"Gist 读取失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.gist.read_failed", (int)response.StatusCode));
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var content = TryReadFileContent(text, _options.FileName);
         if (content is null) return null;
@@ -72,9 +73,9 @@ public sealed class GistSyncBackend : ISyncConnectableBackend, IDisposable
         }
         catch (FormatException ex)
         {
-            throw new SyncBackendException("Gist 文件不是有效的 Attoy 同步包", ex);
+            throw new SyncBackendException(Localization.TCurrent("i18n.sync.gist.invalid_payload"), ex);
         }
-        if (payload.Length > MaxPayloadBytes) throw new SyncBackendException("Gist 远端同步文件超过 64 MiB 上限");
+        if (payload.Length > MaxPayloadBytes) throw new SyncBackendException(Localization.TCurrent("i18n.sync.gist.remote_too_large"));
         return new SyncRemoteState(Tag(payload), payload);
     }
 
@@ -82,7 +83,7 @@ public sealed class GistSyncBackend : ISyncConnectableBackend, IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(encryptedPayload);
-        if (encryptedPayload.Length > MaxPayloadBytes) return SyncPushResult.Failed("同步载荷超过 64 MiB 上限");
+        if (encryptedPayload.Length > MaxPayloadBytes) return SyncPushResult.Failed(Localization.TCurrent("i18n.sync.payload_too_large"));
         try
         {
             var current = await FetchAsync(cancellationToken).ConfigureAwait(false);
@@ -100,23 +101,23 @@ public sealed class GistSyncBackend : ISyncConnectableBackend, IDisposable
             if (response.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
                 return SyncPushResult.ConflictResult();
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                return SyncPushResult.Failed($"Gist 认证失败（HTTP {(int)response.StatusCode}）");
+                return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.gist.auth_failed", (int)response.StatusCode));
             if (!response.IsSuccessStatusCode)
-                return SyncPushResult.Failed($"Gist 上传失败（HTTP {(int)response.StatusCode}）");
+                return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.gist.upload_failed", (int)response.StatusCode));
             return SyncPushResult.Ok(Tag(encryptedPayload));
         }
         catch (SyncBackendException ex) { return SyncPushResult.Failed(ex.Message); }
-        catch (HttpRequestException ex) { return SyncPushResult.Failed("Gist 网络错误：" + ex.Message); }
+        catch (HttpRequestException ex) { return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.gist.network_error", ex.Message)); }
     }
 
     public async Task<string> TestAsync(CancellationToken cancellationToken = default)
     {
         using var response = await SendAsync(HttpMethod.Get, $"/gists/{Uri.EscapeDataString(_options.GistId)}", null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new SyncBackendException($"Gist 认证失败（HTTP {(int)response.StatusCode}）");
-        if (response.IsSuccessStatusCode) return "Gist 连接成功";
-        if (response.StatusCode == HttpStatusCode.NotFound) throw new SyncBackendException("Gist 不存在或无权限访问");
-        throw new SyncBackendException($"Gist 连接测试失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.gist.auth_failed", (int)response.StatusCode));
+        if (response.IsSuccessStatusCode) return Localization.TCurrent("i18n.sync.gist.connect_success");
+        if (response.StatusCode == HttpStatusCode.NotFound) throw new SyncBackendException(Localization.TCurrent("i18n.sync.gist.not_found"));
+        throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.gist.test_failed", (int)response.StatusCode));
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string route, HttpContent? content,
@@ -180,7 +181,7 @@ public sealed class GistSyncBackend : ISyncConnectableBackend, IDisposable
         }
         catch (JsonException ex)
         {
-            throw new SyncBackendException("Gist 响应无法解析", ex);
+            throw new SyncBackendException(Localization.TCurrent("i18n.sync.gist.response_invalid"), ex);
         }
     }
 

@@ -35,7 +35,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
     public IFileBackend Backend { get; }
     public bool IsRemote => Backend.IsRemote;
-    public string Title => Backend.IsRemote ? "远程" : "本地";
+    public string Title => Localization.TCurrent(Backend.IsRemote ? "i18n.file_ui.title_remote" : "i18n.file_ui.title_local");
     /// <summary>Text editor load limit in bytes applied to files opened from this browser (0 = unlimited).</summary>
     public long EditorMaxFileBytes { get; set; } = FileEditorViewModel.DefaultMaxBytes;
     public ObservableCollection<FileEntryItem> FilteredEntries { get; } = [];
@@ -62,8 +62,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     [ObservableProperty] private bool _isTreeVisible;
     [ObservableProperty] private string _errorDetail = string.Empty;
 
-    public string BreadcrumbToggleLabel => ShowBreadcrumb ? "路径" : "面包屑";
-    public string TreeToggleLabel => IsTreeVisible ? "隐藏树" : "目录树";
+    public string BreadcrumbToggleLabel => Localization.TCurrent(ShowBreadcrumb ? "i18n.file_ui.breadcrumb_label_path" : "i18n.file_ui.breadcrumb_label_breadcrumb");
+    public string TreeToggleLabel => Localization.TCurrent(IsTreeVisible ? "i18n.file_ui.tree_toggle_hide" : "i18n.file_ui.tree_toggle_show");
     public bool HasErrorDetail => !string.IsNullOrWhiteSpace(ErrorDetail);
     partial void OnShowBreadcrumbChanged(bool value) => OnPropertyChanged(nameof(BreadcrumbToggleLabel));
     partial void OnIsTreeVisibleChanged(bool value) => OnPropertyChanged(nameof(TreeToggleLabel));
@@ -79,13 +79,13 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     public IReadOnlyList<FileEntryItem> SelectedItems => _selected;
     public int SelectedCount => _selected.Count;
     public bool HasSelection => _selected.Count > 0;
-    public string SelectionText => SelectedCount > 1 ? $"已选 {SelectedCount} 项" : string.Empty;
-    public string EmptyText => _all.Count == 0 ? "目录为空" : "没有匹配的条目";
+    public string SelectionText => SelectedCount > 1 ? Localization.FormatCurrent("i18n.file_ui.selected_count_format", SelectedCount) : string.Empty;
+    public string EmptyText => Localization.TCurrent(_all.Count == 0 ? "i18n.file_ui.empty_directory" : "i18n.file_ui.no_matching_entries");
     public string SortLabel => SortMode switch
     {
-        FileSortMode.Size => "排序：大小",
-        FileSortMode.Modified => "排序：时间",
-        _ => "排序：名称",
+        FileSortMode.Size => Localization.TCurrent("i18n.file_ui.sort_size"),
+        FileSortMode.Modified => Localization.TCurrent("i18n.file_ui.sort_modified"),
+        _ => Localization.TCurrent("i18n.file_ui.sort_name"),
     };
     public string SortDirectionLabel => SortDescending ? "↓" : "↑";
 
@@ -244,17 +244,17 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         TreeRoots.Clear();
         if (IsRemote)
         {
-            TreeRoots.Add(new FileTreeNodeViewModel(this, "~ (家目录)", "."));
-            TreeRoots.Add(new FileTreeNodeViewModel(this, "/ (根目录)", "/"));
+            TreeRoots.Add(new FileTreeNodeViewModel(this, Localization.TCurrent("i18n.file_ui.tree_root_remote_home"), "."));
+            TreeRoots.Add(new FileTreeNodeViewModel(this, Localization.TCurrent("i18n.file_ui.tree_root_remote_root"), "/"));
             return;
         }
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var root = string.IsNullOrWhiteSpace(CurrentPath) ? null : Path.GetPathRoot(CurrentPath);
         if (!string.IsNullOrWhiteSpace(home) && Directory.Exists(home))
-            TreeRoots.Add(new FileTreeNodeViewModel(this, "主目录 (~)", Backend.Normalize(home)));
+            TreeRoots.Add(new FileTreeNodeViewModel(this, Localization.TCurrent("i18n.file_ui.tree_root_local_home"), Backend.Normalize(home)));
         if (!string.IsNullOrWhiteSpace(root) && Directory.Exists(root) &&
             (string.IsNullOrWhiteSpace(home) || !string.Equals(Backend.Normalize(root), Backend.Normalize(home), StringComparison.Ordinal)))
-            TreeRoots.Add(new FileTreeNodeViewModel(this, "根目录 (" + root + ")", Backend.Normalize(root)));
+            TreeRoots.Add(new FileTreeNodeViewModel(this, Localization.FormatCurrent("i18n.file_ui.tree_root_local_root_format", root), Backend.Normalize(root)));
     }
 
     public void RefreshPlaces()
@@ -281,7 +281,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     {
         if (SelectedPlace is not { } place)
         {
-            SetError("请选择一个位置或书签。");
+            SetError(Localization.TCurrent("i18n.file_ui.select_place_required"));
             return;
         }
         var target = Backend.Normalize(place.Path);
@@ -289,7 +289,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         if (HasError) return;
         if (!string.Equals(CurrentPath, target, StringComparison.Ordinal))
         {
-            SetError("无法前往位置：" + place.Name);
+            SetError(Localization.FormatCurrent("i18n.file_ui.navigate_place_failed_format", place.Name));
             return;
         }
         if (place.Bookmark is not null && CounterpartNavigation is not null)
@@ -300,12 +300,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject
             }
             catch (Exception ex)
             {
-                SetError("切换配对位置失败：" + ex.Message, ex);
+                SetError(Localization.FormatCurrent("i18n.file_ui.switch_counterpart_failed_format", ex.Message), ex);
                 return;
             }
         }
         ClearError();
-        StatusMessage = "已前往位置：" + place.Name;
+        StatusMessage = Localization.FormatCurrent("i18n.file_ui.navigated_to_place_format", place.Name);
     }
 
     public void AddCurrentBookmark(string name)
@@ -322,11 +322,11 @@ public sealed partial class FileBrowserViewModel : ObservableObject
             ClearError();
             RefreshPlaces();
             SelectedPlace = Places.FirstOrDefault(place => place.BookmarkId == bookmark.Id) ?? SelectedPlace;
-            StatusMessage = "已收藏位置：" + bookmark.Name;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.bookmark_added_format", bookmark.Name);
         }
         catch (Exception ex)
         {
-            SetError("收藏位置失败：" + ex.Message, ex, CurrentPath);
+            SetError(Localization.FormatCurrent("i18n.file_ui.bookmark_add_failed_format", ex.Message), ex, CurrentPath);
         }
     }
 
@@ -335,13 +335,13 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     {
         if (SelectedPlace is not { IsBookmark: true, BookmarkId: { } id })
         {
-            SetError("请选择一个已收藏的位置。");
+            SetError(Localization.TCurrent("i18n.file_ui.select_bookmarked_place_required"));
             return;
         }
         if (_bookmarks.Remove(id))
         {
             ClearError();
-            StatusMessage = "已移除收藏位置。";
+            StatusMessage = Localization.TCurrent("i18n.file_ui.bookmark_removed");
             RefreshPlaces();
         }
     }
@@ -397,14 +397,14 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         var query = SearchQuery.Trim();
         if (query.Length == 0)
         {
-            SearchStatus = "请输入要搜索的文件名关键词，再搜索子文件夹。";
+            SearchStatus = Localization.TCurrent("i18n.file_ui.search_query_required");
             return;
         }
         CancelSearch();
         var cts = new CancellationTokenSource();
         _searchCts = cts;
         IsSearching = true;
-        SearchStatus = $"正在搜索子文件夹：{query}…";
+        SearchStatus = Localization.FormatCurrent("i18n.file_ui.searching_subfolders_format", query);
         try
         {
             var result = await FileSearchService.SearchAsync(Backend, CurrentPath, query, ShowHidden, cts.Token);
@@ -416,15 +416,15 @@ public sealed partial class FileBrowserViewModel : ObservableObject
                 _recursiveResults.Add(new FileEntryItem(entry, parent));
             }
             _showingRecursive = true;
-            SearchStatus = $"子文件夹搜索：找到 {result.Matches.Count} 项，扫描 {result.Scanned} 项 / {result.Directories} 个目录" +
-                (result.Truncated ? "（已达上限，结果可能不完整）" : string.Empty) +
-                (result.Errors.Count > 0 ? $" · {result.Errors.Count} 个目录无法读取" : string.Empty);
+            SearchStatus = Localization.FormatCurrent("i18n.file_ui.search_summary_format", result.Matches.Count, result.Scanned, result.Directories) +
+                (result.Truncated ? Localization.TCurrent("i18n.file_ui.search_truncated_suffix") : string.Empty) +
+                (result.Errors.Count > 0 ? Localization.FormatCurrent("i18n.file_ui.search_unreadable_dirs_suffix_format", result.Errors.Count) : string.Empty);
             ApplyFilter();
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            SearchStatus = "搜索失败：" + ex.Message;
+            SearchStatus = Localization.FormatCurrent("i18n.file_ui.search_failed_format", ex.Message);
         }
         finally
         {
@@ -448,7 +448,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         if (match is not null)
         {
             SetSelectedEntries([match]);
-            StatusMessage = "已定位搜索结果：" + item.Entry.FullPath;
+            StatusMessage = Localization.FormatCurrent("i18n.file_ui.search_result_located_format", item.Entry.FullPath);
         }
     }
 
@@ -470,7 +470,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            SetError("读取目录失败：" + ex.Message, ex, path);
+            SetError(Localization.FormatCurrent("i18n.file_ui.read_directory_failed_format", ex.Message), ex, path);
             return null;
         }
     }
@@ -555,12 +555,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     {
         ErrorMessage = message;
         var lines = new List<string>();
-        if (!string.IsNullOrWhiteSpace(path)) lines.Add("目标：" + path);
+        if (!string.IsNullOrWhiteSpace(path)) lines.Add(Localization.FormatCurrent("i18n.file_ui.error_target_line_format", path));
         if (ex is not null)
         {
             lines.Add(ex.GetType().Name + ": " + ex.Message);
             if (ex.InnerException is { } inner && !string.Equals(inner.Message, ex.Message, StringComparison.Ordinal))
-                lines.Add("原因：" + inner.GetType().Name + ": " + inner.Message);
+                lines.Add(Localization.FormatCurrent("i18n.file_ui.error_inner_reason_line_format", inner.GetType().Name, inner.Message));
         }
         ErrorDetail = string.Join(Environment.NewLine, lines);
     }

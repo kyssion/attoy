@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Attoy.Core.I18n;
 
 namespace Attoy.Ai;
 
@@ -65,43 +66,43 @@ public static class AiCliDiscovery
         string? localAppData = null)
     {
         var adapter = AiCliAdapters.Find(adapterId)
-            ?? throw new AiCliException(AiCliFailureKind.Unsupported, "未知的本机 CLI 适配器：" + adapterId);
+            ?? throw new AiCliException(AiCliFailureKind.Unsupported, Localization.FormatCurrent("i18n.ai_core.unknown_cli_adapter", adapterId));
         var home = ResolveHome(homeDirectory);
         var pathValue = pathEnv ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         var custom = (customPath ?? string.Empty).Trim();
         if (custom.Length > 0)
         {
             if (custom.Length > 1024 || custom.Any(char.IsControl))
-                return new AiCliDiscoveryResult(adapter, false, string.Empty, "custom", "指定的 CLI 路径无效。");
+                return new AiCliDiscoveryResult(adapter, false, string.Empty, "custom", Localization.TCurrent("i18n.ai_core.specified_cli_path_invalid"));
             var expanded = ExpandTilde(custom, home);
             if (Path.IsPathRooted(expanded))
             {
                 var full = Path.GetFullPath(expanded);
                 return IsExecutableFile(full)
-                    ? new AiCliDiscoveryResult(adapter, true, full, "custom", "使用指定的 CLI 路径。")
-                    : new AiCliDiscoveryResult(adapter, false, string.Empty, "custom", "指定的 CLI 路径不存在或不可执行：" + full);
+                    ? new AiCliDiscoveryResult(adapter, true, full, "custom", Localization.TCurrent("i18n.ai_core.using_specified_cli_path"))
+                    : new AiCliDiscoveryResult(adapter, false, string.Empty, "custom", Localization.FormatCurrent("i18n.ai_core.specified_cli_path_not_executable", full));
             }
             if (!expanded.Contains(Path.DirectorySeparatorChar) && !expanded.Contains(Path.AltDirectorySeparatorChar))
             {
                 var named = FindInDirectories(adapter, expanded, SplitPath(pathValue), home);
                 if (named is not null)
-                    return new AiCliDiscoveryResult(adapter, true, named, "custom", "在 PATH 中找到指定的 CLI。");
+                    return new AiCliDiscoveryResult(adapter, true, named, "custom", Localization.TCurrent("i18n.ai_core.specified_cli_found_in_path"));
             }
-            return new AiCliDiscoveryResult(adapter, false, string.Empty, "custom", "指定的 CLI 路径必须是绝对路径或 PATH 中的程序名。");
+            return new AiCliDiscoveryResult(adapter, false, string.Empty, "custom", Localization.TCurrent("i18n.ai_core.specified_cli_path_must_be_absolute_or_name"));
         }
 
         var pathMatch = FindInDirectories(adapter, adapter.Program, SplitPath(pathValue), home);
         if (pathMatch is not null)
-            return new AiCliDiscoveryResult(adapter, true, pathMatch, "path", "已在 PATH 中找到。");
+            return new AiCliDiscoveryResult(adapter, true, pathMatch, "path", Localization.TCurrent("i18n.ai_core.cli_found_in_path"));
 
         foreach (var directory in CommonDirectories(adapter, home, localAppData))
         {
             var found = FindInDirectory(adapter.Program, directory);
             if (found is not null)
-                return new AiCliDiscoveryResult(adapter, true, found, "common", "已在常见安装目录中找到：" + directory);
+                return new AiCliDiscoveryResult(adapter, true, found, "common", Localization.FormatCurrent("i18n.ai_core.cli_found_in_common_dir", directory));
         }
         return new AiCliDiscoveryResult(adapter, false, string.Empty, "auto",
-            $"未在 PATH 或常见安装目录中找到 {adapter.Name}（{adapter.Program}）；可手动指定可执行文件路径。");
+            Localization.FormatCurrent("i18n.ai_core.cli_not_found", adapter.Name, adapter.Program));
     }
 
     private static string? FindInDirectories(AiCliAdapter adapter, string program, IEnumerable<string> directories, string home)

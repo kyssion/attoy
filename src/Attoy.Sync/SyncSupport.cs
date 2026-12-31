@@ -1,3 +1,5 @@
+using Attoy.Core.I18n;
+
 namespace Attoy.Sync;
 
 public sealed class SyncBusyException : Exception
@@ -38,11 +40,11 @@ public sealed class SyncLock : IDisposable
         }
         catch (IOException ex)
         {
-            throw new SyncBusyException("另一个窗口或设备操作正在同步：" + ex.Message);
+            throw new SyncBusyException(Localization.FormatCurrent("i18n.sync.busy_other_operation", ex.Message));
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new SyncBusyException("无法创建同步锁文件：" + ex.Message);
+            throw new SyncBusyException(Localization.FormatCurrent("i18n.sync.lock_create_failed", ex.Message));
         }
     }
 
@@ -106,12 +108,12 @@ public static class SyncFailureClassifier
 
     public static string Describe(SyncFailureKind kind) => kind switch
     {
-        SyncFailureKind.Busy => "同步正在进行中",
-        SyncFailureKind.Network => "网络错误（可重试）",
-        SyncFailureKind.Auth => "认证失败（请检查令牌或密码）",
-        SyncFailureKind.Conflict => "远端已更新（冲突，可重试）",
-        SyncFailureKind.Format => "加密/格式错误（请检查同步密码或数据）",
-        SyncFailureKind.RateLimit => "服务限流（请稍后重试）",
-        _ => "同步失败",
+        SyncFailureKind.Busy => Localization.TCurrent("i18n.sync.failure.busy"),
+        SyncFailureKind.Network => Localization.TCurrent("i18n.sync.failure.network"),
+        SyncFailureKind.Auth => Localization.TCurrent("i18n.sync.failure.auth"),
+        SyncFailureKind.Conflict => Localization.TCurrent("i18n.sync.failure.conflict"),
+        SyncFailureKind.Format => Localization.TCurrent("i18n.sync.failure.format"),
+        SyncFailureKind.RateLimit => Localization.TCurrent("i18n.sync.failure.rate_limit"),
+        _ => Localization.TCurrent("i18n.sync.failure.unknown"),
     };
 }

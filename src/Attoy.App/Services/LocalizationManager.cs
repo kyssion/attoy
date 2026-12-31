@@ -22,8 +22,13 @@ public sealed class LocalizationManager : INotifyPropertyChanged
         var normalized = Localization.Normalize(language);
         if (Localization.CurrentLanguage == normalized) return;
         Localization.SetCurrentLanguage(normalized);
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLanguage)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+        void Notify()
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLanguage)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+        }
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Notify();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(Notify);
     }
 }
 

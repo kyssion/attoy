@@ -130,11 +130,15 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         string label;
         if (session is SshTerminalViewModel ssh)
         {
-            label = ssh.IsConnected ? $"{ssh.HostLabel} · {ssh.Subtitle}" : $"{ssh.HostLabel} · 未连接";
+            label = ssh.IsConnected
+                ? $"{ssh.HostLabel} · {ssh.Subtitle}"
+                : Localization.FormatCurrent("i18n.terminal_vm.monitor_target_disconnected_format", ssh.HostLabel);
         }
         else
         {
-            label = session is null ? "未选择 SSH 会话" : "当前标签不是 SSH 会话";
+            label = session is null
+                ? Localization.TCurrent("i18n.terminal_vm.stats_target_none")
+                : Localization.TCurrent("i18n.terminal_vm.monitor_target_not_ssh");
         }
         MonitorPanel.Configure(() => CreateMonitorRunner(session), label, key);
     }
@@ -209,8 +213,9 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         catch (Exception) { }
     }
 
-    public override string Title => "终端";
-    public override string Subtitle => $"{Tabs.Count} 个标签 · {Tabs.Sum(tab => tab.PaneCount)} 个会话";
+    public override string Title => Localization.TCurrent("i18n.terminal_vm.workspace_title");
+    public override string Subtitle => Localization.FormatCurrent("i18n.terminal_vm.workspace_subtitle_format",
+        Tabs.Count, Tabs.Sum(tab => tab.PaneCount));
     public bool HasNoTabs => Tabs.Count == 0;
     public bool HasSelectedTab => SelectedTab is not null;
     public TerminalSessionViewModel? SelectedSession => SelectedTab?.ActiveSession;
@@ -730,7 +735,8 @@ public sealed partial class TerminalWorkspaceViewModel : PageViewModel
         if (hasConnectedSsh)
         {
             _pendingCloseTab = tab;
-            CloseConfirmText = $"标签「{tab.TabTitle}」包含已连接的 SSH 会话（{tab.PaneCount} 个窗格），确认关闭？";
+            CloseConfirmText = Localization.FormatCurrent("i18n.terminal_vm.workspace_close_ssh_confirm_format",
+                tab.TabTitle, tab.PaneCount);
             IsCloseConfirming = true;
             return;
         }

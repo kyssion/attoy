@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Attoy.App.Services;
 using Attoy.Core.Snippets;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,9 +10,9 @@ public sealed record SnippetListItem(Snippet Snippet)
 {
     public string Id => Snippet.Id;
     public string Name => Snippet.Name;
-    public string GroupLine => string.IsNullOrEmpty(Snippet.Group) ? "未分组" : Snippet.Group;
+    public string GroupLine => string.IsNullOrEmpty(Snippet.Group) ? Localization.TCurrent("i18n.page_vm.snippets.ungrouped") : Snippet.Group;
     public string CommandPreview => Snippet.Command.Replace("\r", "").Replace("\n", " ↵ ");
-    public string MetaLine => $"{(Snippet.SendEnter ? "发送后回车 ↵" : "不自动回车")}" +
+    public string MetaLine => $"{(Snippet.SendEnter ? Localization.TCurrent("i18n.page_vm.snippets.meta_send_enter") : Localization.TCurrent("i18n.page_vm.snippets.meta_no_enter"))}" +
         (string.IsNullOrWhiteSpace(Snippet.Shortcut) ? string.Empty : $" · {Snippet.Shortcut}");
 }
 
@@ -27,8 +28,8 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         Reload();
     }
 
-    public override string Title => "快捷命令";
-    public override string Subtitle => "保存并发送常用命令，支持变量模板与导入导出。";
+    public override string Title => Localization.TCurrent("i18n.page_vm.snippets.title");
+    public override string Subtitle => Localization.TCurrent("i18n.page_vm.snippets.subtitle");
     public ObservableCollection<SnippetListItem> Snippets { get; } = [];
     public ObservableCollection<SnippetListItem> FilteredSnippets { get; } = [];
 
@@ -36,7 +37,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
     [ObservableProperty] private SnippetListItem? _selectedSnippet;
     [ObservableProperty] private bool _isEditorOpen;
     [ObservableProperty] private bool _isNewSnippet;
-    [ObservableProperty] private string _editorTitle = "新建快捷命令";
+    [ObservableProperty] private string _editorTitle = Localization.TCurrent("i18n.page_vm.snippets.editor_title_new");
     [ObservableProperty] private string _name = string.Empty;
     [ObservableProperty] private string _group = string.Empty;
     [ObservableProperty] private string _command = string.Empty;
@@ -53,7 +54,9 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasSnippets => FilteredSnippets.Count > 0;
-    public string EmptyText => string.IsNullOrWhiteSpace(SearchQuery) ? "还没有快捷命令。点击「新建」或「导入…」开始。" : "没有匹配的快捷命令。";
+    public string EmptyText => string.IsNullOrWhiteSpace(SearchQuery)
+        ? Localization.TCurrent("i18n.page_vm.snippets.empty_text")
+        : Localization.TCurrent("i18n.page_vm.snippets.empty_text_no_match");
     public event Action<Snippet>? SendRequested;
     public event Action? SnippetsChanged;
 
@@ -98,7 +101,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         _editingRevision = _catalog.GetRevision(snippet.Id);
         IsEditorOpen = true;
         IsNewSnippet = false;
-        EditorTitle = $"编辑快捷命令 · {snippet.Name}";
+        EditorTitle = Localization.FormatCurrent("i18n.page_vm.snippets.editor_title_edit_format", snippet.Name);
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = snippet.Name;
@@ -120,7 +123,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         SelectedSnippet = null;
         IsEditorOpen = true;
         IsNewSnippet = true;
-        EditorTitle = "新建快捷命令";
+        EditorTitle = Localization.TCurrent("i18n.page_vm.snippets.editor_title_new");
         ErrorMessage = string.Empty;
         IsDeleteConfirming = false;
         Name = string.Empty;
@@ -165,23 +168,25 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
             if (IsNewSnippet) _catalog.Add(snippet);
             else
             {
-                if (SelectedSnippet is null) { ErrorMessage = "请选择要保存的快捷命令。"; return; }
-                _catalog.Update(snippet, _editingRevision ?? throw new SnippetValidationException(["缺少编辑版本"]));
+                if (SelectedSnippet is null) { ErrorMessage = Localization.TCurrent("i18n.page_vm.snippets.error_select_snippet_to_save"); return; }
+                _catalog.Update(snippet, _editingRevision ?? throw new SnippetValidationException([Localization.TCurrent("i18n.page_vm.common.missing_edit_revision")]));
             }
             Reload();
             IsEditorOpen = false;
             IsDeleteConfirming = false;
-            StatusMessage = IsNewSnippet ? "快捷命令已创建。" : "快捷命令已保存。";
+            StatusMessage = IsNewSnippet
+                ? Localization.TCurrent("i18n.page_vm.snippets.status_created")
+                : Localization.TCurrent("i18n.page_vm.snippets.status_saved");
             SelectedSnippet = null;
             SnippetsChanged?.Invoke();
         }
         catch (SnippetValidationException ex)
         {
-            ErrorMessage = string.Join("；", ex.Errors);
+            ErrorMessage = string.Join(Localization.TCurrent("i18n.page_vm.common.list_separator"), ex.Errors);
         }
         catch (Attoy.Core.Records.ConfigConflictException)
         {
-            ErrorMessage = "快捷命令已被其他窗口修改，请重新选择后再编辑。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.snippets.error_conflict");
             Reload();
         }
         catch (Attoy.Core.Records.ConfigStoreException ex)
@@ -195,7 +200,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
     private void RequestDelete()
     {
         if (SelectedSnippet is null) return;
-        DeleteConfirmText = $"确认删除快捷命令「{SelectedSnippet.Name}」？";
+        DeleteConfirmText = Localization.FormatCurrent("i18n.page_vm.snippets.delete_confirm_format", SelectedSnippet.Name);
         IsDeleteConfirming = true;
     }
 
@@ -213,7 +218,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
             IsEditorOpen = false;
             SelectedSnippet = null;
             Reload();
-            StatusMessage = "快捷命令已删除。";
+            StatusMessage = Localization.TCurrent("i18n.page_vm.snippets.status_deleted");
             SnippetsChanged?.Invoke();
         }
         catch (Exception ex) when (ex is Attoy.Core.Records.ConfigStoreException or Attoy.Core.Records.ConfigConflictException)
@@ -232,7 +237,7 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
             : null);
         if (snippet is null || string.IsNullOrWhiteSpace(snippet.Command))
         {
-            ErrorMessage = "请选择一条快捷命令。";
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.snippets.error_select_snippet");
             return;
         }
         ErrorMessage = string.Empty;
@@ -281,12 +286,13 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
             }
             Reload();
             SnippetsChanged?.Invoke();
-            StatusMessage = $"已导入 {added} 条快捷命令" + (parsed.Skipped > 0 ? $"，跳过 {parsed.Skipped} 条" : string.Empty) +
-                (parsed.Messages.Count > 0 ? " · " + string.Join("；", parsed.Messages.Take(3)) : string.Empty);
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.snippets.status_imported_format", added) +
+                (parsed.Skipped > 0 ? Localization.FormatCurrent("i18n.page_vm.snippets.status_imported_skipped_format", parsed.Skipped) : string.Empty) +
+                (parsed.Messages.Count > 0 ? " · " + string.Join(Localization.TCurrent("i18n.page_vm.common.list_separator"), parsed.Messages.Take(3)) : string.Empty);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SnippetValidationException or System.Text.Json.JsonException)
         {
-            ErrorMessage = "导入失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.snippets.error_import_failed_prefix") + ex.Message;
         }
     }
 
@@ -295,11 +301,11 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         try
         {
             File.WriteAllText(path, SnippetImportExport.ExportMottyJson(_catalog.List()));
-            StatusMessage = "已导出快捷命令 JSON：" + path;
+            StatusMessage = Localization.TCurrent("i18n.page_vm.snippets.status_exported_json_prefix") + path;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ErrorMessage = "导出失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.snippets.error_export_failed_prefix") + ex.Message;
         }
     }
 
@@ -308,11 +314,11 @@ public sealed partial class SnippetsPageViewModel : PageViewModel
         try
         {
             File.WriteAllText(path, SnippetImportExport.ExportPlainText(_catalog.List()));
-            StatusMessage = "已导出纯文本快捷命令：" + path;
+            StatusMessage = Localization.TCurrent("i18n.page_vm.snippets.status_exported_plain_text_prefix") + path;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ErrorMessage = "导出失败：" + ex.Message;
+            ErrorMessage = Localization.TCurrent("i18n.page_vm.snippets.error_export_failed_prefix") + ex.Message;
         }
     }
 }

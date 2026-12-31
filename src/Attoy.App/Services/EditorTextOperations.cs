@@ -541,7 +541,7 @@ public static class EditorTextOperations
         }
         catch (JsonException ex)
         {
-            error = "JSON 解析失败：" + ex.Message;
+            error = Localization.FormatCurrent("i18n.service.editor.json_parse_failed", ex.Message);
             return false;
         }
     }
@@ -570,7 +570,7 @@ public static class EditorTextOperations
         error = string.Empty;
         if (string.IsNullOrWhiteSpace(text))
         {
-            error = "XML 内容为空。";
+            error = Localization.TCurrent("i18n.service.editor.xml_empty");
             return false;
         }
         var newLine = DetectNewLine(text);
@@ -591,13 +591,13 @@ public static class EditorTextOperations
         }
         catch (XmlException ex)
         {
-            error = $"XML 解析失败（第 {ex.LineNumber} 行第 {ex.LinePosition} 列）：{ex.Message}";
+            error = Localization.FormatCurrent("i18n.service.editor.xml_parse_position", ex.LineNumber, ex.LinePosition, ex.Message);
             return false;
         }
         var tokens = TokenizeXml(normalized, out var tokenizeError);
         if (tokenizeError is not null)
         {
-            error = "XML 解析失败：" + tokenizeError;
+            error = Localization.FormatCurrent("i18n.service.editor.xml_parse_failed", tokenizeError);
             return false;
         }
         var indent = new string(' ', Math.Clamp(indentWidth, 1, 16));
@@ -617,7 +617,7 @@ public static class EditorTextOperations
                 }
                 if (stack.Count == 0)
                 {
-                    error = "XML 解析失败：根元素之外存在文本内容。";
+                    error = Localization.TCurrent("i18n.service.editor.xml_text_outside_root");
                     return false;
                 }
                 stack.Peek().Preserve = true;
@@ -627,7 +627,7 @@ public static class EditorTextOperations
             {
                 if (stack.Count == 0)
                 {
-                    error = "XML 解析失败：多余的结束标签。";
+                    error = Localization.TCurrent("i18n.service.editor.xml_extra_end_tag");
                     return false;
                 }
                 var frame = stack.Pop();
@@ -656,14 +656,14 @@ public static class EditorTextOperations
                 {
                     if (rootSeen)
                     {
-                        error = "XML 解析失败：存在多个根元素。";
+                        error = Localization.TCurrent("i18n.service.editor.xml_multiple_roots");
                         return false;
                     }
                     rootSeen = true;
                 }
                 if (stack.Count >= 256)
                 {
-                    error = "XML 解析失败：嵌套层级过深，无法格式化。";
+                    error = Localization.TCurrent("i18n.service.editor.xml_too_deep");
                     return false;
                 }
                 stack.Push(new XmlFrame
@@ -677,7 +677,7 @@ public static class EditorTextOperations
             {
                 if (rootSeen)
                 {
-                    error = "XML 解析失败：存在多个根元素。";
+                    error = Localization.TCurrent("i18n.service.editor.xml_multiple_roots");
                     return false;
                 }
                 rootSeen = true;
@@ -685,12 +685,12 @@ public static class EditorTextOperations
         }
         if (stack.Count > 0)
         {
-            error = "XML 解析失败：存在未闭合的元素。";
+            error = Localization.TCurrent("i18n.service.editor.xml_unclosed_element");
             return false;
         }
         if (!rootSeen)
         {
-            error = "XML 解析失败：缺少根元素。";
+            error = Localization.TCurrent("i18n.service.editor.xml_missing_root");
             return false;
         }
         builder.Append('\n');
@@ -718,7 +718,7 @@ public static class EditorTextOperations
             if (text.AsSpan(i).StartsWith("<!--"))
             {
                 var end = text.IndexOf("-->", i + 4, StringComparison.Ordinal);
-                if (end < 0) { error = "注释未闭合。"; return tokens; }
+                if (end < 0) { error = Localization.TCurrent("i18n.service.editor.xml_unclosed_comment"); return tokens; }
                 tokens.Add(new XmlToken(XmlTokenKind.Comment, i, end + 3));
                 i = end + 3;
                 continue;
@@ -726,7 +726,7 @@ public static class EditorTextOperations
             if (text.AsSpan(i).StartsWith("<![CDATA["))
             {
                 var end = text.IndexOf("]]>", i + 9, StringComparison.Ordinal);
-                if (end < 0) { error = "CDATA 未闭合。"; return tokens; }
+                if (end < 0) { error = Localization.TCurrent("i18n.service.editor.xml_unclosed_cdata"); return tokens; }
                 tokens.Add(new XmlToken(XmlTokenKind.CData, i, end + 3));
                 i = end + 3;
                 continue;
@@ -734,7 +734,7 @@ public static class EditorTextOperations
             if (text.AsSpan(i).StartsWith("<?"))
             {
                 var end = text.IndexOf("?>", i + 2, StringComparison.Ordinal);
-                if (end < 0) { error = "处理指令未闭合。"; return tokens; }
+                if (end < 0) { error = Localization.TCurrent("i18n.service.editor.xml_unclosed_pi"); return tokens; }
                 var afterPrefix = i + 2;
                 var isDeclaration = text.AsSpan(afterPrefix).StartsWith("xml") &&
                     afterPrefix + 3 < text.Length && char.IsWhiteSpace(text[afterPrefix + 3]);
@@ -745,7 +745,7 @@ public static class EditorTextOperations
             if (text.AsSpan(i).StartsWith("</"))
             {
                 var end = text.IndexOf('>', i + 2);
-                if (end < 0) { error = "结束标签未闭合。"; return tokens; }
+                if (end < 0) { error = Localization.TCurrent("i18n.service.editor.xml_unclosed_end_tag"); return tokens; }
                 tokens.Add(new XmlToken(XmlTokenKind.End, i, end + 1));
                 i = end + 1;
                 continue;
@@ -768,7 +768,7 @@ public static class EditorTextOperations
                     else if (ch == '>' && bracketDepth == 0) break;
                     j++;
                 }
-                if (j >= text.Length) { error = "声明未闭合。"; return tokens; }
+                if (j >= text.Length) { error = Localization.TCurrent("i18n.service.editor.xml_unclosed_declaration"); return tokens; }
                 tokens.Add(new XmlToken(XmlTokenKind.Doctype, i, j + 1));
                 i = j + 1;
                 continue;
@@ -787,7 +787,7 @@ public static class EditorTextOperations
                 else if (ch == '>') break;
                 k++;
             }
-            if (k >= text.Length) { error = "开始标签未闭合。"; return tokens; }
+            if (k >= text.Length) { error = Localization.TCurrent("i18n.service.editor.xml_unclosed_start_tag"); return tokens; }
             var lastMeaningful = k - 1;
             while (lastMeaningful > i && char.IsWhiteSpace(text[lastMeaningful])) lastMeaningful--;
             var selfClosing = lastMeaningful > i && text[lastMeaningful] == '/';
@@ -1083,7 +1083,7 @@ public static class EditorTextOperations
         error = string.Empty;
         if (text.Contains("\t", StringComparison.Ordinal))
         {
-            error = "YAML 缩进不能包含 Tab。";
+            error = Localization.TCurrent("i18n.service.editor.yaml_tab_indent");
             return false;
         }
         var newLine = DetectNewLine(text);
@@ -1201,7 +1201,7 @@ public static class EditorTextOperations
             if (ch == '/' && i + 1 < length && text[i + 1] == '*')
             {
                 var endComment = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                if (endComment < 0) { error = "CSS 块注释未闭合。"; return false; }
+                if (endComment < 0) { error = Localization.TCurrent("i18n.service.editor.css_unclosed_comment"); return false; }
                 line.Append(text, i, endComment + 2 - i);
                 i = endComment + 2;
                 continue;
@@ -1219,7 +1219,7 @@ public static class EditorTextOperations
                     if (c == '\\' && i < length) { line.Append(text[i++]); continue; }
                     if (c == quote) { closed = true; break; }
                 }
-                if (!closed) { error = "CSS 字符串未闭合。"; return false; }
+                if (!closed) { error = Localization.TCurrent("i18n.service.editor.css_unclosed_string"); return false; }
                 continue;
             }
             if (ch == '{')
@@ -1235,7 +1235,7 @@ public static class EditorTextOperations
             if (ch == '}')
             {
                 FlushDeclaration();
-                if (depth == 0) { error = "CSS 花括号不匹配。"; return false; }
+                if (depth == 0) { error = Localization.TCurrent("i18n.service.editor.css_brace_mismatch"); return false; }
                 depth--;
                 output.Add(new string(' ', depth * 2) + "}");
                 i++;
@@ -1263,7 +1263,7 @@ public static class EditorTextOperations
             i++;
         }
         FlushDeclaration();
-        if (depth != 0) { error = "CSS 花括号不匹配。"; return false; }
+        if (depth != 0) { error = Localization.TCurrent("i18n.service.editor.css_brace_mismatch"); return false; }
         formatted = string.Join(newLine, output) + (text.EndsWith('\n') ? newLine : string.Empty);
         return true;
     }
@@ -1490,7 +1490,7 @@ public static class EditorTextOperations
             if (ch == '/' && i + 1 < text.Length && text[i + 1] == '*')
             {
                 var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                if (end < 0) { error = "SQL 块注释未闭合。"; return false; }
+                if (end < 0) { error = Localization.TCurrent("i18n.service.editor.sql_unclosed_comment"); return false; }
                 tokens.Add(new SqlToken(SqlTokenKind.BlockComment, text[i..(end + 2)]));
                 i = end + 2;
                 continue;
@@ -1512,7 +1512,7 @@ public static class EditorTextOperations
                     if (text[i] == '\\' && i + 1 < text.Length) { i += 2; continue; }
                     i++;
                 }
-                if (!closed) { error = "SQL 字符串/标识符引号未闭合。"; return false; }
+                if (!closed) { error = Localization.TCurrent("i18n.service.editor.sql_unclosed_quote"); return false; }
                 tokens.Add(new SqlToken(SqlTokenKind.String, text[start..i]));
                 continue;
             }
@@ -1538,11 +1538,11 @@ public static class EditorTextOperations
                 continue;
             }
             if (ch == '(') parens++;
-            else if (ch == ')') { parens--; if (parens < 0) { error = "SQL 括号不匹配。"; return false; } }
+            else if (ch == ')') { parens--; if (parens < 0) { error = Localization.TCurrent("i18n.service.editor.sql_paren_mismatch"); return false; } }
             tokens.Add(new SqlToken(SqlTokenKind.Symbol, ch.ToString()));
             i++;
         }
-        if (parens != 0) { error = "SQL 括号不匹配。"; return false; }
+        if (parens != 0) { error = Localization.TCurrent("i18n.service.editor.sql_paren_mismatch"); return false; }
         return true;
     }
 

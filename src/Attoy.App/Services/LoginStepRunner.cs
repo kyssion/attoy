@@ -53,10 +53,10 @@ public sealed class LoginStepRunner
         if (step.Send.Contains("{password}", StringComparison.Ordinal))
         {
             if (string.IsNullOrEmpty(_password))
-                return new LoginStepAction(number, null, $"登录步骤 {number} 需要登录后凭据（{{password}}），已跳过。");
+                return new LoginStepAction(number, null, Localization.FormatCurrent("i18n.service.login_step.missing_credential", number));
             var resolved = step.Send.Replace("{password}", _password, StringComparison.Ordinal);
-            return new LoginStepAction(number, resolved, $"已自动应答登录步骤 {number}/{_steps.Count}。");
+            return new LoginStepAction(number, resolved, Localization.FormatCurrent("i18n.service.login_step.answered", number, _steps.Count));
         }
-        return new LoginStepAction(number, step.Send, $"已自动应答登录步骤 {number}/{_steps.Count}。");
+        return new LoginStepAction(number, step.Send, Localization.FormatCurrent("i18n.service.login_step.answered", number, _steps.Count));
     }
 }

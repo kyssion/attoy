@@ -242,6 +242,7 @@ public sealed class SessionRestoreAndNotificationTests
     [TestCleanup]
     public void Cleanup()
     {
+        Localization.SetCurrentLanguage("zh-CN");
         _store.Dispose();
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
@@ -416,6 +417,7 @@ public sealed class SessionRestoreAndNotificationTests
 }
 
 [TestClass]
+[DoNotParallelize]
 public sealed class SettingsCenterTests
 {
     private string _dir = null!;
@@ -434,6 +436,7 @@ public sealed class SettingsCenterTests
     [TestCleanup]
     public void Cleanup()
     {
+        Localization.SetCurrentLanguage("zh-CN");
         _store.Dispose();
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }

@@ -1,7 +1,9 @@
 # Windows 运行验证清单（手工，尚未在 CI 自动化）
 
-> 更新日期：2026-12-30。CI 的 Windows runner 仅运行默认测试套件，不启动 OpenSSH/WSL 夹具；
+> 更新日期：2026-12-31。CI 的 Windows runner 运行默认测试套件（含 Windows `.cmd/.bat` CLI shim 测试与 DPAPI 测试），不启动 OpenSSH/WSL/ConPTY 夹具；
 > 以下项目需在真实 Windows 10/11 主机手工执行并记录结果。未执行的项不得在发布说明中标记为已通过。
+>
+> 已自动覆盖的单元边界：`WslDistroParser`（UTF-16LE BOM/无 BOM 与 UTF-8 `wsl.exe -l -q` 输出解析）和 `AiCliProcess`（Windows npm 风格 `.cmd/.bat` CLI 启动，Windows CI 中由 `RealCliInteropTests.Windows_cmd_scripted_cli_shims_run_all_seven_adapters` 验证）。真实 ConPTY/IME/PowerShell/WSL 发行版启动仍需手工清单验证。
 
 ## 本地终端与 Shell 集成
 

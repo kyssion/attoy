@@ -26,7 +26,7 @@ public static class FileBrowserOperationService
     public static async Task CopyEntryAsync(IFileBackend targetBackend, IFileBackend source, FileEntry entry, string destination)
     {
         if (entry.Kind == FileEntryKind.Link)
-            throw new NotSupportedException($"出于安全考虑不支持复制或移动符号链接：{entry.Name}");
+            throw new NotSupportedException(Localization.FormatCurrent("i18n.service.file_browser.symlink_copy_unsupported", entry.Name));
         if (entry.Kind == FileEntryKind.Directory)
         {
             await targetBackend.CreateDirectoryAsync(destination);

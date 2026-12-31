@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Records;
 
 namespace Attoy.Core.Workspaces;
@@ -46,32 +47,32 @@ public static class WorkspaceValidator
     public static IReadOnlyList<string> Validate(WorkspaceTemplate template, IReadOnlyDictionary<string, string>? knownHosts = null)
     {
         var errors = new List<string>();
-        if (template.Version != WorkspaceTemplate.CurrentModelVersion) errors.Add("不支持的工作区模板版本");
-        if (string.IsNullOrWhiteSpace(template.Name)) errors.Add("名称不能为空");
-        else if (template.Name.Length > 256 || template.Name.Any(char.IsControl)) errors.Add("名称无效");
-        if (template.Columns is < 1 or > 4) errors.Add("列数必须在 1–4 之间");
+        if (template.Version != WorkspaceTemplate.CurrentModelVersion) errors.Add(Localization.TCurrent("i18n.core.workspace.unsupported_version"));
+        if (string.IsNullOrWhiteSpace(template.Name)) errors.Add(Localization.TCurrent("i18n.core.common.name_required"));
+        else if (template.Name.Length > 256 || template.Name.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.core.common.name_invalid"));
+        if (template.Columns is < 1 or > 4) errors.Add(Localization.TCurrent("i18n.core.workspace.columns_range"));
         if (template.Terminals.Count is < 1 or > WorkspaceTemplate.MaxTerminals)
-            errors.Add($"终端数量必须在 1–{WorkspaceTemplate.MaxTerminals} 之间");
+            errors.Add(Localization.FormatCurrent("i18n.core.workspace.terminals_range", WorkspaceTemplate.MaxTerminals));
         for (var i = 0; i < template.Terminals.Count; i++)
         {
             var terminal = template.Terminals[i];
-            var label = $"第 {i + 1} 个终端";
+            var label = Localization.FormatCurrent("i18n.core.workspace.terminal_label", i + 1);
             if (!terminal.IsLocal)
             {
                 if (knownHosts is not null && !knownHosts.ContainsKey(terminal.HostId!))
-                    errors.Add($"{label}：主机不存在（{terminal.HostId}）");
+                    errors.Add(Localization.FormatCurrent("i18n.core.workspace.terminal_host_not_found", label, terminal.HostId));
             }
             else if (!string.IsNullOrWhiteSpace(terminal.LocalShell) &&
                      (terminal.LocalShell.Length > 64 || terminal.LocalShell.Any(char.IsControl)))
             {
-                errors.Add($"{label}：本地 Shell 无效");
+                errors.Add(Localization.FormatCurrent("i18n.core.workspace.terminal_local_shell_invalid", label));
             }
             if (terminal.Command is not null)
             {
-                if (terminal.Command.Length > MaxCommandLength) errors.Add($"{label}：命令不能超过 {MaxCommandLength} 个字符");
-                if (terminal.Command.Contains('\n') || terminal.Command.Contains('\r')) errors.Add($"{label}：工作区命令必须为单行");
+                if (terminal.Command.Length > MaxCommandLength) errors.Add(Localization.FormatCurrent("i18n.core.workspace.terminal_command_too_long", label, MaxCommandLength));
+                if (terminal.Command.Contains('\n') || terminal.Command.Contains('\r')) errors.Add(Localization.FormatCurrent("i18n.core.workspace.terminal_command_single_line", label));
             }
-            if (terminal.Title is { Length: > 256 }) errors.Add($"{label}：标题过长");
+            if (terminal.Title is { Length: > 256 }) errors.Add(Localization.FormatCurrent("i18n.core.workspace.terminal_title_too_long", label));
         }
         return errors;
     }
@@ -151,7 +152,7 @@ public sealed class WorkspaceCatalog
         }
         Validate(normalized, knownHosts);
         var existing = _store.GetRecord(RecordKinds.WorkspaceTemplate, normalized.Id);
-        if (existing is { Deleted: false }) throw new WorkspaceValidationException(["工作区模板 ID 已存在"]);
+        if (existing is { Deleted: false }) throw new WorkspaceValidationException([Localization.TCurrent("i18n.core.workspace.id_exists")]);
         var change = new Change { Writer = "workspace-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.WorkspaceTemplate, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.WorkspaceTemplate, normalized.Id)] = null;
@@ -163,7 +164,7 @@ public sealed class WorkspaceCatalog
     {
         var normalized = WorkspaceValidator.Normalize(template);
         Validate(normalized, knownHosts);
-        if (string.IsNullOrEmpty(normalized.Id)) throw new WorkspaceValidationException(["工作区模板 ID 不能为空"]);
+        if (string.IsNullOrEmpty(normalized.Id)) throw new WorkspaceValidationException([Localization.TCurrent("i18n.core.workspace.id_required")]);
         var change = new Change { Writer = "workspace-catalog" };
         change.Put.Add(new RecordEntry { Kind = RecordKinds.WorkspaceTemplate, Id = normalized.Id, Payload = Serialize(normalized) });
         change.Expected[new RecordKey(RecordKinds.WorkspaceTemplate, normalized.Id)] = expected;

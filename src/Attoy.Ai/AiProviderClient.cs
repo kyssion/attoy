@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Ai;
 
@@ -18,7 +19,7 @@ public interface IAiProviderClient
         AiProvider provider,
         string? apiKey,
         CancellationToken cancellationToken = default) =>
-        Task.FromException<IReadOnlyList<string>>(new NotSupportedException("当前 AI 客户端不支持模型列表查询。"));
+        Task.FromException<IReadOnlyList<string>>(new NotSupportedException(Localization.TCurrent("i18n.ai_core.provider_client_models_unsupported")));
 }
 
 /// <summary>OpenAI-compatible and Anthropic chat completion client over HttpClient.</summary>
@@ -93,7 +94,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
         using var response = await _http.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new AiProviderException($"AI 服务商返回 HTTP {(int)response.StatusCode}：{Truncate(body, 400)}", (int)response.StatusCode);
+            throw new AiProviderException(Localization.FormatCurrent("i18n.ai_core.provider_http_error", (int)response.StatusCode, Truncate(body, 400)), (int)response.StatusCode);
         try
         {
             using var doc = JsonDocument.Parse(body);
@@ -123,13 +124,13 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                     if (!string.IsNullOrWhiteSpace(id) && !result.Contains(id, StringComparer.Ordinal)) result.Add(id);
                 }
             }
-            if (result.Count == 0) throw new AiProviderException("模型列表为空或无法解析。");
+            if (result.Count == 0) throw new AiProviderException(Localization.TCurrent("i18n.ai_core.provider_model_list_empty"));
             result.Sort(StringComparer.OrdinalIgnoreCase);
             return result;
         }
         catch (JsonException ex)
         {
-            throw new AiProviderException("无法解析模型列表 JSON：" + ex.Message, inner: ex);
+            throw new AiProviderException(Localization.FormatCurrent("i18n.ai_core.provider_model_list_parse_failed", ex.Message), inner: ex);
         }
     }
 
@@ -173,7 +174,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
         using var response = await _http.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new AiProviderException($"AI 服务商返回 HTTP {(int)response.StatusCode}：{Truncate(body, 400)}", (int)response.StatusCode);
+            throw new AiProviderException(Localization.FormatCurrent("i18n.ai_core.provider_http_error", (int)response.StatusCode, Truncate(body, 400)), (int)response.StatusCode);
         try
         {
             using var doc = JsonDocument.Parse(body);
@@ -225,14 +226,14 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                 if (usage.TryGetProperty("completion_tokens", out var ct) && ct.TryGetInt32(out var c)) completionTokens = c;
             }
             if (string.IsNullOrEmpty(content) && toolCalls.Count == 0)
-                throw new AiProviderException("AI 响应中没有文本内容或工具调用");
+                throw new AiProviderException(Localization.TCurrent("i18n.ai_core.provider_response_empty"));
             return new AiChatResponse(content, promptTokens, completionTokens,
                 toolCalls.Count > 0 ? toolCalls : null,
                 string.IsNullOrWhiteSpace(reasoning) ? null : reasoning.Trim());
         }
         catch (JsonException ex)
         {
-            throw new AiProviderException("无法解析 AI 响应 JSON：" + ex.Message, inner: ex);
+            throw new AiProviderException(Localization.FormatCurrent("i18n.ai_core.provider_response_parse_failed", ex.Message), inner: ex);
         }
     }
 
@@ -287,7 +288,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
         using var response = await _http.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new AiProviderException($"AI 服务商返回 HTTP {(int)response.StatusCode}：{Truncate(body, 400)}", (int)response.StatusCode);
+            throw new AiProviderException(Localization.FormatCurrent("i18n.ai_core.provider_http_error", (int)response.StatusCode, Truncate(body, 400)), (int)response.StatusCode);
         try
         {
             using var doc = JsonDocument.Parse(body);
@@ -333,14 +334,14 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                 if (usage.TryGetProperty("output_tokens", out var ot) && ot.TryGetInt32(out var o)) completionTokens = o;
             }
             if (string.IsNullOrEmpty(content) && toolCalls.Count == 0)
-                throw new AiProviderException("AI 响应中没有文本内容或工具调用");
+                throw new AiProviderException(Localization.TCurrent("i18n.ai_core.provider_response_empty"));
             return new AiChatResponse(content, promptTokens, completionTokens,
                 toolCalls.Count > 0 ? toolCalls : null,
                 reasoning.Length == 0 ? null : reasoning.ToString());
         }
         catch (JsonException ex)
         {
-            throw new AiProviderException("无法解析 AI 响应 JSON：" + ex.Message, inner: ex);
+            throw new AiProviderException(Localization.FormatCurrent("i18n.ai_core.provider_response_parse_failed", ex.Message), inner: ex);
         }
     }
 
@@ -428,7 +429,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                     parts.Add(new Dictionary<string, object?>
                     {
                         ["type"] = "text",
-                        ["text"] = $"附件「{attachment.Name}」:\n{attachment.Text}",
+                        ["text"] = Localization.FormatCurrent("i18n.ai_core.provider_attachment_text_format", attachment.Name, attachment.Text),
                     });
                 }
             }
@@ -519,7 +520,7 @@ public sealed class HttpAiProviderClient : IAiProviderClient
                         blocks.Add(new Dictionary<string, object?>
                         {
                             ["type"] = "text",
-                            ["text"] = $"附件「{attachment.Name}」:\n{attachment.Text}",
+                            ["text"] = Localization.FormatCurrent("i18n.ai_core.provider_attachment_text_format", attachment.Name, attachment.Text),
                         });
                     }
                 }

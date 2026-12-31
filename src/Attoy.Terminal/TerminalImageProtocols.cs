@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Attoy.Core.I18n;
 
 namespace Attoy.Terminal;
 
@@ -88,7 +89,7 @@ public sealed class TerminalImageState
         var action = fields.GetValueOrDefault("a", "T");
         var hasFormat = fields.TryGetValue("f", out var formatValue);
         var format = !hasFormat ? "png" : Get("f", 100) switch { 100 => "png", 24 => "rgb", 32 => "rgba", _ => "unknown" };
-        if (hasFormat && format == "unknown") return Fail(id, quiet, "不支持的 Kitty 图片格式");
+        if (hasFormat && format == "unknown") return Fail(id, quiet, Localization.TCurrent("i18n.terminal_core.image.unsupported_kitty_format"));
         var more = Get("m", 0) == 1;
 
         if (action == "q")
@@ -107,7 +108,7 @@ public sealed class TerminalImageState
         if (action == "p")
         {
             if (!_stored.TryGetValue(id, out var stored))
-                return Fail(id, quiet, "ENOENT:没有已传输的 Kitty 图片");
+                return Fail(id, quiet, Localization.TCurrent("i18n.terminal_core.image.kitty_enoe_no_image"));
             var placementId = Get("p", 0);
             var parent = _images.LastOrDefault(image => image.Protocol == "kitty");
             var relative = Get("P", 0) == 1;
@@ -127,10 +128,10 @@ public sealed class TerminalImageState
             return true;
         }
         if (action is not ("T" or "t"))
-            return Fail(id, quiet, "不支持的 Kitty 图形动作");
+            return Fail(id, quiet, Localization.TCurrent("i18n.terminal_core.image.unsupported_kitty_action"));
 
         if (fields.TryGetValue("o", out var compression) && compression.Length > 0 && compression != "z")
-            return Fail(id, quiet, "不支持的 Kitty 压缩方式");
+            return Fail(id, quiet, Localization.TCurrent("i18n.terminal_core.image.unsupported_kitty_compression"));
         if (!_pending.TryGetValue(id, out var pending))
         {
             pending = new PendingKitty { Action = action, Quiet = quiet };
@@ -156,7 +157,7 @@ public sealed class TerminalImageState
         if (pending.Base64.Length + payload.Length > MaxImageBytes * 2)
         {
             _pending.Remove(id);
-            return Fail(id, pending.Quiet, "Kitty 图片超过大小上限");
+            return Fail(id, pending.Quiet, Localization.TCurrent("i18n.terminal_core.image.kitty_image_too_large"));
         }
         pending.Base64.Append(payload);
         if (more) return true;
@@ -176,7 +177,7 @@ public sealed class TerminalImageState
                     var read = zlib.Read(buffer, 0, buffer.Length);
                     if (read <= 0) break;
                     if (output.Length + read > MaxImageBytes)
-                        return Fail(id, pending.Quiet, "图片超过 4 MiB 上限");
+                        return Fail(id, pending.Quiet, Localization.TCurrent("i18n.terminal_core.image.image_too_large"));
                     output.Write(buffer, 0, read);
                 }
                 bytes = output.ToArray();
@@ -184,9 +185,11 @@ public sealed class TerminalImageState
         }
         catch (Exception ex) when (ex is FormatException or InvalidDataException or IOException)
         {
-            return Fail(id, pending.Quiet, ex is FormatException ? "图片 base64 无效" : "Kitty zlib 解压失败");
+            return Fail(id, pending.Quiet, ex is FormatException
+                ? Localization.TCurrent("i18n.terminal_core.image.invalid_base64")
+                : Localization.TCurrent("i18n.terminal_core.image.kitty_zlib_decompress_failed"));
         }
-        if (bytes.Length > MaxImageBytes) return Fail(id, pending.Quiet, "图片超过 4 MiB 上限");
+        if (bytes.Length > MaxImageBytes) return Fail(id, pending.Quiet, Localization.TCurrent("i18n.terminal_core.image.image_too_large"));
         var width = pending.Width;
         var height = pending.Height;
         byte[]? rgba = null;
@@ -194,7 +197,7 @@ public sealed class TerminalImageState
         {
             var channels = pending.Format == "rgba" ? 4 : 3;
             if (width <= 0 || height <= 0 || (long)width * height * channels != bytes.Length)
-                return Fail(id, pending.Quiet, "RGB 像素尺寸不匹配");
+                return Fail(id, pending.Quiet, Localization.TCurrent("i18n.terminal_core.image.rgb_dimension_mismatch"));
             rgba = new byte[(long)width * height * 4];
             var src = 0; var dst = 0;
             if (channels == 4) Buffer.BlockCopy(bytes, 0, rgba, 0, bytes.Length);
@@ -207,7 +210,7 @@ public sealed class TerminalImageState
             }
         }
         if (width > MaxDimension || height > MaxDimension || (long)Math.Max(1, width) * Math.Max(1, height) > MaxPixels)
-            return Fail(id, pending.Quiet, "图片像素超过上限");
+            return Fail(id, pending.Quiet, Localization.TCurrent("i18n.terminal_core.image.pixel_limit_exceeded"));
         var image = new TerminalInlineImage("kitty", pending.Format, width, height, bytes, Rgba: rgba,
             Row: row, Column: column, CellsWide: pending.Columns, CellsHigh: pending.Rows, Id: id,
             SourceX: pending.SourceX, SourceY: pending.SourceY, SourceWidth: pending.SourceWidth, SourceHeight: pending.SourceHeight,
@@ -309,13 +312,13 @@ public sealed class TerminalImageState
         try
         {
             var bytes = Convert.FromBase64String(payload);
-            if (bytes.Length > MaxImageBytes) { LastError = "图片超过 4 MiB 上限"; return false; }
+            if (bytes.Length > MaxImageBytes) { LastError = Localization.TCurrent("i18n.terminal_core.image.image_too_large"); return false; }
             var format = bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF ? "jpeg" : "png";
             Add(new TerminalInlineImage("iterm2", format, 0, 0, bytes, Row: row, Column: column,
                 CellsWide: widthCells, CellsHigh: heightCells));
             return true;
         }
-        catch (FormatException) { LastError = "图片 base64 无效"; return false; }
+        catch (FormatException) { LastError = Localization.TCurrent("i18n.terminal_core.image.invalid_base64"); return false; }
     }
 
     public bool FeedSixel(string body, int row = 0, int column = 0)
@@ -420,7 +423,7 @@ public static class TerminalSixelDecoder
                         var py = y + r;
                         if (px >= TerminalImageState.MaxDimension || py >= TerminalImageState.MaxDimension)
                         {
-                            error = "Sixel 尺寸超过上限";
+                            error = Localization.TCurrent("i18n.terminal_core.image.sixel_dimension_limit_exceeded");
                             return null;
                         }
                         pixels[(px, py)] = color;
@@ -432,8 +435,8 @@ public static class TerminalSixelDecoder
                 repeat = 1;
             }
         }
-        if (maxX <= 0 || maxY <= 0) { error = "Sixel 无像素数据"; return null; }
-        if ((long)maxX * maxY > TerminalImageState.MaxPixels) { error = "Sixel 像素超过上限"; return null; }
+        if (maxX <= 0 || maxY <= 0) { error = Localization.TCurrent("i18n.terminal_core.image.sixel_no_pixel_data"); return null; }
+        if ((long)maxX * maxY > TerminalImageState.MaxPixels) { error = Localization.TCurrent("i18n.terminal_core.image.sixel_pixel_limit_exceeded"); return null; }
         var rgba = new byte[maxX * maxY * 4];
         foreach (var ((px, py), color) in pixels)
         {

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
+using Attoy.Core.I18n;
 using Konscious.Security.Cryptography;
 using Org.BouncyCastle.Crypto.Parameters;
 
@@ -49,13 +50,13 @@ public static class PpkKeyConverter
         var file = ParseFile(ppkText);
         var encrypted = file.Encryption == "aes256-cbc";
         if (encrypted && string.IsNullOrEmpty(passphrase))
-            throw new PpkException("PPK 已加密，需要提供私钥口令");
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.encrypted_requires_passphrase"));
         if (file.Encryption is not ("none" or "aes256-cbc"))
-            throw new PpkException($"不支持的 PPK 加密方式：{file.Encryption}");
+            throw new PpkException(Localization.FormatCurrent("i18n.protocols.ppk.unsupported_encryption", file.Encryption));
         byte[] privateForMac;
         if (encrypted)
         {
-            if (file.Private.Length % 16 != 0) throw new PpkException("PPK 私钥块长度不是块对齐");
+            if (file.Private.Length % 16 != 0) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.private_block_not_aligned"));
             var material = GetArgonMaterial(file, passphrase ?? string.Empty);
             var key = material.AsSpan(0, 32).ToArray();
             var iv = material.AsSpan(32, 16).ToArray();
@@ -78,20 +79,20 @@ public static class PpkKeyConverter
             "ssh-ed25519" => ConvertEd25519(file, privateForMac),
             "ssh-rsa" => ConvertRsa(file, privateForMac),
             "ecdsa-sha2-nistp256" or "ecdsa-sha2-nistp384" or "ecdsa-sha2-nistp521" => ConvertEcdsa(file, privateForMac),
-            _ => throw new PpkException($"不支持的 PPK 密钥算法：{file.Algorithm}"),
+            _ => throw new PpkException(Localization.FormatCurrent("i18n.protocols.ppk.unsupported_algorithm", file.Algorithm)),
         };
     }
 
     private static PpkFile ParseFile(string ppkText)
     {
         var lines = ppkText.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n').Split('\n');
-        if (lines.Length == 0) throw new PpkException("PPK 文件为空");
-        if (lines.Length > 4 * MaxBlobLines) throw new PpkException("PPK 文件行数过多");
+        if (lines.Length == 0) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.file_empty"));
+        if (lines.Length > 4 * MaxBlobLines) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.too_many_lines"));
         var (firstName, firstValue, firstOk) = ParseHeader(lines[0]);
         if (!firstOk || !firstName.StartsWith(Header, StringComparison.Ordinal))
-            throw new PpkException("不是 PuTTY PPK 文件");
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.not_ppk_file"));
         if (firstName is not (Header + "2" or Header + "3"))
-            throw new PpkException($"不支持的 PPK 格式版本：{firstName}");
+            throw new PpkException(Localization.FormatCurrent("i18n.protocols.ppk.unsupported_version", firstName));
         var file = new PpkFile
         {
             Version = firstName[^1] - '0',
@@ -103,7 +104,7 @@ public static class PpkKeyConverter
         while (index < lines.Length)
         {
             var (name, value, ok) = ParseHeader(lines[index++]);
-            if (!ok) throw new PpkException("PPK 头行格式无效");
+            if (!ok) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.invalid_header_line"));
             if (name == "Encryption" && file.Encryption.Length == 0) file.Encryption = value;
             else if (name == "Comment" && file.Comment.Length == 0) file.Comment = value;
             else if (name == "Public-Lines" && !sawPublic)
@@ -122,23 +123,24 @@ public static class PpkKeyConverter
             else if (name == "Argon2-Passes") file.ArgonPasses = ParseUInt32(value, name);
             else if (name == "Argon2-Parallelism") file.ArgonThread = ParseUInt32(value, name);
             else if (name == "Argon2-Salt") file.ArgonSalt = ParseHex(value);
-            else throw new PpkException($"PPK 头字段无效或重复：{name}");
+            else throw new PpkException(Localization.FormatCurrent("i18n.protocols.ppk.invalid_or_duplicate_header", name));
         }
         if (!sawPublic || !sawPrivate || file.Mac.Length == 0 || file.Encryption.Length == 0)
-            throw new PpkException("PPK 文件不完整");
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.incomplete_file"));
         if (file.Version == 3 && file.Encryption == "aes256-cbc" && (file.ArgonFlavor is null || file.ArgonSalt is null))
-            throw new PpkException("加密的 PPK v3 缺少 Argon2 参数");
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.v3_missing_argon2_params"));
         return file;
     }
 
     private static byte[] GetArgonMaterial(PpkFile file, string passphrase)
     {
         if (file.ArgonFlavor != "Argon2id")
-            throw new PpkException($"不支持的 PPK 密钥派生方式：{file.ArgonFlavor ?? "(无)"}；请用 PuTTYgen 默认 Argon2id 重新导出");
+            throw new PpkException(Localization.FormatCurrent("i18n.protocols.ppk.unsupported_kdf",
+                file.ArgonFlavor ?? Localization.TCurrent("i18n.protocols.ppk.none")));
         if (file.ArgonMemory == 0 || file.ArgonPasses == 0 || file.ArgonThread == 0 || file.ArgonSalt is null || file.ArgonSalt.Length == 0)
-            throw new PpkException("PPK Argon2 参数不完整");
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.argon2_params_incomplete"));
         if (file.ArgonMemory > MaxArgonMemoryKiB || file.ArgonPasses > MaxArgonPasses || file.ArgonThread > MaxArgonLanes)
-            throw new PpkException("PPK Argon2 参数超出安全范围");
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.argon2_params_out_of_range"));
         using var argon = new Argon2id(Encoding.UTF8.GetBytes(passphrase))
         {
             Salt = file.ArgonSalt,
@@ -171,23 +173,25 @@ public static class PpkKeyConverter
         else
             expected = HMACSHA1.HashData(key, input);
         if (expected.Length != file.Mac.Length || !CryptographicOperations.FixedTimeEquals(expected, file.Mac))
-            throw new PpkException(file.Encryption == "aes256-cbc" ? "PPK 口令错误或文件已损坏（MAC 校验失败）" : "PPK 文件已损坏（MAC 校验失败）");
+            throw new PpkException(file.Encryption == "aes256-cbc"
+                ? Localization.TCurrent("i18n.protocols.ppk.wrong_passphrase_or_corrupted")
+                : Localization.TCurrent("i18n.protocols.ppk.file_corrupted"));
     }
 
     private static string ConvertEd25519(PpkFile file, byte[] privateBlob)
     {
         var pub = new WireReader(file.Public);
-        if (Encoding.ASCII.GetString(pub.TakeString()) != "ssh-ed25519") throw new PpkException("PPK Ed25519 公钥格式无效");
+        if (Encoding.ASCII.GetString(pub.TakeString()) != "ssh-ed25519") throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ed25519_invalid_public_format"));
         var pubKey = pub.TakeString();
-        if (pub.Error || pubKey.Length != 32) throw new PpkException("PPK Ed25519 公钥长度无效");
+        if (pub.Error || pubKey.Length != 32) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ed25519_invalid_public_length"));
         var priv = new WireReader(privateBlob);
         var raw = priv.TakeString();
-        if (priv.Error || raw.Length is 0 or > 32) throw new PpkException("PPK Ed25519 私钥长度无效");
+        if (priv.Error || raw.Length is 0 or > 32) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ed25519_invalid_private_length"));
         var seed = new byte[32];
         raw.CopyTo(seed, 0);
         var derived = new Ed25519PrivateKeyParameters(seed, 0).GeneratePublicKey().GetEncoded();
         if (!CryptographicOperations.FixedTimeEquals(derived, pubKey))
-            throw new PpkException("PPK Ed25519 私钥与公钥不匹配");
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ed25519_key_mismatch"));
         return BuildOpenSshEd25519(pubKey, seed, file.Comment);
     }
 
@@ -229,18 +233,18 @@ public static class PpkKeyConverter
     private static string ConvertRsa(PpkFile file, byte[] privateBlob)
     {
         var pub = new WireReader(file.Public);
-        if (Encoding.ASCII.GetString(pub.TakeString()) != "ssh-rsa") throw new PpkException("PPK RSA 公钥格式无效");
+        if (Encoding.ASCII.GetString(pub.TakeString()) != "ssh-rsa") throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.rsa_invalid_public_format"));
         var exponentRaw = pub.TakeMPInt();
         var modulus = TrimPositive(pub.TakeMPInt());
-        if (pub.Error) throw new PpkException("PPK RSA 公钥不完整");
+        if (pub.Error) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.rsa_incomplete_public"));
         var priv = new WireReader(privateBlob);
         var d = TrimPositive(priv.TakeMPInt());
         var p = TrimPositive(priv.TakeMPInt());
         var q = TrimPositive(priv.TakeMPInt());
         var iqmp = TrimPositive(priv.TakeMPInt());
-        if (priv.Error) throw new PpkException("PPK RSA 私钥不完整");
+        if (priv.Error) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.rsa_incomplete_private"));
         var exponent = TrimPositive(exponentRaw);
-        if (exponent.Length > 8) throw new PpkException("PPK RSA 公钥指数超出范围");
+        if (exponent.Length > 8) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.rsa_exponent_out_of_range"));
         try
         {
             using var rsa = RSA.Create();
@@ -260,29 +264,30 @@ public static class PpkKeyConverter
         }
         catch (CryptographicException ex)
         {
-            throw new PpkException($"PPK RSA 私钥参数无效 (n={modulus.Length},e={exponent.Length},d={d.Length},p={p.Length},q={q.Length},iq={iqmp.Length})", ex);
+            throw new PpkException(Localization.FormatCurrent("i18n.protocols.ppk.rsa_invalid_private_params",
+                modulus.Length, exponent.Length, d.Length, p.Length, q.Length, iqmp.Length), ex);
         }
     }
 
     private static string ConvertEcdsa(PpkFile file, byte[] privateBlob)
     {
         var pub = new WireReader(file.Public);
-        if (Encoding.ASCII.GetString(pub.TakeString()) != file.Algorithm) throw new PpkException("PPK ECDSA 公钥算法不匹配");
+        if (Encoding.ASCII.GetString(pub.TakeString()) != file.Algorithm) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ecdsa_algorithm_mismatch"));
         var curveName = Encoding.ASCII.GetString(pub.TakeString());
         var point = pub.TakeString();
-        if (pub.Error || point.Length == 0 || point[0] != 4) throw new PpkException("PPK ECDSA 公钥点无效");
+        if (pub.Error || point.Length == 0 || point[0] != 4) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ecdsa_invalid_public_point"));
         var curve = curveName switch
         {
             "nistp256" => ECCurve.NamedCurves.nistP256,
             "nistp384" => ECCurve.NamedCurves.nistP384,
             "nistp521" => ECCurve.NamedCurves.nistP521,
-            _ => throw new PpkException("不支持的 ECDSA 曲线：" + curveName),
+            _ => throw new PpkException(Localization.FormatCurrent("i18n.protocols.ppk.unsupported_ecdsa_curve", curveName)),
         };
         var byteLen = curveName switch { "nistp256" => 32, "nistp384" => 48, _ => 66 };
-        if (point.Length != 1 + 2 * byteLen) throw new PpkException("PPK ECDSA 公钥点长度无效");
+        if (point.Length != 1 + 2 * byteLen) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ecdsa_invalid_public_point_length"));
         var priv = new WireReader(privateBlob);
         var d = PadLeft(TrimPositive(priv.TakeMPInt()), byteLen);
-        if (priv.Error) throw new PpkException("PPK ECDSA 私钥不完整");
+        if (priv.Error) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ecdsa_incomplete_private"));
         try
         {
             using var ecdsa = ECDsa.Create(new ECParameters
@@ -300,7 +305,7 @@ public static class PpkKeyConverter
         }
         catch (CryptographicException ex)
         {
-            throw new PpkException("PPK ECDSA 私钥参数无效", ex);
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.ecdsa_invalid_private_params"), ex);
         }
     }
 
@@ -313,36 +318,36 @@ public static class PpkKeyConverter
     private static byte[] ReadBlob(string[] lines, ref int index, string countText)
     {
         if (!int.TryParse(countText, out var count) || count < 0 || count > MaxBlobLines)
-            throw new PpkException("PPK 块行数无效");
-        if (index + count > lines.Length) throw new PpkException("PPK 文件在块中间结束");
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.block_invalid_line_count"));
+        if (index + count > lines.Length) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.file_ends_mid_block"));
         var sb = new StringBuilder();
         for (var i = 0; i < count; i++)
         {
             var line = lines[index++];
-            if (line.Length > MaxBlobBytes) throw new PpkException("PPK 块行过长");
+            if (line.Length > MaxBlobBytes) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.block_line_too_long"));
             sb.Append(line);
-            if (sb.Length > (MaxBlobBytes * 4 / 3) + 8) throw new PpkException("PPK 块过大");
+            if (sb.Length > (MaxBlobBytes * 4 / 3) + 8) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.block_too_large"));
         }
         try
         {
             var blob = Convert.FromBase64String(sb.ToString());
-            if (blob.Length > MaxBlobBytes) throw new PpkException("PPK 块过大");
+            if (blob.Length > MaxBlobBytes) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.block_too_large"));
             return blob;
         }
         catch (FormatException ex)
         {
-            throw new PpkException("PPK 块不是有效的 Base64", ex);
+            throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.block_invalid_base64"), ex);
         }
     }
 
     private static uint ParseUInt32(string value, string name) =>
-        uint.TryParse(value, out var parsed) ? parsed : throw new PpkException($"PPK {name} 无效");
+        uint.TryParse(value, out var parsed) ? parsed : throw new PpkException(Localization.FormatCurrent("i18n.protocols.ppk.invalid_field", name));
 
     private static byte[] ParseHex(string text)
     {
-        if (text.Length % 2 != 0 || text.Length > 2 * MaxBlobBytes) throw new PpkException("PPK 十六进制字段无效");
+        if (text.Length % 2 != 0 || text.Length > 2 * MaxBlobBytes) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.invalid_hex_field"));
         try { return Convert.FromHexString(text); }
-        catch (FormatException ex) { throw new PpkException("PPK 十六进制字段无效", ex); }
+        catch (FormatException ex) { throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.invalid_hex_field"), ex); }
     }
 
     private static byte[] ModUnsigned(byte[] value, byte[] prime)
@@ -364,7 +369,7 @@ public static class PpkKeyConverter
 
     private static byte[] PadLeft(byte[] value, int length)
     {
-        if (value.Length > length) throw new PpkException("PPK 整数超出曲线长度");
+        if (value.Length > length) throw new PpkException(Localization.TCurrent("i18n.protocols.ppk.integer_exceeds_curve_length"));
         if (value.Length == length) return value;
         var result = new byte[length];
         value.CopyTo(result, length - value.Length);

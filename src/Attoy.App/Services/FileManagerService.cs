@@ -24,12 +24,12 @@ public static class FileManagerService
 
     public static FileManagerCommand ResolveRevealCommand(string path, FileManagerPlatform? platform = null)
     {
-        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("路径不能为空。", nameof(path));
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException(Localization.TCurrent("i18n.service.file_manager.path_empty"), nameof(path));
         var fullPath = Path.GetFullPath(path.Trim());
         bool isDirectory;
         if (Directory.Exists(fullPath)) isDirectory = true;
         else if (File.Exists(fullPath)) isDirectory = false;
-        else throw new FileNotFoundException("路径不存在：" + fullPath, fullPath);
+        else throw new FileNotFoundException(Localization.FormatCurrent("i18n.service.file_manager.path_missing", fullPath), fullPath);
         return (platform ?? CurrentPlatform()) switch
         {
             FileManagerPlatform.MacOS => isDirectory
@@ -50,12 +50,12 @@ public static class FileManagerService
         foreach (var argument in command.Arguments) info.ArgumentList.Add(argument);
         try
         {
-            using var process = Process.Start(info) ?? throw new InvalidOperationException("无法启动文件管理器：" + command.FileName);
+            using var process = Process.Start(info) ?? throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.file_manager.launch_failed", command.FileName));
             return Task.CompletedTask;
         }
         catch (Win32Exception ex)
         {
-            throw new InvalidOperationException($"无法启动文件管理器「{command.FileName}」：{ex.Message}", ex);
+            throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.file_manager.launch_failed_detail", command.FileName, ex.Message), ex);
         }
     }
 }

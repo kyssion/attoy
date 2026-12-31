@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Attoy.Core.I18n;
 using Attoy.Core.Json;
 using Attoy.Core.Records;
 
@@ -41,13 +42,13 @@ public static class NoteValidator
     public static IReadOnlyList<string> Validate(Note note)
     {
         var errors = new List<string>();
-        if (note.Version != Note.CurrentVersion) errors.Add("不支持的笔记版本");
-        if (string.IsNullOrWhiteSpace(note.Title)) errors.Add("笔记标题不能为空");
-        else if (note.Title.Length > Note.MaxTitleLength || note.Title.Any(char.IsControl)) errors.Add("笔记标题无效或过长");
+        if (note.Version != Note.CurrentVersion) errors.Add(Localization.TCurrent("i18n.notes.version_unsupported"));
+        if (string.IsNullOrWhiteSpace(note.Title)) errors.Add(Localization.TCurrent("i18n.notes.title_required"));
+        else if (note.Title.Length > Note.MaxTitleLength || note.Title.Any(char.IsControl)) errors.Add(Localization.TCurrent("i18n.notes.title_invalid"));
         else if (string.IsNullOrWhiteSpace(note.Content) && note.Tags.Count == 0) { /* empty draft is allowed */ }
-        if (note.Content.Length > Note.MaxContentLength) errors.Add("笔记内容超过 1 MiB 上限");
+        if (note.Content.Length > Note.MaxContentLength) errors.Add(Localization.TCurrent("i18n.notes.content_too_large"));
         if (note.Tags.Count > Note.MaxTags || note.Tags.Any(tag => string.IsNullOrWhiteSpace(tag) || tag.Length > 64 || tag.Any(char.IsControl)))
-            errors.Add("标签无效（最多 32 个，每个 ≤64 字符）");
+            errors.Add(Localization.TCurrent("i18n.notes.tags_invalid"));
         return errors;
     }
 
@@ -77,7 +78,7 @@ public sealed class NoteRepository
     public NoteRepository(IRecordStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
     public static byte[] Serialize(Note note) => JsonSerializer.SerializeToUtf8Bytes(note, AttoyJson.Options);
-    public static Note Deserialize(byte[] payload) => JsonSerializer.Deserialize<Note>(payload, AttoyJson.Options) ?? throw new NoteValidationException(["笔记记录为空"]);
+    public static Note Deserialize(byte[] payload) => JsonSerializer.Deserialize<Note>(payload, AttoyJson.Options) ?? throw new NoteValidationException([Localization.TCurrent("i18n.notes.record_empty")]);
 
     public IReadOnlyList<Note> ListNotes()
     {
@@ -139,7 +140,7 @@ public sealed class NoteRepository
     {
         var name = (folder.Name ?? string.Empty).Trim();
         if (name.Length is 0 or > 128 || name.Any(char.IsControl))
-            throw new NoteValidationException(["文件夹名称不能为空且不超过 128 字符"]);
+            throw new NoteValidationException([Localization.TCurrent("i18n.notes.folder_name_invalid")]);
         var normalized = folder with
         {
             Id = string.IsNullOrWhiteSpace(folder.Id) ? "notefolder_" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(5)).ToLowerInvariant() : folder.Id,

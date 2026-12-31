@@ -12,15 +12,17 @@ public sealed record SessionLogListItem(SessionLogEntry Entry)
 {
     public string Id => Entry.Id;
     public string Label => Entry.Label;
-    public string KindBadge => Entry.Kind == "ssh" ? "SSH" : "本地";
+    public string KindBadge => Entry.Kind == "ssh" ? "SSH" : Localization.TCurrent("i18n.page_vm.session_logs.kind_local");
     public string Subtitle => Entry.Kind == "ssh"
         ? $"{(string.IsNullOrEmpty(Entry.User) ? "" : Entry.User + "@")}{Entry.Address}"
-        : "本地终端";
+        : Localization.TCurrent("i18n.page_vm.session_logs.subtitle_local_terminal");
     public string TimeText => Entry.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-    public string StateText => Entry.EndedAt is null ? "进行中 / 未正常结束" : "已结束";
+    public string StateText => Entry.EndedAt is null
+        ? Localization.TCurrent("i18n.page_vm.session_logs.state_open")
+        : Localization.TCurrent("i18n.page_vm.session_logs.state_ended");
     public string DurationText => Entry.DurationMs <= 0 ? "-" : FormatDuration(Entry.DurationMs);
-    public string DetailLine => $"{Subtitle} · {StateText} · 时长 {DurationText}" +
-        (Entry.InputCount > 0 ? $" · 输入 {Entry.InputCount} 条" : string.Empty) +
+    public string DetailLine => Localization.FormatCurrent("i18n.page_vm.session_logs.detail_line_format", Subtitle, StateText, DurationText) +
+        (Entry.InputCount > 0 ? Localization.FormatCurrent("i18n.page_vm.session_logs.detail_inputs_format", Entry.InputCount) : string.Empty) +
         (string.IsNullOrEmpty(Entry.CloseReason) ? string.Empty : $" · {Entry.CloseReason}");
 
     private static string FormatDuration(long ms)
@@ -50,19 +52,19 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
         Refresh();
     }
 
-    public override string Title => "会话日志";
-    public override string Subtitle => "本机会话审计与输入时间线（独立 SQLite，不参与同步/备份）。";
+    public override string Title => Localization.TCurrent("i18n.page_vm.session_logs.title");
+    public override string Subtitle => Localization.TCurrent("i18n.page_vm.session_logs.subtitle");
     public IReadOnlyList<SessionLogFilterOption> KindFilterOptions { get; } =
     [
-        new("all", "全部类型"),
+        new("all", Localization.TCurrent("i18n.page_vm.session_logs.filter_kind_all")),
         new("ssh", "SSH"),
-        new("local", "本地"),
+        new("local", Localization.TCurrent("i18n.page_vm.session_logs.kind_local")),
     ];
     public IReadOnlyList<SessionLogFilterOption> StateFilterOptions { get; } =
     [
-        new("all", "全部状态"),
-        new("ended", "已结束"),
-        new("open", "进行中 / 未正常结束"),
+        new("all", Localization.TCurrent("i18n.page_vm.session_logs.filter_state_all")),
+        new("ended", Localization.TCurrent("i18n.page_vm.session_logs.state_ended")),
+        new("open", Localization.TCurrent("i18n.page_vm.session_logs.state_open")),
     ];
     public ObservableCollection<SessionLogListItem> Entries { get; } = [];
     public ObservableCollection<SessionLogInputItem> Inputs { get; } = [];
@@ -73,7 +75,7 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
     [ObservableProperty] private SessionLogListItem? _selectedEntry;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isClearConfirming;
-    [ObservableProperty] private string _emptyText = "还没有会话日志。打开终端或 SSH 会话后会自动记录。";
+    [ObservableProperty] private string _emptyText = Localization.TCurrent("i18n.page_vm.session_logs.empty_text");
     public bool HasEntries => Entries.Count > 0;
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
 
@@ -100,7 +102,7 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            StatusMessage = "读取会话日志失败：" + ex.Message;
+            StatusMessage = Localization.TCurrent("i18n.page_vm.session_logs.error_load_logs_failed_prefix") + ex.Message;
         }
     }
 
@@ -113,12 +115,12 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
             var json = SessionLogExport.ExportJson(entries,
                 includeInputs ? sessionId => _store.GetInputs(sessionId) : null);
             File.WriteAllText(path, json);
-            StatusMessage = $"已导出 {entries.Count} 条会话日志（JSON）：{path}";
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.session_logs.status_exported_json_format", entries.Count, path);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            StatusMessage = "导出会话日志失败：" + ex.Message;
+            StatusMessage = Localization.TCurrent("i18n.page_vm.session_logs.error_export_logs_failed_prefix") + ex.Message;
             return false;
         }
     }
@@ -129,12 +131,12 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
         {
             var entries = Entries.Select(item => item.Entry).ToList();
             File.WriteAllText(path, SessionLogExport.ExportCsv(entries));
-            StatusMessage = $"已导出 {entries.Count} 条会话日志（CSV）：{path}";
+            StatusMessage = Localization.FormatCurrent("i18n.page_vm.session_logs.status_exported_csv_format", entries.Count, path);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            StatusMessage = "导出会话日志失败：" + ex.Message;
+            StatusMessage = Localization.TCurrent("i18n.page_vm.session_logs.error_export_logs_failed_prefix") + ex.Message;
             return false;
         }
     }
@@ -149,7 +151,7 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            StatusMessage = "读取输入时间线失败：" + ex.Message;
+            StatusMessage = Localization.TCurrent("i18n.page_vm.session_logs.error_load_inputs_failed_prefix") + ex.Message;
         }
     }
 
@@ -160,7 +162,7 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
     private void RequestClear()
     {
         IsClearConfirming = true;
-        StatusMessage = "确认清空全部本机会话日志（包括输入时间线）？";
+        StatusMessage = Localization.TCurrent("i18n.page_vm.session_logs.clear_confirm_text");
     }
 
     [RelayCommand]
@@ -180,11 +182,11 @@ public sealed partial class SessionLogsPageViewModel : PageViewModel
             Inputs.Clear();
             IsClearConfirming = false;
             Refresh();
-            StatusMessage = "已清空本机会话日志。";
+            StatusMessage = Localization.TCurrent("i18n.page_vm.session_logs.status_cleared");
         }
         catch (Exception ex)
         {
-            StatusMessage = "清空失败：" + ex.Message;
+            StatusMessage = Localization.TCurrent("i18n.page_vm.session_logs.error_clear_failed_prefix") + ex.Message;
             IsClearConfirming = false;
         }
     }

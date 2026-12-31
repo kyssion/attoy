@@ -12,20 +12,21 @@ public static class FileNameValidator
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
-    public static string Validate(string? name, string label = "名称")
+    public static string Validate(string? name, string? label = null)
     {
         var value = name ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException(label + "无效：不能为空");
-        if (value is "." or "..") throw new ArgumentException(label + "无效：不能为 . 或 ..");
-        if (value.Length > MaxLength) throw new ArgumentException($"{label}无效：不能超过 {MaxLength} 个字符");
-        if (value.Any(char.IsControl)) throw new ArgumentException(label + "无效：包含控制字符");
+        label ??= Localization.TCurrent("i18n.service.file_name.default_label");
+        if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException(Localization.FormatCurrent("i18n.service.file_name.empty", label));
+        if (value is "." or "..") throw new ArgumentException(Localization.FormatCurrent("i18n.service.file_name.dot_or_dotdot", label));
+        if (value.Length > MaxLength) throw new ArgumentException(Localization.FormatCurrent("i18n.service.file_name.too_long", label, MaxLength));
+        if (value.Any(char.IsControl)) throw new ArgumentException(Localization.FormatCurrent("i18n.service.file_name.control_chars", label));
         if (value.IndexOfAny(InvalidChars) >= 0)
-            throw new ArgumentException(label + "无效：包含非法字符（< > : \" / \\ | ? *）");
+            throw new ArgumentException(Localization.FormatCurrent("i18n.service.file_name.illegal_chars", label));
         if (value.EndsWith('.') || value.EndsWith(' '))
-            throw new ArgumentException(label + "无效：不能以空格或点结尾");
+            throw new ArgumentException(Localization.FormatCurrent("i18n.service.file_name.trailing_space_dot", label));
         var stem = value.Split('.')[0];
         if (ReservedNames.Contains(stem))
-            throw new ArgumentException($"{label}无效：使用了 Windows 保留名称（{stem}）");
+            throw new ArgumentException(Localization.FormatCurrent("i18n.service.file_name.reserved_name", label, stem));
         return value;
     }
 }

@@ -642,10 +642,10 @@ public sealed class TerminalControl : Control
     {
         var preview = text.Length > 120 ? text[..120] + "…" : text;
         var dialog = new ConfirmDialog(
-            "远程剪贴板写入请求",
-            $"远程程序请求将以下内容写入本机剪贴板（{text.Length} 字符）：\n\n{preview}",
-            "允许写入",
-            "拒绝");
+            Localization.TCurrent("i18n.vm.terminal.clipboard_write_title"),
+            Localization.FormatCurrent("i18n.vm.terminal.clipboard_write_message_format", text.Length, preview),
+            Localization.TCurrent("i18n.vm.terminal.clipboard_write_allow"),
+            Localization.TCurrent("i18n.vm.terminal.clipboard_write_deny"));
         if (await dialog.ShowDialog<bool>(owner)) await SetClipboardTextAsync(text);
     }
 
@@ -718,7 +718,7 @@ public sealed class TerminalControl : Control
     private void UpdateSearchStatus()
     {
         SearchStatus = _searchMatches.Count == 0
-            ? (_searchQuery.Length == 0 ? string.Empty : "无匹配")
+            ? (_searchQuery.Length == 0 ? string.Empty : Localization.TCurrent("i18n.vm.terminal.search_no_match"))
             : $"{_searchIndex + 1}/{_searchMatches.Count}";
         SearchStatusChanged?.Invoke(SearchStatus);
     }
@@ -1122,7 +1122,7 @@ public sealed class TerminalControl : Control
             }
             if (collapsedBlockRange is { } cr)
             {
-                var label = $"▸ {Math.Max(0, cr.EndRow - cr.StartRow)} 行已折叠";
+                var label = Localization.FormatCurrent("i18n.vm.terminal.collapsed_lines_format", Math.Max(0, cr.EndRow - cr.StartRow));
                 var badge = MakeText(label, _italicTypeface, Color.FromRgb(190, 190, 190));
                 var bx = Math.Max(_padding, width - badge.Width - 12);
                 context.FillRectangle(Brush(Color.FromArgb(170, 40, 40, 40)), new Rect(bx - 4, y + 1, badge.Width + 8, _cellHeight - 2));

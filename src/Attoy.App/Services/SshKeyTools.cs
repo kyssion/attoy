@@ -20,14 +20,14 @@ public static class SshKeyTools
 
     public static async Task<(string PrivateKey, string PublicKey)> GenerateEd25519Async(string comment = "attoy")
     {
-        var keygen = FindSshKeygen() ?? throw new InvalidOperationException("未找到 ssh-keygen，可改用「粘贴私钥」导入已有密钥");
+        var keygen = FindSshKeygen() ?? throw new InvalidOperationException(Localization.TCurrent("i18n.service.ssh_key.keygen_missing_import"));
         var dir = Path.Combine(Path.GetTempPath(), "attoy-keygen-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var keyPath = Path.Combine(dir, "id_ed25519");
         try
         {
             var (code, _, stderr) = await RunAsync(keygen, ["-q", "-t", "ed25519", "-N", string.Empty, "-C", comment, "-f", keyPath], null);
-            if (code != 0) throw new InvalidOperationException("生成密钥失败：" + stderr.Trim());
+            if (code != 0) throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.ssh_key.generate_failed", stderr.Trim()));
             var privateKey = await File.ReadAllTextAsync(keyPath);
             var publicKey = (await File.ReadAllTextAsync(keyPath + ".pub")).Trim();
             return (privateKey, publicKey);
@@ -41,8 +41,8 @@ public static class SshKeyTools
     public static async Task<string> DerivePublicKeyAsync(string privateKeyText, string? passphrase = null)
     {
         if (string.IsNullOrWhiteSpace(privateKeyText) || !privateKeyText.Contains("PRIVATE KEY", StringComparison.Ordinal))
-            throw new InvalidOperationException("不是有效的 OpenSSH 私钥文本");
-        var keygen = FindSshKeygen() ?? throw new InvalidOperationException("未找到 ssh-keygen，无法从私钥推导公钥");
+            throw new InvalidOperationException(Localization.TCurrent("i18n.service.ssh_key.invalid_private_key"));
+        var keygen = FindSshKeygen() ?? throw new InvalidOperationException(Localization.TCurrent("i18n.service.ssh_key.keygen_missing_derive"));
         var dir = Path.Combine(Path.GetTempPath(), "attoy-keypub-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var keyPath = Path.Combine(dir, "key");
@@ -51,9 +51,9 @@ public static class SshKeyTools
             await File.WriteAllTextAsync(keyPath, privateKeyText);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             var (code, stdout, stderr) = await RunAsync(keygen, ["-y", "-P", passphrase ?? string.Empty, "-f", keyPath], null);
-            if (code != 0) throw new InvalidOperationException("解析私钥失败（可能带口令或格式不受支持）：" + stderr.Trim());
+            if (code != 0) throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.ssh_key.parse_failed", stderr.Trim()));
             var publicKey = stdout.Trim().Split('\n').FirstOrDefault()?.Trim() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(publicKey)) throw new InvalidOperationException("无法推导公钥");
+            if (string.IsNullOrWhiteSpace(publicKey)) throw new InvalidOperationException(Localization.TCurrent("i18n.service.ssh_key.derive_empty"));
             return publicKey;
         }
         finally
@@ -85,7 +85,7 @@ public static class SshKeyTools
             CreateNoWindow = true,
         };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 ssh-keygen");
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException(Localization.TCurrent("i18n.service.ssh_key.start_failed"));
         if (stdin is not null) await process.StandardInput.WriteAsync(stdin);
         process.StandardInput.Close();
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
@@ -98,7 +98,7 @@ public static class SshKeyTools
         catch (OperationCanceledException)
         {
             try { process.Kill(true); } catch (Exception) { }
-            throw new InvalidOperationException("ssh-keygen 超时（私钥可能受口令保护）");
+            throw new InvalidOperationException(Localization.TCurrent("i18n.service.ssh_key.timeout"));
         }
         return (process.ExitCode, await stdoutTask, await stderrTask);
     }

@@ -75,7 +75,7 @@ public sealed class SudoFileBackend : IFileBackend
     public SudoFileBackend(ISudoCommandExecutor executor, string password)
     {
         _executor = executor ?? throw new ArgumentNullException(nameof(executor));
-        if (string.IsNullOrEmpty(password)) throw new ArgumentException("sudo 密码不能为空。", nameof(password));
+        if (string.IsNullOrEmpty(password)) throw new ArgumentException(Localization.TCurrent("i18n.service.sudo.password_empty"), nameof(password));
         _stdin = Encoding.UTF8.GetBytes(password + "\n");
     }
 
@@ -93,7 +93,7 @@ public sealed class SudoFileBackend : IFileBackend
         var quoted = Quote(normalized);
         var script = $"LC_ALL=C ls -lAn --time-style=+%s -- {quoted} 2>/dev/null || LC_ALL=C ls -lAn -- {quoted}";
         var result = await RunAsync($"sh -c {Quote(script)}", 2 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(result, "列目录");
+        EnsureSuccess(result, Localization.TCurrent("i18n.service.sudo.action_list"));
         return ScpFileBackend.ParseListing(normalized, Encoding.UTF8.GetString(result.Output));
     }
 
@@ -116,21 +116,21 @@ public sealed class SudoFileBackend : IFileBackend
     public async Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default)
     {
         var result = await RunAsync($"mkdir -p -- {Quote(Normalize(path))}", 64 * 1024, cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(result, "创建目录");
+        EnsureSuccess(result, Localization.TCurrent("i18n.service.sudo.action_mkdir"));
     }
 
     public async Task DeleteAsync(FileEntry entry, CancellationToken cancellationToken = default)
     {
         var normalized = Normalize(entry.FullPath);
-        if (normalized is "/" or ".") throw new IOException("拒绝 sudo 删除根目录");
+        if (normalized is "/" or ".") throw new IOException(Localization.TCurrent("i18n.service.sudo.refuse_delete_root"));
         var result = await RunAsync($"rm -rf -- {Quote(normalized)}", 64 * 1024, cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(result, "删除");
+        EnsureSuccess(result, Localization.TCurrent("i18n.service.sudo.action_delete"));
     }
 
     public async Task RenameAsync(string path, string newName, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         var trimmed = (newName ?? string.Empty).Trim();
-        FileNameValidator.Validate(trimmed, "名称");
+        FileNameValidator.Validate(trimmed);
         var source = Normalize(path);
         var parent = Parent(source);
         var target = Combine(parent, trimmed);
@@ -139,22 +139,22 @@ public sealed class SudoFileBackend : IFileBackend
         var targetEntry = entries.FirstOrDefault(entry => string.Equals(entry.Name, RemotePath.FileName(target), StringComparison.Ordinal));
         if (targetEntry is not null)
         {
-            if (!overwrite) throw new IOException("目标已存在：" + trimmed);
+            if (!overwrite) throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", trimmed));
             if (targetEntry.Kind == FileEntryKind.Directory)
-                throw new IOException("目标目录已存在，无法覆盖：" + trimmed);
+                throw new IOException(Localization.FormatCurrent("i18n.service.file.target_dir_exists_no_overwrite", trimmed));
             var sourceEntry = entries.FirstOrDefault(entry => string.Equals(entry.Name, RemotePath.FileName(source), StringComparison.Ordinal));
             if (sourceEntry?.Kind == FileEntryKind.Directory)
-                throw new IOException("目录重命名不支持覆盖已有目标：" + trimmed);
+                throw new IOException(Localization.FormatCurrent("i18n.service.file.dir_rename_no_overwrite", trimmed));
             await DeleteAsync(targetEntry, cancellationToken).ConfigureAwait(false);
         }
         var result = await RunAsync($"mv -- {Quote(source)} {Quote(target)}", 64 * 1024, cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(result, "重命名");
+        EnsureSuccess(result, Localization.TCurrent("i18n.service.sudo.action_rename"));
     }
 
     public async Task DownloadAsync(string remotePath, string localPath, Action<long>? progress, CancellationToken cancellationToken = default)
     {
         var result = await RunAsync($"cat -- {Quote(Normalize(remotePath))}", MaxOutputBytes, cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(result, "读取文件");
+        EnsureSuccess(result, Localization.TCurrent("i18n.service.sudo.action_read"));
         var directory = Path.GetDirectoryName(localPath);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
         await File.WriteAllBytesAsync(localPath, result.Output, cancellationToken).ConfigureAwait(false);
@@ -162,7 +162,7 @@ public sealed class SudoFileBackend : IFileBackend
     }
 
     public Task UploadAsync(string localPath, string remotePath, Action<long>? progress, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("sudo 提权后端暂不支持上传文件，请调整目录权限或使用 SFTP/SCP。");
+        throw new NotSupportedException(Localization.TCurrent("i18n.service.sudo.upload_unsupported"));
 
     public async Task CreateFileAsync(string path, CancellationToken cancellationToken = default)
     {
@@ -170,19 +170,19 @@ public sealed class SudoFileBackend : IFileBackend
         var quoted = Quote(normalized);
         var script = $"if [ -e {quoted} ] || [ -L {quoted} ]; then exit 17; fi; : > {quoted}";
         var result = await RunAsync($"sh -c {Quote(script)}", 64 * 1024, cancellationToken).ConfigureAwait(false);
-        if (result.ExitCode == 17) throw new IOException("目标已存在：" + RemotePath.FileName(normalized));
-        EnsureSuccess(result, "新建文件");
+        if (result.ExitCode == 17) throw new IOException(Localization.FormatCurrent("i18n.service.file.target_exists", RemotePath.FileName(normalized)));
+        EnsureSuccess(result, Localization.TCurrent("i18n.service.sudo.action_create"));
     }
 
     private static void EnsureSuccess(SudoCommandResult result, string action)
     {
-        if (result.Truncated) throw new IOException($"sudo {action}失败：输出超过上限");
+        if (result.Truncated) throw new IOException(Localization.FormatCurrent("i18n.service.sudo.failed_truncated", action));
         if (result.ExitCode != 0)
         {
             var error = string.IsNullOrWhiteSpace(result.StandardError)
-                ? $"退出码 {result.ExitCode}"
+                ? Localization.FormatCurrent("i18n.service.file.exit_code", result.ExitCode)
                 : result.StandardError.Trim();
-            throw new IOException($"sudo {action}失败：{error}");
+            throw new IOException(Localization.FormatCurrent("i18n.service.sudo.failed", action, error));
         }
     }
 

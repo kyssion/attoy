@@ -7,8 +7,7 @@ namespace Attoy.App.Services;
 /// <summary>Exports transfer history entries to CSV (UTF-8 BOM) or pretty JSON based on file extension.</summary>
 public static class TransferHistoryExporter
 {
-    private const string CsvHeader =
-        "时间,方向,名称,状态,源路径,目标路径,大小(字节),是否文件夹,文件数,已完成文件数,错误信息,记录ID";
+    private static string CsvHeader => Localization.TCurrent("i18n.service.transfer_export.csv_header");
 
     public static string SerializeCsv(IReadOnlyList<TransferHistoryEntry> entries)
     {
@@ -24,7 +23,7 @@ public static class TransferHistoryExporter
                 .Append(CsvField(entry.SourcePath)).Append(',')
                 .Append(CsvField(entry.TargetPath)).Append(',')
                 .Append(entry.TotalBytes).Append(',')
-                .Append(entry.IsFolder ? "是" : "否").Append(',')
+                .Append(entry.IsFolder ? Localization.TCurrent("i18n.service.transfer_export.yes") : Localization.TCurrent("i18n.service.transfer_export.no")).Append(',')
                 .Append(entry.FileCount).Append(',')
                 .Append(entry.CompletedFiles).Append(',')
                 .Append(CsvField(entry.ErrorMessage)).Append(',')
@@ -42,11 +41,11 @@ public static class TransferHistoryExporter
 
     public static async Task WriteAsync(string path, IReadOnlyList<TransferHistoryEntry> entries, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("导出路径不能为空。", nameof(path));
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException(Localization.TCurrent("i18n.service.transfer_export.path_empty"), nameof(path));
         ArgumentNullException.ThrowIfNull(entries);
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension is not (".csv" or ".json"))
-            throw new ArgumentException("仅支持导出 .csv 或 .json 文件。", nameof(path));
+            throw new ArgumentException(Localization.TCurrent("i18n.service.transfer_export.extension_unsupported"), nameof(path));
         var text = extension == ".json" ? SerializeJson(entries) : SerializeCsv(entries);
         var encoding = extension == ".csv"
             ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)

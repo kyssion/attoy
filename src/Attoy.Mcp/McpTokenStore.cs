@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Attoy.Core.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Mcp;
 
@@ -41,13 +42,13 @@ public sealed class McpTokenStore
     {
         var trimmed = (name ?? string.Empty).Trim();
         if (trimmed.Length is < 1 or > 128 || trimmed.Any(char.IsControl))
-            throw new ArgumentException("命名令牌名称必须为 1–128 个非控制字符", nameof(name));
+            throw new ArgumentException(Localization.TCurrent("i18n.mcp.token.name_invalid"), nameof(name));
         var plaintext = string.IsNullOrWhiteSpace(plaintextToken) ? NewToken() : plaintextToken.Trim();
-        if (plaintext.Length < 16) throw new ArgumentException("命名令牌至少需要 16 个字符", nameof(plaintextToken));
+        if (plaintext.Length < 16) throw new ArgumentException(Localization.TCurrent("i18n.mcp.token.too_short"), nameof(plaintextToken));
         lock (_sync)
         {
             var list = ReadLocked();
-            if (list.Count >= MaxTokens) throw new InvalidOperationException($"命名令牌数量已达上限 {MaxTokens}");
+            if (list.Count >= MaxTokens) throw new InvalidOperationException(Localization.FormatCurrent("i18n.mcp.token.limit_reached", MaxTokens));
             var token = new McpNamedToken("mcptok_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(),
                 trimmed, Hash(plaintext), accessLevel, DateTimeOffset.UtcNow);
             list.Add(token);

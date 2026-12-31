@@ -31,14 +31,21 @@ public sealed partial class TerminalCommandBlock : ObservableObject
     public DateTimeOffset CompletedAt { get; }
     [ObservableProperty] private bool _isExpanded = true;
 
-    public string ExitLabel => ExitCode is null ? string.Empty : ExitCode == 0 ? "成功" : $"退出码 {ExitCode}";
+    public string ExitLabel => ExitCode is null ? string.Empty
+        : ExitCode == 0
+            ? Localization.TCurrent("i18n.terminal_vm.block_exit_success")
+            : Localization.FormatCurrent("i18n.terminal_vm.block_exit_code_format", ExitCode);
     public string TimeLabel => CompletedAt.ToLocalTime().ToString("HH:mm:ss");
     public string Header => string.IsNullOrEmpty(Command) ? TimeLabel : $"{Command}    {TimeLabel} {ExitLabel}";
     public string StatusGlyph => ExitCode is null ? "●" : ExitCode == 0 ? "✓" : "✗";
     public IBrush StatusBrush => ExitCode is null ? Brushes.Gray : ExitCode == 0 ? Brushes.ForestGreen : Brushes.Crimson;
-    public string ToggleLabel => IsExpanded ? "折叠" : "展开";
+    public string ToggleLabel => IsExpanded
+        ? Localization.TCurrent("i18n.terminal_vm.block_toggle_collapse")
+        : Localization.TCurrent("i18n.terminal_vm.block_toggle_expand");
     public bool HasOutput => _outputLength > 0;
-    public string OutputSummary => _outputLength == 0 ? "无输出" : $"{_outputLength} 字符 · {_outputLineCount} 行";
+    public string OutputSummary => _outputLength == 0
+        ? Localization.TCurrent("i18n.terminal_vm.block_output_empty")
+        : Localization.FormatCurrent("i18n.terminal_vm.block_output_summary_format", _outputLength, _outputLineCount);
 
     partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(ToggleLabel));
 
@@ -69,7 +76,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     private bool _hasOscCommandBlocks;
     private string _predictedText = string.Empty;
     private readonly StringBuilder _triggerLineBuffer = new();
-    private string _lastEndReason = "关闭会话";
+    private string _lastEndReason = Localization.TCurrent("i18n.terminal_vm.session_end_reason_closed");
     public Func<string, string>? InlineCompleter { get; set; }
     public string InlineSuggestion => IsSensitive ? string.Empty : InlineCompleter?.Invoke(CurrentInputLine) ?? string.Empty;
     public string PredictedText => _predictedText;
@@ -322,7 +329,7 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     public string LatencyText => !ShowLatency
         ? string.Empty
         : _networkRttMs is { } rtt ? $"RTT {rtt} ms"
-        : _latencyMs is { } ms ? $"响应 {ms} ms"
+        : _latencyMs is { } ms ? Localization.FormatCurrent("i18n.terminal_vm.session_latency_response_format", ms)
         : string.Empty;
     protected void SetNetworkRtt(int? milliseconds)
     {
@@ -332,7 +339,11 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
         OnPropertyChanged(nameof(LatencyText));
     }
     public IBrush StatusLightBrush => IsDisconnected ? Brushes.Crimson : _hasReceivedOutput ? Brushes.ForestGreen : Brushes.Goldenrod;
-    public string StatusLightTooltip => IsDisconnected ? "连接已断开" : _hasReceivedOutput ? "已收到输出" : "等待首输出";
+    public string StatusLightTooltip => IsDisconnected
+        ? Localization.TCurrent("i18n.terminal_vm.session_status_disconnected")
+        : _hasReceivedOutput
+            ? Localization.TCurrent("i18n.terminal_vm.session_status_received_output")
+            : Localization.TCurrent("i18n.terminal_vm.session_status_waiting_output");
 
     partial void OnShowLatencyChanged(bool value) => OnPropertyChanged(nameof(LatencyText));
 
@@ -344,7 +355,9 @@ public abstract partial class TerminalSessionViewModel : PageViewModel
     protected void NotifySessionEnded(int? exitCode = null, string? reason = null)
     {
         LastExitCode = exitCode;
-        _lastEndReason = string.IsNullOrWhiteSpace(reason) ? "关闭会话" : reason;
+        _lastEndReason = string.IsNullOrWhiteSpace(reason)
+            ? Localization.TCurrent("i18n.terminal_vm.session_end_reason_closed")
+            : reason;
         SessionEnded?.Invoke(this);
     }
     public virtual bool CanReconnect => false;

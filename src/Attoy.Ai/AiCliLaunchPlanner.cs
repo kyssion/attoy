@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Ai;
 
@@ -92,21 +93,21 @@ public static class AiCliLaunchPlanner
     {
         ArgumentNullException.ThrowIfNull(request);
         var adapter = AiCliAdapters.Find(request.AdapterId)
-            ?? throw new AiCliException(AiCliFailureKind.Unsupported, "未知的本机 CLI 适配器：" + request.AdapterId);
+            ?? throw new AiCliException(AiCliFailureKind.Unsupported, Localization.FormatCurrent("i18n.ai_core.unknown_cli_adapter", request.AdapterId));
         if (string.IsNullOrWhiteSpace(request.ExecutablePath) || request.ExecutablePath.Any(char.IsControl))
-            throw new AiCliException(AiCliFailureKind.InvalidPath, "CLI 可执行文件路径无效。");
+            throw new AiCliException(AiCliFailureKind.InvalidPath, Localization.TCurrent("i18n.ai_core.cli_executable_invalid"));
         if (string.IsNullOrWhiteSpace(request.WorkspaceRoot) || request.WorkspaceRoot.Any(char.IsControl))
-            throw new AiCliException(AiCliFailureKind.Failed, "CLI 工作目录无效。");
+            throw new AiCliException(AiCliFailureKind.Failed, Localization.TCurrent("i18n.ai_core.cli_workdir_invalid"));
         var prompt = request.Prompt ?? string.Empty;
         if (Encoding.UTF8.GetByteCount(prompt) > MaxPromptBytes)
-            throw new AiCliException(AiCliFailureKind.Failed, "提示词超过本机 CLI 输入上限。");
+            throw new AiCliException(AiCliFailureKind.Failed, Localization.TCurrent("i18n.ai_core.prompt_exceeds_cli_input_limit"));
         var mcp = request.Mcp;
         if (mcp is not null)
         {
             if (string.IsNullOrWhiteSpace(mcp.Endpoint) || string.IsNullOrWhiteSpace(mcp.Token))
-                throw new AiCliException(AiCliFailureKind.Failed, "MCP 绑定必须提供地址和令牌。");
+                throw new AiCliException(AiCliFailureKind.Failed, Localization.TCurrent("i18n.ai_core.mcp_binding_requires_endpoint_and_token"));
             if (mcp.Token.Any(char.IsControl) || mcp.Token.Length < 16)
-                throw new AiCliException(AiCliFailureKind.Failed, "MCP 短期令牌无效。");
+                throw new AiCliException(AiCliFailureKind.Failed, Localization.TCurrent("i18n.ai_core.mcp_short_lived_token_invalid"));
         }
 
         var serverName = NormalizeServerName(mcp?.ServerName);
@@ -150,7 +151,7 @@ public static class AiCliLaunchPlanner
                     BuildAntigravity(workspace, serverName, mcp, model, home, request.HomeDirectory is null, files, arguments, environment);
                     break;
                 default:
-                    throw new AiCliException(AiCliFailureKind.Unsupported, "未知的本机 CLI 适配器：" + adapter.Id);
+                    throw new AiCliException(AiCliFailureKind.Unsupported, Localization.FormatCurrent("i18n.ai_core.unknown_cli_adapter", adapter.Id));
             }
             var stdin = adapter.Id == "antigravity" ? BuildAntigravityInput(prompt) : prompt;
             return new AiCliLaunchPlan(adapter.Id, request.ExecutablePath, arguments, environment, workspace, files, stdin);

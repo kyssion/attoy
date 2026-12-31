@@ -4,4 +4,8 @@
     <RootNamespace>Attoy.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\Attoy.App\Resources\Localization\*.json" LogicalName="Attoy.Core.Resources.Localization.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

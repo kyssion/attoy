@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Ai;
 
@@ -21,7 +22,7 @@ public sealed class AiCliEventParser
     public AiCliEventParser(string adapterId)
     {
         if (AiCliAdapters.Find(adapterId) is null)
-            throw new AiCliException(AiCliFailureKind.Unsupported, "未知的本机 CLI 适配器：" + adapterId);
+            throw new AiCliException(AiCliFailureKind.Unsupported, Localization.FormatCurrent("i18n.ai_core.unknown_cli_adapter", adapterId));
         _adapterId = AiCliAdapters.Find(adapterId)!.Id;
     }
 
@@ -33,18 +34,18 @@ public sealed class AiCliEventParser
     public void FeedLine(string line)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
-        if (Done) throw new AiCliException(AiCliFailureKind.InvalidOutput, "本机 CLI 在完成事件之后仍输出了内容。");
+        if (Done) throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.cli_output_after_done"));
         JsonDocument doc;
         try { doc = JsonDocument.Parse(line); }
         catch (JsonException ex)
         {
-            throw new AiCliException(AiCliFailureKind.InvalidOutput, "无法解析本机 CLI 输出（不是合法的 JSON 行）。", ex);
+            throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.cli_output_invalid_json_line"), ex);
         }
         using (doc)
         {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
-                throw new AiCliException(AiCliFailureKind.InvalidOutput, "本机 CLI 输出事件必须是 JSON 对象。");
+                throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.cli_output_event_not_object"));
             switch (_adapterId)
             {
                 case "claude-code":
@@ -65,7 +66,7 @@ public sealed class AiCliEventParser
                     FeedAntigravity(root);
                     break;
                 default:
-                    throw new AiCliException(AiCliFailureKind.Unsupported, "未知的本机 CLI 适配器：" + _adapterId);
+                    throw new AiCliException(AiCliFailureKind.Unsupported, Localization.FormatCurrent("i18n.ai_core.unknown_cli_adapter", _adapterId));
             }
         }
     }
@@ -73,14 +74,14 @@ public sealed class AiCliEventParser
     public void EnsureCompletion()
     {
         if (!Done)
-            throw new AiCliException(AiCliFailureKind.InvalidOutput, "本机 CLI 在结束前没有输出完成事件。");
+            throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.cli_output_missing_done"));
     }
 
     private void FeedClaudeStyle(JsonElement root)
     {
         var type = GetString(root, "type");
         if (string.IsNullOrEmpty(type))
-            throw new AiCliException(AiCliFailureKind.InvalidOutput, "本机 CLI 输出缺少 type 字段。");
+            throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.cli_output_missing_type"));
         if (type is "error" or "turn.failed" || GetBool(root, "is_error"))
             throw ProviderError(ExtractErrorText(root));
         switch (type)
@@ -147,7 +148,7 @@ public sealed class AiCliEventParser
     {
         var type = GetString(root, "type");
         if (string.IsNullOrEmpty(type))
-            throw new AiCliException(AiCliFailureKind.InvalidOutput, "本机 CLI 输出缺少 type 字段。");
+            throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.cli_output_missing_type"));
         switch (type)
         {
             case "error":
@@ -171,7 +172,7 @@ public sealed class AiCliEventParser
     {
         var type = GetString(root, "type");
         if (string.IsNullOrEmpty(type))
-            throw new AiCliException(AiCliFailureKind.InvalidOutput, "本机 CLI 输出缺少 type 字段。");
+            throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.cli_output_missing_type"));
         switch (type)
         {
             case "error":
@@ -200,7 +201,7 @@ public sealed class AiCliEventParser
     {
         var type = GetString(root, "type");
         if (string.IsNullOrEmpty(type))
-            throw new AiCliException(AiCliFailureKind.InvalidOutput, "本机 CLI 输出缺少 type 字段。");
+            throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.cli_output_missing_type"));
         switch (type)
         {
             case "error":
@@ -274,7 +275,7 @@ public sealed class AiCliEventParser
     {
         var envelope = GetString(root, "event");
         if (string.IsNullOrEmpty(envelope))
-            throw new AiCliException(AiCliFailureKind.InvalidOutput, "Antigravity CLI 输出缺少 event 字段。");
+            throw new AiCliException(AiCliFailureKind.InvalidOutput, Localization.TCurrent("i18n.ai_core.antigravity_output_missing_event"));
         switch (envelope)
         {
             case "init":
@@ -332,8 +333,8 @@ public sealed class AiCliEventParser
 
     private static AiCliException ProviderError(string? detail) =>
         AiCliErrors.IsLoginFailure(detail)
-            ? new AiCliException(AiCliFailureKind.LoginRequired, "本机 CLI 需要登录认证，请先在该 CLI 中完成登录。")
-            : new AiCliException(AiCliFailureKind.Failed, "本机 CLI 返回了失败结果。");
+            ? new AiCliException(AiCliFailureKind.LoginRequired, Localization.TCurrent("i18n.ai_core.cli_login_required"))
+            : new AiCliException(AiCliFailureKind.Failed, Localization.TCurrent("i18n.ai_core.cli_returned_failure"));
 
     private static string? ExtractErrorText(JsonElement root)
     {

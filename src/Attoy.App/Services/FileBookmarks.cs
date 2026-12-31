@@ -65,7 +65,7 @@ public sealed class FileBookmarkStore
             else
             {
                 if (_bookmarks.Count >= MaxBookmarks)
-                    throw new InvalidOperationException($"位置书签数量已达上限（{MaxBookmarks}）");
+                    throw new InvalidOperationException(Localization.FormatCurrent("i18n.service.file_bookmarks.max_reached", MaxBookmarks));
                 if (string.IsNullOrWhiteSpace(normalized.Id))
                     normalized = normalized with { Id = NewId() };
                 if (_bookmarks.Any(item => string.Equals(item.Id, normalized.Id, StringComparison.Ordinal)))
@@ -117,14 +117,14 @@ public sealed class FileBookmarkStore
     {
         var name = (bookmark.Name ?? string.Empty).Trim();
         if (name.Length == 0 || name.Length > 256 || name.Any(char.IsControl))
-            throw new ArgumentException("书签名称无效");
-        var local = NormalizePath(bookmark.LocalPath, "本地路径");
-        var remote = NormalizePath(bookmark.RemotePath, "远程路径");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.file_bookmarks.invalid_name"));
+        var local = NormalizePath(bookmark.LocalPath, Localization.TCurrent("i18n.service.file_bookmarks.local_path"));
+        var remote = NormalizePath(bookmark.RemotePath, Localization.TCurrent("i18n.service.file_bookmarks.remote_path"));
         if (local is null && remote is null)
-            throw new ArgumentException("书签至少需要包含本地或远程路径");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.file_bookmarks.path_required"));
         var hostId = string.IsNullOrWhiteSpace(bookmark.HostId) ? null : bookmark.HostId.Trim();
         if (hostId is { Length: > 256 })
-            throw new ArgumentException("主机 ID 过长");
+            throw new ArgumentException(Localization.TCurrent("i18n.service.file_bookmarks.host_id_too_long"));
         return bookmark with
         {
             Name = name,
@@ -139,7 +139,7 @@ public sealed class FileBookmarkStore
         var trimmed = (value ?? string.Empty).Trim();
         if (trimmed.Length == 0) return null;
         if (trimmed.Length > 2048 || trimmed.Any(char.IsControl))
-            throw new ArgumentException(label + "无效");
+            throw new ArgumentException(Localization.FormatCurrent("i18n.service.common.invalid_label", label));
         return trimmed;
     }
 

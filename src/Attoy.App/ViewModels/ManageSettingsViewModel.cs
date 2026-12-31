@@ -58,22 +58,22 @@ public sealed partial class ManageSettingsViewModel : ObservableObject
     public bool IsManagementCategory => _selectedCategoryId() == "management";
     public bool HasOverriddenSettings => OverriddenSettings.Count > 0;
     public string OverriddenSettingsSummary => OverriddenSettings.Count == 0
-        ? "当前没有覆盖默认值的设置项。"
-        : $"共有 {OverriddenSettings.Count} 项设置已覆盖默认值，可在下方逐项恢复。";
+        ? Localization.TCurrent("i18n.settings_vm.manage_no_overrides")
+        : Localization.FormatCurrent("i18n.settings_vm.manage_overrides_summary_format", OverriddenSettings.Count);
 
     public void RefreshShortcuts()
     {
         ManagementShortcuts.Clear();
-        void Add(string titleKey, string titleFallback, string subtitleKey, string subtitleFallback, string target) =>
+        void Add(string titleKey, string subtitleKey, string target) =>
             ManagementShortcuts.Add(new ManagementShortcut(
-                Localization.T(Localization.CurrentLanguage, titleKey, titleFallback),
-                Localization.T(Localization.CurrentLanguage, subtitleKey, subtitleFallback),
+                Localization.TCurrent(titleKey),
+                Localization.TCurrent(subtitleKey),
                 target));
-        Add("settings.management.files_title", "编辑器与文件预览", "settings.management.files_subtitle", "文件预览上限、保存与外部编辑器相关设置", "files");
-        Add("settings.management.shell_title", "自定义 Shell", "settings.management.shell_subtitle", "本地 Shell 路径、参数与环境变量", "terminal:shell");
-        Add("settings.management.rules_title", "高亮与触发器规则", "settings.management.rules_subtitle", "内置高亮开关、自定义高亮与输出触发器", "terminal:automation");
-        Add("settings.management.shortcuts_title", "快捷键", "settings.management.shortcuts_subtitle", "查看和修改命令快捷键绑定", "shortcuts");
-        Add("settings.management.backup_title", "备份与同步", "settings.management.backup_subtitle", "加密备份、WebDAV/S3/Git 同步与恢复", "backup-sync");
+        Add("settings.management.files_title", "settings.management.files_subtitle", "files");
+        Add("settings.management.shell_title", "settings.management.shell_subtitle", "terminal:shell");
+        Add("settings.management.rules_title", "settings.management.rules_subtitle", "terminal:automation");
+        Add("settings.management.shortcuts_title", "settings.management.shortcuts_subtitle", "shortcuts");
+        Add("settings.management.backup_title", "settings.management.backup_subtitle", "backup-sync");
     }
 
     public void NotifyCategoryChanged()
@@ -119,7 +119,7 @@ public sealed partial class ManageSettingsViewModel : ObservableObject
             var subpage = _findSubpage(parts[1]);
             if (subpage is not null) _selectSubpage(subpage);
         }
-        _setStatus($"已打开管理入口：{category.Title}");
+        _setStatus(Localization.FormatCurrent("i18n.settings_vm.manage_opened_format", category.Title));
         return true;
     }
 

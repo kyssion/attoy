@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Attoy.Core.I18n;
 
 namespace Attoy.Sync;
 
@@ -38,24 +39,24 @@ public sealed class RepoFileSyncBackend : ISyncConnectableBackend, IDisposable
     public RepoFileSyncBackend(RepoFileSyncOptions options, HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (string.IsNullOrWhiteSpace(options.Token)) throw new ArgumentException("仓库 Token 不能为空", nameof(options));
-        if (string.IsNullOrWhiteSpace(options.Repository)) throw new ArgumentException("仓库名称不能为空", nameof(options));
+        if (string.IsNullOrWhiteSpace(options.Token)) throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.token_required"), nameof(options));
+        if (string.IsNullOrWhiteSpace(options.Repository)) throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.name_required"), nameof(options));
         if (options.Repository.IndexOfAny(['\0', '\r', '\n']) >= 0)
-            throw new ArgumentException("仓库名称无效", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.name_invalid"), nameof(options));
         if (options.Provider == RepoFileProvider.Gitea && options.Repository.Split('/', StringSplitOptions.RemoveEmptyEntries).Length != 2)
-            throw new ArgumentException("Gitea 仓库必须是 owner/name 形式", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.gitea_format"), nameof(options));
         if (options.Provider == RepoFileProvider.GitLab && options.Repository.Split('/', StringSplitOptions.RemoveEmptyEntries).Length < 2)
-            throw new ArgumentException("GitLab 仓库必须包含命名空间与项目名", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.gitlab_format"), nameof(options));
         if (string.IsNullOrWhiteSpace(options.Branch) || options.Branch.IndexOfAny(['\\', '\0', '\r', '\n']) >= 0 ||
             options.Branch.StartsWith('/') || options.Branch.EndsWith('/') || options.Branch.Contains("..", StringComparison.Ordinal))
-            throw new ArgumentException("分支名称无效", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.branch_invalid"), nameof(options));
         if (string.IsNullOrWhiteSpace(options.Path) || options.Path.IndexOfAny(['\0', '\r', '\n']) >= 0 || options.Path.Contains("..", StringComparison.Ordinal))
-            throw new ArgumentException("仓库文件路径无效", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.path_invalid"), nameof(options));
         _server = options.Server ?? new Uri(options.Provider == RepoFileProvider.GitLab ? "https://gitlab.com" : "https://gitea.com");
         if (!_server.IsAbsoluteUri || _server.Scheme is not ("http" or "https"))
-            throw new ArgumentException("仓库服务地址必须是 http(s) 绝对地址", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.server_invalid"), nameof(options));
         if (_server.Scheme == "http" && !options.AllowInsecureHttp)
-            throw new ArgumentException("仓库默认要求 HTTPS；如使用局域网 HTTP 请显式允许不安全 HTTP", nameof(options));
+            throw new ArgumentException(Localization.TCurrent("i18n.sync.repo.https_required"), nameof(options));
         _options = options with
         {
             Repository = options.Repository.Trim().Trim('/'),
@@ -77,9 +78,9 @@ public sealed class RepoFileSyncBackend : ISyncConnectableBackend, IDisposable
         using var response = await SendAsync(HttpMethod.Get, ContentRoute(includeRef: true), null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new SyncBackendException($"仓库认证失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.repo.auth_failed", (int)response.StatusCode));
         if (!response.IsSuccessStatusCode)
-            throw new SyncBackendException($"仓库读取失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.repo.read_failed", (int)response.StatusCode));
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -95,17 +96,17 @@ public sealed class RepoFileSyncBackend : ISyncConnectableBackend, IDisposable
                 payload = await FetchRawAsync(cancellationToken).ConfigureAwait(false);
             else
                 payload = Convert.FromBase64String(content.Trim());
-            if (payload.Length > MaxPayloadBytes) throw new SyncBackendException("仓库同步文件超过 64 MiB 上限");
+            if (payload.Length > MaxPayloadBytes) throw new SyncBackendException(Localization.TCurrent("i18n.sync.repo.remote_too_large"));
             if (string.IsNullOrEmpty(tag)) tag = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
             return new SyncRemoteState(tag, payload);
         }
         catch (JsonException ex)
         {
-            throw new SyncBackendException("仓库响应无法解析", ex);
+            throw new SyncBackendException(Localization.TCurrent("i18n.sync.repo.response_invalid"), ex);
         }
         catch (FormatException ex)
         {
-            throw new SyncBackendException("仓库同步文件不是有效的 Attoy 同步包", ex);
+            throw new SyncBackendException(Localization.TCurrent("i18n.sync.repo.invalid_payload"), ex);
         }
     }
 
@@ -113,7 +114,7 @@ public sealed class RepoFileSyncBackend : ISyncConnectableBackend, IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(encryptedPayload);
-        if (encryptedPayload.Length > MaxPayloadBytes) return SyncPushResult.Failed("同步载荷超过 64 MiB 上限");
+        if (encryptedPayload.Length > MaxPayloadBytes) return SyncPushResult.Failed(Localization.TCurrent("i18n.sync.payload_too_large"));
         try
         {
             var current = await FetchAsync(cancellationToken).ConfigureAwait(false);
@@ -139,7 +140,7 @@ public sealed class RepoFileSyncBackend : ISyncConnectableBackend, IDisposable
             if (response.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
                 return SyncPushResult.ConflictResult();
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                return SyncPushResult.Failed($"仓库认证失败（HTTP {(int)response.StatusCode}）");
+                return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.repo.auth_failed", (int)response.StatusCode));
             if (!response.IsSuccessStatusCode)
             {
                 var message = await SafeReadAsync(response, cancellationToken).ConfigureAwait(false);
@@ -147,31 +148,31 @@ public sealed class RepoFileSyncBackend : ISyncConnectableBackend, IDisposable
                     message.Contains("changed", StringComparison.OrdinalIgnoreCase) ||
                     message.Contains("already exist", StringComparison.OrdinalIgnoreCase))
                     return SyncPushResult.ConflictResult();
-                return SyncPushResult.Failed($"仓库上传失败（HTTP {(int)response.StatusCode}）");
+                return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.repo.upload_failed", (int)response.StatusCode));
             }
             return SyncPushResult.Ok(null);
         }
         catch (SyncBackendException ex) { return SyncPushResult.Failed(ex.Message); }
-        catch (HttpRequestException ex) { return SyncPushResult.Failed("仓库网络错误：" + ex.Message); }
+        catch (HttpRequestException ex) { return SyncPushResult.Failed(Localization.FormatCurrent("i18n.sync.repo.network_error", ex.Message)); }
     }
 
     public async Task<string> TestAsync(CancellationToken cancellationToken = default)
     {
         using var response = await SendAsync(HttpMethod.Get, ContentRoute(includeRef: true), null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new SyncBackendException($"仓库认证失败（HTTP {(int)response.StatusCode}）");
-        if (response.IsSuccessStatusCode) return "仓库连接成功";
-        if (response.StatusCode == HttpStatusCode.NotFound) return "仓库连接成功（同步文件尚未创建）";
-        throw new SyncBackendException($"仓库连接测试失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.repo.auth_failed", (int)response.StatusCode));
+        if (response.IsSuccessStatusCode) return Localization.TCurrent("i18n.sync.repo.connect_success");
+        if (response.StatusCode == HttpStatusCode.NotFound) return Localization.TCurrent("i18n.sync.repo.connect_success_no_file");
+        throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.repo.test_failed", (int)response.StatusCode));
     }
 
     private async Task<byte[]> FetchRawAsync(CancellationToken cancellationToken)
     {
         using var response = await SendAsync(HttpMethod.Get, RawRoute(), null, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
-            throw new SyncBackendException($"仓库原始文件读取失败（HTTP {(int)response.StatusCode}）");
+            throw new SyncBackendException(Localization.FormatCurrent("i18n.sync.repo.raw_read_failed", (int)response.StatusCode));
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        if (bytes.Length > MaxPayloadBytes) throw new SyncBackendException("仓库同步文件超过 64 MiB 上限");
+        if (bytes.Length > MaxPayloadBytes) throw new SyncBackendException(Localization.TCurrent("i18n.sync.repo.remote_too_large"));
         return bytes;
     }
 

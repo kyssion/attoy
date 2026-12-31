@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Attoy.Core.I18n;
 
 namespace Attoy.Ai;
 
@@ -28,11 +29,11 @@ public static class AiContextSanitizer
     public static string Sanitize(string? text)
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
-        var value = PrivateKeyBlock.Replace(text, "[已脱敏私钥]");
+        var value = PrivateKeyBlock.Replace(text, Localization.TCurrent("i18n.ai_core.sanitizer_redacted_private_key"));
         value = BearerToken.Replace(value, "$1***");
         value = UrlCredentials.Replace(value, "$1***@");
-        value = JwtToken.Replace(value, "[已脱敏令牌]");
-        value = KnownToken.Replace(value, "[已脱敏令牌]");
+        value = JwtToken.Replace(value, Localization.TCurrent("i18n.ai_core.sanitizer_redacted_token"));
+        value = KnownToken.Replace(value, Localization.TCurrent("i18n.ai_core.sanitizer_redacted_token"));
         value = Assignment.Replace(value, "$1***");
         return value;
     }
@@ -43,7 +44,7 @@ public static class AiContextSanitizer
         if (sanitized.Length == 0) return string.Empty;
         maxChars = Math.Max(1, maxChars);
         if (sanitized.Length <= maxChars) return sanitized;
-        const string marker = "…（上下文已截断）\n";
+        var marker = Localization.TCurrent("i18n.ai_core.sanitizer_context_truncated_marker");
         var tailLength = Math.Max(1, maxChars - marker.Length);
         return marker + sanitized[^tailLength..];
     }

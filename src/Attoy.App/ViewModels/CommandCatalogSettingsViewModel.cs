@@ -35,17 +35,17 @@ public sealed partial class CommandCatalogSettingsViewModel : ObservableObject
         var clean = (value ?? string.Empty).Trim();
         if (clean.Length > 2048 || clean.Any(char.IsControl))
         {
-            CommandCatalogStatusMessage = "命令库地址无效（最多 2048 字符且不能包含控制字符）。";
+            CommandCatalogStatusMessage = Localization.TCurrent("i18n.settings_vm.catalog_url_invalid");
             return;
         }
         try
         {
             _setSetting("command_catalog_url", clean);
-            CommandCatalogStatusMessage = string.IsNullOrEmpty(clean) ? "已清空在线命令库地址。" : "已保存在线命令库地址（支持 HTTPS 多镜像，以逗号/空白分隔）。";
+            CommandCatalogStatusMessage = string.IsNullOrEmpty(clean) ? Localization.TCurrent("i18n.settings_vm.catalog_url_cleared") : Localization.TCurrent("i18n.settings_vm.catalog_url_saved");
         }
         catch (Exception ex) when (ex is Attoy.Core.Settings.SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            CommandCatalogStatusMessage = "保存命令库地址失败：" + ex.Message;
+            CommandCatalogStatusMessage = Localization.FormatCurrent("i18n.settings_vm.catalog_url_save_failed_format", ex.Message);
         }
     }
 
@@ -57,7 +57,7 @@ public sealed partial class CommandCatalogSettingsViewModel : ObservableObject
             CommandCatalogUrl = _settings.GetString("command_catalog_url");
             CommandCatalogStatusMessage = string.Empty;
         }
-        catch (Exception) { CommandCatalogStatusMessage = "读取命令库地址失败。"; }
+        catch (Exception) { CommandCatalogStatusMessage = Localization.TCurrent("i18n.settings_vm.catalog_url_read_failed"); }
         finally { _loading = false; }
     }
 
@@ -68,32 +68,32 @@ public sealed partial class CommandCatalogSettingsViewModel : ObservableObject
         var urls = CommandCatalogUrl.Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (urls.Length == 0)
         {
-            CommandCatalogStatusMessage = "请先填写 HTTPS 命令库地址。";
+            CommandCatalogStatusMessage = Localization.TCurrent("i18n.settings_vm.catalog_url_required");
             return;
         }
         if (string.IsNullOrWhiteSpace(DataDirectory))
         {
-            CommandCatalogStatusMessage = "数据目录不可用，无法保存命令库。";
+            CommandCatalogStatusMessage = Localization.TCurrent("i18n.settings_vm.catalog_data_directory_unavailable");
             return;
         }
         IsUpdatingCommandCatalog = true;
-        CommandCatalogStatusMessage = "正在更新命令库…";
+        CommandCatalogStatusMessage = Localization.TCurrent("i18n.settings_vm.catalog_updating");
         try
         {
             var result = await new CommandCatalogUpdater().FetchAsync(urls);
             if (!result.Success)
             {
-                CommandCatalogStatusMessage = "命令库更新失败：" + result.Error +
+                CommandCatalogStatusMessage = Localization.FormatCurrent("i18n.settings_vm.catalog_update_failed_format", result.Error) +
                     (result.Attempts.Count > 0 ? " · " + string.Join("；", result.Attempts) : string.Empty);
                 return;
             }
             CommandCatalogStore.Save(CommandCatalogStore.PathFor(DataDirectory), result.Commands);
-            CommandCatalogStatusMessage = $"已更新命令库：{result.Commands.Count} 条（{string.Join("；", result.Attempts)}）";
+            CommandCatalogStatusMessage = Localization.FormatCurrent("i18n.settings_vm.catalog_updated_format", result.Commands.Count, string.Join("；", result.Attempts));
             Updated?.Invoke();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            CommandCatalogStatusMessage = "保存命令库失败：" + ex.Message;
+            CommandCatalogStatusMessage = Localization.FormatCurrent("i18n.settings_vm.catalog_save_failed_format", ex.Message);
         }
         finally { IsUpdatingCommandCatalog = false; }
     }

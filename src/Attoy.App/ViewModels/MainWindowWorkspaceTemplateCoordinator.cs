@@ -50,13 +50,14 @@ internal sealed class MainWindowWorkspaceTemplateCoordinator
                 .Where(t => _services.Hosts.Get(t.HostId!) is null).Select(t => t.HostId!).Distinct(StringComparer.Ordinal).ToList();
             if (missingHosts.Count > 0 && _window() is not null)
             {
-                var proceed = await _dialogs.ConfirmAsync("工作区包含缺失主机",
-                    $"模板引用的主机已不存在（{string.Join("、", missingHosts)}）。是否跳过缺失主机继续打开其余终端？",
-                    "继续打开", "取消");
+                var proceed = await _dialogs.ConfirmAsync(Localization.TCurrent("main.workspace.missing_hosts_title"),
+                    Localization.FormatCurrent("main.workspace.missing_hosts_message_format", string.Join(Localization.TCurrent("common.list_separator"), missingHosts)),
+                    Localization.TCurrent("main.workspace.continue_open"), Localization.TCurrent("common.cancel"));
                 if (!proceed) return;
-                var remove = await _dialogs.ConfirmAsync("移除缺失主机条目",
-                    $"是否从{(string.IsNullOrEmpty(template.Id) ? "当前临时工作区" : "工作区模板")}中移除 {missingHosts.Count} 个缺失主机条目？选择「保留并跳过」只影响本次打开。",
-                    "移除缺失条目", "保留并跳过");
+                var sourceName = Localization.TCurrent(string.IsNullOrEmpty(template.Id) ? "main.workspace.temporary" : "main.workspace.template");
+                var remove = await _dialogs.ConfirmAsync(Localization.TCurrent("main.workspace.remove_missing_title"),
+                    Localization.FormatCurrent("main.workspace.remove_missing_message_format", sourceName, missingHosts.Count),
+                    Localization.TCurrent("main.workspace.remove_missing_action"), Localization.TCurrent("main.workspace.keep_and_skip"));
                 if (remove)
                 {
                     var filtered = template with
@@ -65,7 +66,7 @@ internal sealed class MainWindowWorkspaceTemplateCoordinator
                     };
                     if (filtered.Terminals.Count == 0)
                     {
-                        _showToast("工作区为空", "移除缺失主机后没有可打开的终端。");
+                        _showToast(Localization.TCurrent("main.workspace.empty_title"), Localization.TCurrent("main.workspace.empty_body"));
                         return;
                     }
                     template = filtered;
@@ -78,12 +79,12 @@ internal sealed class MainWindowWorkspaceTemplateCoordinator
                             {
                                 var known = _services.Hosts.List().ToDictionary(host => host.Id, host => host.Label, StringComparer.Ordinal);
                                 _services.Workspaces.Update(template, revision, known);
-                                _showStatus("已从工作区模板移除缺失主机条目。");
+                                _showStatus(Localization.TCurrent("main.workspace.removed_missing"));
                             }
                         }
                         catch (Exception ex) when (ex is WorkspaceValidationException or ConfigConflictException or ConfigStoreException)
                         {
-                            _showToast("更新模板失败", "仍按当前打开流程继续：" + ex.Message);
+                            _showToast(Localization.TCurrent("main.workspace.update_failed"), Localization.FormatCurrent("main.workspace.update_failed_body_format", ex.Message));
                         }
                     }
                 }
@@ -92,7 +93,7 @@ internal sealed class MainWindowWorkspaceTemplateCoordinator
         var requiredTabs = template.Layout == WorkspaceLayout.Tabs ? template.Terminals.Count : 1;
         if (_workspace.TabCount + requiredTabs > _workspace.MaxTabs)
         {
-            _showToast("标签数量已达上限", $"打开该工作区需要 {requiredTabs} 个标签，当前窗口最多 {_workspace.MaxTabs} 个标签。");
+            _showToast(Localization.TCurrent("main.toast.tab_limit"), Localization.FormatCurrent("main.workspace.tab_limit_body_format", requiredTabs, _workspace.MaxTabs));
             return;
         }
         var prepared = new List<TerminalSessionViewModel>();
@@ -156,8 +157,8 @@ internal sealed class MainWindowWorkspaceTemplateCoordinator
             opened++;
         }
         if (prepared.Count > 0) _focusTerminalWorkspace();
-        var text = $"已打开工作区「{template.Name}」：{prepared.Count} 个终端";
-        if (missing > 0) text += $"，{missing} 个缺失或取消的主机已跳过";
+        var text = Localization.FormatCurrent("main.workspace.opened_format", template.Name, prepared.Count);
+        if (missing > 0) text += Localization.FormatCurrent("main.workspace.skipped_hosts_format", missing);
         AppLog.Info("workspace", text);
         _showStatus(text + "。");
     }
@@ -186,16 +187,16 @@ internal sealed class MainWindowWorkspaceTemplateCoordinator
     public async Task CaptureCurrentWorkspaceAsync()
     {
         if (_window() is null) return;
-        var name = await _dialogs.PromptTextAsync("保存当前布局为模板", "我的工作区");
+        var name = await _dialogs.PromptTextAsync(Localization.TCurrent("main.workspace.save_prompt"), Localization.TCurrent("main.workspace.save_default_name"));
         if (string.IsNullOrWhiteSpace(name)) return;
         var saved = SaveCurrentWorkspaceTemplate(name, out var error);
         if (saved is null)
         {
-            _workspacesPage.StatusMessage = "保存工作区模板失败：" + error;
-            _showToast("保存工作区模板失败", error);
+            _workspacesPage.StatusMessage = Localization.FormatCurrent("main.workspace.save_failed_format", error);
+            _showToast(Localization.TCurrent("main.workspace.save_failed_title"), error);
             return;
         }
-        _workspacesPage.StatusMessage = $"已保存工作区模板「{saved.Name}」（{saved.Terminals.Count} 个终端 · {saved.Layout}）。";
+        _workspacesPage.StatusMessage = Localization.FormatCurrent("main.workspace.saved_format", saved.Name, saved.Terminals.Count, saved.Layout);
         _showStatus(_workspacesPage.StatusMessage);
     }
 }

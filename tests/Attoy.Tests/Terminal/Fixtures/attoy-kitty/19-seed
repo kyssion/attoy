@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\x1b_Ga=T,f=100,s=1,v=1,i=29,m=1;BdiIx9Rs460=\x1b\\\x1b_Gm=0,i=29;Z9pjuTXvKpZS\x1b\\")

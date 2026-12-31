@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Attoy.Core.I18n;
 
 namespace Attoy.Protocols.Ssh;
 
@@ -40,12 +41,12 @@ public sealed class ProcessProxyBridge : IDisposable
 
     public static string ExpandCommand(string template, string host, string port, string user)
     {
-        if (string.IsNullOrWhiteSpace(template)) throw new ArgumentException("ProxyCommand 不能为空");
+        if (string.IsNullOrWhiteSpace(template)) throw new ArgumentException(Localization.TCurrent("i18n.protocols.process_proxy.empty_command"));
         if (host.StartsWith('-') || user.StartsWith('-'))
-            throw new ArgumentException("ProxyCommand 拒绝以 - 开头的主机名或用户名");
+            throw new ArgumentException(Localization.TCurrent("i18n.protocols.process_proxy.leading_dash"));
         if (host.Any(char.IsWhiteSpace) || user.Any(char.IsWhiteSpace) || host.Any(char.IsControl) || user.Any(char.IsControl) ||
             port.Length == 0 || port.Any(c => !char.IsAsciiDigit(c)))
-            throw new ArgumentException("ProxyCommand 参数无效");
+            throw new ArgumentException(Localization.TCurrent("i18n.protocols.process_proxy.invalid_arguments"));
         return template
             .Replace("%%", "\u0001")
             .Replace("%h", host)
@@ -92,7 +93,7 @@ public sealed class ProcessProxyBridge : IDisposable
                     psi.ArgumentList.Add("-c");
                     psi.ArgumentList.Add(_command);
                 }
-                process = Process.Start(psi) ?? throw new IOException("无法启动 ProxyCommand");
+                process = Process.Start(psi) ?? throw new IOException(Localization.TCurrent("i18n.protocols.process_proxy.start_failed"));
                 _processes[process.Id] = process;
                 process.ErrorDataReceived += (_, _) => { };
                 process.BeginErrorReadLine();

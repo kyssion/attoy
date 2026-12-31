@@ -10,6 +10,7 @@ using Attoy.Terminal;
 namespace Attoy.Tests.App;
 
 [TestClass]
+[DoNotParallelize]
 public sealed class S4Batch18ClosureTests
 {
     [TestMethod]
@@ -37,6 +38,162 @@ public sealed class S4Batch18ClosureTests
             Assert.AreEqual("高亮規則已刪除。", Localization.T("zh-TW", "settings.automation.highlight_deleted", ""));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [TestMethod]
+    public void All_literal_localization_keys_used_by_source_exist_in_three_languages()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !Directory.Exists(Path.Combine(root, ".git"))) root = Directory.GetParent(root)?.FullName;
+        Assert.IsNotNull(root);
+        var en = Localization.Keys("en").ToHashSet(StringComparer.Ordinal);
+        var cn = Localization.Keys("zh-CN").ToHashSet(StringComparer.Ordinal);
+        var tw = Localization.Keys("zh-TW").ToHashSet(StringComparer.Ordinal);
+        var missing = new List<string>();
+        var keyPatterns = new[]
+        {
+            new System.Text.RegularExpressions.Regex(@"Localization\.(?:TCurrent|FormatCurrent)\(\s*""([^""]+)"""),
+            new System.Text.RegularExpressions.Regex(@"Localization\.(?:T|Format)\([^,\n]+,\s*""([^""]+)"""),
+            new System.Text.RegularExpressions.Regex(@"LocalizationManager\.Instance\[\s*""([^""]+)""\s*\]"),
+        };
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") ||
+                file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")) continue;
+            var text = File.ReadAllText(file);
+            foreach (var pattern in keyPatterns)
+            {
+                foreach (System.Text.RegularExpressions.Match match in pattern.Matches(text))
+                {
+                    var key = match.Groups[1].Value;
+                    if (!key.Contains('.') || key.Contains(' ')) continue;
+                    if (!en.Contains(key) || !cn.Contains(key) || !tw.Contains(key)) missing.Add($"{key} ({Path.GetFileName(file)})");
+                }
+            }
+        }
+        Assert.IsEmpty(missing.Distinct().OrderBy(value => value).ToList(), "missing localization keys:\n" + string.Join("\n", missing.Distinct().Take(80)));
+        Attoy.Core.I18n.Localization.SetCurrentLanguage("en");
+        Assert.AreEqual("en", Attoy.Core.I18n.Localization.CurrentLanguage);
+        Assert.AreEqual("Save", Attoy.Core.I18n.Localization.TCurrent("common.save"));
+        Attoy.Core.I18n.Localization.SetCurrentLanguage("zh-CN");
+        Assert.AreEqual("保存", Attoy.Core.I18n.Localization.TCurrent("common.save"));
+    }
+
+    [TestMethod]
+    public void Localization_resources_have_placeholder_parity_and_nonempty_translations()
+    {
+        var keys = Localization.Keys("en").ToList();
+        CollectionAssert.AreEquivalent(keys, Localization.Keys("zh-CN").ToList());
+        CollectionAssert.AreEquivalent(keys, Localization.Keys("zh-TW").ToList());
+        var placeholder = new System.Text.RegularExpressions.Regex(@"\{(\d+)(?:[^}]*)?\}");
+        var failures = new List<string>();
+        foreach (var key in keys)
+        {
+            var en = Localization.T("en", key, "");
+            var cn = Localization.T("zh-CN", key, "");
+            var tw = Localization.T("zh-TW", key, "");
+            if (string.IsNullOrWhiteSpace(en) || string.IsNullOrWhiteSpace(cn) || string.IsNullOrWhiteSpace(tw))
+            {
+                failures.Add(key + " has empty translation");
+                continue;
+            }
+            var enSet = placeholder.Matches(en).Select(match => match.Groups[1].Value).Distinct().OrderBy(x => x).ToList();
+            var cnSet = placeholder.Matches(cn).Select(match => match.Groups[1].Value).Distinct().OrderBy(x => x).ToList();
+            var twSet = placeholder.Matches(tw).Select(match => match.Groups[1].Value).Distinct().OrderBy(x => x).ToList();
+            if (!enSet.SequenceEqual(cnSet) || !enSet.SequenceEqual(twSet))
+                failures.Add(key + $" placeholder mismatch en=[{string.Join(",", enSet)}] zh-CN=[{string.Join(",", cnSet)}] zh-TW=[{string.Join(",", twSet)}]");
+        }
+        Assert.IsEmpty(failures, "localization resource issues:\n" + string.Join("\n", failures.Take(60)));
+    }
+
+    [TestMethod]
+    public async Task Command_registry_has_unique_parseable_shortcuts_and_all_palette_commands()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "attoy-s4-b18-commands-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var store = ConfigStore.Open(Path.Combine(dir, "config.db"));
+            var settings = new SettingsService(store);
+            using var services = AppServiceFactory.Create(store, settings, new Attoy.Core.Hosts.HostCatalog(store), dir);
+            using var vm = new MainWindowViewModel(services, ownsSessionState: false);
+            var commands = vm.Commands.All;
+            Assert.IsGreaterThanOrEqualTo(25, commands.Count);
+            Assert.AreEqual(commands.Count, commands.Select(command => command.Id).Distinct(StringComparer.Ordinal).Count());
+            Assert.IsTrue(commands.All(command =>
+                !string.IsNullOrWhiteSpace(command.Id) && !string.IsNullOrWhiteSpace(command.Title) &&
+                !string.IsNullOrWhiteSpace(command.Category)));
+            var gestures = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var command in commands)
+            {
+                var gesture = vm.Commands.EffectiveGesture(command.Id);
+                if (gesture is null) continue;
+                Assert.IsTrue(CommandRegistry.TryParseGesture(gesture, out var key, out var modifiers), command.Id + " gesture " + gesture);
+                Assert.IsTrue(CommandRegistry.Matches(gesture, key, modifiers), command.Id);
+                Assert.IsTrue(gestures.Add(gesture), "duplicate shortcut gesture: " + gesture);
+            }
+            Assert.IsTrue(vm.Commands.TryExecuteGesture(Avalonia.Input.Key.P, OperatingSystem.IsMacOS() ? Avalonia.Input.KeyModifiers.Meta | Avalonia.Input.KeyModifiers.Shift : Avalonia.Input.KeyModifiers.Control | Avalonia.Input.KeyModifiers.Shift));
+            Assert.IsTrue(vm.IsCommandPaletteOpen);
+            Assert.IsGreaterThanOrEqualTo(commands.Count, vm.FilteredPaletteItems.Count);
+            vm.CloseCommandPalette();
+            Assert.IsTrue(vm.Commands.TryExecute("monitor.open"));
+            Assert.AreEqual("monitor", vm.CurrentPage?.GetType().Name == "MonitorPageViewModel" ? "monitor" : "other");
+            vm.Workspace.CloseAll();
+            await Task.CompletedTask;
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [TestMethod]
+    public async Task Background_task_center_exposes_active_and_queued_task_and_cancels_one()
+    {
+        using var tasks = new AppBackgroundTasks { MaxConcurrency = 1 };
+        var opened = 0;
+        using var center = new BackgroundTaskCenterViewModel(tasks, () => opened++, action => action());
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = tasks.RunAsync("center-active", token => gate.Task.WaitAsync(token));
+        SpinWait.SpinUntil(() => tasks.ActiveCount == 1, 1000);
+        var second = tasks.RunAsync("center-queued", _ => Task.CompletedTask);
+        SpinWait.SpinUntil(() => tasks.QueuedCount == 1, 1000);
+        center.Refresh();
+        Assert.IsTrue(center.HasActive);
+        Assert.IsTrue(center.HasQueued);
+        Assert.AreEqual("center-active", center.ActiveTasks.Single().Name);
+        Assert.AreEqual("center-queued", center.QueuedTasks.Single().Name);
+        center.CancelTaskCommand.Execute(center.ActiveTasks[0].Id);
+        await first;
+        await second;
+        SpinWait.SpinUntil(() => !center.HasActive && !center.HasQueued, 1000);
+        Assert.IsFalse(center.HasActive);
+        Assert.IsFalse(center.HasQueued);
+        Assert.IsTrue(center.RecentTasks.Any(task => task.Name == "center-active" && task.Status == "canceled"));
+        Assert.IsTrue(center.RecentTasks.Any(task => task.Name == "center-queued" && task.Status == "completed"));
+        center.OpenCommand.Execute(null);
+        Assert.AreEqual(1, opened);
+    }
+
+    [TestMethod]
+    public void Checked_in_kitty_fuzz_corpus_feeds_cleanly_through_emulator_and_image_state()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !Directory.Exists(Path.Combine(root, ".git"))) root = Directory.GetParent(root)?.FullName;
+        Assert.IsNotNull(root);
+        var dir = Path.Combine(root, "tests", "Attoy.Tests", "Terminal", "Fixtures", "attoy-kitty");
+        Assert.IsTrue(Directory.Exists(dir));
+        var files = Directory.GetFiles(dir);
+        Assert.IsGreaterThanOrEqualTo(24, files.Length);
+        foreach (var file in files)
+        {
+            var bytes = Attoy.Tests.Terminal.TerminalProtocolFixtureTests.ParseGoFuzzCorpus(File.ReadAllText(file));
+            var term = new TerminalEmulator(64, 16, 200);
+            term.Feed(bytes);
+            _ = term.TakeResponses();
+            _ = term.GetScreenText();
+            var state = new TerminalImageState();
+            state.FeedApc("G" + Convert.ToBase64String(bytes));
+            _ = state.TakeResponses();
+            Assert.IsLessThanOrEqualTo(TerminalImageState.MaxImages, state.Images.Count);
+        }
     }
 
     [TestMethod]

@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Attoy.App.Services;
 using Attoy.App.ViewModels;
 using Attoy.Terminal;
 
@@ -356,7 +357,7 @@ public partial class TerminalPageView : UserControl
         try
         {
             var path = await Attoy.App.Services.AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this),
-                "导出 SSH 连接诊断", $"attoy-diagnostic-{DateTime.Now:yyyyMMdd-HHmmss}.txt", "txt");
+                Localization.TCurrent("i18n.view.terminal_export_ssh_diagnostics"), $"attoy-diagnostic-{DateTime.Now:yyyyMMdd-HHmmss}.txt", "txt");
             if (!string.IsNullOrEmpty(path)) await vm.ExportDiagnosticsAsync(path);
         }
         catch (Exception) { }
