@@ -100,7 +100,9 @@ public sealed class BackupService
         {
             var local = store.Load().Local;
             payload.Local = local
-                .Where(pair => !string.Equals(pair.Key, "session_state", StringComparison.Ordinal))
+                .Where(pair => !string.Equals(pair.Key, "session_state", StringComparison.Ordinal) &&
+                               !pair.Key.StartsWith("note_link:", StringComparison.Ordinal) &&
+                               !pair.Key.StartsWith("note_draft:", StringComparison.Ordinal))
                 .ToDictionary(pair => pair.Key, pair => Convert.ToBase64String(pair.Value), StringComparer.Ordinal);
         }
         payload.Files = ReadFiles(options);

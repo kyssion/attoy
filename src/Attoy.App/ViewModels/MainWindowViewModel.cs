@@ -35,7 +35,7 @@ public sealed partial class NavItem : ObservableObject
     [ObservableProperty] private bool _isSelected;
 }
 
-public sealed record PaletteItem(string Title, string Subtitle, string Kind, Action Execute);
+public sealed record PaletteItem(string Title, string Subtitle, string Kind, Action Execute, string? SearchText = null);
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
@@ -305,7 +305,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ["forwards"] = _forwardsPage,
             ["known-hosts"] = _knownHostsPage,
             ["snippets"] = _snippetsPage,
-            ["notes"] = _notesPage = new NotesPanelViewModel(services.Notes),
+            ["notes"] = _notesPage = CreateNotesPage(),
         };
         _currentPage = _hostsPage;
         _currentPageTitle = _hostsPage.Title;
@@ -523,7 +523,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ApplyPrivacyMask();
         _hostsPage.RefreshFromStore();
         _snippetsPage.RefreshFromStore();
-        _sideNotesPage?.RefreshFromStore();
+        _notesPage?.RefreshFromStore();
+        if (_sideNotesPage is not null && !ReferenceEquals(_sideNotesPage, _notesPage)) _sideNotesPage.RefreshFromStore();
         _workspacesPage.RefreshFromStore();
         _keychainPage.RefreshFromStore();
         _settingsPage.RefreshFromSettings();
@@ -1018,9 +1019,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return false;
     }
 
+    public event Action<NotesPanelViewModel>? NotesWindowRequested;
     public event Action? NewWindowRequested;
     public event Action<SessionTabState>? MoveTabToNewWindowRequested;
     public event Action? ExitRequested;
+
+    private NotesPanelViewModel CreateNotesPage()
+    {
+        var page = new NotesPanelViewModel(_services.Notes, _services.Hosts, dataDirectory: _services.DataDirectory);
+        page.OpenIndependentWindowRequested += () => NotesWindowRequested?.Invoke(page);
+        return page;
+    }
+
+    private void OpenNoteFromPalette(string id)
+    {
+        Select("notes");
+        var page = _notesPage;
+        if (page is null) return;
+        page.Reload();
+        page.SelectNoteById(id);
+    }
 
     public void RequestNewWindow() => NewWindowRequested?.Invoke();
     public bool HasExitHandler => ExitRequested is not null;

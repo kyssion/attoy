@@ -1,43 +1,233 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
+             xmlns:views="using:Attoy.App.Views"
              x:Class="Attoy.App.Views.NotesPanelView"
              x:DataType="vm:NotesPanelViewModel">
-  <Grid RowDefinitions="Auto,Auto,140,Auto,Auto,*,Auto,Auto" Margin="2">
-    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-      <TextBox Grid.Column="0" Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.search_placeholder}" />
-      <Button Grid.Column="1" Content="{loc:Loc notes.refresh}" Command="{Binding RefreshCommand}" FontSize="11" Padding="7,2" />
-      <Button Grid.Column="2" Content="{loc:Loc notes.new}" Command="{Binding NewNoteCommand}" FontSize="11" Padding="7,2" />
-    </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,6,0,4">
-      <TextBlock Text="{Binding CountLabel}" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
-      <TextBlock Grid.Column="1" Text="{Binding DirtyLabel}" FontSize="11" Foreground="#D97706" VerticalAlignment="Center" />
-    </Grid>
-    <ListBox Grid.Row="2" ItemsSource="{Binding FilteredNotes}" SelectedItem="{Binding SelectedNote, Mode=TwoWay}"
-             Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:NoteListItem">
-          <StackPanel Spacing="1" Margin="2,3">
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding Summary}" FontSize="11" Opacity="0.65" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding Meta}" FontSize="10" Opacity="0.5" TextTrimming="CharacterEllipsis" />
+  <Grid RowDefinitions="Auto,*,Auto" Margin="2">
+    <Border Grid.Row="0" Padding="6" CornerRadius="6" Margin="0,0,0,6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <WrapPanel Orientation="Horizontal" ItemWidth="NaN">
+        <TextBox Width="220" Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.search_placeholder}" Margin="0,0,6,4" />
+        <ComboBox Width="140" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort, Mode=TwoWay}" FontSize="11" Margin="0,0,6,4">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:NoteSortOption">
+              <TextBlock Text="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Content="{loc:Loc notes.new}" Command="{Binding NewNoteCommand}" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+        <Button Content="{loc:Loc notes.save}" Command="{Binding SaveCommand}" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+        <Button Content="{loc:Loc notes.refresh}" Command="{Binding RefreshCommand}" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+        <Button Content="{loc:Loc notes.import.button}" Click="OnImportClick" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+        <Button Content="{loc:Loc notes.export.button}" Click="OnExportClick" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+        <Button Content="{loc:Loc notes.window.open_independent}" Command="{Binding OpenIndependentWindowCommand}" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+        <Button Content="{loc:Loc notes.preview.toggle}" Command="{Binding TogglePreviewCommand}" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+        <TextBlock Text="{Binding CountLabel}" FontSize="11" Opacity="0.65" VerticalAlignment="Center" Margin="6,0,8,4" />
+        <TextBlock Text="{Binding DirtyLabel}" FontSize="11" Foreground="#D97706" VerticalAlignment="Center" Margin="0,0,8,4" />
+        <TextBlock Text="{Binding DraftLabel}" IsVisible="{Binding HasDraftLabel}" FontSize="11" Foreground="#0369A1" VerticalAlignment="Center" Margin="0,0,8,4" />
+      </WrapPanel>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="280,6,*">
+      <Border Grid.Column="0" CornerRadius="6" BorderThickness="1" Padding="6"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{loc:Loc notes.folder.title}" FontSize="11" FontWeight="SemiBold" Opacity="0.75" />
+            <Button Content="{loc:Loc notes.folder.all}" Command="{Binding SelectAllNotesCommand}" FontSize="11" Padding="6,2" HorizontalAlignment="Stretch" />
+            <ListBox ItemsSource="{Binding FolderNodes}" SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
+                     Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="160"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:NoteFolderNode">
+                  <Grid ColumnDefinitions="*,Auto" Margin="2,2">
+                    <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding CountLabel}" FontSize="10" Opacity="0.55" Margin="6,0,0,0" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+              <TextBox Text="{Binding NewFolderName, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.folder.name_placeholder}" FontSize="11" />
+              <Button Grid.Column="1" Content="{loc:Loc notes.folder.new}" Command="{Binding CreateFolderCommand}" FontSize="11" Padding="6,2" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+              <TextBox Text="{Binding RenameFolderName, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.folder.rename_placeholder}" FontSize="11" />
+              <Button Grid.Column="1" Content="{loc:Loc notes.folder.rename}" Command="{Binding RenameFolderCommand}" FontSize="11" Padding="6,2" />
+              <Button Grid.Column="2" Content="{loc:Loc notes.folder.delete}" Command="{Binding DeleteFolderCommand}" FontSize="11" Padding="6,2" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+              <Button Content="{loc:Loc notes.link.folder_link}" Click="OnLinkFolderClick" FontSize="11" Padding="6,2" HorizontalAlignment="Stretch" />
+              <Button Grid.Column="1" Content="{loc:Loc notes.link.folder_sync}" Command="{Binding SyncLinkedFolderCommand}" FontSize="11" Padding="6,2" />
+            </Grid>
+            <Border Height="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" Margin="0,4" />
+            <TextBlock Text="{loc:Loc notes.tags.title}" FontSize="11" FontWeight="SemiBold" Opacity="0.75" />
+            <ItemsControl ItemsSource="{Binding TagFilters}" IsVisible="{Binding HasTagFilters}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:NoteTagFilter">
+                  <Button Content="{Binding Label}" FontSize="10" Padding="5,1" Margin="0,0,3,3"
+                          Command="{Binding $parent[UserControl].((vm:NotesPanelViewModel)DataContext).SelectTagCommand}" CommandParameter="{Binding Tag}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Height="1" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" Margin="0,4" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+              <TextBlock Text="{Binding SelectedCountLabel}" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="{loc:Loc notes.batch.delete}" Command="{Binding DeleteSelectedCommand}" FontSize="11" Padding="6,2" />
+            </Grid>
+            <ListBox x:Name="NoteList" ItemsSource="{Binding FilteredNotes}" SelectedItem="{Binding SelectedNote, Mode=TwoWay}"
+                     Background="Transparent" BorderThickness="0" Padding="0" MinHeight="180"
+                     DragDrop.AllowDrop="True"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:NoteListItem">
+                  <Grid ColumnDefinitions="Auto,*" Margin="2,3">
+                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Top" Margin="0,0,4,0"
+                              DragDrop.AllowDrop="False" />
+                    <StackPanel Grid.Column="1" Spacing="1">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Summary}" FontSize="11" Opacity="0.65" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Meta}" FontSize="10" Opacity="0.5" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
           </StackPanel>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-    <TextBox Grid.Row="3" Margin="0,8,0,4" Text="{Binding NoteTitle, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.title_placeholder}" />
-    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-      <TextBox Grid.Column="0" Text="{Binding TagsText, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.tags_placeholder}" FontSize="11" />
-      <CheckBox Grid.Column="1" Content="{loc:Loc notes.pin}" IsChecked="{Binding IsPinned, Mode=TwoWay}" FontSize="11" />
+        </ScrollViewer>
+      </Border>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+      <Border Grid.Column="2" CornerRadius="6" BorderThickness="1" Padding="8"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto">
+          <TextBox Grid.Row="0" Margin="0,0,0,4" Text="{Binding NoteTitle, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.title_placeholder}" />
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,4">
+            <TextBox Grid.Column="0" Text="{Binding TagsText, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.tags_placeholder}" FontSize="11" />
+            <CheckBox Grid.Column="1" Content="{loc:Loc notes.pin}" IsChecked="{Binding IsPinned, Mode=TwoWay}" FontSize="11" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+              <Button Content="{loc:Loc notes.save}" Command="{Binding SaveCommand}" FontSize="11" Padding="8,2" />
+              <Button Content="{loc:Loc notes.delete}" Command="{Binding DeleteCommand}" FontSize="11" Padding="8,2" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Grid.Row="2" Spacing="3" Margin="0,0,0,4">
+            <Expander Header="{loc:Loc notes.host.section}" FontSize="11">
+              <StackPanel Spacing="4">
+                <ItemsControl ItemsSource="{Binding HostOptions}" IsVisible="{Binding HasHostOptions}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NoteHostOption">
+                      <CheckBox Content="{Binding Label}" ToolTip.Tip="{Binding Detail}" IsChecked="{Binding IsLinked, Mode=TwoWay}" FontSize="11" Margin="0,0,8,2" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl ItemsSource="{Binding HostGroupOptions}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NoteHostGroupOption">
+                      <CheckBox Content="{Binding Group}" IsChecked="{Binding IsLinked, Mode=TwoWay}" FontSize="11" Margin="0,0,8,2" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding LinkedHostsSummary}" IsVisible="{Binding HasLinkedHostsSummary}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding InlineHostReferences}" IsVisible="{Binding HasInlineHostReferences}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:InlineHostReferenceItem">
+                      <TextBlock Text="{Binding Label}" FontSize="10" Opacity="0.65" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Expander>
+            <Expander Header="{loc:Loc notes.link.section}" FontSize="11">
+              <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                  <TextBox Grid.Column="0" Text="{Binding LocalLinkPath, Mode=OneWay}" IsReadOnly="True" FontSize="11" PlaceholderText="{loc:Loc notes.link.path_placeholder}" />
+                  <Button Grid.Column="1" Content="{loc:Loc notes.link.link}" Click="OnLinkFileClick" FontSize="11" Padding="6,2" />
+                  <Button Grid.Column="2" Content="{loc:Loc notes.link.sync}" Command="{Binding SyncLinkedFileCommand}" FontSize="11" Padding="6,2" />
+                  <Button Grid.Column="3" Content="{loc:Loc notes.link.unlink}" Command="{Binding UnlinkLinkedFileCommand}" FontSize="11" Padding="6,2" />
+                </Grid>
+                <TextBlock Text="{Binding LocalLinkStatus}" IsVisible="{Binding HasLocalLinkStatus}" FontSize="10" Opacity="0.65" TextWrapping="Wrap" />
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+
+          <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*,Auto">
+            <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,3">
+              <StackPanel Orientation="Horizontal" Spacing="3">
+                <Button Content="B" Command="{Binding FormatBoldCommand}" FontSize="11" Padding="6,2" FontWeight="Bold" />
+                <Button Content="I" Command="{Binding FormatItalicCommand}" FontSize="11" Padding="6,2" FontStyle="Italic" />
+                <Button Content="S" Command="{Binding FormatStrikethroughCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="H1" Command="{Binding FormatHeading1Command}" FontSize="11" Padding="6,2" />
+                <Button Content="H2" Command="{Binding FormatHeading2Command}" FontSize="11" Padding="6,2" />
+                <Button Content="H3" Command="{Binding FormatHeading3Command}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.code}" Command="{Binding FormatInlineCodeCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.code_block}" Command="{Binding FormatCodeBlockCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.quote}" Command="{Binding FormatQuoteCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.bullet_list}" Command="{Binding FormatBulletListCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.numbered_list}" Command="{Binding FormatNumberedListCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.link}" Command="{Binding FormatLinkCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.table}" Command="{Binding FormatTableCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.rule}" Command="{Binding FormatHorizontalRuleCommand}" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.image_local}" Click="OnInsertLocalImageClick" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.image_remote}" Click="OnInsertRemoteImageClick" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.image_paste}" Click="OnPasteImageClick" FontSize="11" Padding="6,2" />
+                <Button Content="{loc:Loc notes.toolbar.host_marker}" Click="OnInsertHostMarkerClick" FontSize="11" Padding="6,2" />
+                <CheckBox Content="{loc:Loc notes.toolbar.highlight}" IsChecked="{Binding SyntaxHighlightEnabled, Mode=TwoWay}" FontSize="11" />
+              </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="0,0,0,4">
+              <TextBox Width="150" Text="{Binding FindText, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.find.placeholder}" FontSize="11" />
+              <TextBox Width="130" Text="{Binding ReplaceText, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.replace.placeholder}" FontSize="11" />
+              <CheckBox Content="{loc:Loc notes.find.case_sensitive}" IsChecked="{Binding FindCaseSensitive, Mode=TwoWay}" FontSize="11" />
+              <Button Content="{loc:Loc notes.find.next}" Command="{Binding FindNextCommand}" FontSize="11" Padding="6,2" />
+              <Button Content="{loc:Loc notes.find.replace_all}" Command="{Binding ReplaceAllCommand}" FontSize="11" Padding="6,2" />
+            </StackPanel>
+            <Grid Grid.Row="2" ColumnDefinitions="*,4,*" MinHeight="220">
+              <Border Grid.Column="0" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                <Grid x:Name="EditorHost">
+                  <TextBox x:Name="NoteEditor" Text="{Binding Content, Mode=TwoWay}" AcceptsReturn="True" AcceptsTab="True"
+                           TextWrapping="NoWrap" FontFamily="monospace" FontSize="13" BorderThickness="0"
+                           PlaceholderText="{loc:Loc notes.content_placeholder}"
+                           ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                  <Canvas x:Name="SyntaxOverlayCanvas" IsHitTestVisible="False" ClipToBounds="True" />
+                </Grid>
+              </Border>
+              <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+              <Border Grid.Column="2" CornerRadius="4" BorderThickness="1" Padding="8" IsVisible="{Binding IsPreviewVisible}"
+                      BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                <views:MarkdownPreviewView x:Name="PreviewView" DataContext="{Binding Preview}" />
+              </Border>
+            </Grid>
+            <Expander Grid.Row="3" Header="{loc:Loc notes.revision.section}" IsVisible="{Binding HasRevisions}" FontSize="11" Margin="0,4,0,0">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                <ListBox ItemsSource="{Binding Revisions}" SelectedItem="{Binding SelectedRevision, Mode=TwoWay}" MaxHeight="110"
+                         Background="Transparent" BorderThickness="0" Padding="0">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NoteRevisionItem">
+                      <StackPanel Spacing="1" Margin="2,2">
+                        <TextBlock Text="{Binding Label}" FontSize="11" />
+                        <TextBlock Text="{Binding Preview}" FontSize="10" Opacity="0.55" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Button Grid.Column="1" Content="{loc:Loc notes.revision.restore}" Command="{Binding RestoreRevisionCommand}" FontSize="11" Padding="6,2" VerticalAlignment="Top" />
+              </Grid>
+            </Expander>
+          </Grid>
+
+          <TextBlock Grid.Row="4" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
+                     FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </Grid>
+      </Border>
     </Grid>
-    <TextBox Grid.Row="5" Margin="0,6,0,0" AcceptsReturn="True" TextWrapping="Wrap"
-             Text="{Binding Content, Mode=TwoWay}" PlaceholderText="{loc:Loc notes.content_placeholder}"
-             VerticalContentAlignment="Top" MinHeight="140" />
-    <StackPanel Grid.Row="6" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-      <Button Content="{loc:Loc notes.save}" Command="{Binding SaveCommand}" FontSize="11" Padding="8,2" />
-      <Button Content="{loc:Loc notes.delete}" Command="{Binding DeleteCommand}" FontSize="11" Padding="8,2" />
-    </StackPanel>
-    <TextBlock Grid.Row="7" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
-               FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0" />
   </Grid>
 </UserControl>

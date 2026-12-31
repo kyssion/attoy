@@ -26,6 +26,7 @@ public sealed class WindowManager : IDisposable
     private readonly AppServices _services;
     private readonly IClassicDesktopStyleApplicationLifetime _desktop;
     private readonly List<WindowEntry> _windows = [];
+    private readonly List<NotesWindow> _noteWindows = [];
     private readonly GlobalHotkeyService _hotkeys = new();
     private TrayIcon? _tray;
     private bool _shuttingDown;
@@ -75,6 +76,7 @@ public sealed class WindowManager : IDisposable
         var entry = new WindowEntry { Window = window, ViewModel = vm, OwnsSessionState = ownsSessionState };
         _windows.Add(entry);
         vm.NewWindowRequested += () => Dispatcher.UIThread.Post(() => OpenWindow(new AppLaunchOptions(), ownsSessionState: false));
+        vm.NotesWindowRequested += page => Dispatcher.UIThread.Post(() => OpenNotesWindow(page));
         vm.ExitRequested += () => Dispatcher.UIThread.Post(ExitApplication);
         vm.MoveTabToNewWindowRequested += state => Dispatcher.UIThread.Post(() =>
         {
@@ -93,6 +95,25 @@ public sealed class WindowManager : IDisposable
         if (maximized) window.WindowState = WindowState.Maximized;
         if (!string.IsNullOrWhiteSpace(launch.Error)) vm.ShowToast(Localization.TCurrent("i18n.service.window.launch_args_title"), launch.Error!);
         return new WindowEntryView(window, vm);
+    }
+
+    public NotesWindow OpenNotesWindow(NotesPanelViewModel page)
+    {
+        var existing = _noteWindows.FirstOrDefault(window => window.IsVisible && ReferenceEquals(window.ViewModel, page));
+        if (existing is not null)
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            existing.Activate();
+            existing.Focus();
+            return existing;
+        }
+        var notesWindow = new NotesWindow(page);
+        _noteWindows.Add(notesWindow);
+        notesWindow.Closed += (_, _) => _noteWindows.Remove(notesWindow);
+        if (_desktop.MainWindow is { IsVisible: true } owner) notesWindow.Show(owner);
+        else notesWindow.Show();
+        LogWindowEvent("open notes window");
+        return notesWindow;
     }
 
     private void ApplyWindowState(MainWindow window)
@@ -217,6 +238,8 @@ public sealed class WindowManager : IDisposable
     {
         if (_shuttingDown) return;
         _shuttingDown = true;
+        foreach (var notesWindow in _noteWindows.ToList()) { try { notesWindow.CloseForShutdown(); } catch (Exception) { } }
+        _noteWindows.Clear();
         foreach (var entry in _windows.ToList()) SaveWindowState(entry.Window);
         _desktop.Shutdown(0);
         Dispose();

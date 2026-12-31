@@ -24,6 +24,7 @@ public static class RecordKinds
     public const string Snippet = "snippet";
     public const string Note = "note";
     public const string NoteFolder = "note-folder";
+    public const string NoteRevision = "note-revision";
     public const string Highlight = "highlight";
     public const string Trigger = "trigger";
     public const string AiProvider = "ai-provider";

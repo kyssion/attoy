@@ -42,7 +42,7 @@ public static class SyncScopeMapper
         RecordKinds.KeychainEntry => SyncScope.Keychain,
         RecordKinds.Identity or RecordKinds.AutofillRule => SyncScope.Identities,
         RecordKinds.AiProvider => SyncScope.AiProviders,
-        RecordKinds.Note or RecordKinds.NoteFolder => SyncScope.Notes,
+        RecordKinds.Note or RecordKinds.NoteFolder or RecordKinds.NoteRevision => SyncScope.Notes,
         RecordKinds.FileBookmark => SyncScope.FileBookmarks,
         _ => null,
     };

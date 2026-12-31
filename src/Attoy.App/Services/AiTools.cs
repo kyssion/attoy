@@ -397,5 +397,7 @@ public sealed class AiToolCatalog
         new SftpDownloadTool(),
         new WebSearchTool(),
         new WebFetchTool(),
+        new NoteQueryTool(),
+        new NoteEditTool(),
     ]);
 }

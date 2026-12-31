@@ -155,6 +155,27 @@ public sealed partial class MainWindowViewModel
         }
         try
         {
+            var noteQuery = CommandPaletteQuery.Trim();
+            var notes = noteQuery.Length > 0
+                ? _services.Notes.SearchNotes(noteQuery, limit: 20)
+                : _services.Notes.ListNotes().Take(20).ToList();
+            foreach (var note in notes)
+            {
+                var noteId = note.Id;
+                var snippet = (note.Content ?? string.Empty).Replace("\r", string.Empty).Replace('\n', ' ');
+                if (snippet.Length > 80) snippet = snippet[..80] + "…";
+                var tags = note.Tags.Count == 0 ? string.Empty : " · " + string.Join(" ", note.Tags.Select(tag => "#" + tag));
+                _allPaletteItems.Add(new PaletteItem(
+                    Localization.FormatCurrent("main.palette.open_note_format", string.IsNullOrWhiteSpace(note.Title) ? Localization.TCurrent("notes.untitled") : note.Title),
+                    string.IsNullOrWhiteSpace(snippet) ? tags.TrimStart(' ', '·') : snippet + tags,
+                    Localization.TCurrent("main.palette.kind_note"),
+                    () => OpenNoteFromPalette(noteId),
+                    note.Title + " " + note.Content + " " + string.Join(" ", note.Tags)));
+            }
+        }
+        catch (Exception) { }
+        try
+        {
             var state = _services.SessionState.Load();
             foreach (var hostId in (state?.Tabs ?? []).SelectMany(tab => tab.Panes)
                          .Where(pane => pane.Kind == "ssh" && !string.IsNullOrWhiteSpace(pane.HostId))
@@ -191,7 +212,8 @@ public sealed partial class MainWindowViewModel
             if (ReferenceEquals(item, quickItem) || query.Length == 0 ||
                 PinyinSearch.Matches(item.Title, query) ||
                 PinyinSearch.Matches(item.Subtitle, query) ||
-                PinyinSearch.Matches(item.Kind, query))
+                PinyinSearch.Matches(item.Kind, query) ||
+                (item.SearchText is not null && PinyinSearch.Matches(item.SearchText, query)))
             {
                 FilteredPaletteItems.Add(item);
             }

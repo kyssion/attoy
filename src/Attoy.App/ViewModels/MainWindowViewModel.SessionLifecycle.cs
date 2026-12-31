@@ -95,7 +95,7 @@ public sealed partial class MainWindowViewModel
         "hosts" => _sideHostsPage,
         "session-logs" => _sideSessionLogsPage ??= new SessionLogsPageViewModel(_services.SessionLogs),
         "monitor" => _sideMonitorPage ??= new MonitorPageViewModel(() => _terminalWorkspace.AllSessions, tasks: _services.BackgroundTasks),
-        "notes" => _sideNotesPage ??= _notesPage ??= new NotesPanelViewModel(_services.Notes),
+        "notes" => _sideNotesPage ??= _notesPage ??= CreateNotesPage(),
         "files" => EnsureSideFilePanel(),
         "ai" => EnsureSideAiViewModel(),
         "transfer" => EnsureSideTransferViewModel(),

@@ -52,7 +52,7 @@
 | 控制项 | 自动化覆盖位置 |
 | --- | --- |
 | AI Ask/Agent 工具风险分级、编辑参数/仅本次/会话允许/全部允许、Critical 确认文字、取消/超时、会话审批撤销 | `tests/Attoy.Tests/Ai/AiAgentAndApprovalTests.cs`、`AiS25ClosureTests.cs`、`AiTests.cs` |
-| AI 上下文脱敏/预算、附件上传确认、笔记 `@` 提及脱敏 | `tests/Attoy.Tests/Ai/AiAttachmentAndMentionTests.cs`、`S4AuditClosureTests.cs`、`S4Batch14ClosureTests.cs` |
+| AI 上下文脱敏/预算、附件上传确认、笔记 `@` 提及脱敏；笔记图片限 data URI/路径根/大小/像素上限，笔记 MCP 访问级别与版本校验，笔记本机路径/草稿不进入同步/备份 | `tests/Attoy.Tests/Ai/AiAttachmentAndMentionTests.cs`、`S4AuditClosureTests.cs`、`S4Batch14ClosureTests.cs`、`S5Batch20NotesIntegrationTests.cs` |
 | 本机 CLI 隔离/探测/认证/模型保留边界 | `tests/Attoy.Tests/Ai/AiCliAdapterTests.cs`、`S4AuditClosureTests.cs`、`S4Batch14ClosureTests.cs`、`S4Batch15ClosureTests.cs`（7 适配器 Unix 脚本化进程） |
 | AI lifecycle hooks 校验/脱敏/超时/仅本机 | `tests/Attoy.Tests/App/S4Batch15ClosureTests.cs`（Parse/Save/真实子进程/助手事件） |
 | MCP 访问级别 observe/ask/all、命名令牌、非回环拒绝、审计脱敏导出 | `tests/Attoy.Tests/Mcp/*`（含 HTTP 会话、stdio、令牌与访问级别测试） |

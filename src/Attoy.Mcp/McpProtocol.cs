@@ -154,6 +154,7 @@ public sealed class McpProtocolSession
         foreach (var descriptor in _handler.ListTools())
         {
             if (_access == McpAccessLevel.Observe && descriptor.Risk != AiRiskLevel.Low) continue;
+            if (descriptor.Name == "note_edit" && _access != McpAccessLevel.All) continue;
             JsonNode schema;
             try
             {
@@ -183,6 +184,8 @@ public sealed class McpProtocolSession
         if (descriptor is null) return ErrorResponse(id, -32602, $"Unknown tool: {name}");
         if (_access == McpAccessLevel.Observe && descriptor.Risk != AiRiskLevel.Low)
             return ErrorResponse(id, -32602, $"Tool {name} is not allowed in observe mode");
+        if (name == "note_edit" && _access != McpAccessLevel.All)
+            return ErrorResponse(id, -32602, $"Tool {name} requires full access mode");
         var argumentsNode = parameters?["arguments"];
         if (argumentsNode is not null && argumentsNode.GetValueKind() is not (JsonValueKind.Object or JsonValueKind.Null))
             return ErrorResponse(id, -32602, "Invalid params: arguments must be an object");

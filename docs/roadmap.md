@@ -1,6 +1,6 @@
 # Attoy 现状分析、Motty 对标与实施路线图
 
-> 版本：v1.3（2026-12-31 批次 18 收口后）
+> 版本：v1.4（2026-12-31 批次 20 / S5-0 收口后）
 > Attoy 基线：`4ee49b1`（2026-12-27 初始基线）；当前状态以 2026-12-31 工作树/最近提交为准
 > Motty 基线：`283281b3`（Motty `0.5.5` 后 2 个提交，Go 1.26 + Viva）
 > 用途：描述当前系统真实状态，给出与 Motty 0.5.5 的能力差距矩阵，并按可执行批次安排后续阶段。
@@ -12,15 +12,15 @@
 
 ### 0.1 结论
 
-Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台 SSH 工作台**：SSH 认证/跳板/代理/四类转发、自绘终端、SFTP/SCP 文件面板与传输队列、内置编辑器、密钥链/OTP/自动填充/保险库、工作区模板、记录级同步与加密备份、AI Ask/Agent + 审批门、HTTP/stdio MCP、Linux 远程监控/进程、17 个客户端导入器、三平台 CI/打包均已打通；构建 0 警告，默认测试 636 通过（669 总数，33 项外部/夹具跳过）。
+Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台 SSH 工作台**：SSH 认证/跳板/代理/四类转发、自绘终端、SFTP/SCP 文件面板与传输队列、内置编辑器、密钥链/OTP/自动填充/保险库、工作区模板、记录级同步与加密备份、AI Ask/Agent + 审批门、HTTP/stdio MCP、Linux 远程监控/进程、17 个客户端导入器、三平台 CI/打包均已打通；S5-0 笔记产品（NOTE-01/02）已补齐文件夹树/修订合并/冲突副本/Markdown 编辑器/本机 Markdown 与文件夹双向同步/主机关联/AI 提及/MCP 工具；构建 0 警告，默认测试 646 通过（679 总数，33 项外部/夹具跳过）。
 
-但与 Motty 0.5.5 相比，仍有**完整的 5 大能力域缺口**和若干高频体验收口项：
+但与 Motty 0.5.5 相比，仍有**完整的 4 大能力域缺口**和若干高频体验收口项：
 
-1. **笔记产品**：已有 `Attoy.Notes` 记录型基础 CRUD 与真实导航/侧边面板，但 NOTE-01/02 完整产品（文件夹树/版本合并/冲突副本/Markdown 编辑器/文件双向同步/MCP 工具）尚未实现；
+1. **笔记产品**已补齐 S5-0（NOTE-01/02 代码/自动化完成；真实外部 MCP 客户端 e2e 与三设备外部同步环境仍归 S9）；
 2. **远程桌面**：VNC / RDP / SPICE、统一桌面框架与桌面 AI 工具完全空白；
 3. **非 SSH 连接协议与终端内通道**：Telnet、串口、ADB、FTP/FTPS、Mosh、ET 仅有枚举/字段；X11 转发、SSH 浏览器、本地代理隧道、容器终端/文件均未实现；
 4. **服务器工具长尾**：监控仅 Linux SSH 资源与进程最小闭环；缺少本地/Windows/WSL 监控、多主机仪表盘、容器生命周期与文件、远程日志、主机信息、批量安全工具；
-5. **AI/MCP 与同步/迁移的深度**：AI 工具只有 20 个（外部 MCP 18 个），缺少会话/多主机/持久 Shell/sudo/输出分页/传输状态/笔记/桌面/本地代理等 Motty 工具；MCP stdio 缺少 `--host`/`--allow-tool` 等按客户端限制；同步缺 CNB 后端、`known_hosts` 同步与更多 Motty 记录导入。
+5. **AI/MCP 与同步/迁移的深度**：AI 工具现有 22 个（外部 MCP 20 个，其中 `note_edit` 仅 all 暴露），缺少会话/多主机/持久 Shell/sudo/输出分页/传输状态/桌面/本地代理等 Motty 工具；MCP stdio 缺少 `--host`/`--allow-tool` 等按客户端限制；同步缺 CNB 后端、`known_hosts` 同步与更多 Motty 记录导入。
 
 此外，工作台定制（工具栏停靠、通用侧边面板/独立窗口、主题编辑器与 200+ 配色）、终端高级能力（内联图片、ZMODEM/TRZSZ/XMODEM/YMODEM、连字/光标拖尾/win32-input-mode/字符集、SSH PowerShell 与完整触发器）、编辑器（语法高亮、更多格式化）、文件工作台（sudo 全操作、队列恢复、压缩进度、框选/显示列）以及平台发布（真实签名/公证、安装器、包管理器、原地更新、Web/relay 浏览器版）仍未补齐。
 
@@ -29,11 +29,11 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 | 指标 | 结果 |
 | --- | --- |
 | 构建 | `dotnet build Attoy.slnx --nologo`：**0 警告 0 错误**（`TreatWarningsAsErrors=true`） |
-| 默认测试 | `dotnet test Attoy.slnx --no-build`：**636 通过 + 33 跳过 = 669**（跳过为 31 个 e2esshd gated 测试、1 个 Windows DPAPI 测试与 1 个 Windows scripted CLI 测试） |
-| 夹具测试 | 667 通过 + 2 跳过（Windows DPAPI + Windows scripted CLI）= 669；`go test ./...` 通过；见 [`testing.md`](testing.md) |
-| 代码规模 | `src` 75,655 行 + `tests` 27,940 行 = **103,595 行**（C# + AXAML，470 个文件，不含 bin/obj；`spikes/rdp-poc` 不计入） |
-| 工程规模 | 13 个源码项目（含 `Attoy.Notes`）+ 1 个测试项目；115 个测试源码文件（含 AssemblyInfo）；669 个 `[TestMethod]` |
-| 界面与设置 | 13 个可见真实页面（含笔记，无隐藏占位）；131 项设置（33 共享 / 98 设备级）；13 个设置分类；4,034 个三语 key；45 个 AXAML / 1,001 处 `{loc:Loc}` |
+| 默认测试 | `dotnet test Attoy.slnx --no-build`：**646 通过 + 33 跳过 = 679**（跳过为 31 个 e2esshd gated 测试、1 个 Windows DPAPI 测试与 1 个 Windows scripted CLI 测试） |
+| 夹具测试 | 677 通过 + 2 跳过（Windows DPAPI + Windows scripted CLI）= 679；`go test ./...` 通过；见 [`testing.md`](testing.md) |
+| 代码规模 | `src` 79,948 行 + `tests` 28,833 行 = **108,781 行**（C# + AXAML，481 个文件，不含 bin/obj；`spikes/rdp-poc` 不计入） |
+| 工程规模 | 13 个源码项目（含 `Attoy.Notes`）+ 1 个测试项目；118 个测试源码文件（含 AssemblyInfo）；679 个 `[TestMethod]` |
+| 界面与设置 | 13 个可见真实页面（含笔记，无隐藏占位）；131 项设置（33 共享 / 98 设备级）；13 个设置分类；4,181 个三语 key；46 个 AXAML / 1,043 处 `{loc:Loc}` |
 | Motty 对照规模 | 86 个 `internal` 包；`workbench` 1,130 个 Go 文件（782 个非测试）；`internal` 非测试 Go 约 53.4 万行、测试约 22.5 万行；`go test` 约 5,511 个测试函数 |
 | Motty 基线提交 | `283281b3`（版本 `0.5.5`，v0.5.5 后 2 个修复提交） |
 
@@ -56,7 +56,7 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 
 **标记约定**：`[x]` / ✅ = 已完成（有代码/测试/文档证据）；`[ ]` / ⬜ = 未完成（完成后改为 `[x]` 并附证据）。2026-12-29 按深度审计复核修正批次 11 中夸大勾选项（见批次 12；S4-0 i18n C# 动态文案仍保留未勾选）。
 
-> **当前状态阅读说明（批次 18 + 线路图整理）**：第 1、2、3 节为当前状态（已按批次 18 实测更新）；第 6 节是历史执行日志，早期批次（尤其批次 1–14）的“未闭环/未实现/现状”仅代表当时快照，不代表当前状态，当前请以第 3 节勾选与批次 18 记录为准。第 3.3–3.7 节只记录代码实现与自动化验收；受真实 Windows/三平台/其余第三方 CLI/人工翻译校对等外部环境限制的验证统一移入 **3.9 S9 外部验证与人工验收线路**；全部 S5–S8 未完成代码项与外部验证项另见 [`TODO.md`](../TODO.md)。
+> **当前状态阅读说明（批次 20 + S5-0 收口）**：第 1、2、3 节为当前状态（已按批次 20 实测更新）；第 6 节是历史执行日志，早期批次（尤其批次 1–14）的“未闭环/未实现/现状”仅代表当时快照，不代表当前状态，当前请以第 3 节勾选与批次 20 记录为准。第 3.3–3.7 节只记录代码实现与自动化验收；受真实 Windows/三平台/其余第三方 CLI/人工翻译校对等外部环境限制的验证统一移入 **3.9 S9 外部验证与人工验收线路**；全部 S5–S8 未完成代码项与外部验证项另见 [`TODO.md`](../TODO.md)。
 
 **已完成基线（截至 `4ee49b1`）**：
 
@@ -67,11 +67,12 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 - [x] ✅ Shell 生产力：本地/SSH Bash/Zsh 私有 Shell 集成（含 bash<4.4 DEBUG trap）、本地 PowerShell 提示符/目录、命令块侧栏、高亮规则/基础触发器/快捷命令变量模板、输出日志（手动/自动/目录/时间戳/轮转大小/保留数/敏感跳过）、会话日志、`.cast` 录制回放、命令历史/补全、输入兼容审查、密码提示自动填充。
 - [x] ✅ 文件工作台：SFTP/SCP 面板与双栏多标签、队列/续传/暂停/重试/并发槽/修改时间保留、压缩上传回退、递归文件夹传输、传输历史（搜索/筛选/导出/批量重试）、位置书签同步、权限/属主/属性/强制删除/冲突覆盖/文件名校验/系统显示/本地拖出/受限 sudo。
 - [x] ✅ 内置编辑器（基础能力）：多标签工作区、15 编码/往返校验、查找替换、行操作/跳转/自动换行/缩进/括号配对/智能 Enter、行列与括号匹配、行号/当前行高亮、代码折叠、JSON/XML/花括号格式化、按文件检测 Tab/空格缩进、Myers diff、外部编辑器、Markdown 分栏预览（含任务列表/脚注/行内与表格图片/安全 HTML/代码高亮/查找与复制全文）、只读图片预览、保存前哈希冲突、可配置文件预览上限（默认 20MB，0 不限制）、本地保存保留 Unix 权限与符号链接（语法高亮等高级项见 FILE-01–04）。
-- [x] ✅ 备份与同步：`.attoybak` 加密备份/恢复、14 类记录级同步（含预留笔记）、HLC/墓碑/客户端加密、跨进程锁/失败分类、WebDAV/S3/Gist/Gitee/Gitea/GitLab 六后端、设置页 UI、Motty `config.db` 只读导入（host/snippet/highlight/known_hosts/schemes）。
-- [x] ✅ AI 与 MCP：11 个 AI 预设、OpenAI 兼容/Anthropic 客户端、Ask/Agent/审批门/风险分级/脱敏/取消/会话历史（搜索/基于单条消息继续分支）/`@` 多终端/本机自定义指令（≤256）/Office 附件文本提取/联网工具/审计、20 个工具、服务商推理档位与思考过程展示/持久化、整条消息复制、7 个 CLI 适配器（发现/隔离/认证检查/登录终端/MCP 工具桥/兼容探测）、HTTP MCP + `mcp-serve` + `mcp-bridge` + 命名令牌/访问级别/15 客户端预设。
+- [x] ✅ 备份与同步：`.attoybak` 加密备份/恢复、14 类记录级同步（含笔记/文件夹/修订记录）、HLC/墓碑/客户端加密、跨进程锁/失败分类、WebDAV/S3/Gist/Gitee/Gitea/GitLab 六后端、设置页 UI、Motty `config.db` 只读导入（host/snippet/highlight/known_hosts/schemes）；笔记本地路径/草稿仅存设备本地表且不进入同步/备份。
+- [x] ✅ 笔记系统（S5-0 NOTE-01/02）：见 3.4 S5-0 与第 6 节批次 19/20；域模型/仓库/修订与祖先链合并/冲突副本、文件夹树/标签/固定/排序/拖拽/批量删除、Markdown 编辑/预览分屏/工具栏/语法高亮/滚动同步/图片/查找替换/导入导出、主机关联/内联标记/本机 Markdown·文件夹双向同步、AI 提及与 MCP `note_query`/`note_edit` 版本校验。
+- [x] ✅ AI 与 MCP：11 个 AI 预设、OpenAI 兼容/Anthropic 客户端、Ask/Agent/审批门/风险分级/脱敏/取消/会话历史（搜索/基于单条消息继续分支）/`@` 多终端/本机自定义指令（≤256）/Office 附件文本提取/联网工具/审计、22 个工具、服务商推理档位与思考过程展示/持久化、整条消息复制、7 个 CLI 适配器（发现/隔离/认证检查/登录终端/MCP 工具桥/兼容探测）、HTTP MCP + `mcp-serve` + `mcp-bridge` + 命名令牌/访问级别/15 客户端预设。
 - [x] ✅ 监控与远程进程：SSH Linux 资源采样、监控台页、终端侧边监控、进程列表/详情/信号/renice 固定命令与确认。
 - [x] ✅ 导入、互操作与平台：17 个主机导入器（OpenSSH/PuTTY/Xshell+`.xts`/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel/SecureCRT/FinalShell/Xterminal/XPipe/UniTerm/Netcatty/RDM/mRemoteNG）、SSH Config 双向同步、快捷命令/高亮/触发器导入导出、`attoy://`/`ssh://`/`.xsh`/CLI 参数、协议注册脚本、三平台自包含打包与 CI/Release、GitHub Releases 更新检查。
-- [x] ✅ 工程验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 616 通过 + 32 跳过 = 648；`Localization` 三语资源键一致性测试（932 个 key，全部 XAML 视图资源化）；Headless UI 冒烟（窗口/导航/设置/命令面板/真实 PNG 视觉基线/主题调色板/设置定位/诊断预览/首窗口与内存指标）；3 条核心性能基线（终端吞吐/SQLite 提交/MainWindow 构造）及新增本地传输/替换/流吞吐基线；ADR-001/002/003/007 与当前状态文档已落地；RDP 真实 FreeRDP TLS+NLA+位图/输入 PoC（`spikes/rdp-poc`）通过。
+- [x] ✅ 工程验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 646 通过 + 33 跳过 = 679；`Localization` 三语资源键一致性测试（4,181 个 key，全部 XAML 视图资源化）；Headless UI 冒烟（窗口/导航/设置/命令面板/真实 PNG 视觉基线/主题调色板/设置定位/诊断预览/首窗口与内存指标）；3 条核心性能基线（终端吞吐/SQLite 提交/MainWindow 构造）及新增本地传输/替换/流吞吐基线；ADR-001/002/003/007 与当前状态文档已落地；RDP 真实 FreeRDP TLS+NLA+位图/输入 PoC（`spikes/rdp-poc`）通过。
 
 > 说明：S4–S8 代码/自动化线路中已完成的基线/前置子项用 `- [x] ✅` 标出，尚未完成的代码差距保持 `- [ ] ⬜`；受真实环境/人工限制的验证见 3.9 S9（EXT-01–EXT-07），必须在 S9 单独关闭后才可写“已通过真机/外部验收”。完成整项后改为 `- [x] ✅` 并在第 6 节记录证据。
 
@@ -79,7 +80,7 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 
 ## 1. 当前系统现状
 
-### 1.1 验证基线（2026-12-31 批次 18，本机 macOS arm64）
+### 1.1 验证基线（2026-12-31 批次 20，本机 macOS arm64）
 
 ```sh
 export PATH="$HOME/.dotnet:$PATH"
@@ -87,31 +88,36 @@ dotnet build Attoy.slnx --nologo
 # -> 成功，0 个警告，0 个错误
 
 dotnet test Attoy.slnx --no-build --nologo
-# -> 通过: 636，跳过: 33，总计: 669，约 22s
+# -> 通过: 646，跳过: 33，总计: 679，约 21s
+
+# 启用 e2esshd 夹具
+set -a; source artifacts/ssh-fixture.env; set +a
+dotnet test Attoy.slnx --no-build --nologo
+# -> 通过: 677，跳过: 2，总计: 679
 ```
 
-e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + Windows scripted CLI 跳过）；Go 夹具 `go test ./...` 通过；RDP spike PoC `./spikes/rdp-poc/run-poc.sh` 输出 `POC_OK`。详细命令与边界见 [`testing.md`](testing.md) 与 ADR-007。
+e2esshd 夹具本轮已复验：`677 通过 + 2 跳过 = 679`（Windows DPAPI + Windows scripted CLI 跳过）；Go 夹具 `go test ./...` 通过；RDP spike PoC `./spikes/rdp-poc/run-poc.sh` 输出 `POC_OK`。详细命令与边界见 [`testing.md`](testing.md) 与 ADR-007。
 
 ### 1.2 架构与模块职责
 
 | 项目 | 当前行数（C# + AXAML） | 职责 |
 | --- | ---: | --- |
-| `src/Attoy.App` | 51,877 | Avalonia 12 桌面应用：13 页面（含真实笔记）、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/hooks/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
-| `src/Attoy.Notes` | 160 | 记录型笔记域模型/校验/仓库（`Note`/`NoteFolder`/`NoteValidator`/`NoteRepository`，1MiB 上限、标签/置顶、`Notes` 同步范围） |
-| `src/Attoy.Core` | 4,834 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
+| `src/Attoy.App` | 55,154 | Avalonia 12 桌面应用：13 页面（含真实笔记）、自绘终端、文件面板/双栏/编辑器、转发/跳板/代理/密钥链/已知主机/监控/工作区/快捷命令/会话日志/设置、AI 助手/审批/hooks/工具/审计、MCP 宿主、托盘/热键/多窗口/更新/诊断 |
+| `src/Attoy.Notes` | 1,170 | 笔记域模型/校验/仓库/修订与祖先链三路合并/冲突副本、本地草稿与链接状态、内联主机标记与主机关联（`Note`/`NoteFolder`/`NoteRevision`/`NoteValidator`/`NoteMergeService`/`NoteRepository`/`NoteLocalStateStore`） |
+| `src/Attoy.Core` | 4,835 | 记录/设置注册表、主机/转发/跳板/代理/快捷命令/工作区/高亮/触发器/身份/自动填充/命令历史/日志模型与 Catalog；JSON 补丁；数据目录解析 |
 | `src/Attoy.Protocols.Ssh` | 2,822 | Tmds.Ssh 0.91.0 适配：会话、known_hosts、PPK、SFTP/SCP、四类转发、ProxyCommand、代理隧道、exec、Shell 集成启动器、流量统计 |
 | `src/Attoy.Terminal` | 2,738 | 自绘 VT/xterm 解析核心、输入编码、搜索/选区、配色方案、高亮、输入兼容性检查/可关闭自动链接识别 |
-| `src/Attoy.Sync` | 2,071 | `.attoybak` 加密备份/恢复；记录级同步引擎；WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 六后端；Motty 数据只读导入 |
+| `src/Attoy.Sync` | 2,073 | `.attoybak` 加密备份/恢复；记录级同步引擎；WebDAV/S3/GitHub Gist/Gitee/Gitea/GitLab 六后端；Motty 数据只读导入 |
 | `src/Attoy.Import` | 3,079 | 17 个主机导入器（OpenSSH/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel/SecureCRT/FinalShell/Xterminal/XPipe/UniTerm/Netcatty/RDM/mRemoteNG）、旧编码回退与 SSH Config 同步 |
 | `src/Attoy.Infrastructure` | 1,103 | SQLite `config.db`（records/local/meta、WAL、HLC、墓碑、合并、快照、恢复副本、`OpenShared`）与 `session-log.db`（筛选/保留期清理） |
 | `src/Attoy.Security` | 1,056 | AES-256-GCM 保险库、Argon2id 主密码、应用锁、macOS SecItem / Windows DPAPI / Linux secret-tool / 文件密钥库 |
 | `src/Attoy.Ai` | 3,720 | 服务商/模型/Catalog/HTTP 客户端、11 个预设、附件（文本/图片/Office Open XML 文本提取）、7 个本机 CLI 适配器与事件解析、风险分级、审批门、上下文脱敏、兼容性探测 |
 | `src/Attoy.Remote` | 888 | 远程资源固定脚本采样与有界解码、进程固定命令/解析 |
-| `src/Attoy.Mcp` | 884 | MCP JSON-RPC 2.0 会话、HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
+| `src/Attoy.Mcp` | 887 | MCP JSON-RPC 2.0 会话、HTTP 服务、stdio 服务、桥接、命名令牌与访问级别、15 个客户端配置预设 |
 | `src/Attoy.Protocols.Local` | 423 | Porta.Pty/ConPTY 本地 Shell、Shell 探测、本地 Bash/Zsh/PowerShell 集成钩子 |
-| `tests/Attoy.Tests` | 27,940 | MSTest 4 单元/VM/Headless UI/PNG 视觉基线/性能/吞吐/夹具 gated 测试 |
+| `tests/Attoy.Tests` | 28,833 | MSTest 4 单元/VM/Headless UI/PNG 视觉基线/性能/吞吐/夹具 gated 测试 |
 
-当前合计：`src` 75,655 行 + `tests` 27,940 行 = **103,595 行**（470 个 C#/AXAML 文件，不含 `bin`/`obj`；`spikes/rdp-poc` Go/C PoC 不计入）。
+当前合计：`src` 79,948 行 + `tests` 28,833 行 = **108,781 行**（481 个 C#/AXAML 文件，不含 `bin`/`obj`；`spikes/rdp-poc` Go/C PoC 不计入）。
 
 ### 1.3 已打通的端到端能力（按域，✅ 已完成）
 
@@ -135,10 +141,10 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | 认证与安全 | `@cert-authority` 不实际校验；无 retrust/算法选择器；无自定义 agent socket、默认密钥发现策略、agent 转发实际通道；登录步骤不支持等待/OTP/正则；无 Touch ID/Windows Hello；应用锁不覆盖全部独立窗口；隐私掩码/诊断审核预览/日志清理/AI hooks 校验与脱敏已生效；日志 ZIP 不对旧日志二次脱敏；系统通知点击聚焦回调已接入（macOS terminal-notifier / Linux notify-send --wait / Windows 气泡，缺工具回退普通通知），真实平台通知中心点击仍需真机验证 |
 | 终端 | 无 ZMODEM/TRZSZ/XMODEM/YMODEM；完整无障碍（三平台高对比/缩放/逐控件键盘导航）未做；Windows PowerShell/WSL/ConPTY/IME 仅手工清单未执行；输出字符集支持主机编码与右键实时切换；Kitty 分块/多 id/放置/删除/上限与确定性 fuzz 已有测试，更大 Kitty 扩展/语料仍为边界；折叠隐藏行已排除搜索/选区/复制；`show_terminal_rtt` 优先真实 SSH exec RTT、失败回退输入→输出响应延迟；连接复用仅覆盖复制标签/窗格 |
 | 编辑器/文件 | SQL/CSS 仍为轻量词法安全格式化器（非完整解析器）；全语言缩进折叠已覆盖（非 AST 折叠）；Markdown 滚动锚点为估算源行高、HTML 块仅常见标签子集/有序列表编号未完整布局、替换关闭时写回；传输队列不跨重启；压缩无精细进度/合并策略；sudo 不支持上传/压缩/权限/属主/续传/时间；容器/FTP/ADB 文件未实现；反向目录同步/WSL 文件映射不完整；无双栏子标签锁定/右侧/跨栏拖放/框选/批量另存为/显示列设置 |
-| AI/MCP | 真实第三方 CLI 互调（claude/codex/pi/qoder/codebuddy/antigravity 未安装；仅脚本化真实子进程测试与 7 适配器解析）与真实云端点未验证；AI lifecycle hooks 已实现（设备级 JSON 校验/5s 超时/stdin 脱敏/环境变量/Ask·Agent·工具事件）；缺笔记/桌面/本地代理/rzsz 工具；缺会话/终端/传输/转发/主机资源 MCP 工具矩阵；MCP stdio 缺 `--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo` 等；无按客户端主机/工具范围；思考过程解析未覆盖所有 CLI 原生输出 |
+| AI/MCP | 真实第三方 CLI 互调（claude/codex/pi/qoder/codebuddy/antigravity 未安装；仅脚本化真实子进程测试与 7 适配器解析）与真实云端点未验证；AI lifecycle hooks 已实现（设备级 JSON 校验/5s 超时/stdin 脱敏/环境变量/Ask·Agent·工具事件）；`note_query`/`note_edit` 已注册（`note_edit` 外部 MCP 仅 all 暴露，版本冲突不覆盖，遵守本机指纹）；缺桌面/本地代理/rzsz/会话/终端/传输/主机资源 MCP 工具矩阵；MCP stdio 缺 `--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo` 等；无按客户端主机/工具范围；思考过程解析未覆盖所有 CLI 原生输出 |
 | 同步/导入 | 无 CNB 后端；无 `known_hosts` 同步范围；无远端覆盖恢复 UI/冲突报告；Motty 导入仅 host/snippet/highlight/known_hosts/schemes，不支持 `.mottybak`、triggers/forwards/settings/AI 等；导入器选择/自动识别/旧编码回退/Headless 已接入，8 类 fixture 通过，但真实客户端导出样本全量未逐一复验；FileZilla 导入随 FTP；无 AI 服务商导入；`.xresources` 仅主题导入 |
 | 监控/远程工具 | 仅 SSH Linux 资源与进程最小闭环；后台任务面板（摘要/最近历史/取消全部）已接入监控台；无本地/Windows/WSL 监控、AMD/ARM GPU、sudo 采样、多主机并行/仪表盘/曲线历史；进程缺端口/容器归属/完整命令行与环境变量/批量/Windows；无容器管理/容器终端/容器文件/远程日志/主机信息/批量安全工具 |
-| 笔记/远程桌面 | 笔记导航页与侧边面板真实基础 CRUD/标签/置顶/搜索/关闭确认/同步范围已可用，完整 NOTE-01/02（文件夹树/版本合并/冲突副本/Markdown 编辑器/文件双向同步/MCP 工具）未实现；VNC/RDP/SPICE 与统一桌面框架完全空白（RDP 仅有 `spikes/rdp-poc` 真实 FreeRDP TLS+NLA+位图/输入本机 PoC，ADR-007 已评审） |
+| 笔记/远程桌面 | 笔记 NOTE-01/02 已实现（文件夹树/标签/固定/排序/拖拽/搜索/批量删除、修订版本/祖先链三路合并/冲突副本、Markdown 编辑/预览分屏/工具栏/语法高亮/滚动同步/图片/查找替换/导入导出、草稿与独立窗口、主机关联/内联标记/选择器、本机 Markdown/文件夹双向同步（BOM/换行/原子替换/`file_conflict` 冲突副本/路径仅本机）、AI `@` 提及、MCP `note_query`/`note_edit` 版本校验、同步/备份/搜索接入；真实外部 MCP 客户端 e2e 与真实三设备外部同步环境见 S9）；VNC/RDP/SPICE 与统一桌面框架完全空白（RDP 仅有 `spikes/rdp-poc` 真实 FreeRDP TLS+NLA+位图/输入本机 PoC，ADR-007 已评审）；笔记 Web 端边界见 features/ADR-005（无 Web 版，本机路径/选择器/独立窗口等桌面专属能力不暴露） |
 | 平台/发布 | 无真实 Apple 签名/公证、Windows 签名与 Inno 实编、Homebrew/Scoop、原地/差分更新；无 Web/relay 浏览器版与 Docker 镜像；无 Touch ID/Hello、系统代理跟随、WSL 完整文件集成、三平台真机 IME 验证；窗口/终端/SFTP 工具栏三作用域已停靠、侧边面板有拖拽独立/回收与关闭确认、窗格内多标签/工具条/草稿标题折叠已实现；三平台无障碍真机与 Windows CI 夹具仍缺 |
 
 > 外部环境验证项（真实 Windows、三平台无障碍/高对比/缩放、其余第三方 CLI、人工翻译校对、真实外部服务/协议/设备互操作、CI 稳定性）统一见 **3.9 S9 外部验证与人工验收线路**与 [`TODO.md`](../TODO.md)；下表相关文字只描述代码现状与差异，不把外部验证误记为已完成。
@@ -149,10 +155,10 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | --- | --- | --- | --- |
 | 主 VM 规模已受控 | `MainWindowViewModel.cs` 1,562 行 + partial/4 个协调器（触发器/通知/终端动作/工作区模板）；`SettingsPageViewModel` 主文件 1,716 行 + 9 个设置分类子 VM（含 `AutomationSettingsViewModel`）与 `SettingsOptionCatalog`/`SettingsSearchService`；`FileBrowserViewModel` 568 行 + `FileBrowserModels`/`FileBrowserOperationCoordinator`；`TerminalWorkspaceViewModel` 811 行 + `TerminalWorkspaceTabCoordinator` | 已把设置/窗口/工作区/文件操作职责拆出，主文件可维护 | 新域继续独立项目/协调器（如 Notes/Desktop/Protocols.*）；避免重新堆积到主 VM |
 | 基础设施 | `AppServiceFactory` 组合根（`CreateCore` 返回 `AppServicesCore`，失败释放 store）；`AppEventBus` 发布设置/数据/会话/任务事件，`AppBackgroundTasks` 为有界并发/优先级队列调度器（活动/排队快照/进度/按 id 或名称取消/历史/错误/queued-running-completed-failed 事件），监控台/状态栏任务中心展示运行中/排队/最近任务并支持按任务/全部取消；显式工厂无第三方 DI 容器 | 后台任务调度/取消/事件/UI 已统一；无大框架依赖 | 新后台任务必须经调度器注册并发布事件；保持显式组合根 |
-| i18n 仍有边界 | 45 个 AXAML 中 40 个含文案视图/对话框共 1,001 处 `{loc:Loc}` 绑定，三语各 4,034 key（key/非空/占位符一致；Headless 覆盖菜单/导航/笔记按钮/设置分类及选项/主题语言刷新）；共享 `Attoy.Core.I18n` 覆盖 App 与域项目用户可见动态文案；`scripts/i18n-audit.py` 仅余 59 处/43 个唯一逻辑/协议/检测用中文字面量（非 UI） | XAML/动态状态/错误/选项已三语可用；AI 辅助翻译仍建议正式发布前母语人工校对 | 新改 UI 必须资源化；`scripts/i18n-audit.py` 与资源一致性测试防回退（`docs/i18n-inventory.md`） |
+| i18n 仍有边界 | 46 个 AXAML 中 40 个含文案视图/对话框共 1,043 处 `{loc:Loc}` 绑定，三语各 4,181 key（key/非空/占位符一致；Headless 覆盖菜单/导航/笔记按钮/设置分类及选项/主题语言刷新）；共享 `Attoy.Core.I18n` 覆盖 App 与域项目用户可见动态文案；`scripts/i18n-audit.py` 仅余 59 处/43 个唯一逻辑/协议/检测用中文字面量（非 UI） | XAML/动态状态/错误/选项已三语可用；AI 辅助翻译仍建议正式发布前母语人工校对 | 新改 UI 必须资源化；`scripts/i18n-audit.py` 与资源一致性测试防回退（`docs/i18n-inventory.md`） |
 | 设置与实现一致性 | 131 项设置（33 共享/98 设备）、13 分类；本批新增设备级 `ai_lifecycle_hooks`，并保持 `terminal_sixel_advertise`/`terminal_force_cursor_style`/`terminal_background_blur`/`terminal_word_delimiters`/`startup_hosts`/`close_on_end`/`show_terminal_rtt`/`window_title_follow_session` 的 UI/运行/测试闭环 | 用户误以为功能存在/无法调优 | 新设置必须带运行路径、设置页/搜索与自动化测试 |
 | 占位/承诺不一致 | 已无隐藏笔记占位页，13 个页面均为真实页面；笔记同步范围标签为真实“笔记”；本批文档已同步当前状态，第 6 节历史记录已加阅读说明 | 文档/UI 与能力边界需持续同步 | S4-0 规范：未实现入口不暴露；每批更新 `features.md`/本路线图勾选状态 |
-| 测试形态 | 669 个 `[TestMethod]`、默认 636 通过/33 跳过、夹具 667 通过/2 跳过；批次 18 新增真实 opencode 本地 mock 互调、Windows `.cmd/.bat` shim 测试计划、Kitty 24 语料+1,200 轮 fuzz、Headless 全页面/设置分类可访问名称/Tab 遍历/三语选项刷新与明暗/尺寸帧、后台调度器/任务中心、命令快捷键注册表测试；Windows CI 不跑 e2esshd（Unix PTY 限制，保留默认套件+Windows-only 测试），视觉基线粗粒度 PNG+签名已统一 Inter 字体，真实平台通知/无障碍/IME 未真机验证 | 真实平台差异仍需人工/CI 观察 | 继续扩 Headless/协议/视觉基线；`docs/windows-validation.md` 保留明确手工清单；CI 视觉签名持续观察 |
+| 测试形态 | 679 个 `[TestMethod]`、默认 646 通过/33 跳过、夹具 677 通过/2 跳过；批次 19/20 新增笔记域/修订合并/冲突副本/文件与文件夹双向同步/主机关联/AI 提及/MCP 版本校验/同步备份与 Headless 分屏/独立窗口测试；批次 18 新增真实 opencode 本地 mock 互调、Windows `.cmd/.bat` shim 测试计划、Kitty 24 语料+1,200 轮 fuzz、Headless 全页面/设置分类可访问名称/Tab 遍历/三语选项刷新与明暗/尺寸帧、后台调度器/任务中心、命令快捷键注册表测试；Windows CI 不跑 e2esshd（Unix PTY 限制，保留默认套件+Windows-only 测试），视觉基线粗粒度 PNG+签名已统一 Inter 字体，真实平台通知/无障碍/IME 未真机验证 | 真实平台差异仍需人工/CI 观察 | 继续扩 Headless/协议/视觉基线；`docs/windows-validation.md` 保留明确手工清单；CI 视觉签名持续观察 |
 | 远程工具安全模式 | 远程采样/进程使用固定脚本/命令、参数校验；AI hooks 仅本机设备级且 5s 超时/脱敏 detail；通知回调不携带 terminal 内容；文档已记录 | 新增容器/批量/日志功能若引入自由拼接会有注入风险 | 所有远程命令继续固定文本/参数校验/超时/取消/审计；安全测试覆盖 |
 | 发布未闭环 | 仅更新检查，无真实签名/公证/原地升级；安装器依赖外部工具 | 无法正式广泛分发 | S8-0 完成签名/安装/更新/包管理器与三平台回归 |
 
@@ -179,7 +185,7 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | ID | 缺口与现状 | 优先级 | 阶段 |
 | --- | --- | --- | --- |
 | WB-01 | 工具栏停靠与自定义：窗口/终端/SFTP 三作用域停靠模型/8 区域/右键移动隐藏恢复/重置/图标字号/终端工具栏左右位置/共享持久化已实现；拖拽失败 Toast/面板提示；窗口头部与 SFTP 面板真实工具栏渲染/拖拽/点击已接入并测试；跨窗口拖拽验证见 S9-EXT-02 | P1 | S4（代码完成；外部验证见 S9） |
-| WB-02 | 通用侧边工具面板/独立窗口：7 面板真实内容（含笔记基础 CRUD/关闭确认）、左右停靠/宽度/独立窗口/标题拖拽 detach/回收拖拽/Store 重载已实现；完整 NOTE-01 产品与多窗口托盘保活仍属后续 | P1 | S4（基础已完成） |
+| WB-02 | 通用侧边工具面板/独立窗口：7 面板真实内容（含完整 NOTE-01/02 笔记、独立笔记窗口、脏关闭确认）、左右停靠/宽度/独立窗口/标题拖拽 detach/回收拖拽/Store 重载已实现；多窗口托盘保活仍属后续 | P1 | S4（基础 + NOTE 产品已完成） |
 | WB-03 | 垂直标签聚合/自动收起/分组键/窗格内多标签/窗格工具条/嵌套会话恢复/草稿标题折叠/缺失主机处理/`ValidatePaneStates` 已实现并测试 | P1 | S4（已完成） |
 | WB-04 | 主题与外观完整化：主题编辑器/实时预览色块/最大化/10 色 UI 调色板资源/Logo/字体/字号/圆角/跟随终端配色/背景图模糊/200+ 配色/`.xresources` 导入/共享与设备同步策略已实现（预览为主题编辑器内色块而非整应用实时换肤） | P1 | S4（已完成，有边界） |
 | WB-05 | 命令面板/新标签选择器/拼音检索：20,924 基本区 + 5,787 Ext-A 共 26,711 条拼音与多音词短语、主机/快捷命令/工作区统一检索、协议 URL 快速连接已实现 | P2 | S4（已完成） |
@@ -256,15 +262,15 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | --- | --- | --- | --- |
 | AI-01 | AI 助手产品化：主机数量上限与多连接上下文选择、`@` 笔记提及、上传到 SSH 主机（模型仅见文件名/大小/临时 ID，确认后经 SFTP/SCP，默认不覆盖，取消即停）、运行中 inbox/interject、运行状态/hooks、Ask→Agent 切换审批、按会话撤销批准（自定义指令、Office 附件文本提取、HTTP 推理档位/思考展示、整条消息复制、会话搜索与基于单条消息继续已完成） | P1 | S4 |
 | AI-02 | CLI 适配器产品化：CLI 模型列表动态刷新/默认与手动模型/推理档位、Pi/Antigravity 私有目录隔离与 Codex 资源拒绝等 fail-closed 探测、CLI 认证状态与登录终端细节完善、外部网关环境继承（已有登录/检查/7 适配器/工具桥基础上补齐）；真实 opencode 本地 mock 互调与 Windows `.cmd/.bat` shim 代码已完成，其余真实 CLI/云端点互调见 S9-EXT-03 | P1 | S4（实现完成；真实 CLI 互调见 S9） |
-| AI-03 | 工具矩阵补齐：`list_sessions`/`terminal_open`/`terminal_duplicate`/`session_reconnect`/`session_close`/`terminal_read`/`terminal_send`/`terminal_exec_many`/`terminal_sudo_exec`/`terminal_shell_open`/`terminal_shell_send`/`tool_output_read`、`sftp_stat`/`sftp_checksum`/`transfer_status`/`transfer_cancel`、`rzsz_*`、`forward_start`/`forward_stop`、`host_resources`/`host_activity`、`local_proxy_*`、`note_*`、`desktop_*`；输出分页/structuredContent/截断/超时/会话归属 | P1 | S5/S6/S7 |
+| AI-03 | 工具矩阵补齐：`list_sessions`/`terminal_open`/`terminal_duplicate`/`session_reconnect`/`session_close`/`terminal_read`/`terminal_send`/`terminal_exec_many`/`terminal_sudo_exec`/`terminal_shell_open`/`terminal_shell_send`/`tool_output_read`、`sftp_stat`/`sftp_checksum`/`transfer_status`/`transfer_cancel`、`rzsz_*`、`forward_start`/`forward_stop`、`host_resources`/`host_activity`、`local_proxy_*`、`desktop_*`；`note_query`/`note_edit` 已完成（批次 20，含版本校验与 `note_edit` 仅 all）；输出分页/structuredContent/截断/超时/会话归属 | P1 | S5/S6/S7 |
 | AI-04 | MCP 服务器收尾：`mcp-serve --host`（唯一匹配、启动锁定、撤销即时生效）、`--allow-tool`、`--transfer-root`、`--allow-sudo`/`--sudo-nopasswd`、`--http-client` 签发独立令牌/`--revoke-http-client`、按令牌主机+工具范围、有效权限取较低级、Ask 审批、输出缓存与会话隔离（4MiB/10min/16MiB、404 -32001、bridge 重连）、按主机授权界面、最近 30 天活动审计、审计不可用 fail-closed、应用锁/关闭最后窗口结束终端、全部允许风险确认与持续警告 | P1 | S5 |
 
 #### H. 笔记系统（NOTE）
 
 | ID | 缺口与现状 | 优先级 | 阶段 |
 | --- | --- | --- | --- |
-| NOTE-01 | 笔记核心：`note`/`note-folder` 记录产品 UI；文件夹树/标签/固定/排序/拖拽/搜索/批量删除；修订版本与祖先链合并/冲突副本；Markdown 编辑/预览/格式工具栏/语法高亮/滚动同步/图片（粘贴/本地/远程/表格内）/查找替换/导入导出（≤1MiB）；草稿与未保存保护；独立窗口/侧边栏 | P1 | S5 |
-| NOTE-02 | 笔记集成：关联主机/分组/内联主机标记/主机选择器；关联本机 Markdown/文件夹双向同步（基线指纹/BOM/换行/原子替换/外部修改 `file_conflict` 保留磁盘/草稿冲突副本，本机路径不同步）；AI `@` 提及与上下文；MCP `note_query`/`note_edit`（版本冲突）；接入同步/备份/搜索；Web 端能力边界 | P1 | S5 |
+| NOTE-01 | 笔记核心（批次 19 已完成）：文件夹树/标签/固定/排序/拖拽/搜索/批量删除；修订版本与祖先链三路合并/冲突副本；Markdown 编辑/预览分屏/格式工具栏/语法高亮/滚动同步/图片（粘贴/本地/远程/表格内）/查找替换/导入导出（≤1MiB）；草稿自动保存与恢复、未保存保护；独立笔记窗口/侧边栏 | P1 | S5（已完成） |
+| NOTE-02 | 笔记集成（批次 20 已完成）：关联主机/分组/内联主机标记/主机选择器；关联本机 Markdown/文件夹双向同步（基线指纹/BOM/换行/原子替换/外部修改 `file_conflict` 保留磁盘/草稿冲突副本，本机路径不同步）；AI `@` 提及与上下文；MCP `note_query`/`note_edit`（版本冲突，外部仅 all 暴露）；接入同步/备份/搜索；Web 端能力边界文档；真实外部 MCP 客户端 e2e 仍归 S9-EXT-06 | P1 | S5（已完成；外部 e2e 见 S9） |
 
 #### I. 备份、同步与导入互操作（SYNC/IMP）
 
@@ -345,8 +351,8 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 - [x] ✅ **已完成前置（事件/后台任务基础）**：`ConfigStore.Changed` 事件、`AiBackgroundTasks` 与 `SessionLogCoordinator` 已存在。
 - [x] ✅ **组合根/后台任务/事件**：`AppServiceFactory.CreateCore` 统一组装全部 Catalog/服务图（`AppServices` 仅持有，兼容构造函数委托工厂，`OpenDirectory` 失败释放 store）；`AppEventBus` 发布设置/数据/会话 opened·closed/任务事件；`AppBackgroundTasks` 批次 18 升级为有界并发/优先级队列调度器（`MaxConcurrency`、活动/排队快照、`ReportProgress`、按 id/名称取消、耗时/历史/错误与 queued/running/completed/failed 事件）；监控台与主窗口状态栏任务中心展示运行中/排队/最近任务，支持打开监控、取消全部与按任务取消；更新/同步/会话恢复经调度器；测试覆盖队列优先级、进度、按 id 取消、事件序列与任务中心 UI。无第三方 DI 容器为明确架构选择。
 - [x] ✅ **已完成前置（i18n 框架）**：嵌入式 `en`/`zh-CN`/`zh-TW` 资源文件与三语 key 一致性测试已建立，新文案已接入框架。
-- [x] ✅ **i18n 清扫（XAML 视图/对话框）**：仓库共 45 个 AXAML，其中 40 个含界面文案的视图/对话框（995 处 `{loc:Loc}` 绑定）已资源化为 **932 个三语 key**（批次 15 新增笔记/取色器/工作区草稿/工具栏/面板/监控任务/编码/SSH 状态等 97 个 key），`LocalizationManager` 实时切换；三语一致/资源规模/无缺失 key 校验通过，批次 15 新增 Headless 语言切换后 XAML 按钮/菜单/页面标题刷新断言；`docs/i18n-inventory.md` 已更新。
-- [x] ✅ **i18n 清扫（C# 动态文案）**：批次 18 将共享本地化实现下沉到 `Attoy.Core.I18n.Localization`（App 保留兼容门面），用户可见动态状态/错误/选项/搜索/对话框文案覆盖 App 与 Core/Import/Sync/Mcp/Ai/Remote/Security/Terminal/Protocols/Notes；三语资源各 **4,034 key**（key 一致、无空值、占位符一致，测试校验）；45 个 AXAML / 1,001 处 `{loc:Loc}`，AXAML 无中文字面量；语言切换重建设置选项/分类/快捷键与主题/预设/搜索目录；`scripts/i18n-audit.py` 仅余 59 处/43 个唯一逻辑/协议/检测用中文字面量（Excel 别名、错误分类子串、提示词/高亮正则、SCP 脚本哨兵等，非 UI）；en/zh-TW 为 AI 辅助翻译，已完成占位符/非空自动化校验；母语人工校对见 S9-EXT-04。
+- [x] ✅ **i18n 清扫（XAML 视图/对话框）**：仓库共 46 个 AXAML，其中 40 个含界面文案的视图/对话框（1,043 处 `{loc:Loc}` 绑定）已资源化为 **4,181 个三语 key**（批次 19/20 新增笔记/工具栏/主机/链接/MCP 工具等 147 个 key；批次 15 新增笔记/取色器/工作区草稿/工具栏/面板/监控任务/编码/SSH 状态等 97 个 key），`LocalizationManager` 实时切换；三语一致/资源规模/无缺失 key 校验通过，批次 15–20 持续新增 Headless 语言切换后 XAML 按钮/菜单/页面标题刷新断言；`docs/i18n-inventory.md` 已更新。
+- [x] ✅ **i18n 清扫（C# 动态文案）**：批次 18 将共享本地化实现下沉到 `Attoy.Core.I18n.Localization`（App 保留兼容门面），用户可见动态状态/错误/选项/搜索/对话框文案覆盖 App 与 Core/Import/Sync/Mcp/Ai/Remote/Security/Terminal/Protocols/Notes；三语资源各 **4,181 key**（key 一致、无空值、占位符一致，测试校验）；46 个 AXAML / 1,043 处 `{loc:Loc}`，AXAML 无中文字面量；语言切换重建设置选项/分类/快捷键与主题/预设/搜索目录；`scripts/i18n-audit.py` 仅余 59 处/43 个唯一逻辑/协议/检测用中文字面量（Excel 别名、错误分类子串、提示词/高亮正则、SCP 脚本哨兵等，非 UI）；en/zh-TW 为 AI 辅助翻译，已完成占位符/非空自动化校验；母语人工校对见 S9-EXT-04。
 - [x] ✅ **已完成前置（测试/性能基线）**：Avalonia.Headless UI 冒烟（窗口/导航/设置/命令面板/截图帧）与 3 条性能基线（终端吞吐/SQLite 提交/MainWindow 构造）已存在。
 - [x] ✅ **测试与性能基线（自动化收口，保留外部真机边界）**：Headless 测试 Builder 统一嵌入 Inter 字体并重生成三页 PNG/16×10 签名基线；新增真实 opencode v2.5.1 + 本地 loopback mock 的 Runner 互调测试、Windows `.cmd/.bat` 7 适配器 shim 测试（Windows CI）、全页面/设置分类可访问名称与 Tab 遍历/明暗主题/900×600·1180×760 帧/三语实时选项刷新回归、命令注册表快捷键唯一/可解析测试、24 个 checked-in Kitty fuzz 语料、1,200 轮确定性终端+Kitty fuzz；CI macOS/Linux 增加 `go test ./...`；外部验证边界统一见 S9（Windows CI 夹具限制/视觉基线稳定性/Windows 真机）。
 - [x] ✅ **已完成前置（ADR/文档）**：ADR-001 `.attoybak`、ADR-002 同步范围、ADR-003 MCP 访问模型以及 `features.md`/`architecture.md`/`testing.md`/`packaging.md` 当前态文档已落地。
@@ -354,14 +360,14 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 - [x] ✅ **ADR/文档/安全**：`docs/security.md`、`docs/sbom.md`、ADR-004/005/006/007/README 已更新；批次 14 删除 `theme_animations`/`theme_background_blur`，接线 `terminal_background_blur`/`terminal_sixel_advertise`/`terminal_force_cursor_style`/`terminal_word_delimiters`/`highlight_disabled_builtins`/`remembered_directories`/`AutoLinksOverride`/`SixelEnabledOverride`/`TriggerAction.VaultParameter`；`security.md` 隐私掩码/诊断审核/日志清理描述与代码一致；ADR README 明确区分已实现契约与规划 ADR。
 - [x] ✅ **RDP spike 启动**：已完成 ADR-007 评估矩阵/候选库比较与 macOS arm64 真实 FreeRDP 3.35 TLS+NLA（直接 NTLMv2）+GDI 位图+输入 PoC（`POC_OK`）；SPNEGO/Kerberos、RDPGFX/AVC444、证书 pin/SSH 隧道/剪贴板/音频/RDPDR/多显示器、真实 Windows/xrdp 与三平台构建仅列为 S7 后续计划，未验证。
 
-**S4-0 验收**：构建 0 警告；默认测试与夹具测试全绿（当前 636+33=669 / 夹具 667+2=669，以 `docs/testing.md` 为准）；Headless/真实 PNG 视觉与首窗口/内存基线进入测试；跨平台视觉稳定性观察见 S9-EXT-05；ADR 评审记录入库；无新增占位入口/死设置。
+**S4-0 验收**：构建 0 警告；默认测试与夹具测试全绿（当前 646+33=679 / 夹具 677+2=679，以 `docs/testing.md` 为准）；Headless/真实 PNG 视觉与首窗口/内存基线进入测试；跨平台视觉稳定性观察见 S9-EXT-05；ADR 评审记录入库；无新增占位入口/死设置。
 
 **S4 深度审计结论（历史：2026-12-30 批次 13/14/15）**：批次 13 确认当时 27 项中仅 RDP spike 可确认完成；批次 14/15 修复并测试了大部分代码/UI/自动化缺口；批次 16–18 进一步闭环了设置子 VM、主窗口/工作区/文件协调器、i18n、Kitty/CLI/调度器与无障碍回归。**当前 S4 代码/自动化出口门见上文勾选与 `docs/features.md`；外部真机/第三方 CLI/人工翻译等验证统一见 3.9 S9。**
 
 #### S4-1 工作台与主题（W3–W6，约 5–6 人周）
 - [x] ✅ **WB-01 工具栏停靠**：终端工作区 + 窗口头部 + SFTP 面板三作用域共享 `ToolbarDockController` 8 区域模型/持久化/隐藏/恢复默认；窗口工具栏真实渲染/拖拽/右键区域菜单/执行（新建标签/本地终端/新窗口/设置/切换主题），SFTP 面板工具栏真实渲染/点击（刷新/上传/下载/sudo/本地/远程）/拖拽/右键菜单；拖拽失败通过 `ToolbarError`→Toast 与面板 `StatusMessage` 提示；新增作用域持久化/执行/错误/Headless 渲染点击测试。
 - [x] ✅ **已完成前置（WB-02 部分）**：文件面板/终端侧边监控、AI 助手窗口、传输中心、双栏文件窗口、远程进程窗口与编辑器多标签窗口已存在；侧栏显隐/排序与宽度记忆可持久化。
-- [x] ✅ **WB-02 侧边面板/独立窗口**：7 面板真实内容（笔记面板接入 `Attoy.Notes` 记录仓库，支持新建/编辑/标签/置顶/搜索/删除/脏状态，导航页与侧边面板共享同一 VM）；关闭笔记面板有未保存更改时确认并可放弃；侧边栏标题拖拽向外触发独立窗口，独立窗口标题栏拖拽/拖出窗口触发回收（`PanelDragGestures` 阈值逻辑测试）；左右停靠/调宽/独立/回收/Store 变化重载与 Headless 独立窗口回收测试通过（S5 完整笔记产品仍见 NOTE-01）。
+- [x] ✅ **WB-02 侧边面板/独立窗口**：7 面板真实内容（笔记面板接入完整 NOTE-01/02 产品并支持独立 `NotesWindow`；导航页与侧边面板共享同一 VM）；关闭笔记面板/独立窗口有未保存更改时确认并可放弃；侧边栏标题拖拽向外触发独立窗口，独立窗口标题栏拖拽/拖出窗口触发回收（`PanelDragGestures` 阈值逻辑测试）；左右停靠/调宽/独立/回收/Store 变化重载与 Headless 独立窗口回收/笔记分屏测试通过。
 - [x] ✅ **已完成前置（WB-03 部分）**：五种工作区布局模板、保存当前布局、拖拽/上下移排序、草稿打开与随会话恢复、竖排标签栏已落地。
 - [x] ✅ **WB-03 垂直标签与工作区细节**：垂直聚合/自动收起/命令校验/缺失主机处理/`ValidatePaneStates`/分组键保持；窗格内多标签 `TerminalPaneViewModel.Sessions` + 窗格标签条 + 窗格工具条（新建/左右·上下分屏/最大化/重命名/关闭），`DuplicatePaneSession`/`ClosePaneSession`/`SelectPaneSession` 全路径，会话状态 `SessionPaneState.Tabs/ActiveTabIndex` 嵌套捕获/恢复（`MainWindowViewModel.ApplySessionStateAsync` 与 Headless/VM 测试）；草稿临时工作区标题与折叠 UI/测试通过。
 - [x] ✅ **已完成前置（WB-04 部分）**：深浅/跟随系统主题、11 套内置终端配色（深浅独立）、字体/字号/内边距/行高/光标形状与闪烁/亮色加粗/背景图与透明度/滚动条/Toast 位置等基础外观已落地。
@@ -419,9 +425,9 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 
 #### S5-0 笔记系统（W9–W13，约 5–6 人周）
 - [x] ✅ **已完成前置（NOTE-01 部分）**：`note`/`note-folder` 记录常量、同步范围映射与隐藏导航占位已预留。
-- [ ] ⬜ **NOTE-01**：部分完成——新增 `Attoy.Notes` 域项目（`Note`/`NoteFolder`/`NoteValidator`/`NoteRepository`，记录型 CRUD/标签/置顶/校验/1MiB 上限/同步映射）与真实笔记导航页/侧边面板共享 VM（搜索/新建/编辑/删除/置顶/脏状态/关闭确认）；未闭环：文件夹树、排序/拖拽/批量删除、修订版本/祖先链合并/冲突副本、Markdown 编辑器/预览/分屏/图片/查找替换/导入导出、独立笔记窗口与恢复测试。
-- [ ] ⬜ **NOTE-02**：关联主机/分组/内联主机标记/主机选择器；关联本机 Markdown/文件夹双向同步（基线指纹/BOM/换行/原子替换/外部修改 `file_conflict` 保留磁盘/草稿冲突副本/本机路径不同步）；AI `@` 笔记提及与上下文；MCP `note_query`/`note_edit` 版本校验；接入同步/备份/搜索；Web 边界说明。
-- [ ] ⬜ **验收**：笔记 CRUD/文件夹/标签/版本合并/冲突副本/导入导出/链接文件冲突/同步/AI/MCP e2e；大笔记边界与未保存恢复测试。
+- [x] ✅ **NOTE-01**（批次 19）：`Attoy.Notes` 扩展 `NoteRevision`/`NoteMergeService`/`NoteLocalStateStore`/`NoteHostLinkParser` 与修订记录（上限 50/笔记）、1MiB 内容与记录 payload 校验、祖先链三路合并/快进/冲突副本、预算内 LCS 三方合并；`NotesPanelViewModel`/`NotesPanelView` 补齐文件夹树/标签过滤/固定/排序/拖拽与上下移动/批量删除/修订恢复、Markdown 格式工具栏/语法高亮叠加/分屏预览/滚动同步/查找替换/本地·远程·粘贴 data URI 图片（表格内图片渲染）/导入导出 front matter（≤1MiB）、本机草稿自动保存与恢复、`NotesWindow` 独立窗口与侧边栏共享 VM；`NoteImageService`/`NoteMarkdownEditing`/`NoteMarkdownCodec` 与 Headless 分屏/独立窗口回归。
+- [x] ✅ **NOTE-02**（批次 20）：主机关联（`HostIds`/`HostGroups`/内联 `{@Host:…@Address:…@User:…@Label:…@}` 解析/插入/失效保留/主机选择器）；`NoteFileLinkService` 本机 Markdown 与文件夹双向同步（归一化/原始字节基线指纹、UTF-8 BOM/CRLF 保留、临时文件+原子替换+Unix 权限保留、外部修改 `file_conflict` 保留磁盘并新建草稿冲突副本、缺失自动重建、文件夹新 `.md` 导入/标题文件名清洗）；本机路径/草稿仅存 `local` 表且在备份本地值导出中排除；AI `@note` 提及/脱敏上下文；MCP `note_query`（Low，observe 可用）与 `note_edit`（版本校验 `expectedRevision`、仅 all 暴露、遵守本机文件指纹冲突）注册并接入工具目录；同步范围映射 `note-revision` → `Notes`，备份恢复修订、搜索接入命令面板；Web 边界写入 ADR-005/features（无 Web 版，桌面专属本机链接/选择器/独立窗口不暴露）。
+- [x] ✅ **验收**：新增 `S5Batch19NotesCoreTests`（4）、`S5Batch20NotesIntegrationTests`（5）、`S5Batch19NotesHeadlessTests`（1）：CRUD/文件夹树/标签/固定/排序/批量删除/重排、修订/快进/三路合并/冲突副本/上限、Markdown 编解码与 1MiB、工具栏/查找替换/图片/预览/滚动同步/草稿恢复/主机选择器/内联标记、本机文件 BOM/CRLF/权限/原子/`file_conflict`/冲突副本、文件夹双向同步/本地路径不入同步备份、AI 上下文、MCP 版本冲突与访问级别、同步/备份/搜索与 Headless 分屏/独立窗口/关闭保护；真实外部 MCP 客户端 e2e 与真实三设备外部同步按 S9-EXT-06/07 保留。
 
 #### S5-1 服务器监控与远程工具（W10–W15，约 6–8 人周）
 - [x] ✅ **已完成前置（SRV-01 部分）**：SSH Linux 固定脚本资源采样（CPU/内存/Swap/磁盘/网络/负载/运行时间/可选 NVIDIA GPU 字段）、监控台间隔/历史/错误状态、终端侧边监控面板已落地。
@@ -444,7 +450,7 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 - [ ] ⬜ **验收**：三设备同步收敛 + 墓碑；CNB 契约测试；覆盖恢复安全副本；导入器 fixture/不泄露密码；配置文件同步不覆盖设备项。
 
 #### S5-3 AI/MCP 工具闭环与文件收尾（W13–W18，约 5–6 人周）
-- [ ] ⬜ **AI-03（第一批）**：会话工具（`list_sessions`/`terminal_open`/`terminal_duplicate`/`session_reconnect`/`session_close`/`terminal_read`/`terminal_send`/`terminal_exec_many`/`terminal_sudo_exec`/`terminal_shell_open`/`terminal_shell_send`/`tool_output_read`）；传输工具（`sftp_stat`/`sftp_checksum`/`transfer_status`/`transfer_cancel`，复用现有 SFTP/SCP 与并发限制）；`forward_start`/`forward_stop`；`host_resources`/`host_activity`；笔记工具（随 NOTE）；输出分页/structuredContent/超时/会话归属与测试。
+- [ ] ⬜ **AI-03（第一批）**：会话工具（`list_sessions`/`terminal_open`/`terminal_duplicate`/`session_reconnect`/`session_close`/`terminal_read`/`terminal_send`/`terminal_exec_many`/`terminal_sudo_exec`/`terminal_shell_open`/`terminal_shell_send`/`tool_output_read`）；传输工具（`sftp_stat`/`sftp_checksum`/`transfer_status`/`transfer_cancel`，复用现有 SFTP/SCP 与并发限制）；`forward_start`/`forward_stop`；`host_resources`/`host_activity`；`note_query`/`note_edit` 已完成（批次 20）；输出分页/structuredContent/超时/会话归属与测试。
 - [x] ✅ **已完成前置（AI-04 部分）**：HTTP MCP 默认关闭/回环/bearer/`Mcp-Session-Id`、命名令牌与 observe/ask/all 访问级别、15 客户端预设、`attoy mcp-serve`（--data-dir/--access/--allow-shell）、`attoy mcp-bridge`、30 天审计保留/导出、按主机 AllowMcpConnect 基础授权已落地。
 - [ ] ⬜ **AI-04 MCP（剩余）**：`mcp-serve` 参数（`--host`/`--allow-tool`/`--transfer-root`/`--allow-sudo`/`--sudo-nopasswd`/`--http-client`/`--revoke-http-client`）；按令牌主机+工具范围与权限降级；输出缓存/会话隔离/404 -32001/bridge 重连；按主机授权 UI、活动审计、审计不可用 fail-closed、应用锁/关闭窗口联动、全部允许风险确认；真实外部 MCP 客户端端到端测试。
 - [x] ✅ **已完成前置（FILE-05 部分）**：SFTP/SCP 双栏多标签/共享队列/暂停继续/重试/`.attoy-part` 续传/SHA-256 前缀校验/属性/权限属主/强制删除/压缩解压/传输历史/递归搜索/受限 sudo 已落地。
@@ -566,7 +572,7 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
   - 真实第三方 AI 云端点（OpenAI-compatible/Anthropic 等）网络请求、错误分类、审批/工具调用；当前自动化仅本地 loopback mock/脚本化进程。
   - 真实 Windows `.cmd/.bat` CLI 进程（7 适配器脚本化）在 Windows CI/真机的通过证据（见 EXT-01）。
 - [ ] ⬜ **EXT-04 i18n 母语人工校对**
-  - en / zh-CN / zh-TW 各 4,034 key 的母语人工审校：术语一致性、按钮/菜单/窄面板长度截断、语气、占位符顺序/复数/标点、zh-TW 台湾用语；记录校对版本、范围、审校人/日期与未关闭问题。
+  - en / zh-CN / zh-TW 各 4,181 key 的母语人工审校：术语一致性、按钮/菜单/窄面板长度截断、语气、占位符顺序/复数/标点、zh-TW 台湾用语；记录校对版本、范围、审校人/日期与未关闭问题。
   - 机器/代理翻译已完成 key 一致/非空/占位符自动化校验；校对前不把“翻译质量”标为完全验收。
 - [ ] ⬜ **EXT-05 CI 夹具与跨平台视觉稳定性观察**
   - macOS/Linux CI 的 `tools/e2esshd go test ./...` 与 e2esshd 夹具 gated 测试持续稳定，记录完整 CI 运行证据；Windows CI 的默认套件结果（含 Windows-only 测试）与手工清单边界确认。
@@ -575,11 +581,11 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
   - SSH/认证：真实 OpenSSH 主机密钥/`@cert-authority`/retrust/算法选择器/自定义 agent/agent 转发/登录自动菜单（S6 CONN-01）；e2esshd 与真实 OpenSSH 互操作。
   - 文件/终端：真实 sudo fixture e2e（FILE-05）；真实网络中断/权限/空间异常保存与重试、Windows 原子替换语义真机复验（FILE-04）。
   - 服务器工具：真实 Docker/Podman/nerdctl/containerd/crictl/CRI-O、真实 Windows/WSL 资源采集与进程/远程日志/批量安全工具（SRV-01–06）。
-  - 协议/远程桌面：真实 mosh-server 1.4、TigerVNC/RealVNC 或 fixture、真实 Windows/xrdp、SPICE（QEMU 5930）、FTP/ADB/串口设备、外置 X server/X11、Chromium SSH 浏览器/本地代理、真实外部 MCP 客户端 e2e（AI-04）、三平台安装升级/签名/公证实际凭据验证（PLAT-01）、Touch ID/Windows Hello 硬件（SEC-01）。
+  - 协议/远程桌面：真实 mosh-server 1.4、TigerVNC/RealVNC 或 fixture、真实 Windows/xrdp、SPICE（QEMU 5930）、FTP/ADB/串口设备、外置 X server/X11、Chromium SSH 浏览器/本地代理、真实外部 MCP 客户端 e2e（AI-04，含 `note_query`/`note_edit` 版本冲突/观察模式/拒绝路径与真实客户端连接）、三平台安装升级/签名/公证实际凭据验证（PLAT-01）、Touch ID/Windows Hello 硬件（SEC-01）。
   - Web/平台：真实浏览器/容器（linux/amd64+arm64）冒烟与安全测试（PLAT-03）；三平台系统代理/WSL 文件集成/托盘/通知点击/文件管理器集成真机验证（PLAT-02）。
 - [ ] ⬜ **EXT-07 真实外部样本与异常样本复验**
   - IMP-01：真实客户端导出样本（SecureCRT/FinalShell/Xterminal/XPipe/UniTerm/Netcatty/RDM/mRemoteNG/Tabby/WindTerm/Xshell 等）全量导入复验与密码不泄露检查；当前为合成 fixture。
-  - 真实外部 MCP/网络/同步服务与三设备同步收敛（SYNC-01 CNB 契约、SYNC-02 三设备收敛+墓碑、覆盖恢复安全副本）+ 真实客户端异常/取消/断线路径。
+  - 真实外部 MCP/网络/同步服务与三设备同步收敛（SYNC-01 CNB 契约、SYNC-02 三设备收敛+墓碑、覆盖恢复安全副本；含笔记/文件夹/修订记录收敛但本机链接路径/草稿不随同步恢复）+ 真实客户端异常/取消/断线路径；真实云盘/OneDrive 等外部同步目录的本机 Markdown 双向同步行为（当前以临时目录夹具验证）。
 
 **S9 出口门**：EXT-01～EXT-07 全部有真实环境记录/CI 链接/人工审校记录，或明确记录为“发布接受的已知差异”；未关闭项必须在 `TODO.md` 保留 `[ ]`，发布说明不得宣称已通过。
 
@@ -839,3 +845,17 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 - S4 行保留代码/自动化完成证据，外部验证改为指向 S9（不再在阶段勾选中宣称真机/人工通过）；S8 PLAT-01/PLAT-02/PLAT-04 仅保留内部实现/性能/语料收口，真实凭据/三平台真机/人工校对见 S9。
 - [`TODO.md`](../TODO.md) 第 1 节同步改为 S9 EXT-01–EXT-07 清单；S5–S8 未完成代码项仍在 TODO 第 2–6 节与路线图 `[ ]` 项中保留。
 - 本次仅文档/线路图整理，不改变代码、测试基线（仍为构建 0 警告 0 错误、默认 636+33=669、夹具 667+2=669）。
+
+### 2026-12-31 开发批次 19（S5-0 NOTE-01 笔记核心产品）
+
+- 域模型/仓库：新增 `RecordKinds.NoteRevision="note-revision"` 并映射 `SyncScope.Notes`；`Attoy.Notes/NoteModels.cs` 增加修订快照/上限 50 条、1MiB 内容与记录 payload 校验、`SaveChecked` 版本检查、`RestoreRevision`、`MergeIncoming`/`PersistMissingRevisions`、`MoveFolder`、`SearchNotes`；新增 `NoteMergeService`（祖先链快进/三路行合并/冲突标记/冲突副本），新增 `NoteLocalStateStore`（设备本地草稿/链接）、`NoteHostLinkParser`/`NoteHostAssociation`；测试覆盖 CRUD/文件夹树/校验/搜索/批量删除/重排/上限/修订恢复/快进/三路合并/冲突副本/编解码。
+- 编辑器/界面：`NotesPanelViewModel`/`NotesPanelView` 全面扩展：文件夹树与新建/重命名/删除/选择、标签过滤、固定/排序（更新时间/创建时间/标题/自定义）、笔记拖拽与上下移动、批量删除、修订列表恢复、主机/分组选择器与内联主机标记、本机文件/文件夹链接与状态、草稿自动保存恢复、未保存保护；新增 Markdown 格式工具栏（粗体/斜体/删除线/标题/代码/引用/列表/链接/表格/分隔线/图片/主机标记）、语法高亮叠加 (`CodeSyntaxHighlighter` markdown)、分屏预览 (`MarkdownPreviewView` 复用解析/代码高亮/表格内图片)、滚动同步 (`MarkdownScrollSync`)、查找替换、本地图片/远程 URL/剪贴板粘贴 data URI（512KiB 内联上限/32MiB 资源上限/路径根限制/16MP 探测）、Markdown 导入导出（front matter ≤1MiB）；`NotesWindow` 独立笔记窗口（共享 VM、脏关闭确认）与 `WindowManager` 打开/重复聚焦/关机清理、侧边栏共享 VM；命令面板接入笔记搜索与打开。
+- 测试/验证：新增 `S5Batch19NotesCoreTests`（4 项）、`S5Batch19NotesHeadlessTests`（1 项分屏预览/语法高亮控件/独立窗口/关闭保护）；`dotnet build Attoy.slnx --nologo` 0 警告 0 错误；默认测试 646 通过/33 跳过/679（含批次 20 测试）；e2esshd 夹具 677 通过/2 跳过/679；`go test ./...` 通过；三语资源扩至 4,181 key。
+- 明确边界：真实外部 MCP 客户端端到端与真实云盘/外部同步目录行为仍归 S9-EXT-06/07；远端图片仅在用户显式插入 URL 时按有界 HTTP(S) 加载；笔记冲突副本为新建 `note` 记录（本机文件冲突同时保留磁盘内容），记录级同步仍由 HLC 决定并保留显式 `MergeIncoming`/`SaveChecked` 祖先链合并入口。
+
+### 2026-12-31 开发批次 20（S5-0 NOTE-02 笔记集成）
+
+- 本机同步：新增 `NoteFileLinkService`：单笔记 Markdown 与笔记文件夹双向同步；归一化内容基线/磁盘原始字节 SHA-256 指纹；UTF-8 BOM/CRLF/LF 保留；临时文件+`File.Move(overwrite)` 原子替换并保留 Unix 权限；外部修改仅拉取/笔记修改仅推送/双方修改且不同则 `file_conflict` 保留磁盘、将草稿保存为新冲突副本；坏 UTF-8/二进制/超过 1MiB 拒绝；文件夹同步按标题清洗文件名（避免冲突后缀）、推送笔记、拉取外部 `.md` 新笔记并阻止覆盖冲突；链接/草稿只写 `local` 表，`BackupService` 本地值导出排除 `note_link:`/`note_draft:` 前缀，同步仅传共享记录不传本机路径；`SyncScopeMapper` 将 `note-revision` 纳入 `Notes`。
+- 集成：笔记面板接入 `NoteHostAssociation`（显式主机/分组/内联标记解析与失效保留）/主机选择器/内联标记插入；AI `@note` 提及目标与脱敏上下文复用并加测试；新增 `NoteQueryTool`（Low/observe，按 id 或搜索/标签/文件夹，返回元数据/`revisionId`/可选正文）与 `NoteEditTool`（Medium，创建/更新、更新必须 `expectedRevision`、版本冲突不覆盖、保存后遵守本机 Markdown 指纹冲突并回报 `file_conflict`/冲突副本），注册到 `AiToolCatalog`（内置 22 工具/外部 MCP 20，`note_edit` 在 observe/ask 过滤且仅 all 可调用），审计/审批沿用现有管线；`MainWindowViewModel.RefreshAfterDataChange` 刷新笔记页与侧边栏；搜索接入命令面板；Web 端能力边界写入 `docs/adr/ADR-005-notes-model-and-sync.md` 与 `docs/features.md`（无 Web 版；未来 Web 不暴露本机路径/选择器/独立窗口/文件同步等桌面专属能力，笔记正文/同步/MCP 按既有权限模型）。
+- 测试/验证：新增 `S5Batch20NotesIntegrationTests`（5 项：BOM/换行/权限/原子/`file_conflict` 冲突副本、文件夹双向同步/路径不入记录与备份/三端记录同步收敛、主机关联与失效标记、AI 上下文/MCP 版本冲突/访问级别/本机指纹冲突、命令面板搜索/图片加载/表格图片/高亮）；`dotnet build Attoy.slnx --nologo` **0 警告 0 错误**；默认测试 **646 通过 + 33 跳过 = 679**；e2esshd 夹具 **677 通过 + 2 跳过 = 679**（Windows DPAPI + Windows scripted CLI 跳过；`go test ./...` 通过）；13 个源码项目；131 项设置（33 共享/98 设备）；三语资源各 **4,181 key**；46 个 AXAML / 1,043 处 `{loc:Loc}`；`src` 79,948 + `tests` 28,833 = **108,781 行**（481 个 C#/AXAML 文件；363 源码文件 + 118 测试源码文件（含 AssemblyInfo）；679 个 `[TestMethod]`）；`scripts/i18n-audit.py` 59 处/43 唯一逻辑字面量（非 UI，未新增）。
+- 明确外部边界（未伪造完成）：真实外部 MCP 客户端端到端、真实三设备/云端同步与冲突收敛、Windows 权限保留语义、真实云盘目录行为等归 S9；本机 Markdown/文件夹同步当前用临时目录夹具覆盖；en/zh-TW 翻译仍待人工校对；S5-1 服务器工具、S5-2 SYNC/IMP 剩余、S5-3 其余 AI/MCP 工具、ZMODEM 等仍未实现。

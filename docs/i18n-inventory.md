@@ -1,12 +1,12 @@
 # i18n 资源化盘点与防回退约定
 
-> 更新日期：2026-12-31（批次 18）。
+> 更新日期：2026-12-31（批次 20 / S5-0）。
 
 ## 当前状态
 
 - 资源入口：共享实现 `Attoy.Core.I18n.Localization`（`T`/`Format`/`TCurrent`/`FormatCurrent`/`Keys`/`CurrentLanguage`），`Attoy.App.Services.Localization` 为兼容门面；`LocalizationManager`/`LocExtension` 为 XAML `{loc:Loc}` 提供 UI 线程实时切换；资源文件 `src/Attoy.App/Resources/Localization/{en,zh-CN,zh-TW}.json` 同时嵌入 Core 与 App 程序集。
-- 三语资源覆盖：**4,034 个 key**（en / zh-CN / zh-TW 三语 key 一致、无空值、占位符 `{0}`/`{1}` 集合一致；由 `LocalizationResourceTests`、`S4AuditClosureTests`、`S4Batch18ClosureTests` 校验）。
-- XAML 视图/对话框清扫：`src/Attoy.App/**/*.axaml` 共 45 个文件，其中 40 个含界面文案的视图/对话框使用 **1,001 处** `{loc:Loc ...}` 绑定；所有 AXAML 已无中文字面量（`WorkspacesPageView` 草稿占位文案已补 key）。
+- 三语资源覆盖：**4,181 个 key**（批次 19/20 新增笔记 UI/错误/工具栏/导入导出/主机/链接/MCP 工具等 147 key）（en / zh-CN / zh-TW 三语 key 一致、无空值、占位符 `{0}`/`{1}` 集合一致；由 `LocalizationResourceTests`、`S4AuditClosureTests`、`S4Batch18ClosureTests` 校验）。
+- XAML 视图/对话框清扫：`src/Attoy.App/**/*.axaml` 共 46 个文件（新增 `MarkdownPreviewView.axaml`），其中 40 个含界面文案的视图/对话框使用 **1,043 处** `{loc:Loc ...}` 绑定；所有 AXAML 已无中文字面量（`WorkspacesPageView` 草稿占位文案已补 key）。
 - C#/域项目清扫：`Attoy.App` 与 `Attoy.Core`/`Attoy.Import`/`Attoy.Sync`/`Attoy.Mcp`/`Attoy.Ai`/`Attoy.Remote`/`Attoy.Security`/`Attoy.Terminal`/`Attoy.Protocols.*`/`Attoy.Notes` 所有用户可见状态/错误/标签/选项/搜索项均改用资源键；`SettingsOptionCatalog` 与设置子 VM 支持语言切换时重建选项/分类/快捷键帮助，`SettingsSearchService` 与主题/预设目录按当前语言动态解析。
 - 剩余中文字面量（`python3 scripts/i18n-audit.py`，排除 `PinyinSearch` 词典）：**59 处 / 43 个唯一值**，全部为有意保留的非 UI 逻辑/数据：
   - `Attoy.Import.ExcelHostDirectory`（14 个唯一）：Excel 列名/协议/认证方式别名解析；

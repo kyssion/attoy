@@ -40,6 +40,8 @@ public sealed class McpToolHandlerAdapter : IMcpToolHandler
             .Select(tool => new McpToolDescriptor(tool.Name, tool.Description, tool.ParametersJsonSchema, tool.BaseRisk))
             .ToList();
 
+    private static bool IsFullAccessOnlyTool(string name) => name is "note_edit";
+
     private static bool IsWebTool(string name) => name is "web_search" or "web_fetch";
 
     public async Task<McpToolCallResult> CallAsync(string name, string argumentsJson, McpToolContext context,
@@ -47,6 +49,8 @@ public sealed class McpToolHandlerAdapter : IMcpToolHandler
     {
         if (!_catalog.TryGet(name, out var tool)) return new McpToolCallResult(false, Localization.FormatCurrent("i18n.service.ai_agent.unknown_tool", name));
         if (IsWebTool(name) && !_includeWebTools) return new McpToolCallResult(false, Localization.TCurrent("i18n.service.mcp_adapter.web_tools_unavailable"));
+        if (IsFullAccessOnlyTool(name) && context.AccessLevel != McpAccessLevel.All)
+            return new McpToolCallResult(false, Localization.TCurrent("i18n.service.mcp_adapter.full_access_only"));
         if (string.IsNullOrWhiteSpace(argumentsJson)) argumentsJson = "{}";
         AiRiskLevel risk;
         string impact;
