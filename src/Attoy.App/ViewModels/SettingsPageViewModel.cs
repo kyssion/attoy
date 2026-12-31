@@ -105,13 +105,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private readonly Action<string> _applyTheme;
     private readonly Attoy.Security.VaultStore? _vault;
     private readonly Attoy.Security.AppLockService? _appLock;
-    private readonly HighlightCatalog? _highlights;
-    private readonly TriggerCatalog? _triggers;
-    private readonly IdentityCatalog? _identities;
-    private readonly AutofillCatalog? _autofill;
     private readonly AiProviderCatalog? _aiProviders;
     private readonly IAiProviderClient? _aiClient;
-    private readonly Attoy.Core.Hosts.HostCatalog? _hosts;
     private CommandRegistry? _commands;
     private CommandShortcutStore? _shortcutStore;
     private Action? _applySidebar;
@@ -124,14 +119,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         _applyTheme = applyTheme;
         _vault = vault;
         _appLock = appLock;
-        _highlights = highlights;
-        _triggers = triggers;
-        _identities = identities;
-        _autofill = autofill;
         _aiProviders = aiProviders;
         _aiClient = aiClient;
         _store = store;
-        _hosts = hosts;
         CommandCatalog = new CommandCatalogSettingsViewModel(settings, SetSettingObject, () => DataDirectory);
         CommandCatalog.Updated += () => CommandCatalogUpdated?.Invoke();
         BackupSync = new BackupSyncSettingsViewModel(settings, vault, store, SetSettingObject, ReadStringList, () => DataDirectory, RefreshFromSettings);
@@ -139,6 +129,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         BackupSync.SyncCompleted += () => SyncCompleted?.Invoke();
         Mcp = new McpSettingsViewModel(settings, vault, mcpTokens, SetSettingObject, BackupSync.ReadVaultSecret);
         Mcp.SettingsChanged += () => McpSettingsChanged?.Invoke();
+        Automation = new AutomationSettingsViewModel(settings, vault, highlights, triggers, identities, autofill, hosts,
+            SetSettingObject, message => StatusMessage = message);
+        Automation.HighlightRulesChanged += () => HighlightRulesChanged?.Invoke();
+        Automation.TriggerRulesChanged += () => TriggerRulesChanged?.Invoke();
         var defaults = SettingsOptionCatalog.Create();
         ToastPositionOptions = defaults.ToastPositionOptions;
         ThemeOptions = defaults.ThemeOptions;
@@ -157,9 +151,6 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         Categories = new ObservableCollection<SettingCategory>(defaults.Categories.Select(c => new SettingCategory(c.Id, c.Title, c.Glyph, c.Keywords)));
         TerminalSubpageOptions = defaults.TerminalSubpageOptions;
         Shortcuts = defaults.Shortcuts;
-        _selectedTriggerAction = TriggerActionOptions[0];
-        _selectedAutofillAction = AutofillActionOptions[0];
-        _selectedAutofillIdentity = new AutofillIdentityOption(string.Empty, "无（使用固定文本）");
         Theme = new ThemeSettingsViewModel(settings, SetSettingObject, applyTheme, SyncTheme, message => StatusMessage = message);
         Theme.ThemeChanged += () => ThemeChanged?.Invoke();
         Theme.TerminalSchemeChanged += () => TerminalSchemeChanged?.Invoke();
@@ -367,6 +358,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     public GeneralSettingsViewModel General { get; }
     public AboutSettingsViewModel About { get; }
     public ManageSettingsViewModel Manage { get; }
+    public AutomationSettingsViewModel Automation { get; }
     public event Action? CommandCatalogUpdated;
     public BackupSyncSettingsViewModel BackupSync { get; }
     public event Action? BackupImported;
@@ -477,94 +469,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty] private string _shortcutGestureInput = string.Empty;
     [ObservableProperty] private string _shortcutStatusMessage = string.Empty;
     public bool HasShortcutStatus => !string.IsNullOrWhiteSpace(ShortcutStatusMessage);
-    public ObservableCollection<HighlightRuleListItem> HighlightRules { get; } = [];
-    [ObservableProperty] private HighlightRuleListItem? _selectedHighlightRule;
-    [ObservableProperty] private string _highlightName = string.Empty;
-    [ObservableProperty] private string _highlightPattern = string.Empty;
-    [ObservableProperty] private string _highlightColor = "yellow";
-    [ObservableProperty] private bool _highlightRegex;
-    [ObservableProperty] private bool _highlightCaseSensitive;
-    [ObservableProperty] private string _highlightStatusMessage = string.Empty;
-    public bool HasHighlightStatus => !string.IsNullOrWhiteSpace(HighlightStatusMessage);
-    public ObservableCollection<BuiltInHighlightItem> HighlightBuiltins { get; } = [];
-    public IReadOnlyList<ThemeOption> HighlightColorOptions { get; } =
-    [
-        new("yellow", "黄色"), new("red", "红色"), new("green", "绿色"), new("cyan", "青色"),
-        new("blue", "蓝色"), new("magenta", "洋红"), new("orange", "橙色"), new("white", "白色"),
-    ];
-    [ObservableProperty] private ThemeOption? _selectedHighlightColorOption;
-    public Avalonia.Media.IBrush HighlightColorBrush => ParseHighlightBrush(HighlightColor);
-    public int BuiltInHighlightCount => BuiltInHighlightRules.All.Count;
-    public string BuiltInHighlightDescription => Localization.FormatCurrent(
-        "settings.highlight.builtin_description",
-        "内置规则 {0} 条（日志级别/URL/IPv4/MAC/UUID/日期时间），自定义规则按优先级优先匹配并保留程序自身颜色。",
-        BuiltInHighlightCount);
     [ObservableProperty] private string _locatedSettingTitle = string.Empty;
     public string LocatedSettingTitleLabel => string.IsNullOrWhiteSpace(LocatedSettingTitle)
         ? string.Empty
-        : Localization.FormatCurrent("settings.located_format", "已定位：{0}", LocatedSettingTitle);
-    public ObservableCollection<TriggerRuleItem> TriggerRules { get; } = [];
-    [ObservableProperty] private TriggerRuleItem? _selectedTriggerRule;
-    [ObservableProperty] private string _triggerName = string.Empty;
-    [ObservableProperty] private string _triggerPattern = string.Empty;
-    [ObservableProperty] private bool _triggerRegex = true;
-    [ObservableProperty] private bool _triggerCaseSensitive;
-    [ObservableProperty] private bool _triggerInstant;
-    [ObservableProperty] private bool _triggerOncePerSession;
-    [ObservableProperty] private string _triggerCooldownText = "0";
-    [ObservableProperty] private TriggerActionOption _selectedTriggerAction;
-    [ObservableProperty] private string _triggerActionText = string.Empty;
-    [ObservableProperty] private bool _triggerActionAppendEnter;
-    [ObservableProperty] private bool _triggerActionVaultParameter;
-    [ObservableProperty] private string _triggerActionDelayText = "0";
-    [ObservableProperty] private string _triggerHostId = string.Empty;
-    [ObservableProperty] private string _triggerHostGroup = string.Empty;
-    public ObservableCollection<HostOption> TriggerHostOptions { get; } = [];
-    [ObservableProperty] private HostOption? _selectedTriggerHost;
-    [ObservableProperty] private string _triggerStatusMessage = string.Empty;
-    public bool HasTriggerStatus => !string.IsNullOrWhiteSpace(TriggerStatusMessage);
-    public ObservableCollection<IdentityListItem> Identities { get; } = [];
-    [ObservableProperty] private IdentityListItem? _selectedIdentity;
-    [ObservableProperty] private string _identityName = string.Empty;
-    [ObservableProperty] private string _identityUsername = string.Empty;
-    [ObservableProperty] private string _identityPassword = string.Empty;
-    [ObservableProperty] private string _identityStatusMessage = string.Empty;
-    public bool HasIdentityStatus => !string.IsNullOrWhiteSpace(IdentityStatusMessage);
-    public ObservableCollection<AutofillRuleItem> AutofillRules { get; } = [];
-    public ObservableCollection<AutofillIdentityOption> AutofillIdentityOptions { get; } = [];
-    [ObservableProperty] private AutofillRuleItem? _selectedAutofillRule;
-    [ObservableProperty] private string _autofillName = string.Empty;
-    [ObservableProperty] private string _autofillPattern = string.Empty;
-    [ObservableProperty] private bool _autofillRegex;
-    [ObservableProperty] private AutofillActionOption _selectedAutofillAction;
-    [ObservableProperty] private AutofillIdentityOption _selectedAutofillIdentity;
-    [ObservableProperty] private string _autofillText = string.Empty;
-    [ObservableProperty] private string _autofillScope = string.Empty;
-    [ObservableProperty] private bool _autofillSendWithoutConfirm;
-    [ObservableProperty] private string _autofillPriorityText = "10";
-    [ObservableProperty] private string _autofillStatusMessage = string.Empty;
-    public bool HasAutofillStatus => !string.IsNullOrWhiteSpace(AutofillStatusMessage);
-    public IReadOnlyList<AutofillActionOption> AutofillActionOptions { get; } =
-    [
-        new(AutofillActionKind.Password, "发送密码"),
-        new(AutofillActionKind.Text, "发送固定文本"),
-        new(AutofillActionKind.Totp, "发送 TOTP 验证码"),
-    ];
-    public IReadOnlyList<TriggerActionOption> TriggerActionOptions { get; } =
-    [
-        new(TriggerActionKind.Notify, "发送通知"),
-        new(TriggerActionKind.Alert, "弹出提示"),
-        new(TriggerActionKind.SendText, "发送文本"),
-        new(TriggerActionKind.RingBell, "响铃"),
-        new(TriggerActionKind.SetTitle, "设置标题"),
-        new(TriggerActionKind.RunCommand, "执行命令"),
-        new(TriggerActionKind.HighlightText, "高亮文本"),
-        new(TriggerActionKind.HighlightLine, "高亮整行"),
-        new(TriggerActionKind.Hyperlink, "打开超链接"),
-        new(TriggerActionKind.InjectData, "注入数据"),
-        new(TriggerActionKind.ReportDirectory, "报告目录"),
-        new(TriggerActionKind.StopProcessing, "停止后续处理"),
-    ];
+        : Localization.FormatCurrent("settings.located_format", LocatedSettingTitle);
     [ObservableProperty] private string _sftpPanelWidthText;
     [ObservableProperty] private string _filePreviewLimitText = "20";
     [ObservableProperty] private bool _sftpAutoOpen;
@@ -643,7 +551,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         LocalizationManager.Instance.SetLanguage(language);
         OnPropertyChanged(nameof(LocatedSettingTitleLabel));
-        OnPropertyChanged(nameof(BuiltInHighlightDescription));
+        Automation.NotifyLocalizationChanged();
         Manage.RefreshShortcuts();
         About.RefreshDiagnosticsAuditItems();
         var selectedId = SelectedCategory?.Id;
@@ -1652,8 +1560,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         BackupSync.RefreshControls();
         Mcp.RefreshControls();
         Manage.RefreshOverriddenSettings();
-        RefreshHighlightRules();
-        RefreshTriggerRules();
+        Automation.RefreshHighlightRules();
+        Automation.RefreshTriggerRules();
         OnPropertyChanged(nameof(LanguageValue));
         OnPropertyChanged(nameof(TerminalFontSize));
         OnPropertyChanged(nameof(Scrollback));
@@ -1703,9 +1611,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     private void InitializeAuditSettings()
     {
         General.RefreshAll();
-        RefreshTriggerHostOptions();
-        RefreshHighlightRules();
-        RefreshTriggerRules();
+        Automation.RefreshTriggerHostOptions();
+        Automation.RefreshHighlightRules();
+        Automation.RefreshTriggerRules();
         Manage.RefreshShortcuts();
         About.RefreshDiagnosticsAuditItems();
         Theme.RecomputeThemePreview();

@@ -5,156 +5,6 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Attoy.App.ViewModels;
 
-public enum FileSortMode
-{
-    Name,
-    Size,
-    Modified,
-}
-
-public sealed record FileEntryItem(FileEntry Entry, string? ParentFolder = null)
-{
-    public string Name => Entry.Name;
-    public string LocationText => ParentFolder ?? string.Empty;
-    public string Icon => Entry.Kind switch
-    {
-        FileEntryKind.Directory => "📁",
-        FileEntryKind.Link => "🔗",
-        _ => "📄",
-    };
-    public bool IsDirectory => Entry.Kind == FileEntryKind.Directory;
-    public string SizeText => IsDirectory ? "<DIR>" : FormatSize(Entry.Size);
-    public string TypeText => Entry.Kind switch
-    {
-        FileEntryKind.Directory => "目录",
-        FileEntryKind.Link => "链接",
-        FileEntryKind.File => "文件",
-        _ => "其他",
-    };
-    public string Permissions => Entry.Permissions;
-    public string ModifiedText => Entry.Modified?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "";
-
-    private static string FormatSize(long size)
-    {
-        if (size < 1024) return $"{size} B";
-        double value = size;
-        string[] units = ["KB", "MB", "GB", "TB"];
-        var unit = -1;
-        do { value /= 1024; unit++; } while (value >= 1024 && unit < units.Length - 1);
-        return $"{value:0.#} {units[unit]}";
-    }
-}
-
-/// <summary>Process-wide file clipboard shared between local/remote browsers and dual panes.</summary>
-public sealed class FileClipboard
-{
-    private readonly object _gate = new();
-    private List<FileEntry> _entries = [];
-    private IFileBackend? _backend;
-    private bool _cut;
-
-    public static FileClipboard Current { get; } = new();
-
-    public bool HasItems { get { lock (_gate) return _entries.Count > 0; } }
-    public int Count { get { lock (_gate) return _entries.Count; } }
-    public bool IsCut { get { lock (_gate) return _cut; } }
-
-    public void Set(IFileBackend backend, IEnumerable<FileEntry> entries, bool cut)
-    {
-        lock (_gate)
-        {
-            _backend = backend;
-            _entries = entries.ToList();
-            _cut = cut;
-        }
-    }
-
-    public (IFileBackend? Backend, IReadOnlyList<FileEntry> Entries, bool Cut) Snapshot()
-    {
-        lock (_gate) return (_backend, _entries.ToList(), _cut);
-    }
-
-    public void Clear()
-    {
-        lock (_gate) { _entries = []; _backend = null; _cut = false; }
-    }
-}
-
-public sealed record FileBreadcrumb(string Name, string Path);
-
-public sealed record FilePlaceItem(string Name, string Path, bool IsBookmark, string? BookmarkId = null, FileBookmark? Bookmark = null)
-{
-    public string Label => IsBookmark ? "★ " + Name : Name;
-}
-
-/// <summary>Lazy folder tree node; children are listed only when the node is expanded.</summary>
-public sealed partial class FileTreeNodeViewModel : ObservableObject
-{
-    private readonly FileBrowserViewModel? _owner;
-    private bool _loaded;
-
-    internal FileTreeNodeViewModel(FileBrowserViewModel owner, string name, string fullPath)
-    {
-        _owner = owner;
-        Name = name;
-        FullPath = fullPath;
-        Children.Add(new FileTreeNodeViewModel());
-    }
-
-    private FileTreeNodeViewModel()
-    {
-        Name = "…";
-        FullPath = string.Empty;
-        IsPlaceholder = true;
-    }
-
-    public string Name { get; }
-    public string FullPath { get; }
-    public bool IsPlaceholder { get; }
-    public ObservableCollection<FileTreeNodeViewModel> Children { get; } = [];
-
-    [ObservableProperty] private bool _isExpanded;
-    [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private string _errorMessage = string.Empty;
-
-    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
-    partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
-
-    partial void OnIsExpandedChanged(bool value)
-    {
-        if (value) _ = LoadChildrenAsync();
-    }
-
-    public async Task LoadChildrenAsync()
-    {
-        if (_owner is null || IsPlaceholder || _loaded || IsLoading) return;
-        IsLoading = true;
-        ErrorMessage = string.Empty;
-        try
-        {
-            var entries = await _owner.Backend.ListAsync(FullPath);
-            var directories = entries
-                .Where(entry => entry.Kind == FileEntryKind.Directory && entry.Name is not ("." or ".."))
-                .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            Children.Clear();
-            foreach (var directory in directories)
-                Children.Add(new FileTreeNodeViewModel(_owner, directory.Name, directory.FullPath));
-            _loaded = true;
-        }
-        catch (Exception ex)
-        {
-            Children.Clear();
-            Children.Add(new FileTreeNodeViewModel());
-            ErrorMessage = ex.Message;
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-    }
-}
-
 /// <summary>Local or remote directory browser with sorting, hidden/search filters and basic file operations.</summary>
 public sealed partial class FileBrowserViewModel : ObservableObject
 {
@@ -168,10 +18,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     private CancellationTokenSource? _searchCts;
     private bool _showingRecursive;
     private bool _syncingSelection;
+    private readonly FileBrowserOperationCoordinator _operations;
 
     public FileBrowserViewModel(IFileBackend backend, string? initialPath = null, FileBookmarkStore? bookmarkStore = null, string? hostId = null)
     {
         Backend = backend;
+        _operations = new FileBrowserOperationCoordinator(this);
         _bookmarks = bookmarkStore ?? new FileBookmarkStore();
         _hostId = hostId;
         CurrentPath = backend.Normalize(initialPath ?? (backend.IsRemote ? "." : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
@@ -307,6 +159,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         return SelectedEntry is { } single ? [single] : [];
     }
 
+    internal IReadOnlyList<FileEntryItem> EffectiveSelectionInternal() => GetSelectedEntries();
     private IReadOnlyList<FileEntryItem> EffectiveSelection() => GetSelectedEntries();
     partial void OnSearchQueryChanged(string value)
     {
@@ -599,6 +452,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
     }
 
+    internal async Task RefreshCoreAsyncInternal() => await RefreshCoreAsync();
+
     private async Task RefreshCoreAsync()
     {
         var entries = await ListSafeAsync(CurrentPath);
@@ -646,295 +501,32 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         OnPropertyChanged(nameof(EmptyText));
     }
 
-    public async Task CreateDirectoryAsync(string name)
-    {
-        var trimmed = (name ?? string.Empty).Trim();
-        if (trimmed.Length == 0) return;
-        string? target = null;
-        try
-        {
-            FileNameValidator.Validate(trimmed, "目录名");
-            ClearError();
-            target = Backend.Combine(CurrentPath, trimmed);
-            await Backend.CreateDirectoryAsync(target);
-            StatusMessage = $"已新建目录：{trimmed}";
-            await RefreshCoreAsync();
-        }
-        catch (Exception ex)
-        {
-            SetError("新建目录失败：" + ex.Message, ex, target ?? CurrentPath);
-        }
-    }
+    public Task CreateDirectoryAsync(string name) => _operations.CreateDirectoryAsync(name);
 
-    public async Task CreateFileAsync(string name)
-    {
-        var trimmed = (name ?? string.Empty).Trim();
-        if (trimmed.Length == 0) return;
-        string? target = null;
-        try
-        {
-            FileNameValidator.Validate(trimmed, "文件名");
-            ClearError();
-            target = Backend.Combine(CurrentPath, trimmed);
-            if (await Backend.ExistsAsync(target))
-            {
-                SetError("目标已存在：" + trimmed);
-                return;
-            }
-            await Backend.CreateFileAsync(target);
-            StatusMessage = $"已新建文件：{trimmed}";
-            await RefreshCoreAsync();
-            var created = FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, trimmed, StringComparison.Ordinal));
-            if (created is not null) SetSelectedEntries([created]);
-        }
-        catch (Exception ex)
-        {
-            SetError("新建文件失败：" + ex.Message, ex, target ?? CurrentPath);
-        }
-    }
+    public Task CreateFileAsync(string name) => _operations.CreateFileAsync(name);
 
-    public async Task CreateArchiveAsync(string archiveName)
-    {
-        var items = EffectiveSelection();
-        if (items.Count == 0)
-        {
-            SetError("请先选择要压缩的文件或目录。");
-            return;
-        }
-        var name = (archiveName ?? string.Empty).Trim();
-        if (!FileArchiveSupport.TryDetectFormat(name, out var format))
-        {
-            SetError("压缩包名称需以 .tar.gz/.tgz 或 .zip 结尾。");
-            return;
-        }
-        try
-        {
-            FileArchiveSupport.ValidateEntryName(name, "压缩包名称");
-            ClearError();
-            var target = Backend.Combine(CurrentPath, name);
-            if (await Backend.ExistsAsync(target))
-            {
-                SetError("目标已存在：" + name);
-                return;
-            }
-            StatusMessage = "正在压缩…";
-            await Backend.CreateArchiveAsync(target, items.Select(item => item.Entry).ToList(), format);
-            StatusMessage = $"已创建压缩包：{name}";
-            await RefreshCoreAsync();
-            var created = FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.Ordinal));
-            if (created is not null) SetSelectedEntries([created]);
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = string.Empty;
-            SetError(ex.Message.StartsWith("压缩失败", StringComparison.Ordinal) ? ex.Message : "压缩失败：" + ex.Message, ex);
-        }
-    }
+    public Task CreateArchiveAsync(string archiveName) => _operations.CreateArchiveAsync(archiveName);
 
-    public async Task ExtractSelectedArchiveAsync(string? folderName = null)
-    {
-        var items = EffectiveSelection();
-        if (items.Count != 1 || items[0].IsDirectory)
-        {
-            SetError("请选择一个压缩包文件再解压。");
-            return;
-        }
-        var archive = items[0];
-        if (!FileArchiveSupport.TryDetectFormat(archive.Name, out var format))
-        {
-            SetError("仅支持解压 .tar.gz/.tgz/.zip 压缩包。");
-            return;
-        }
-        var destinationName = string.IsNullOrWhiteSpace(folderName)
-            ? FileArchiveSupport.SuggestFolderName(archive.Name)
-            : folderName.Trim();
-        try
-        {
-            FileArchiveSupport.ValidateEntryName(destinationName, "解压目标目录名称");
-            ClearError();
-            var destination = Backend.Combine(CurrentPath, destinationName);
-            if (await Backend.ExistsAsync(destination))
-            {
-                SetError("目标目录已存在：" + destinationName);
-                return;
-            }
-            StatusMessage = "正在解压…";
-            await Backend.ExtractArchiveAsync(archive.Entry.FullPath, destination, format);
-            StatusMessage = $"已解压到：{destinationName}";
-            await RefreshCoreAsync();
-            var created = FilteredEntries.FirstOrDefault(item => string.Equals(item.Name, destinationName, StringComparison.Ordinal));
-            if (created is not null) SetSelectedEntries([created]);
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = string.Empty;
-            SetError(ex.Message.StartsWith("解压失败", StringComparison.Ordinal) ? ex.Message : "解压失败：" + ex.Message, ex);
-        }
-    }
+    public Task ExtractSelectedArchiveAsync(string? folderName = null) => _operations.ExtractSelectedArchiveAsync(folderName);
 
     [ObservableProperty] private bool _hasRenameConflict;
 
-    public async Task<bool> RenameSelectedAsync(string newName, bool overwrite = false)
-    {
-        if (SelectedEntry is not { } item || string.IsNullOrWhiteSpace(newName)) return false;
-        var trimmed = newName.Trim();
-        HasRenameConflict = false;
-        if (string.Equals(trimmed, item.Name, StringComparison.Ordinal))
-        {
-            ClearError();
-            StatusMessage = "名称未变，未执行重命名。";
-            return false;
-        }
-        try
-        {
-            FileNameValidator.Validate(trimmed, "名称");
-            ClearError();
-            var target = Backend.Combine(Backend.Parent(item.Entry.FullPath), trimmed);
-            if (!overwrite && await Backend.ExistsAsync(target))
-            {
-                HasRenameConflict = true;
-                ErrorMessage = $"重命名冲突：目标「{trimmed}」已存在。";
-                StatusMessage = string.Empty;
-                return false;
-            }
-            await Backend.RenameAsync(item.Entry.FullPath, trimmed, overwrite);
-            HasRenameConflict = false;
-            StatusMessage = $"已重命名：{item.Name} → {trimmed}";
-            await RefreshCoreAsync();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            HasRenameConflict = false;
-            SetError("重命名失败：" + ex.Message, ex, item.Entry.FullPath);
-            return false;
-        }
-    }
+    public Task<bool> RenameSelectedAsync(string newName, bool overwrite = false) => _operations.RenameSelectedAsync(newName, overwrite);
 
-    public void CancelRenameConflict()
-    {
-        HasRenameConflict = false;
-        ClearError();
-        StatusMessage = "已取消重命名。";
-    }
+    public void CancelRenameConflict() => _operations.CancelRenameConflict();
 
     public bool CanRevealInFileManager => !Backend.IsRemote;
 
-    public async Task<bool> RevealInFileManagerAsync(string? path = null)
-    {
-        if (Backend.IsRemote)
-        {
-            ClearError();
-            ErrorMessage = "仅本地文件支持在系统文件管理器中显示。";
-            StatusMessage = string.Empty;
-            return false;
-        }
-        var target = path ?? SelectedEntry?.Entry.FullPath ?? CurrentPath;
-        try
-        {
-            ClearError();
-            await FileManagerService.LaunchRevealAsync(target);
-            StatusMessage = path is null && SelectedEntry is not null
-                ? $"已在系统文件管理器中显示：{SelectedEntry.Name}"
-                : $"已打开系统文件管理器：{target}";
-            return true;
-        }
-        catch (Exception ex)
-        {
-            SetError("打开系统文件管理器失败：" + ex.Message, ex, target);
-            return false;
-        }
-    }
+    public Task<bool> RevealInFileManagerAsync(string? path = null) => _operations.RevealInFileManagerAsync(path);
 
     [RelayCommand]
-    private async Task RevealInFileManager() => await RevealInFileManagerAsync();
+    private Task RevealInFileManager() => RevealInFileManagerAsync();
 
-    public async Task ChangePermissionsAsync(string mode)
-    {
-        var items = EffectiveSelection();
-        if (items.Count == 0) return;
-        try
-        {
-            UnixPermissionParser.ParseMode(mode);
-            ClearError();
-            foreach (var item in items)
-                await Backend.SetPermissionsAsync(item.Entry.FullPath, mode);
-            StatusMessage = $"已修改 {items.Count} 项权限为 {mode}";
-            await RefreshCoreAsync();
-        }
-        catch (Exception ex)
-        {
-            SetError("修改权限失败：" + ex.Message, ex, items.Count == 1 ? items[0].Entry.FullPath : null);
-        }
-    }
+    public Task ChangePermissionsAsync(string mode) => _operations.ChangePermissionsAsync(mode);
 
-    public async Task ChangeOwnerAsync(string owner)
-    {
-        var items = EffectiveSelection();
-        if (items.Count == 0) return;
-        try
-        {
-            UnixPermissionParser.ParseOwner(owner);
-            ClearError();
-            foreach (var item in items)
-                await Backend.SetOwnerAsync(item.Entry.FullPath, owner);
-            StatusMessage = $"已修改 {items.Count} 项属主为 {owner}";
-            await RefreshCoreAsync();
-        }
-        catch (Exception ex)
-        {
-            SetError("修改属主失败：" + ex.Message, ex, items.Count == 1 ? items[0].Entry.FullPath : null);
-        }
-    }
+    public Task ChangeOwnerAsync(string owner) => _operations.ChangeOwnerAsync(owner);
 
-    public async Task DeleteSelectedAsync(bool force = false)
-    {
-        var items = EffectiveSelection();
-        if (items.Count == 0) return;
-        if (force)
-        {
-            await DeleteSelectedForceAsync(items);
-            return;
-        }
-        FileEntryItem? current = null;
-        try
-        {
-            ClearError();
-            foreach (var item in items)
-            {
-                current = item;
-                await Backend.DeleteAsync(item.Entry);
-            }
-            StatusMessage = items.Count == 1 ? $"已删除：{items[0].Name}" : $"已删除 {items.Count} 项";
-            SetSelectedEntries([]);
-            await RefreshCoreAsync();
-        }
-        catch (Exception ex)
-        {
-            SetError("删除失败：" + ex.Message, ex, current?.Entry.FullPath);
-        }
-    }
-
-    private async Task DeleteSelectedForceAsync(IReadOnlyList<FileEntryItem> items)
-    {
-        ClearError();
-        var result = await FileBrowserOperationService.ForceDeleteAsync(Backend, items);
-        var parts = new List<string> { $"已删除 {result.Deleted} 项" };
-        if (result.AlreadyGone > 0) parts.Add($"忽略 {result.AlreadyGone} 项已不存在");
-        if (result.Failures.Count > 0) parts.Add($"{result.Failures.Count} 项失败");
-        StatusMessage = "强制删除完成：" + string.Join("，", parts) + "。";
-        SetSelectedEntries([]);
-        await RefreshCoreAsync();
-        if (result.Failures.Count > 0)
-        {
-            var failedPaths = result.Failures.Select(failure => failure.Item.Entry.FullPath).ToHashSet(StringComparer.Ordinal);
-            var remaining = FilteredEntries.Where(entry => failedPaths.Contains(entry.Entry.FullPath)).ToList();
-            if (remaining.Count > 0) SetSelectedEntries(remaining);
-            ErrorMessage = $"强制删除：{result.Failures.Count} 项未能删除（其余已继续处理）。";
-            ErrorDetail = string.Join(Environment.NewLine, result.Failures.Select(failure =>
-                $"目标：{failure.Item.Entry.FullPath}{Environment.NewLine}原因：{failure.Reason}"));
-        }
-    }
+    public Task DeleteSelectedAsync(bool force = false) => _operations.DeleteSelectedAsync(force);
 
     [RelayCommand]
     private void CopySelection() => CopySelected(cut: false);
@@ -942,81 +534,22 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     [RelayCommand]
     private void CutSelection() => CopySelected(cut: true);
 
-    public void CopySelected(bool cut)
-    {
-        var items = EffectiveSelection();
-        if (items.Count == 0) return;
-        FileClipboard.Current.Set(Backend, items.Select(item => item.Entry), cut);
-        StatusMessage = cut ? $"已剪切 {items.Count} 项" : $"已复制 {items.Count} 项";
-    }
+    public void CopySelected(bool cut) => _operations.CopySelected(cut);
 
     [RelayCommand]
-    private async Task PasteAsync() => await PasteIntoDirectoryAsync(CurrentPath);
+    private Task PasteAsync() => PasteIntoDirectoryAsync(CurrentPath);
 
-    public async Task PasteIntoDirectoryAsync(string targetDirectory)
-    {
-        var (sourceBackend, sourceEntries, cut) = FileClipboard.Current.Snapshot();
-        if (sourceBackend is null || sourceEntries.Count == 0)
-        {
-            StatusMessage = "剪贴板没有可粘贴的文件。";
-            return;
-        }
-        var targetDir = Backend.Normalize(targetDirectory);
-        var copied = 0;
-        var skipped = 0;
-        var moved = new List<FileEntry>();
-        try
-        {
-            ClearError();
-            foreach (var entry in sourceEntries)
-            {
-                if (entry.Kind == FileEntryKind.Link)
-                    throw new NotSupportedException($"出于安全考虑不支持复制或移动符号链接：{entry.Name}");
-                var directTarget = Backend.Combine(targetDir, entry.Name);
-                var exists = await Backend.ExistsAsync(directTarget);
-                if (string.Equals(Backend.Normalize(entry.FullPath), directTarget, StringComparison.Ordinal))
-                    continue;
-                string destination;
-                if (exists && PasteConflictPolicy == TransferConflictPolicy.Skip)
-                {
-                    skipped++;
-                    continue;
-                }
-                if (exists && PasteConflictPolicy == TransferConflictPolicy.KeepBoth)
-                    destination = await FileBrowserOperationService.UniqueTargetPathAsync(Backend, targetDir, entry.Name, entry.Kind == FileEntryKind.Directory);
-                else
-                    destination = directTarget;
-                await FileBrowserOperationService.CopyEntryAsync(Backend, sourceBackend, entry, destination);
-                copied++;
-                if (cut) moved.Add(entry);
-            }
-            if (cut && moved.Count == sourceEntries.Count)
-            {
-                foreach (var entry in moved)
-                {
-                    if (ReferenceEquals(sourceBackend, Backend) &&
-                        string.Equals(Backend.Normalize(Backend.Parent(entry.FullPath)), targetDir, StringComparison.Ordinal))
-                        continue;
-                    await sourceBackend.DeleteAsync(entry);
-                }
-                FileClipboard.Current.Clear();
-            }
-            var skipText = skipped > 0 ? $"，跳过 {skipped} 项" : string.Empty;
-            StatusMessage = cut ? $"已移动 {copied} 项到 {targetDir}{skipText}" : $"已粘贴 {copied} 项到 {targetDir}{skipText}";
-            if (string.Equals(CurrentPath, targetDir, StringComparison.Ordinal)) await RefreshCoreAsync();
-        }
-        catch (Exception ex)
-        {
-            SetError("粘贴失败：" + ex.Message, ex, targetDir);
-            if (string.Equals(CurrentPath, targetDir, StringComparison.Ordinal)) await RefreshCoreAsync();
-        }
-    }
+    public Task PasteIntoDirectoryAsync(string targetDirectory) => _operations.PasteIntoDirectoryAsync(targetDirectory);
+
+    internal void ClearErrorInternal() => ClearError();
 
     private void ClearError()
     {
         ErrorMessage = string.Empty;
         ErrorDetail = string.Empty;
     }
+
+    internal void SetErrorInternal(string message, Exception? ex = null, string? path = null) => SetError(message, ex, path);
 
     private void SetError(string message, Exception? ex = null, string? path = null)
     {

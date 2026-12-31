@@ -77,7 +77,7 @@ public static class AiCliCompatibilityProbe
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
-            foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
+            AiCliProcess.Configure(startInfo, executablePath, arguments);
             using var process = new Process { StartInfo = startInfo };
             try
             {
@@ -321,7 +321,7 @@ public static class AiCliCompatibilityProbe
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
+        AiCliProcess.Configure(startInfo, executablePath, arguments);
         foreach (var pair in environment)
         {
             if (pair.Value is null) startInfo.Environment.Remove(pair.Key);

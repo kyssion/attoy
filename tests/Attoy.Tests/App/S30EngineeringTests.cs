@@ -344,7 +344,8 @@ public static class HeadlessTestAppBuilder
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<HeadlessTestApp>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-            .UseSkia();
+            .UseSkia()
+            .WithInterFont();
 }
 
 [TestClass]

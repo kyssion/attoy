@@ -70,11 +70,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private Window? _window;
     private readonly List<PaletteItem> _allPaletteItems = [];
     private readonly AppLaunchOptions? _launch;
-    private readonly ISystemNotifier _notifier;
-    private readonly TimeProvider _time;
     private readonly UpdateService _updates;
-    private readonly Dictionary<TerminalSessionViewModel, DateTimeOffset> _lastBell = [];
-    private TerminalSessionViewModel? _lastNotifiedSession;
     private readonly Dictionary<string, RemoteProcessesWindow> _processWindows = new(StringComparer.Ordinal);
     private TransferCenterWindow? _transferCenterWindow;
     private AiAssistantViewModel? _sideAiViewModel;
@@ -88,6 +84,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _sessionInitialized;
     private readonly bool _ownsSessionState;
     private readonly NavigationController _navigation;
+    private MainWindowNotificationCoordinator _notifications = null!;
+    private MainWindowTriggerCoordinator _triggers = null!;
+    private MainWindowTerminalActionCoordinator _terminalActions = null!;
+    private MainWindowWorkspaceTemplateCoordinator _workspaceTemplates = null!;
 
     public MainWindowViewModel(AppServices services, AppLaunchOptions? launch = null,
         ISystemNotifier? notifier = null, TimeProvider? time = null, UpdateService? updateService = null,
@@ -101,8 +101,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             else Dispatcher.UIThread.Post(action);
         });
         _dialogs = new AvaloniaDialogService(() => _window);
-        _notifier = notifier ?? new SystemNotifier();
-        _time = time ?? TimeProvider.System;
+        var resolvedNotifier = notifier ?? new SystemNotifier();
+        var resolvedTime = time ?? TimeProvider.System;
         _updates = updateService ?? new UpdateService();
         _ownsSessionState = ownsSessionState;
         DataDirectory = services.DataDirectory;
@@ -167,8 +167,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settingsPage.ClearSessionLogsRequested += ClearSessionLogs;
         _settingsPage.ClearFinishedTransfersRequested += ClearFinishedTransfers;
         _settingsPage.SftpSettingsChanged += ApplySftpSettings;
-        _settingsPage.HighlightRulesChanged += ApplyHighlightRules;
-        _settingsPage.TriggerRulesChanged += ApplyTriggerRules;
+        _settingsPage.HighlightRulesChanged += () => _triggers.ApplyHighlightRules();
+        _settingsPage.TriggerRulesChanged += () => _triggers.ApplyTriggerRules();
         _settingsPage.McpSettingsChanged += ApplyMcpSettings;
         _settingsPage.PropertyChanged += (_, args) =>
         {
@@ -206,9 +206,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _terminalWorkspace = new TerminalWorkspaceViewModel(launch, services.FileBookmarks, services.TransferHistory, services.Settings)
         {
             Preferences = TerminalPreferences.FromSettings(services.Settings),
-            Highlighter = HighlightRuleService.Create(services.Highlights.List(), ReadDisabledHighlightBuiltins(services)),
+            Highlighter = HighlightRuleService.Create(services.Highlights.List(), MainWindowTriggerCoordinator.ReadDisabledHighlightBuiltins(services)),
             TriggerEngine = TriggerRuleService.Create(services.Triggers.List()),
         };
+        _notifications = new MainWindowNotificationCoordinator(resolvedNotifier, resolvedTime, _terminalWorkspace, ShowToast, ReadSettingBool, FocusNotificationTarget);
+        _triggers = new MainWindowTriggerCoordinator(services, _terminalWorkspace, ShowToast, ShowStatus, ReadSettingBool,
+            text => _notifications.LastNotificationText = text, _notifications.NotifyWithFocus,
+            uri => { if (_window is not null) _ = _window.Launcher.LaunchUriAsync(uri); });
+        _terminalActions = new MainWindowTerminalActionCoordinator(services, _terminalWorkspace, () => _window, _dialogs,
+            ShowToast, ShowStatus, ReadSettingBool, text => _notifications.LastNotificationText = text, _notifications.NotifyWithFocus);
+        _workspaceTemplates = new MainWindowWorkspaceTemplateCoordinator(services, _terminalWorkspace, _workspacesPage, () => _window, _dialogs,
+            CreateHostSessionAsync, ShowToast, ShowStatus, FocusTerminalWorkspace);
         _terminalWorkspace.SidePanels.PropertyChanged += (_, _) => SyncSidePanelState();
         _terminalWorkspace.ToolbarError += message => ShowToast("工具栏布局", message);
         _mcpServerHost = new McpServerHost(services, CreateAiToolHost, () => new UiThreadApprovalPrompt(() => _window));
@@ -259,17 +267,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _terminalWorkspace.SessionCreated += session => _services.Events.Publish(
             new AppSessionEvent(session.SessionKey, "opened", session.Title));
         _terminalWorkspace.SessionCreated += _sessionLogs.Attach;
-        _terminalWorkspace.SessionCreated += TryStartAutoOutputLogging;
-        _terminalWorkspace.SessionCreated += session => session.TriggerFired += firing => OnTriggerFired(session, firing);
-        _terminalWorkspace.SessionCreated += session => session.PasswordPromptDetected += prompt => _ = OnPasswordPromptDetectedAsync(session, prompt);
-        _terminalWorkspace.BroadcastTargetsRequested += () => _ = ChooseBroadcastTargetsAsync();
+        _terminalWorkspace.SessionCreated += _terminalActions.TryStartAutoOutputLogging;
+        _terminalWorkspace.SessionCreated += session => session.TriggerFired += firing => _triggers.OnTriggerFired(session, firing);
+        _terminalWorkspace.SessionCreated += session => session.PasswordPromptDetected += prompt => _ = _terminalActions.OnPasswordPromptDetectedAsync(session, prompt);
+        _terminalWorkspace.BroadcastTargetsRequested += () => _ = _terminalActions.ChooseBroadcastTargetsAsync();
         _terminalWorkspace.SessionCreated += session => session.UserFontSizeChanged += ApplyUserFontSize;
         _terminalWorkspace.OpenDualPaneRequested += OpenFileDualPane;
         _terminalWorkspace.ProcessManagerRequested += OpenRemoteProcesses;
         _terminalWorkspace.SidePanels.ActionRequested += OnSidePanelAction;
         _terminalWorkspace.OpenTransferCenterRequested += OpenTransferCenter;
         _terminalWorkspace.NewTabPickerRequested += () => _ = ShowNewTabPickerAsync();
-        _terminalWorkspace.BellRequested += OnBellRequested;
+        _terminalWorkspace.BellRequested += _notifications.OnBellRequested;
         _terminalWorkspace.CloseBlocked += tab =>
             ShowToast("标签已锁定", $"标签「{tab.TabTitle}」已锁定，请先解锁再关闭。");
         _terminalWorkspace.TabLimitReached += () =>
@@ -365,7 +373,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private Avalonia.Layout.HorizontalAlignment _toastHorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
     [ObservableProperty] private Avalonia.Layout.VerticalAlignment _toastVerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
     [ObservableProperty] private Avalonia.Thickness _toastMargin = new(0, 92, 24, 0);
-    public string LastNotificationText { get; private set; } = string.Empty;
+    public string LastNotificationText => _notifications.LastNotificationText;
     public ObservableCollection<PaletteItem> FilteredPaletteItems { get; } = [];
 
     public IEnumerable<NavItem> FilteredNavItems => _navigation.Filter(SearchQuery);
@@ -508,8 +516,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ApplyLanguage();
         ApplyToastPosition();
         ApplyNavigationPreferences();
-        ApplyTriggerRules();
-        ApplyHighlightRules();
+        _triggers.ApplyTriggerRules();
+        _triggers.ApplyHighlightRules();
         ApplyPrivacyMask();
         _hostsPage.RefreshFromStore();
         _snippetsPage.RefreshFromStore();
@@ -555,7 +563,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (result.HasUpdate && result.Latest is { } latest)
         {
             ShowToast("发现新版本", $"{latest.Tag} 已发布（当前 {Version}）。");
-            if (!silent) LastNotificationText = result.Message;
+            if (!silent) _notifications.LastNotificationText = result.Message;
         }
         else if (!silent)
         {
@@ -660,122 +668,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return null;
     }
 
-    private void ApplyTriggerRules()
-    {
-        try
-        {
-            _terminalWorkspace.TriggerEngine = TriggerRuleService.Create(_services.Triggers.List());
-        }
-        catch (Exception ex)
-        {
-            AppLog.RecordException("trigger", ex);
-        }
-    }
-
-    private void OnTriggerFired(TerminalSessionViewModel session, TriggerFiring firing)
-    {
-        var action = firing.Action;
-        var rule = firing.Rule;
-        if (action.DelayMs > 0)
-        {
-            _ = Task.Run(async () =>
-            {
-                try { await Task.Delay(action.DelayMs); } catch (Exception) { return; }
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplyTriggerAction(session, firing));
-            });
-            return;
-        }
-        ApplyTriggerAction(session, firing);
-    }
-
-    private void ApplyTriggerAction(TerminalSessionViewModel session, TriggerFiring firing)
-    {
-        var action = firing.Action;
-        var rule = firing.Rule;
-        var resolvedText = firing.Text;
-        if (action.VaultParameter)
-        {
-            if (_services.Vault is not { IsUnlocked: true } vault)
-            {
-                ShowToast("输出触发器", "保险库未解锁，无法读取触发器参数。");
-                return;
-            }
-            try { resolvedText = vault.GetSecret(firing.Text.Trim()) ?? string.Empty; }
-            catch (Exception) { resolvedText = string.Empty; }
-            if (string.IsNullOrEmpty(resolvedText))
-            {
-                ShowToast("输出触发器", $"保险库中不存在条目或无法读取：{firing.Text}");
-                return;
-            }
-        }
-        switch (action.Kind)
-        {
-            case TriggerActionKind.SendText:
-                var payload = resolvedText + (action.AppendEnter ? "\r" : string.Empty);
-                _ = session.SendInputAsync(Encoding.UTF8.GetBytes(payload));
-                break;
-            case TriggerActionKind.Notify:
-            case TriggerActionKind.Alert:
-                var body = $"{rule.Name}：{firing.Text}";
-                LastNotificationText = body;
-                if (action.Kind == TriggerActionKind.Alert)
-                    ShowToast("输出触发器 · " + rule.Name, firing.Text);
-                else
-                    ShowToast("输出提醒 · " + rule.Name, firing.Text);
-                if (ReadSettingBool("notifications_enabled", true))
-                    NotifyWithFocus("Attoy · 输出触发器", body, session);
-                break;
-            case TriggerActionKind.RingBell:
-                ShowToast("输出触发器 · " + rule.Name, string.IsNullOrEmpty(firing.Text) ? "响铃" : firing.Text);
-                break;
-            case TriggerActionKind.SetTitle:
-                session.Rename(firing.Text);
-                foreach (var tab in _terminalWorkspace.Tabs)
-                    if (tab.Panes.Any(p => p.Sessions.Contains(session))) tab.RefreshTitle();
-                break;
-            case TriggerActionKind.RunCommand:
-            case TriggerActionKind.InjectData:
-                var commandPayload = resolvedText + (action.Kind == TriggerActionKind.RunCommand || action.AppendEnter ? "\r" : string.Empty);
-                _ = session.SendInputAsync(Encoding.UTF8.GetBytes(commandPayload));
-                break;
-            case TriggerActionKind.HighlightText:
-            case TriggerActionKind.HighlightLine:
-                session.RequestTriggerHighlight(firing.Text, action.Kind == TriggerActionKind.HighlightLine);
-                break;
-            case TriggerActionKind.Hyperlink:
-                if (Uri.TryCreate(firing.Text.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-                {
-                    try { if (_window is not null) _ = _window.Launcher.LaunchUriAsync(uri); } catch (Exception) { }
-                }
-                else ShowToast("超链接触发器", "仅允许 http/https 链接：" + firing.Text);
-                break;
-            case TriggerActionKind.ReportDirectory:
-                ShowStatus($"触发器目录：{session.Engine.CurrentDirectory ?? "(未知)"}");
-                break;
-            case TriggerActionKind.StopProcessing:
-                break;
-        }
-        AppLog.Info("trigger", $"{rule.Name} -> {action.Kind}");
-    }
-
-    private static IReadOnlyList<string> ReadDisabledHighlightBuiltins(AppServices services)
-    {
-        try { return services.Settings.Get<List<string>>("highlight_disabled_builtins") ?? []; }
-        catch (Exception) { return []; }
-    }
-
-    private void ApplyHighlightRules()
-    {
-        try
-        {
-            _terminalWorkspace.Highlighter = HighlightRuleService.Create(_services.Highlights.List(), ReadDisabledHighlightBuiltins(_services));
-        }
-        catch (Exception ex)
-        {
-            AppLog.RecordException("highlight", ex);
-        }
-    }
-
     private void ApplyNavigationPreferences()
     {
         IsLocalOnlyMode = ReadSettingBool("local_only_mode", false);
@@ -813,10 +705,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnTransferFailed(TransferItem item)
     {
         var body = $"{item.DirectionText}「{item.Name}」失败：{item.ErrorMessage}";
-        LastNotificationText = body;
+        _notifications.LastNotificationText = body;
         ShowToast("传输失败", body);
         if (ReadSettingBool("notifications_enabled", true))
-            NotifyWithFocus("Attoy · 传输失败", body, null);
+            _notifications.NotifyWithFocus("Attoy · 传输失败", body, null);
     }
 
     private void OpenFileDualPane()
@@ -1227,280 +1119,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_terminalWorkspace.SelectedTab is { } tab) _terminalWorkspace.SetTabColor(tab, color);
     }
 
-    private void OnBellRequested(TerminalSessionViewModel session)
-    {
-        var now = _time.GetUtcNow();
-        if (_lastBell.TryGetValue(session, out var last) && now - last < TimeSpan.FromSeconds(2)) return;
-        _lastBell[session] = now;
-        var tab = _terminalWorkspace.Tabs.FirstOrDefault(candidate =>
-            candidate.Panes.Any(pane => pane.Sessions.Contains(session)));
-        var title = tab?.TabTitle ?? "终端";
-        _lastNotifiedSession = session;
-        if (!ReadSettingBool("bell_notifications", true))
-        {
-            if (tab is not null) tab.HasBellAlert = false;
-            return;
-        }
-        var body = $"终端「{title}」响铃，等待处理。";
-        LastNotificationText = body;
-        ShowToast("终端响铃", body);
-        if (ReadSettingBool("notifications_enabled", true))
-            NotifyWithFocus("Attoy · " + title, body, session);
-    }
-
-    private void NotifyWithFocus(string title, string body, TerminalSessionViewModel? session)
-    {
-        _lastNotifiedSession = session;
-        _notifier.Notify(title, body, () => Avalonia.Threading.Dispatcher.UIThread.Post(FocusNotificationTarget));
-    }
-
     private bool ReadSettingBool(string key, bool fallback)
     {
         try { return _services.Settings.GetBool(key); }
         catch (Exception) { return fallback; }
     }
 
-    public async Task SendSnippetAsync(Snippet snippet)
-    {
-        var targets = _terminalWorkspace.BroadcastTargets.Count > 0
-            ? _terminalWorkspace.BroadcastTargets.ToList()
-            : _terminalWorkspace.SelectedSession is { } single ? [single] : [];
-        if (targets.Count == 0)
-        {
-            ShowToast("快捷命令", "请先打开一个终端标签，再发送快捷命令。");
-            return;
-        }
-        var session = targets[0];
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var variable in SnippetTemplate.ExtractVariables(snippet.Command))
-        {
-            string? value = variable.DefaultValue;
-            if (_window is not null)
-                value = await _dialogs.PromptTextAsync($"{snippet.Name} · {variable.Name}", variable.DefaultValue);
-            if (value is null) return;
-            values[variable.Name] = value;
-        }
-        var resolved = SnippetTemplate.Resolve(snippet.Command, values);
-        var payload = resolved.Replace("\r\n", "\r").Replace("\n", "\r");
-        if (snippet.SendEnter) payload += "\r";
-        try
-        {
-            foreach (var target in targets)
-                await target.SendInputAsync(System.Text.Encoding.UTF8.GetBytes(payload));
-            AppLog.Info("snippet", $"sent snippet {snippet.Name} to {targets.Count} target(s)");
-            ShowStatus(targets.Count > 1 ? $"已向 {targets.Count} 个终端发送快捷命令：{snippet.Name}" : $"已发送快捷命令：{snippet.Name}");
-            if (snippet.Background)
-            {
-                ShowToast("快捷命令已后台执行", $"「{snippet.Name}」已发送到 {targets.Count} 个终端，等待命令完成事件…");
-                TrackBackgroundSnippet(snippet.Name, targets);
-            }
-        }
-        catch (Exception ex)
-        {
-            AppLog.RecordException("snippet", ex);
-            ShowToast("快捷命令发送失败", ex.Message);
-        }
-    }
+    public Task SendSnippetAsync(Snippet snippet) => _terminalActions.SendSnippetAsync(snippet);
 
-    private void TrackBackgroundSnippet(string name, IReadOnlyList<TerminalSessionViewModel> targets)
-    {
-        var pending = targets.Count;
-        var completed = 0;
-        var finished = false;
-        var gate = new object();
-        void Cleanup()
-        {
-            foreach (var target in targets) target.CommandCompleted -= Handler;
-        }
-        void Handler(int? exitCode)
-        {
-            lock (gate)
-            {
-                if (finished) return;
-                completed++;
-                if (completed < pending) return;
-                finished = true;
-            }
-            Cleanup();
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                ShowToast($"快捷命令「{name}」完成", exitCode is > 0 ? $"退出码 {exitCode}（失败）" : "已正常完成"));
-        }
-        foreach (var target in targets)
-            target.CommandCompleted += Handler;
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(TimeSpan.FromMinutes(10));
-            bool timedOut;
-            lock (gate)
-            {
-                timedOut = !finished;
-                if (timedOut) finished = true;
-            }
-            if (!timedOut) return;
-            Cleanup();
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                ShowToast($"快捷命令「{name}」未检测到完成事件", "命令可能仍在运行或终端未启用 Shell 集成。"));
-        });
-    }
-
-    public async Task OpenWorkspaceTemplateAsync(WorkspaceTemplate template,
-        Func<WorkspaceTerminal, Task<TerminalSessionViewModel?>>? factory = null)
-    {
-        if (factory is null)
-        {
-            var missingHosts = template.Terminals.Where(t => !t.IsLocal && t.HostId is not null)
-                .Where(t => _services.Hosts.Get(t.HostId!) is null).Select(t => t.HostId!).Distinct(StringComparer.Ordinal).ToList();
-            if (missingHosts.Count > 0 && _window is not null)
-            {
-                var proceed = await _dialogs.ConfirmAsync("工作区包含缺失主机",
-                    $"模板引用的主机已不存在（{string.Join("、", missingHosts)}）。是否跳过缺失主机继续打开其余终端？",
-                    "继续打开", "取消");
-                if (!proceed) return;
-                var remove = await _dialogs.ConfirmAsync("移除缺失主机条目",
-                    $"是否从{(string.IsNullOrEmpty(template.Id) ? "当前临时工作区" : "工作区模板")}中移除 {missingHosts.Count} 个缺失主机条目？选择「保留并跳过」只影响本次打开。",
-                    "移除缺失条目", "保留并跳过");
-                if (remove)
-                {
-                    var filtered = template with
-                    {
-                        Terminals = template.Terminals.Where(t => t.IsLocal || t.HostId is null || _services.Hosts.Get(t.HostId) is not null).ToList(),
-                    };
-                    if (filtered.Terminals.Count == 0)
-                    {
-                        ShowToast("工作区为空", "移除缺失主机后没有可打开的终端。");
-                        return;
-                    }
-                    template = filtered;
-                    if (!string.IsNullOrEmpty(template.Id))
-                    {
-                        try
-                        {
-                            var revision = _services.Workspaces.GetRevision(template.Id);
-                            if (revision is not null)
-                            {
-                                var known = _services.Hosts.List().ToDictionary(host => host.Id, host => host.Label, StringComparer.Ordinal);
-                                _services.Workspaces.Update(template, revision, known);
-                                ShowStatus("已从工作区模板移除缺失主机条目。");
-                            }
-                        }
-                        catch (Exception ex) when (ex is Attoy.Core.Workspaces.WorkspaceValidationException or Attoy.Core.Records.ConfigConflictException or Attoy.Core.Records.ConfigStoreException)
-                        {
-                            ShowToast("更新模板失败", "仍按当前打开流程继续：" + ex.Message);
-                        }
-                    }
-                }
-            }
-        }
-        var requiredTabs = template.Layout == WorkspaceLayout.Tabs ? template.Terminals.Count : 1;
-        if (_terminalWorkspace.TabCount + requiredTabs > _terminalWorkspace.MaxTabs)
-        {
-            ShowToast("标签数量已达上限", $"打开该工作区需要 {requiredTabs} 个标签，当前窗口最多 {_terminalWorkspace.MaxTabs} 个标签。");
-            return;
-        }
-        var prepared = new List<TerminalSessionViewModel>();
-        var missing = 0;
-        foreach (var terminal in template.Terminals)
-        {
-            if (factory is not null)
-            {
-                var created = await factory(terminal);
-                if (created is null)
-                {
-                    missing++;
-                    continue;
-                }
-                if (!string.IsNullOrWhiteSpace(terminal.Title)) created.Rename(terminal.Title);
-                prepared.Add(created);
-                continue;
-            }
-            if (terminal.IsLocal)
-            {
-                var options = new AppLaunchOptions
-                {
-                    LocalShell = terminal.LocalShell,
-                    Command = terminal.Command,
-                };
-                var session = _terminalWorkspace.CreateLocalSession(options);
-                if (!string.IsNullOrWhiteSpace(terminal.Title)) session.Rename(terminal.Title);
-                prepared.Add(session);
-                continue;
-            }
-            var host = _services.Hosts.Get(terminal.HostId ?? string.Empty);
-            if (host is null || host.Protocol != HostProtocol.Ssh)
-            {
-                missing++;
-                continue;
-            }
-            var target = host with
-            {
-                LoginCommand = string.IsNullOrWhiteSpace(terminal.Command) ? host.LoginCommand : terminal.Command,
-            };
-            var ssh = await CreateHostSessionAsync(target, addTab: false, navigateToTerminal: false);
-            if (ssh is null)
-            {
-                missing++;
-                continue;
-            }
-            if (!string.IsNullOrWhiteSpace(terminal.Title)) ssh.Rename(terminal.Title);
-            prepared.Add(ssh);
-        }
-
-        var groups = WorkspaceTemplateService.BuildWorkspaceLayoutGroups(template, prepared);
-        var opened = 0;
-        foreach (var group in groups)
-        {
-            _terminalWorkspace.RestoreTab(group, 0, SplitOrientation.Columns, isMaximized: false,
-                colorTag: null, isLocked: false, select: opened == 0, layout: WorkspaceTemplateService.WorkspacePaneLayout(template.Layout), gridColumns: template.Columns);
-            foreach (var session in group)
-            {
-                if (session is LocalTerminalViewModel local) _ = local.StartAsync();
-            }
-            opened++;
-        }
-        if (prepared.Count > 0) FocusTerminalWorkspace();
-        var text = $"已打开工作区「{template.Name}」：{prepared.Count} 个终端";
-        if (missing > 0) text += $"，{missing} 个缺失或取消的主机已跳过";
-        AppLog.Info("workspace", text);
-        ShowStatus(text + "。");
-    }
+    public Task OpenWorkspaceTemplateAsync(WorkspaceTemplate template,
+        Func<WorkspaceTerminal, Task<TerminalSessionViewModel?>>? factory = null) =>
+        _workspaceTemplates.OpenWorkspaceTemplateAsync(template, factory);
 
     /// <summary>Builds a template from the current non-sensitive tabs/panes without saving it.</summary>
     public WorkspaceTemplate? CaptureCurrentWorkspaceTemplate(string name, out string error) =>
-        WorkspaceTemplateService.Capture(_terminalWorkspace.Tabs, name, out error);
+        _workspaceTemplates.CaptureCurrentWorkspaceTemplate(name, out error);
 
-    public WorkspaceTemplate? SaveCurrentWorkspaceTemplate(string name, out string error)
-    {
-        var template = CaptureCurrentWorkspaceTemplate(name, out error);
-        if (template is null) return null;
-        try
-        {
-            var known = _services.Hosts.List().ToDictionary(host => host.Id, host => host.Label, StringComparer.Ordinal);
-            var saved = _services.Workspaces.Add(template, known);
-            _workspacesPage.RefreshFromStore();
-            return saved;
-        }
-        catch (Exception ex) when (ex is WorkspaceValidationException or ConfigStoreException or ConfigConflictException)
-        {
-            error = ex.Message;
-            return null;
-        }
-    }
+    public WorkspaceTemplate? SaveCurrentWorkspaceTemplate(string name, out string error) =>
+        _workspaceTemplates.SaveCurrentWorkspaceTemplate(name, out error);
 
-    private async Task CaptureCurrentWorkspaceAsync()
-    {
-        if (_window is null) return;
-        var name = await _dialogs.PromptTextAsync("保存当前布局为模板", "我的工作区");
-        if (string.IsNullOrWhiteSpace(name)) return;
-        var saved = SaveCurrentWorkspaceTemplate(name, out var error);
-        if (saved is null)
-        {
-            _workspacesPage.StatusMessage = "保存工作区模板失败：" + error;
-            ShowToast("保存工作区模板失败", error);
-            return;
-        }
-        _workspacesPage.StatusMessage = $"已保存工作区模板「{saved.Name}」（{saved.Terminals.Count} 个终端 · {saved.Layout}）。";
-        ShowStatus(_workspacesPage.StatusMessage);
-    }
+    private Task CaptureCurrentWorkspaceAsync() => _workspaceTemplates.CaptureCurrentWorkspaceAsync();
 
     public string? GetCurrentAiTerminalContext() =>
         _terminalWorkspace.SelectedSession is { IsSensitive: false } session ? session.Engine.GetScreenText() : null;
@@ -1565,117 +1203,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ShowToast("CLI 登录终端", $"{adapter.Name} 登录终端不会进入日志、AI 上下文、录制或会话恢复。");
     }
 
-    public void ToggleOutputLogging()
-    {
-        var session = _terminalWorkspace.SelectedSession;
-        if (session is null) { ShowToast("输出日志", "请先打开一个终端标签。"); return; }
-        if (session.IsSensitive) { ShowToast("输出日志", "敏感登录终端不记录输出日志。"); return; }
-        if (session.IsOutputLogging)
-        {
-            var previous = session.OutputLogPath;
-            session.StopOutputLogging();
-            AppLog.Info("output-log", $"stopped {previous}");
-            ShowStatus("已停止终端输出日志：" + previous);
-            return;
-        }
-        try
-        {
-            var path = StartOutputLoggingForSession(session);
-            ShowStatus("正在记录终端输出日志：" + path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            ShowToast("输出日志启动失败", ex.Message);
-        }
-    }
+    public void ToggleOutputLogging() => _terminalActions.ToggleOutputLogging();
 
-    private string StartOutputLoggingForSession(TerminalSessionViewModel session)
-    {
-        var settings = _services.Settings;
-        var directory = OutputLogFilePlanner.ResolveDirectory(
-            _services.DataDirectory, settings.GetString("output_log_directory"));
-        var path = OutputLogFilePlanner.NextPath(directory, DateTimeOffset.Now);
-        var maxBytes = Math.Clamp(settings.GetInt("output_log_max_mb"), 1, 1024) * 1024L * 1024L;
-        var timestamp = settings.GetBool("output_log_timestamp");
-        var keepFiles = Math.Clamp(settings.GetInt("output_log_keep_files"), 1, 32);
-        session.StartOutputLogging(path, maxBytes, timestamp, keepFiles);
-        AppLog.Info("output-log", $"started {path}");
-        return path;
-    }
+    public IReadOnlyList<AutofillCandidate> ResolveAutofillCandidates(TerminalSessionViewModel session, string promptText) =>
+        _terminalActions.ResolveAutofillCandidates(session, promptText);
 
-    private void TryStartAutoOutputLogging(TerminalSessionViewModel session)
-    {
-        if (session.IsSensitive) return;
-        try
-        {
-            if (!_services.Settings.GetBool("output_log_auto")) return;
-            StartOutputLoggingForSession(session);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or Attoy.Core.Settings.SettingException)
-        {
-            AppLog.RecordException("output-log", ex, "auto start failed");
-        }
-    }
+    public Task OnPasswordPromptDetectedAsync(TerminalSessionViewModel session, string promptText) =>
+        _terminalActions.OnPasswordPromptDetectedAsync(session, promptText);
 
-    public IReadOnlyList<AutofillCandidate> ResolveAutofillCandidates(TerminalSessionViewModel session, string promptText)
-    {
-        var input = new AutofillMatchInput(promptText, session.HostLabelForAutofill, session.HostGroupForAutofill, session.HostUserForAutofill);
-        return AutofillResolver.Resolve(_services.AutofillRules, _services.Identities, _services.Vault, input);
-    }
-
-    public async Task OnPasswordPromptDetectedAsync(TerminalSessionViewModel session, string promptText)
-    {
-        try
-        {
-            var windowActive = false;
-            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
-                windowActive = _window is { IsActive: true };
-            if (!windowActive && ReadSettingBool("notifications_enabled", true))
-            {
-                LastNotificationText = "终端等待密码输入";
-                NotifyWithFocus("Attoy · 等待输入密码", "终端会话正在等待密码输入，请返回应用窗口继续。", session);
-            }
-            var candidates = ResolveAutofillCandidates(session, promptText);
-            if (candidates.Count == 0) return;
-            var auto = candidates.FirstOrDefault(c => c.Rule is { SendWithoutConfirm: true });
-            if (auto is not null)
-            {
-                await session.SendInputAsync(Encoding.UTF8.GetBytes(auto.Value + "\r"));
-                AppLog.Info("autofill", $"sent {auto.Label} without confirmation");
-                ShowStatus($"已自动填充：{auto.Label}");
-                return;
-            }
-            if (_window is null) return;
-            var dialog = new AutofillPromptWindow(promptText, candidates);
-            var selected = await dialog.ShowDialog<AutofillCandidate?>(_window);
-            if (selected is null) return;
-            await session.SendInputAsync(Encoding.UTF8.GetBytes(selected.Value + "\r"));
-            AppLog.Info("autofill", $"sent {selected.Label}");
-            ShowStatus($"已填充：{selected.Label}");
-        }
-        catch (Exception ex)
-        {
-            AppLog.RecordException("autofill", ex);
-        }
-    }
-
-    public async Task ChooseBroadcastTargetsAsync()
-    {
-        if (_window is null) return;
-        var dialog = new BroadcastTargetsWindow(_terminalWorkspace.Tabs, _terminalWorkspace.BroadcastTargets);
-        var selected = await dialog.ShowDialog<IReadOnlyList<TerminalSessionViewModel>?>(_window);
-        if (selected is null) return;
-        if (selected.Count == 0)
-        {
-            _terminalWorkspace.ClearBroadcastTargets();
-            ShowStatus("广播目标：当前标签全部窗格。");
-        }
-        else
-        {
-            _terminalWorkspace.SetBroadcastTargets(selected);
-            ShowStatus($"广播目标：已选择 {selected.Count} 个终端。");
-        }
-    }
+    public Task ChooseBroadcastTargetsAsync() => _terminalActions.ChooseBroadcastTargetsAsync();
 
     public void OpenRemoteProcesses()
     {
@@ -1712,79 +1248,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try { window.Close(); } catch (Exception) { }
     }
 
-    public void OpenCommandHistory()
-    {
-        if (_window is null) return;
-        var window = new CommandHistoryWindow(_services.CommandHistory, (command, withEnter) => _ = SendHistoryCommandAsync(command, withEnter));
-        _ = window.ShowDialog(_window);
-    }
+    public void OpenCommandHistory() => _terminalActions.OpenCommandHistory();
 
-    private async Task SendHistoryCommandAsync(string command, bool withEnter)
-    {
-        var session = _terminalWorkspace.SelectedSession;
-        if (session is null) { ShowToast("命令历史", "请先打开一个终端标签。"); return; }
-        var payload = "\u0015" + command + (withEnter ? "\r" : string.Empty);
-        try
-        {
-            await session.SendInputAsync(Encoding.UTF8.GetBytes(payload));
-            ShowStatus(withEnter ? "已发送历史命令：" + command : "已回填历史命令：" + command);
-        }
-        catch (Exception ex)
-        {
-            AppLog.RecordException("command-history", ex);
-            ShowToast("发送历史命令失败", ex.Message);
-        }
-    }
+    public void OpenCommandCompletion() => _terminalActions.OpenCommandCompletion();
 
-    public void OpenCommandCompletion()
-    {
-        if (_window is null) return;
-        var session = _terminalWorkspace.SelectedSession;
-        if (session is null) { ShowToast("命令补全", "请先打开一个终端标签。"); return; }
-        var line = session.CurrentInputLine;
-        var history = _services.CommandHistory.Search(null, 500).Select(e => e.Command);
-        var candidates = CommandCompletionService.Suggest(line, history);
-        if (candidates.Count == 0)
-        {
-            ShowToast("命令补全", string.IsNullOrWhiteSpace(line) ? "当前输入为空，没有可补全的内容。" : "没有匹配当前输入的补全候选。");
-            return;
-        }
-        var window = new CommandCompletionWindow(line, candidates,
-            candidate => _ = session.SendInputAsync(Encoding.UTF8.GetBytes(candidate.Suffix)));
-        _ = window.ShowDialog(_window);
-    }
+    public void ToggleRecording() => _terminalActions.ToggleRecording();
 
-    public void ToggleRecording() => ToggleRecordingFormat(".cast");
-
-    public void ToggleMottyrecRecording() => ToggleRecordingFormat(".mottyrec");
-
-    private void ToggleRecordingFormat(string extension)
-    {
-        var session = _terminalWorkspace.SelectedSession;
-        if (session is null) { ShowToast("终端录制", "请先打开一个终端标签。"); return; }
-        if (session.IsSensitive) { ShowToast("终端录制", "敏感登录终端不参与录制。"); return; }
-        if (session.IsRecording)
-        {
-            var previous = session.RecordingPath;
-            session.StopRecording();
-            AppLog.Info("recording", $"stopped {previous}");
-            ShowStatus("已停止终端录制：" + previous);
-            return;
-        }
-        try
-        {
-            var dir = Path.Combine(_services.DataDirectory, "recordings");
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, $"terminal-{DateTime.Now:yyyyMMdd-HHmmss}{extension}");
-            session.StartRecording(path);
-            AppLog.Info("recording", $"started {path}");
-            ShowStatus("正在录制终端输出：" + path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShowToast("录制启动失败", ex.Message);
-        }
-    }
+    public void ToggleMottyrecRecording() => _terminalActions.ToggleMottyrecRecording();
 
     private void ReloadCommandCatalog()
     {
@@ -1792,62 +1262,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ShowStatus($"已加载在线命令库 {_commandCatalogCommands.Length} 条。");
     }
 
-    public async Task ReplayRecordingFileAsync(string path)
-    {
-        if (_window is null || string.IsNullOrWhiteSpace(path)) return;
-        try
-        {
-            var recording = AsciicastPlayer.Load(path);
-            var window = new TerminalReplayWindow(recording);
-            window.Show(_window);
-            ShowStatus("正在回放录制：" + recording.Summary);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
-        {
-            AppLog.RecordException("recording", ex);
-            ShowToast("无法打开录制", ex.Message);
-        }
-        await Task.CompletedTask;
-    }
+    public Task ReplayRecordingFileAsync(string path) => _terminalActions.ReplayRecordingFileAsync(path);
 
-    public async Task ReplayRecordingAsync()
-    {
-        if (_window is null) return;
-        try
-        {
-            var path = await AppFileDialogService.PickOpenFileAsync(_window,
-                "打开终端录制文件（.cast / .mottyrec）",
-                filters: [AppFileDialogService.FileType("终端录制", "*.cast", "*.mottyrec")]);
-            if (!string.IsNullOrEmpty(path)) await ReplayRecordingFileAsync(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            AppLog.RecordException("recording", ex);
-            ShowToast("无法打开录制", ex.Message);
-        }
-    }
+    public Task ReplayRecordingAsync() => _terminalActions.ReplayRecordingAsync();
 
-    public async Task CopyLastCommandBlockToClipboardAsync()
-    {
-        var block = _terminalWorkspace.SelectedSession?.LastCommandBlock;
-        if (block is null)
-        {
-            ShowToast("命令块", "当前终端还没有完成的命令块（需要 Shell 集成提示符标记）。");
-            return;
-        }
-        var text = string.IsNullOrEmpty(block.Command) ? block.Output : block.Command + "\n" + block.Output;
-        try
-        {
-            var clipboard = _window?.Clipboard;
-            if (clipboard is not null) await clipboard.SetTextAsync(text);
-            ShowStatus("已复制最近命令块：" + block.Command);
-        }
-        catch (Exception ex)
-        {
-            AppLog.RecordException("command-block", ex);
-            ShowToast("复制失败", ex.Message);
-        }
-    }
+    public Task CopyLastCommandBlockToClipboardAsync() => _terminalActions.CopyLastCommandBlockToClipboardAsync();
 
     public void ShowStatus(string message)
     {

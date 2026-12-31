@@ -15,7 +15,7 @@ public sealed partial class MainWindowViewModel
     public void FocusNotificationTarget()
     {
         IsToastVisible = false;
-        if (_lastNotifiedSession is { } session)
+        if (_notifications.LastNotifiedSession is { } session)
         {
             var tab = _terminalWorkspace.Tabs.FirstOrDefault(candidate =>
                 candidate.Panes.Any(pane => pane.Sessions.Contains(session)));
@@ -77,7 +77,7 @@ public sealed partial class MainWindowViewModel
         ActiveSidePanelTitle = definition?.Title ?? string.Empty;
         ActiveSidePanelGlyph = definition?.Glyph ?? string.Empty;
         ActiveSidePanelSide = panel?.Side ?? "right";
-        ActiveSidePanelSideLabel = Localization.FormatCurrent("main.side_panel.dock_format", "停靠：{0}", ActiveSidePanelSide);
+        ActiveSidePanelSideLabel = Localization.FormatCurrent("main.side_panel.dock_format", ActiveSidePanelSide);
         ActiveSidePanelWidth = panel?.Width ?? 360;
         SidePanelContent = panel is null || panel.IsDetached ? null : CreateSidePanelContent(activeId);
         foreach (var (id, window) in _detachedPanelWindows.ToList())
@@ -137,10 +137,10 @@ public sealed partial class MainWindowViewModel
         if (SidePanelContent is NotesPanelViewModel { IsDirty: true } notes)
         {
             var proceed = await _dialogs.ConfirmAsync(
-                Localization.TCurrent("notes.close_title", "关闭笔记面板"),
-                Localization.TCurrent("notes.close_message", "笔记有未保存更改，关闭将放弃这些更改。确定继续？"),
-                Localization.TCurrent("notes.close_discard", "放弃并关闭"),
-                Localization.TCurrent("notes.close_cancel", "取消"));
+                Localization.TCurrent("notes.close_title"),
+                Localization.TCurrent("notes.close_message"),
+                Localization.TCurrent("notes.close_discard"),
+                Localization.TCurrent("notes.close_cancel"));
             if (!proceed) return;
             notes.DiscardChanges();
         }

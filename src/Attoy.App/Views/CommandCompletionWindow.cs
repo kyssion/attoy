@@ -19,7 +19,7 @@ public sealed class CommandCompletionWindow : Window
     {
         _candidates = candidates;
         _accept = accept;
-        Title = Localization.TCurrent("command_completion.window_title", "命令补全");
+        Title = Localization.TCurrent("command_completion.window_title");
         Width = 560;
         Height = 360;
         MinWidth = 420;
@@ -27,7 +27,7 @@ public sealed class CommandCompletionWindow : Window
         var root = new DockPanel { Margin = new Thickness(16) };
         var header = new TextBlock
         {
-            Text = Localization.FormatCurrent("command_completion.current_format", "当前输入：{0}", string.IsNullOrEmpty(currentLine) ? Localization.TCurrent("command_completion.empty_input", "(空)") : currentLine),
+            Text = Localization.FormatCurrent("command_completion.current_format", string.IsNullOrEmpty(currentLine) ? Localization.TCurrent("command_completion.empty_input") : currentLine),
             FontFamily = new FontFamily("monospace"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 8),
@@ -35,7 +35,7 @@ public sealed class CommandCompletionWindow : Window
         };
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
-        _list.ItemsSource = _candidates.Select(c => Localization.FormatCurrent("command_completion.candidate_format", "{0}    · {1} · 补全：{2}", c.Text, c.Source, c.Suffix)).ToList();
+        _list.ItemsSource = _candidates.Select(c => Localization.FormatCurrent("command_completion.candidate_format", c.Text, c.Source, c.Suffix)).ToList();
         _list.SelectedIndex = 0;
         _list.DoubleTapped += (_, _) => Accept();
         _list.KeyDown += (_, e) =>
@@ -44,9 +44,9 @@ public sealed class CommandCompletionWindow : Window
             else if (e.Key == Key.Escape) Close();
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        var insert = new Button { Content = Localization.TCurrent("command_completion.insert", "插入补全 (Enter)") };
+        var insert = new Button { Content = Localization.TCurrent("command_completion.insert") };
         insert.Click += (_, _) => Accept();
-        var cancel = new Button { Content = Localization.TCurrent("command_completion.cancel", "取消 (Esc)") };
+        var cancel = new Button { Content = Localization.TCurrent("command_completion.cancel") };
         cancel.Click += (_, _) => Close();
         buttons.Children.Add(insert);
         buttons.Children.Add(cancel);

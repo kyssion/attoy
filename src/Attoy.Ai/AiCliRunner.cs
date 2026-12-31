@@ -200,7 +200,7 @@ public static class AiCliRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var argument in plan.Arguments) startInfo.ArgumentList.Add(argument);
+        AiCliProcess.Configure(startInfo, plan.Program, plan.Arguments);
         foreach (var pair in plan.Environment) startInfo.Environment[pair.Key] = pair.Value;
 
         using var process = new Process { StartInfo = startInfo };

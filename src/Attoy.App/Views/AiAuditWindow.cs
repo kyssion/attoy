@@ -17,7 +17,7 @@ public sealed class AiAuditWindow : Window
     public AiAuditWindow(AiAuditLog log)
     {
         _log = log;
-        Title = Localization.TCurrent("ai.audit.window_title", "AI 工具审计");
+        Title = Localization.TCurrent("ai.audit.window_title");
         Width = 860;
         Height = 580;
         MinWidth = 620;
@@ -25,27 +25,27 @@ public sealed class AiAuditWindow : Window
         var root = new DockPanel { Margin = new Thickness(16) };
         var top = new StackPanel { Spacing = 6 };
         DockPanel.SetDock(top, Dock.Top);
-        top.Children.Add(new TextBlock { Text = Localization.TCurrent("ai.audit.title", "AI 工具审计（本地）"), FontSize = 18, FontWeight = FontWeight.SemiBold });
+        top.Children.Add(new TextBlock { Text = Localization.TCurrent("ai.audit.title"), FontSize = 18, FontWeight = FontWeight.SemiBold });
         top.Children.Add(new TextBlock
         {
-            Text = Localization.TCurrent("ai.audit.description", "记录 AI 工具调用（工具、风险、是否批准/执行、主机、参数摘要与脱敏预览、结果预览）；仅保存在本机，不参与同步/备份。"),
+            Text = Localization.TCurrent("ai.audit.description"),
             FontSize = 12,
             Opacity = 0.65,
             TextWrapping = TextWrapping.Wrap,
         });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var refresh = new Button { Content = Localization.TCurrent("ai.audit.refresh", "刷新") };
+        var refresh = new Button { Content = Localization.TCurrent("ai.audit.refresh") };
         refresh.Click += (_, _) => Refresh();
-        var clear = new Button { Content = Localization.TCurrent("ai.audit.clear", "清空审计") };
+        var clear = new Button { Content = Localization.TCurrent("ai.audit.clear") };
         clear.Click += (_, _) =>
         {
             _log.Clear();
             Refresh();
-            _status.Text = Localization.TCurrent("ai.audit.cleared", "已清空本地 AI 审计。");
+            _status.Text = Localization.TCurrent("ai.audit.cleared");
         };
-        var export = new Button { Content = Localization.TCurrent("ai.audit.export", "导出…") };
+        var export = new Button { Content = Localization.TCurrent("ai.audit.export") };
         export.Click += async (_, _) => await ExportAsync();
-        var close = new Button { Content = Localization.TCurrent("command_history.close", "关闭") };
+        var close = new Button { Content = Localization.TCurrent("command_history.close") };
         close.Click += (_, _) => Close();
         buttons.Children.Add(refresh);
         buttons.Children.Add(export);
@@ -71,23 +71,23 @@ public sealed class AiAuditWindow : Window
         var entries = _log.ReadTail(200);
         _list.ItemsSource = entries.Select(Format).ToList();
         _status.Text = entries.Count == 0
-            ? Localization.TCurrent("ai.audit.empty", "还没有 AI 工具调用审计记录。")
-            : Localization.FormatCurrent("ai.audit.recent_format", "显示最近 {0} 条本地审计记录（最多 2000 条，保留 30 天）。", entries.Count);
+            ? Localization.TCurrent("ai.audit.empty")
+            : Localization.FormatCurrent("ai.audit.recent_format", entries.Count);
     }
 
     private async Task ExportAsync()
     {
         var path = await Attoy.App.Services.AppFileDialogService.PickSaveFileAsync(this,
-            Localization.TCurrent("ai.audit.window_title", "AI 工具审计"), $"attoy-ai-audit-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl", "jsonl");
+            Localization.TCurrent("ai.audit.window_title"), $"attoy-ai-audit-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl", "jsonl");
         if (string.IsNullOrEmpty(path)) return;
         try
         {
             _log.ExportToFile(path);
-            _status.Text = Localization.FormatCurrent("ai.audit.exported_format", "已导出脱敏审计：{0}", path);
+            _status.Text = Localization.FormatCurrent("ai.audit.exported_format", path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            _status.Text = Localization.FormatCurrent("ai.audit.export_failed_format", "导出失败：{0}", ex.Message);
+            _status.Text = Localization.FormatCurrent("ai.audit.export_failed_format", ex.Message);
         }
     }
 

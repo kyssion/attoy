@@ -61,7 +61,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         _encoding = encoding;
         OnPropertyChanged(nameof(EncodingName));
         OnPropertyChanged(nameof(Subtitle));
-        ReportStage(Localization.FormatCurrent("terminal.encoding_log", "输出字符集已切换为 {0}（新输出生效）", encoding.Name));
+        ReportStage(Localization.FormatCurrent("terminal.encoding_log", encoding.Name));
         return true;
     }
 
@@ -84,7 +84,7 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
 
     public override string Title => string.IsNullOrWhiteSpace(CustomTitle) ? $"SSH · {_host.Label}" : CustomTitle!;
     public override string Subtitle => $"{_host.User}@{_host.Address}:{_host.Port}" +
-        (_reuseSession ? " · " + Localization.TCurrent("ssh.reuse_subtitle", "复用连接") : string.Empty) +
+        (_reuseSession ? " · " + Localization.TCurrent("ssh.reuse_subtitle") : string.Empty) +
         (_encoding.IsUtf8 ? string.Empty : $" · {_encoding.Name}");
 
     /// <summary>True after the SSH transport and interactive shell were opened successfully.</summary>
@@ -215,8 +215,8 @@ public sealed class SshTerminalViewModel : TerminalSessionViewModel
         try
         {
             ReportStage(_reuseSession && _session.IsConnected
-                ? Localization.FormatCurrent("ssh.reusing_stage_format", "复用现有 SSH 连接 {0}:{1}…", _host.Address, _host.Port)
-                : Localization.FormatCurrent("ssh.prepare_stage_format", "正在准备连接 {0}:{1}…", _host.Address, _host.Port));
+                ? Localization.FormatCurrent("ssh.reusing_stage_format", _host.Address, _host.Port)
+                : Localization.FormatCurrent("ssh.prepare_stage_format", _host.Address, _host.Port));
             if (!_reuseSession || !_session.IsConnected)
                 await _session.ConnectAsync(token);
             if (token.IsCancellationRequested) return;

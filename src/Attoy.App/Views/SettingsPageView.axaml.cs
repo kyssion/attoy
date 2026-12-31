@@ -114,7 +114,7 @@ public partial class SettingsPageView : UserControl
     {
         if (e.DataTransfer.TryGetValue(HighlightDragFormat) is not { Length: > 0 } sourceId) return;
         if (e.Source is Control { DataContext: HighlightRuleListItem target } && DataContext is SettingsPageViewModel vm)
-            vm.ReorderHighlightRule(sourceId, target.Id);
+            vm.Automation.ReorderHighlightRule(sourceId, target.Id);
         e.Handled = true;
     }
 
@@ -127,7 +127,7 @@ public partial class SettingsPageView : UserControl
     {
         if (DataContext is not SettingsPageViewModel vm) return;
         var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入高亮规则");
-        if (!string.IsNullOrEmpty(path)) vm.ImportHighlightRules(path);
+        if (!string.IsNullOrEmpty(path)) vm.Automation.ImportHighlightRules(path);
     }
 
     private async void OnImportThemeClick(object? sender, RoutedEventArgs e)
@@ -166,21 +166,21 @@ public partial class SettingsPageView : UserControl
     {
         if (DataContext is not SettingsPageViewModel vm) return;
         var path = await AppFileDialogService.PickOpenFileAsync(TopLevel.GetTopLevel(this), "导入输出触发器");
-        if (!string.IsNullOrEmpty(path)) vm.ImportTriggerRules(path);
+        if (!string.IsNullOrEmpty(path)) vm.Automation.ImportTriggerRules(path);
     }
 
     private async void OnExportTriggersClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
         var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出输出触发器", "attoy-triggers.json", "json");
-        if (!string.IsNullOrEmpty(path)) vm.ExportTriggerRules(path);
+        if (!string.IsNullOrEmpty(path)) vm.Automation.ExportTriggerRules(path);
     }
 
     private async void OnExportHighlightsClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
         var path = await AppFileDialogService.PickSaveFileAsync(TopLevel.GetTopLevel(this), "导出高亮规则", "attoy-highlights.json", "json");
-        if (!string.IsNullOrEmpty(path)) vm.ExportHighlightRules(path);
+        if (!string.IsNullOrEmpty(path)) vm.Automation.ExportHighlightRules(path);
     }
 
     private async void OnExportBackupClick(object? sender, RoutedEventArgs e)
@@ -263,8 +263,8 @@ public partial class SettingsPageView : UserControl
     private async void OnPickHighlightColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsPageViewModel vm) return;
-        if (await PickColorAsync("选择高亮颜色", vm.HighlightColor.StartsWith('#') ? vm.HighlightColor : ColorPickerDialog.Normalize(
-                Attoy.Core.Highlights.HighlightColor.Parse(vm.HighlightColor) is var rgb ? $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}" : "#FFFF00")) is { Length: > 0 } color)
-            vm.HighlightColor = color;
+        if (await PickColorAsync("选择高亮颜色", vm.Automation.HighlightColor.StartsWith('#') ? vm.Automation.HighlightColor : ColorPickerDialog.Normalize(
+                Attoy.Core.Highlights.HighlightColor.Parse(vm.Automation.HighlightColor) is var rgb ? $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}" : "#FFFF00")) is { Length: > 0 } color)
+            vm.Automation.HighlightColor = color;
     }
 }

@@ -255,12 +255,16 @@ public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
         RefreshTasks();
     }
 
+    public ObservableCollection<AppBackgroundTaskSnapshot> ActiveTasks { get; } = [];
+    public ObservableCollection<AppBackgroundTaskSnapshot> QueuedTasks { get; } = [];
     public ObservableCollection<AppBackgroundTaskRecord> RecentTasks { get; } = [];
     public bool HasRecentTasks => RecentTasks.Count > 0;
+    public bool HasActiveTasks => ActiveTasks.Count > 0;
+    public bool HasQueuedTasks => QueuedTasks.Count > 0;
     public int ActiveTaskCount => _tasks?.ActiveCount ?? 0;
     public string BackgroundTaskSummary => _tasks is null
-        ? Localization.TCurrent("monitor.tasks_not_connected", "未接入后台任务")
-        : Localization.FormatCurrent("monitor.tasks_summary_format", "后台任务：{0} 个运行中 · 已完成 {1} · 失败 {2}",
+        ? Localization.TCurrent("monitor.tasks_not_connected")
+        : Localization.FormatCurrent("monitor.tasks_summary_format",
             _tasks.ActiveCount, _tasks.CompletedCount, _tasks.FailedCount);
     public string BackgroundTaskError => _tasks?.LastError ?? string.Empty;
     public bool HasBackgroundTaskError => !string.IsNullOrWhiteSpace(BackgroundTaskError);
@@ -273,12 +277,18 @@ public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
 
     public void RefreshTasks()
     {
+        ActiveTasks.Clear();
+        QueuedTasks.Clear();
         RecentTasks.Clear();
         if (_tasks is not null)
         {
+            foreach (var task in _tasks.ActiveTasks) ActiveTasks.Add(task);
+            foreach (var task in _tasks.QueuedTasks) QueuedTasks.Add(task);
             foreach (var record in _tasks.History.Reverse().Take(8)) RecentTasks.Add(record);
         }
         OnPropertyChanged(nameof(HasRecentTasks));
+        OnPropertyChanged(nameof(HasActiveTasks));
+        OnPropertyChanged(nameof(HasQueuedTasks));
         OnPropertyChanged(nameof(ActiveTaskCount));
         OnPropertyChanged(nameof(BackgroundTaskSummary));
         OnPropertyChanged(nameof(BackgroundTaskError));
@@ -289,6 +299,13 @@ public sealed partial class MonitorPageViewModel : PageViewModel, IDisposable
     private void CancelAllBackgroundTasks()
     {
         _tasks?.CancelAll();
+        RefreshTasks();
+    }
+
+    [RelayCommand]
+    private void CancelBackgroundTask(Guid id)
+    {
+        _tasks?.Cancel(id);
         RefreshTasks();
     }
 

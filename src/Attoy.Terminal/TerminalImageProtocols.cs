@@ -1,10 +1,14 @@
+using System.IO.Compression;
 using System.Text;
 
 namespace Attoy.Terminal;
 
 public sealed record TerminalInlineImage(
     string Protocol, string Format, int Width, int Height, byte[] Data,
-    byte[]? Rgba = null, int Row = 0, int Column = 0, int CellsWide = 0, int CellsHigh = 0, int Id = 0);
+    byte[]? Rgba = null, int Row = 0, int Column = 0, int CellsWide = 0, int CellsHigh = 0, int Id = 0,
+    int SourceX = 0, int SourceY = 0, int SourceWidth = 0, int SourceHeight = 0,
+    int XOffset = 0, int YOffset = 0, int ZIndex = 0, int PlacementId = 0, int ParentId = 0,
+    bool RelativePlacement = false);
 
 /// <summary>Bounded Kitty graphics / iTerm2 inline image / SIXEL decoders shared by the emulator.</summary>
 public sealed class TerminalImageState
@@ -17,17 +21,53 @@ public sealed class TerminalImageState
     private sealed class PendingKitty
     {
         public StringBuilder Base64 { get; } = new();
+        public string Action = "T";
         public int Width;
         public int Height;
         public string Format = "png";
         public int Columns;
         public int Rows;
+        public bool Compressed;
+        public int SourceX;
+        public int SourceY;
+        public int SourceWidth;
+        public int SourceHeight;
+        public int XOffset;
+        public int YOffset;
+        public int ZIndex;
+        public int PlacementId;
+        public bool RelativePlacement;
+        public int Quiet;
     }
 
     private readonly List<TerminalInlineImage> _images = [];
     private readonly Dictionary<int, PendingKitty> _pending = [];
+    private readonly Dictionary<int, TerminalInlineImage> _stored = [];
+    private readonly Queue<string> _responses = new();
     public IReadOnlyList<TerminalInlineImage> Images => _images;
     public string LastError { get; private set; } = string.Empty;
+
+    public IReadOnlyList<string> TakeResponses()
+    {
+        if (_responses.Count == 0) return [];
+        var list = _responses.ToList();
+        _responses.Clear();
+        return list;
+    }
+
+    private void Respond(int id, int quiet, string message, bool error)
+    {
+        if (quiet == 1 && !error) return;
+        if (quiet == 2 && error) return;
+        _responses.Enqueue($"\x1b_Gi={id};{message}\x1b\\");
+    }
+
+    private bool Fail(int id, int quiet, string message)
+    {
+        LastError = message;
+        Respond(id, quiet, message, error: true);
+        return false;
+    }
 
     public bool FeedApc(string body, int row = 0, int column = 0)
     {
@@ -35,72 +75,214 @@ public sealed class TerminalImageState
         var payloadStart = body.IndexOf(';');
         var control = payloadStart >= 0 ? body[1..payloadStart] : body[1..];
         var payload = payloadStart >= 0 ? body[(payloadStart + 1)..] : string.Empty;
-        var fields = control.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(part => part.Split('=', 2))
-            .Where(pair => pair.Length == 2)
-            .ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal);
-        int Get(string key, int fallback = 0) => fields.TryGetValue(key, out var value) && int.TryParse(value, out var parsed) ? parsed : fallback;
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var part in control.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var pair = part.Split('=', 2);
+            if (pair.Length == 2) fields[pair[0]] = pair[1];
+        }
+        int Get(string key, int fallback = 0) =>
+            fields.TryGetValue(key, out var value) && int.TryParse(value, out var parsed) ? parsed : fallback;
         var id = Get("i", 1);
-        var more = Get("m", 0) == 1;
+        var quiet = Get("q", 0);
+        var action = fields.GetValueOrDefault("a", "T");
         var hasFormat = fields.TryGetValue("f", out var formatValue);
         var format = !hasFormat ? "png" : Get("f", 100) switch { 100 => "png", 24 => "rgb", 32 => "rgba", _ => "unknown" };
-        if (hasFormat && format == "unknown") { LastError = "不支持的 Kitty 图片格式"; return false; }
-        var action = fields.GetValueOrDefault("a", "T");
-        if (action is "d" or "D")
+        if (hasFormat && format == "unknown") return Fail(id, quiet, "不支持的 Kitty 图片格式");
+        var more = Get("m", 0) == 1;
+
+        if (action == "q")
         {
-            var requestedId = Get("i", 0);
-            _images.RemoveAll(image => image.Protocol == "kitty" &&
-                (action == "D" || requestedId == 0 || image.Id == requestedId || image.Id == 0));
+            LastError = string.Empty;
+            Respond(id, quiet, "OK", error: false);
             return true;
         }
+        if (action is "d" or "D")
+        {
+            Delete(action, fields, Get, row, column);
+            LastError = string.Empty;
+            Respond(id, quiet, "OK", error: false);
+            return true;
+        }
+        if (action == "p")
+        {
+            if (!_stored.TryGetValue(id, out var stored))
+                return Fail(id, quiet, "ENOENT:没有已传输的 Kitty 图片");
+            var placementId = Get("p", 0);
+            var parent = _images.LastOrDefault(image => image.Protocol == "kitty");
+            var relative = Get("P", 0) == 1;
+            var placementRow = relative ? Math.Max(0, (parent?.Row ?? row) + Get("V", 0)) : row;
+            var placementCol = relative ? Math.Max(0, (parent?.Column ?? column) + Get("H", 0)) : column;
+            var placed = stored with
+            {
+                Row = placementRow, Column = placementCol,
+                CellsWide = fields.ContainsKey("c") ? Get("c", stored.CellsWide) : stored.CellsWide,
+                CellsHigh = fields.ContainsKey("r") ? Get("r", stored.CellsHigh) : stored.CellsHigh,
+                XOffset = Get("X", 0), YOffset = Get("Y", 0), ZIndex = Get("z", stored.ZIndex),
+                PlacementId = placementId, ParentId = relative ? parent?.Id ?? stored.Id : 0, RelativePlacement = relative,
+            };
+            Add(placed);
+            LastError = string.Empty;
+            Respond(id, quiet, "OK", error: false);
+            return true;
+        }
+        if (action is not ("T" or "t"))
+            return Fail(id, quiet, "不支持的 Kitty 图形动作");
+
+        if (fields.TryGetValue("o", out var compression) && compression.Length > 0 && compression != "z")
+            return Fail(id, quiet, "不支持的 Kitty 压缩方式");
         if (!_pending.TryGetValue(id, out var pending))
-            _pending[id] = pending = new PendingKitty();
+        {
+            pending = new PendingKitty { Action = action, Quiet = quiet };
+            _pending[id] = pending;
+        }
         if (hasFormat) pending.Format = format;
+        if (fields.TryGetValue("o", out compression) && compression == "z") pending.Compressed = true;
+        if (fields.ContainsKey("a")) pending.Action = action;
+        if (fields.ContainsKey("q")) pending.Quiet = quiet;
         if (fields.ContainsKey("s")) pending.Width = Get("s", pending.Width);
         if (fields.ContainsKey("v")) pending.Height = Get("v", pending.Height);
         if (fields.ContainsKey("c")) pending.Columns = Get("c", pending.Columns);
         if (fields.ContainsKey("r")) pending.Rows = Get("r", pending.Rows);
+        if (fields.ContainsKey("x")) pending.SourceX = Math.Max(0, Get("x", pending.SourceX));
+        if (fields.ContainsKey("y")) pending.SourceY = Math.Max(0, Get("y", pending.SourceY));
+        if (fields.ContainsKey("w")) pending.SourceWidth = Math.Max(0, Get("w", pending.SourceWidth));
+        if (fields.ContainsKey("h")) pending.SourceHeight = Math.Max(0, Get("h", pending.SourceHeight));
+        if (fields.ContainsKey("X")) pending.XOffset = Get("X", pending.XOffset);
+        if (fields.ContainsKey("Y")) pending.YOffset = Get("Y", pending.YOffset);
+        if (fields.ContainsKey("z")) pending.ZIndex = Get("z", pending.ZIndex);
+        if (fields.ContainsKey("p")) pending.PlacementId = Get("p", pending.PlacementId);
+        if (fields.ContainsKey("P")) pending.RelativePlacement = Get("P", 0) == 1;
         if (pending.Base64.Length + payload.Length > MaxImageBytes * 2)
         {
-            LastError = "Kitty 图片超过大小上限";
             _pending.Remove(id);
-            return false;
+            return Fail(id, pending.Quiet, "Kitty 图片超过大小上限");
         }
         pending.Base64.Append(payload);
         if (more) return true;
         _pending.Remove(id);
+        byte[] bytes;
         try
         {
-            var bytes = Convert.FromBase64String(pending.Base64.ToString());
-            if (bytes.Length > MaxImageBytes) { LastError = "图片超过 4 MiB 上限"; return false; }
-            var width = pending.Width;
-            var height = pending.Height;
-            byte[]? rgba = null;
-            if (pending.Format is "rgb" or "rgba")
+            bytes = Convert.FromBase64String(pending.Base64.ToString());
+            if (pending.Compressed)
             {
-                var channels = pending.Format == "rgba" ? 4 : 3;
-                if (width <= 0 || height <= 0 || (long)width * height * channels != bytes.Length) { LastError = "RGB 像素尺寸不匹配"; return false; }
-                rgba = new byte[(long)width * height * 4];
-                var src = 0; var dst = 0;
-                if (channels == 4) Buffer.BlockCopy(bytes, 0, rgba, 0, bytes.Length);
-                else
+                using var input = new MemoryStream(bytes);
+                using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+                using var output = new MemoryStream();
+                var buffer = new byte[8192];
+                while (true)
                 {
-                    for (var i = 0; i < width * height; i++)
-                    {
-                        rgba[dst++] = bytes[src++]; rgba[dst++] = bytes[src++]; rgba[dst++] = bytes[src++]; rgba[dst++] = 255;
-                    }
+                    var read = zlib.Read(buffer, 0, buffer.Length);
+                    if (read <= 0) break;
+                    if (output.Length + read > MaxImageBytes)
+                        return Fail(id, pending.Quiet, "图片超过 4 MiB 上限");
+                    output.Write(buffer, 0, read);
+                }
+                bytes = output.ToArray();
+            }
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidDataException or IOException)
+        {
+            return Fail(id, pending.Quiet, ex is FormatException ? "图片 base64 无效" : "Kitty zlib 解压失败");
+        }
+        if (bytes.Length > MaxImageBytes) return Fail(id, pending.Quiet, "图片超过 4 MiB 上限");
+        var width = pending.Width;
+        var height = pending.Height;
+        byte[]? rgba = null;
+        if (pending.Format is "rgb" or "rgba")
+        {
+            var channels = pending.Format == "rgba" ? 4 : 3;
+            if (width <= 0 || height <= 0 || (long)width * height * channels != bytes.Length)
+                return Fail(id, pending.Quiet, "RGB 像素尺寸不匹配");
+            rgba = new byte[(long)width * height * 4];
+            var src = 0; var dst = 0;
+            if (channels == 4) Buffer.BlockCopy(bytes, 0, rgba, 0, bytes.Length);
+            else
+            {
+                for (var i = 0; i < width * height; i++)
+                {
+                    rgba[dst++] = bytes[src++]; rgba[dst++] = bytes[src++]; rgba[dst++] = bytes[src++]; rgba[dst++] = 255;
                 }
             }
-            if (width > MaxDimension || height > MaxDimension || (long)Math.Max(1, width) * Math.Max(1, height) > MaxPixels)
-            {
-                LastError = "图片像素超过上限";
-                return false;
-            }
-            Add(new TerminalInlineImage("kitty", pending.Format, width, height, bytes, Rgba: rgba, Row: row, Column: column,
-                CellsWide: pending.Columns, CellsHigh: pending.Rows, Id: id));
-            return true;
         }
-        catch (FormatException) { LastError = "图片 base64 无效"; return false; }
+        if (width > MaxDimension || height > MaxDimension || (long)Math.Max(1, width) * Math.Max(1, height) > MaxPixels)
+            return Fail(id, pending.Quiet, "图片像素超过上限");
+        var image = new TerminalInlineImage("kitty", pending.Format, width, height, bytes, Rgba: rgba,
+            Row: row, Column: column, CellsWide: pending.Columns, CellsHigh: pending.Rows, Id: id,
+            SourceX: pending.SourceX, SourceY: pending.SourceY, SourceWidth: pending.SourceWidth, SourceHeight: pending.SourceHeight,
+            XOffset: pending.XOffset, YOffset: pending.YOffset, ZIndex: pending.ZIndex, PlacementId: pending.PlacementId,
+            ParentId: 0, RelativePlacement: pending.RelativePlacement);
+        Store(id, image);
+        if (pending.Action == "T") Add(image);
+        LastError = string.Empty;
+        Respond(id, pending.Quiet, "OK", error: false);
+        return true;
+    }
+
+    private void Store(int id, TerminalInlineImage image)
+    {
+        if (id > 0)
+        {
+            _stored[id] = image;
+            while (_stored.Count > MaxImages)
+            {
+                var oldest = _stored.Keys.First();
+                _stored.Remove(oldest);
+            }
+        }
+    }
+
+    private void Delete(string action, Dictionary<string, string> fields, Func<string, int, int> get, int row, int column)
+    {
+        var selector = fields.GetValueOrDefault("d", string.Empty);
+        if (action == "D" || selector == "a" || (!fields.ContainsKey("d") && get("i", 0) == 0 && action == "D"))
+        {
+            _images.RemoveAll(image => image.Protocol == "kitty");
+            return;
+        }
+        if (selector == "I")
+        {
+            var imageId = get("i", 0);
+            _stored.Remove(imageId);
+            _images.RemoveAll(image => image.Protocol == "kitty" && (imageId == 0 || image.Id == imageId));
+            return;
+        }
+        if (selector == "p")
+        {
+            var placementId = get("p", 0);
+            _images.RemoveAll(image => image.Protocol == "kitty" && image.PlacementId == placementId);
+            return;
+        }
+        if (selector is "r" or "c")
+        {
+            var x = get("x", 0); var y = get("y", 0);
+            var width = get("w", int.MaxValue); var height = get("h", int.MaxValue);
+            _images.RemoveAll(image => image.Protocol == "kitty" && Intersects(image, x, y, width, height, selector == "c", row, column));
+            return;
+        }
+        var requestedId = get("i", 0);
+        if (action == "D" || requestedId == 0)
+            _images.RemoveAll(image => image.Protocol == "kitty");
+        else
+            _images.RemoveAll(image => image.Protocol == "kitty" && (image.Id == requestedId || image.Id == 0));
+        if (selector == "i")
+        {
+            // Delete by id is a placement-only delete; image data remains reusable via a=p.
+        }
+    }
+
+    private static bool Intersects(TerminalInlineImage image, int x, int y, int width, int height, bool columnOnly, int row, int column)
+    {
+        var imageColumns = Math.Max(1, image.CellsWide);
+        var imageRows = Math.Max(1, image.CellsHigh);
+        var imageX = image.Column;
+        var imageY = image.Row;
+        if (columnOnly)
+            return imageColumns > 0 && image.Column >= x && image.Column < x + Math.Max(1, width);
+        var xEnd = width == int.MaxValue ? int.MaxValue : x + Math.Max(0, width);
+        var yEnd = height == int.MaxValue ? int.MaxValue : y + Math.Max(0, height);
+        return imageX < xEnd && imageX + imageColumns > x && imageY < yEnd && imageY + imageRows > y;
     }
 
     public bool FeedOsc1337(string body, int row = 0, int column = 0)
@@ -150,6 +332,7 @@ public sealed class TerminalImageState
     {
         _images.Clear();
         _pending.Clear();
+        _stored.Clear();
     }
 
     /// <summary>Shifts image rows after scrollback lines are removed from the top and prunes off-screen images.</summary>

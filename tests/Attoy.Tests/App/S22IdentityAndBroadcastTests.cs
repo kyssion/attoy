@@ -97,30 +97,30 @@ public sealed class IdentityAndAutofillTests
     public void Settings_vm_saves_identity_to_vault_and_autofill_rule()
     {
         var vm = new SettingsPageViewModel(new SettingsService(_store), _ => { }, _vault, null, null, null, _services.Identities, _services.AutofillRules);
-        vm.IdentityName = "deploy";
-        vm.IdentityUsername = "deploy";
-        vm.IdentityPassword = "pw123";
-        vm.AddIdentityCommand.Execute(null);
-        Assert.HasCount(1, vm.Identities);
-        StringAssert.Contains(vm.IdentityStatusMessage, "已保存");
+        vm.Automation.IdentityName = "deploy";
+        vm.Automation.IdentityUsername = "deploy";
+        vm.Automation.IdentityPassword = "pw123";
+        vm.Automation.AddIdentityCommand.Execute(null);
+        Assert.HasCount(1, vm.Automation.Identities);
+        StringAssert.Contains(vm.Automation.IdentityStatusMessage, "已保存");
         var identity = _services.Identities.List().Single();
         var secret = IdentitySecret.TryParse(_vault.GetSecret(identity.VaultName));
         Assert.AreEqual("pw123", secret!.Password);
 
-        vm.AutofillName = "sudo";
-        vm.AutofillPattern = "sudo";
-        vm.SelectedAutofillAction = vm.AutofillActionOptions.First(o => o.Value == AutofillActionKind.Password);
-        vm.SelectedAutofillIdentity = vm.AutofillIdentityOptions.First(o => o.Value == identity.Id);
-        vm.AutofillScope = "prod";
-        vm.AddAutofillRuleCommand.Execute(null);
-        Assert.HasCount(1, vm.AutofillRules);
-        StringAssert.Contains(vm.AutofillStatusMessage, "已添加");
-        vm.SelectedAutofillRule = vm.AutofillRules[0];
-        vm.DeleteAutofillRuleCommand.Execute(null);
-        Assert.IsEmpty(vm.AutofillRules);
-        vm.SelectedIdentity = vm.Identities[0];
-        vm.DeleteIdentityCommand.Execute(null);
-        Assert.IsEmpty(vm.Identities);
+        vm.Automation.AutofillName = "sudo";
+        vm.Automation.AutofillPattern = "sudo";
+        vm.Automation.SelectedAutofillAction = vm.Automation.AutofillActionOptions.First(o => o.Value == AutofillActionKind.Password);
+        vm.Automation.SelectedAutofillIdentity = vm.Automation.AutofillIdentityOptions.First(o => o.Value == identity.Id);
+        vm.Automation.AutofillScope = "prod";
+        vm.Automation.AddAutofillRuleCommand.Execute(null);
+        Assert.HasCount(1, vm.Automation.AutofillRules);
+        StringAssert.Contains(vm.Automation.AutofillStatusMessage, "已添加");
+        vm.Automation.SelectedAutofillRule = vm.Automation.AutofillRules[0];
+        vm.Automation.DeleteAutofillRuleCommand.Execute(null);
+        Assert.IsEmpty(vm.Automation.AutofillRules);
+        vm.Automation.SelectedIdentity = vm.Automation.Identities[0];
+        vm.Automation.DeleteIdentityCommand.Execute(null);
+        Assert.IsEmpty(vm.Automation.Identities);
         Assert.IsFalse(_vault.HasSecret(identity.VaultName));
     }
 

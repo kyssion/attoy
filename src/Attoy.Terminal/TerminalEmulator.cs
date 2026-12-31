@@ -1201,7 +1201,10 @@ public sealed class TerminalEmulator
     {
         var body = _stringText.ToString();
         _stringText.Clear();
-        if (_imageState.FeedApc(body, TotalLineIndex(), _col))
+        var accepted = _imageState.FeedApc(body, TotalLineIndex(), _col);
+        foreach (var response in _imageState.TakeResponses())
+            QueueResponse(response);
+        if (accepted)
             InlineImagesChanged?.Invoke();
     }
 

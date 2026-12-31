@@ -57,7 +57,7 @@ public partial class TerminalWorkspaceView : UserControl
     private void ShowToolbarContextMenu(Control control, ToolbarItemState item, TerminalWorkspaceViewModel workspace)
     {
         var menu = new ContextMenu();
-        var moveRoot = new MenuItem { Header = Localization.TCurrent("toolbar.move_to_zone_label", "移动到区域") };
+        var moveRoot = new MenuItem { Header = Localization.TCurrent("toolbar.move_to_zone_label") };
         foreach (var zone in ToolbarDockController.Zones)
         {
             var zoneCopy = zone;
@@ -66,10 +66,10 @@ public partial class TerminalWorkspaceView : UserControl
             moveRoot.Items.Add(entry);
         }
         menu.Items.Add(moveRoot);
-        var hide = new MenuItem { Header = Localization.TCurrent("toolbar.hide_button", "隐藏此按钮") };
+        var hide = new MenuItem { Header = Localization.TCurrent("toolbar.hide_button") };
         hide.Click += (_, _) => workspace.Toolbar.Hide(item.Id);
         menu.Items.Add(hide);
-        var hiddenRoot = new MenuItem { Header = Localization.TCurrent("toolbar.show_hidden", "恢复隐藏按钮") };
+        var hiddenRoot = new MenuItem { Header = Localization.TCurrent("toolbar.show_hidden") };
         foreach (var candidate in workspace.Toolbar.Items.Where(candidate => !candidate.IsVisible))
         {
             var restore = new MenuItem { Header = candidate.Title };
@@ -79,7 +79,7 @@ public partial class TerminalWorkspaceView : UserControl
         hiddenRoot.IsEnabled = hiddenRoot.Items.Count > 0;
         menu.Items.Add(hiddenRoot);
         menu.Items.Add(new Separator());
-        var reset = new MenuItem { Header = Localization.TCurrent("toolbar.reset_layout", "恢复默认工具栏布局") };
+        var reset = new MenuItem { Header = Localization.TCurrent("toolbar.reset_layout") };
         reset.Click += (_, _) => workspace.Toolbar.Reset();
         menu.Items.Add(reset);
         control.ContextMenu = menu;

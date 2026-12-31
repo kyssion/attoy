@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:Attoy.App.Services"
              xmlns:vm="using:Attoy.App.ViewModels"
              xmlns:views="using:Attoy.App.Views"
+             xmlns:svc="using:Attoy.App.Services"
              x:Class="Attoy.App.Views.MonitorPageView"
              x:DataType="vm:MonitorPageViewModel">
   <Grid ColumnDefinitions="330,*" Margin="20">
@@ -20,6 +21,24 @@
           <TextBlock Text="{Binding BackgroundTaskSummary}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
           <TextBlock Text="{Binding BackgroundTaskError}" FontSize="11" Foreground="#DC2626" TextWrapping="Wrap"
                      IsVisible="{Binding HasBackgroundTaskError}" />
+          <TextBlock Text="{loc:Loc monitor.tasks_active_title}" FontSize="11" FontWeight="SemiBold"
+                     IsVisible="{Binding HasActiveTasks}" />
+          <ItemsControl ItemsSource="{Binding ActiveTasks}" MaxHeight="100" IsVisible="{Binding HasActiveTasks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="svc:AppBackgroundTaskSnapshot">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <TextBlock FontSize="10" Opacity="0.8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding Name}" /><Run Text=" · " /><Run Text="{Binding ElapsedMs}" /><Run Text=" ms" />
+                  </TextBlock>
+                  <Button Grid.Column="1" Content="{loc:Loc monitor.tasks_cancel_one}" FontSize="10" Padding="5,1"
+                          Command="{Binding $parent[UserControl].((vm:MonitorPageViewModel)DataContext).CancelBackgroundTaskCommand}"
+                          CommandParameter="{Binding Id}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{loc:Loc monitor.tasks_recent_title}" FontSize="11" FontWeight="SemiBold"
+                     IsVisible="{Binding HasRecentTasks}" />
           <ItemsControl ItemsSource="{Binding RecentTasks}" MaxHeight="120">
             <ItemsControl.ItemTemplate>
               <DataTemplate>

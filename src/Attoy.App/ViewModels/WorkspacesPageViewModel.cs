@@ -78,7 +78,7 @@ public sealed partial class WorkspacesPageViewModel : PageViewModel
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _draftTitle = "临时工作区";
     [ObservableProperty] private bool _isDraftOptionsExpanded = true;
-    public string DraftToggleLabel => IsDraftOptionsExpanded ? Localization.TCurrent("workspaces.draft_collapse", "折叠草稿信息") : Localization.TCurrent("workspaces.draft_expand", "展开草稿信息");
+    public string DraftToggleLabel => IsDraftOptionsExpanded ? Localization.TCurrent("workspaces.draft_collapse") : Localization.TCurrent("workspaces.draft_expand");
     partial void OnIsDraftOptionsExpandedChanged(bool value) => OnPropertyChanged(nameof(DraftToggleLabel));
     [RelayCommand]
     private void ToggleDraftOptions() => IsDraftOptionsExpanded = !IsDraftOptionsExpanded;

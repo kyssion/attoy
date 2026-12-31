@@ -35,15 +35,15 @@ public sealed class ColorPickerDialog : Window
         _error = new TextBlock { FontSize = 11, Foreground = Brushes.Crimson, TextWrapping = TextWrapping.Wrap };
         var root = new DockPanel { Margin = new Thickness(16) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-        var ok = new Button { Content = Localization.TCurrent("color_picker.ok", "确定"), IsDefault = true, MinWidth = 72 };
-        var cancel = new Button { Content = Localization.TCurrent("color_picker.cancel", "取消"), IsCancel = true, MinWidth = 72 };
+        var ok = new Button { Content = Localization.TCurrent("color_picker.ok"), IsDefault = true, MinWidth = 72 };
+        var cancel = new Button { Content = Localization.TCurrent("color_picker.cancel"), IsCancel = true, MinWidth = 72 };
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);
         DockPanel.SetDock(buttons, Dock.Bottom);
         root.Children.Add(buttons);
         var top = new StackPanel { Spacing = 8 };
         DockPanel.SetDock(top, Dock.Top);
-        top.Children.Add(new TextBlock { Text = Localization.TCurrent("color_picker.presets", "预设颜色"), FontSize = 12, Opacity = 0.65 });
+        top.Children.Add(new TextBlock { Text = Localization.TCurrent("color_picker.presets"), FontSize = 12, Opacity = 0.65 });
         var wrap = new WrapPanel();
         foreach (var preset in Presets)
         {
@@ -66,7 +66,7 @@ public sealed class ColorPickerDialog : Window
         top.Children.Add(wrap);
         top.Children.Add(_preview);
         var hexRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        hexRow.Children.Add(new TextBlock { Text = Localization.TCurrent("color_picker.hex", "十六进制"), VerticalAlignment = VerticalAlignment.Center });
+        hexRow.Children.Add(new TextBlock { Text = Localization.TCurrent("color_picker.hex"), VerticalAlignment = VerticalAlignment.Center });
         hexRow.Children.Add(_hex);
         top.Children.Add(hexRow);
         top.Children.Add(_error);
@@ -91,14 +91,14 @@ public sealed class ColorPickerDialog : Window
         else
         {
             _preview.Background = Brushes.Transparent;
-            _error.Text = Localization.TCurrent("color_picker.invalid", "请输入 #RRGGBB 形式的颜色。");
+            _error.Text = Localization.TCurrent("color_picker.invalid");
         }
     }
 
     private void Accept()
     {
         var text = (_hex.Text ?? string.Empty).Trim();
-        if (!TryParseHex(text, out _)) { _error.Text = Localization.TCurrent("color_picker.invalid", "请输入 #RRGGBB 形式的颜色。"); return; }
+        if (!TryParseHex(text, out _)) { _error.Text = Localization.TCurrent("color_picker.invalid"); return; }
         Close(text.ToUpperInvariant());
     }
 

@@ -9,12 +9,12 @@ namespace Attoy.App.ViewModels;
 public sealed record NoteListItem(Note Note)
 {
     public string Id => Note.Id;
-    public string Title => string.IsNullOrWhiteSpace(Note.Title) ? Localization.TCurrent("notes.untitled", "（无标题）") : Note.Title;
+    public string Title => string.IsNullOrWhiteSpace(Note.Title) ? Localization.TCurrent("notes.untitled") : Note.Title;
     public string Summary => string.IsNullOrWhiteSpace(Note.Content)
-        ? Localization.TCurrent("notes.empty_content", "空笔记")
+        ? Localization.TCurrent("notes.empty_content")
         : Note.Content.Replace("\r", string.Empty).Replace('\n', ' ') is var line && line.Length > 80 ? line[..80] + "…" : line;
     public string Meta => (Note.IsPinned ? "📌 " : string.Empty) +
-        (string.IsNullOrWhiteSpace(Note.UpdatedAt) ? Localization.TCurrent("notes.unsaved", "未保存") : DateTimeOffset.TryParse(Note.UpdatedAt, out var time) ? time.ToLocalTime().ToString("MM-dd HH:mm") : Note.UpdatedAt) +
+        (string.IsNullOrWhiteSpace(Note.UpdatedAt) ? Localization.TCurrent("notes.unsaved") : DateTimeOffset.TryParse(Note.UpdatedAt, out var time) ? time.ToLocalTime().ToString("MM-dd HH:mm") : Note.UpdatedAt) +
         (Note.Tags.Count == 0 ? string.Empty : " · " + string.Join(" ", Note.Tags.Select(tag => "#" + tag)));
 }
 
@@ -30,8 +30,8 @@ public sealed partial class NotesPanelViewModel : PageViewModel
         Reload();
     }
 
-    public override string Title => Localization.TCurrent("notes.title", "笔记");
-    public override string Subtitle => Localization.TCurrent("notes.subtitle", "记录、标签与搜索笔记；记录型存储并参与加密同步。");
+    public override string Title => Localization.TCurrent("notes.title");
+    public override string Subtitle => Localization.TCurrent("notes.subtitle");
     public ObservableCollection<NoteListItem> Notes { get; } = [];
     public ObservableCollection<NoteListItem> FilteredNotes { get; } = [];
 
@@ -46,8 +46,8 @@ public sealed partial class NotesPanelViewModel : PageViewModel
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasNotes => FilteredNotes.Count > 0;
-    public string CountLabel => Localization.FormatCurrent("notes.count_format", "{0}/{1} 条笔记", FilteredNotes.Count, Notes.Count);
-    public string DirtyLabel => IsDirty ? Localization.TCurrent("notes.dirty", "有未保存更改") : string.Empty;
+    public string CountLabel => Localization.FormatCurrent("notes.count_format", FilteredNotes.Count, Notes.Count);
+    public string DirtyLabel => IsDirty ? Localization.TCurrent("notes.dirty") : string.Empty;
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
     partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(DirtyLabel));
@@ -125,7 +125,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
         IsPinned = note.IsPinned;
         IsDirty = false;
         _loading = false;
-        StatusMessage = Localization.FormatCurrent("notes.opened_format", "已打开笔记：{0}", string.IsNullOrWhiteSpace(note.Title) ? Localization.TCurrent("notes.untitled", "（无标题）") : note.Title);
+        StatusMessage = Localization.FormatCurrent("notes.opened_format", string.IsNullOrWhiteSpace(note.Title) ? Localization.TCurrent("notes.untitled") : note.Title);
     }
 
     private void ClearEditor()
@@ -145,7 +145,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
         var selected = SelectedNote?.Note;
         if (selected is not null) LoadNote(selected);
         else ClearEditor();
-        StatusMessage = Localization.TCurrent("notes.discarded", "已放弃未保存更改。");
+        StatusMessage = Localization.TCurrent("notes.discarded");
     }
 
     [RelayCommand]
@@ -154,7 +154,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
         _loading = true;
         SelectedNote = null;
         ClearEditor();
-        StatusMessage = Localization.TCurrent("notes.draft_status", "新笔记草稿（尚未保存）。");
+        StatusMessage = Localization.TCurrent("notes.draft_status");
         _loading = false;
     }
 
@@ -186,15 +186,15 @@ public sealed partial class NotesPanelViewModel : PageViewModel
             SelectedNote = Notes.FirstOrDefault(item => item.Id == saved.Id);
             IsDirty = false;
             _loading = false;
-            StatusMessage = Localization.FormatCurrent("notes.saved_format", "已保存笔记：{0}", string.IsNullOrWhiteSpace(saved.Title) ? Localization.TCurrent("notes.untitled", "（无标题）") : saved.Title);
+            StatusMessage = Localization.FormatCurrent("notes.saved_format", string.IsNullOrWhiteSpace(saved.Title) ? Localization.TCurrent("notes.untitled") : saved.Title);
         }
         catch (NoteValidationException ex)
         {
-            StatusMessage = Localization.FormatCurrent("notes.saved_failed_format", "保存失败：{0}", string.Join("；", ex.Errors));
+            StatusMessage = Localization.FormatCurrent("notes.saved_failed_format", string.Join("；", ex.Errors));
         }
         catch (Exception ex) when (ex is Attoy.Core.Records.ConfigConflictException or Attoy.Core.Records.ConfigStoreException or System.Text.Json.JsonException)
         {
-            StatusMessage = Localization.FormatCurrent("notes.saved_failed_format", "保存失败：{0}", ex.Message);
+            StatusMessage = Localization.FormatCurrent("notes.saved_failed_format", ex.Message);
         }
     }
 
@@ -204,7 +204,7 @@ public sealed partial class NotesPanelViewModel : PageViewModel
         if (_editingId is null || SelectedNote is null)
         {
             ClearEditor();
-            StatusMessage = Localization.TCurrent("notes.empty_draft_cleared", "未保存的草稿已清空。");
+            StatusMessage = Localization.TCurrent("notes.empty_draft_cleared");
             return;
         }
         try
@@ -217,11 +217,11 @@ public sealed partial class NotesPanelViewModel : PageViewModel
             Reload();
             ClearEditor();
             _loading = false;
-            StatusMessage = Localization.FormatCurrent("notes.deleted_format", "已删除笔记：{0}", title);
+            StatusMessage = Localization.FormatCurrent("notes.deleted_format", title);
         }
         catch (Exception ex) when (ex is Attoy.Core.Records.ConfigConflictException or Attoy.Core.Records.ConfigStoreException)
         {
-            StatusMessage = Localization.FormatCurrent("notes.delete_failed_format", "删除失败：{0}", ex.Message);
+            StatusMessage = Localization.FormatCurrent("notes.delete_failed_format", ex.Message);
         }
     }
 

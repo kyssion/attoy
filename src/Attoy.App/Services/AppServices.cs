@@ -67,13 +67,19 @@ public sealed class AppServices : IDisposable
     private void PublishTaskChanged()
     {
         var last = BackgroundTasks.LastTask;
-        var active = BackgroundTasks.ActiveCount > 0;
+        var running = BackgroundTasks.ActiveTasks.FirstOrDefault();
+        var status = running is not null ? "running"
+            : BackgroundTasks.QueuedCount > 0 ? "queued"
+            : last?.Status ?? "idle";
         Events.Publish(new AppTaskChangedEvent(
-            active && BackgroundTasks.ActiveTaskName.Length > 0 ? BackgroundTasks.ActiveTaskName : last?.Name ?? "task",
-            active ? "running" : last?.Status ?? "idle",
+            running?.Name ?? last?.Name ?? "task",
+            status,
             BackgroundTasks.ActiveCount,
             BackgroundTasks.CompletedCount,
-            BackgroundTasks.FailedCount));
+            BackgroundTasks.FailedCount,
+            BackgroundTasks.QueuedCount,
+            running?.Id ?? Guid.Empty,
+            running is null && last?.Status == "failed" ? last.Error : string.Empty));
     }
 
     public ConfigStore Store { get; }

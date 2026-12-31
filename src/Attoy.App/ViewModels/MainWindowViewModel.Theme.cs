@@ -80,7 +80,7 @@ public sealed partial class MainWindowViewModel
         var selectedId = NavItems.FirstOrDefault(item => item.IsSelected)?.Id;
         if (selectedId is not null)
             CurrentPageTitle = Localization.PageTitle(language, selectedId, CurrentPage.Title);
-        ActiveSidePanelSideLabel = Localization.FormatCurrent("main.side_panel.dock_format", "停靠：{0}", ActiveSidePanelSide);
+        ActiveSidePanelSideLabel = Localization.FormatCurrent("main.side_panel.dock_format", ActiveSidePanelSide);
         TaskCenter?.NotifyLocalizationChanged();
         UpdateWindowTitle();
     }

@@ -13,12 +13,12 @@ public sealed class CommandHistoryWindow : Window
 {
     private readonly CommandHistoryStore _store;
     private readonly Action<string, bool> _send;
-    private readonly TextBox _search = new() { PlaceholderText = Localization.TCurrent("command_history.search_placeholder", "搜索命令或来源") };
+    private readonly TextBox _search = new() { PlaceholderText = Localization.TCurrent("command_history.search_placeholder") };
     private readonly ListBox _list = new();
     private readonly TextBlock _status = new() { FontSize = 12, Opacity = 0.65 };
     private readonly TextBlock _pageLabel = new() { FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _prevPage = new() { Content = Localization.TCurrent("command_history.prev", "上一页") };
-    private readonly Button _nextPage = new() { Content = Localization.TCurrent("command_history.next", "下一页") };
+    private readonly Button _prevPage = new() { Content = Localization.TCurrent("command_history.prev") };
+    private readonly Button _nextPage = new() { Content = Localization.TCurrent("command_history.next") };
     private List<CommandHistoryEntry> _allEntries = [];
     private List<CommandHistoryEntry> _entries = [];
     private int _page;
@@ -29,7 +29,7 @@ public sealed class CommandHistoryWindow : Window
     {
         _store = store;
         _send = send;
-        Title = Localization.TCurrent("command_history.window_title", "命令历史");
+        Title = Localization.TCurrent("command_history.window_title");
         Width = 680;
         Height = 460;
         MinWidth = 480;
@@ -53,20 +53,20 @@ public sealed class CommandHistoryWindow : Window
             else if (e.Key == Key.Escape) Close();
         };
         var bottom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        var fill = new Button { Content = Localization.TCurrent("command_history.fill", "回填到当前终端") };
+        var fill = new Button { Content = Localization.TCurrent("command_history.fill") };
         fill.Click += (_, _) => Accept(false);
-        var sendButton = new Button { Content = Localization.TCurrent("command_history.send", "发送并回车") };
+        var sendButton = new Button { Content = Localization.TCurrent("command_history.send") };
         sendButton.Click += (_, _) => Accept(true);
-        var clear = new Button { Content = Localization.TCurrent("command_history.clear", "清空历史") };
+        var clear = new Button { Content = Localization.TCurrent("command_history.clear") };
         clear.Click += (_, _) =>
         {
             _store.Clear();
             Refresh();
-            _status.Text = Localization.TCurrent("command_history.cleared", "已清空命令历史。");
+            _status.Text = Localization.TCurrent("command_history.cleared");
         };
         _prevPage.Click += (_, _) => { if (_page > 0) { _page--; Refresh(); } };
         _nextPage.Click += (_, _) => { if (_page + 1 < _pageCount) { _page++; Refresh(); } };
-        var close = new Button { Content = Localization.TCurrent("command_history.close", "关闭") };
+        var close = new Button { Content = Localization.TCurrent("command_history.close") };
         close.Click += (_, _) => Close();
         bottom.Children.Add(fill);
         bottom.Children.Add(sendButton);
@@ -99,16 +99,16 @@ public sealed class CommandHistoryWindow : Window
         if (_entries.Count > 0 && _list.SelectedIndex < 0) _list.SelectedIndex = 0;
         _prevPage.IsEnabled = _page > 0;
         _nextPage.IsEnabled = _page + 1 < _pageCount;
-        _pageLabel.Text = Localization.FormatCurrent("command_history.page_format", "第 {0}/{1} 页", _page + 1, _pageCount);
+        _pageLabel.Text = Localization.FormatCurrent("command_history.page_format", _page + 1, _pageCount);
         UpdateStatus();
     }
 
     private void UpdateStatus()
     {
-        _status.Text = Localization.FormatCurrent("command_history.status_format", "共 {0} 条本地历史（第 {1}/{2} 页，每页 {3} 条；不参与同步/备份）",
+        _status.Text = Localization.FormatCurrent("command_history.status_format",
                 _total, _page + 1, _pageCount, CommandHistoryPaging.DefaultPageSize) +
             (_list.SelectedIndex >= 0 && _list.SelectedIndex < _entries.Count
-                ? Localization.FormatCurrent("command_history.current_format", " · 当前：{0}", _entries[_list.SelectedIndex].Command)
+                ? Localization.FormatCurrent("command_history.current_format", _entries[_list.SelectedIndex].Command)
                 : string.Empty);
     }
 

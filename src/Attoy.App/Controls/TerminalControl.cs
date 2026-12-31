@@ -134,26 +134,26 @@ public sealed class TerminalControl : Control
     private void EnsureContextMenu()
     {
         var menu = new ContextMenu();
-        var copyItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy", "复制") };
+        var copyItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy") };
         copyItem.Click += (_, _) => _ = CopySelectionAsync();
-        var pasteItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.paste", "粘贴") };
+        var pasteItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.paste") };
         pasteItem.Click += (_, _) => _ = PasteFromClipboardAsync();
-        var selectAllItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.select_all", "全选") };
+        var selectAllItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.select_all") };
         selectAllItem.Click += (_, _) => SelectAll();
-        var clearItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.clear_selection", "清除选区") };
+        var clearItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.clear_selection") };
         clearItem.Click += (_, _) => ClearSelection();
-        _openLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.open_link", "打开链接"), IsVisible = false };
+        _openLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.open_link"), IsVisible = false };
         _openLinkItem.Click += (_, _) => { if (_contextLink is { } link) _ = OpenLinkAsync(link); };
-        _locateLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.locate_in_files", "在文件面板定位"), IsVisible = false };
+        _locateLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.locate_in_files"), IsVisible = false };
         _locateLinkItem.Click += (_, _) => { if (_contextLink is { } link && RemoteFileLocator is not null) _ = RemoteFileLocator(link); };
-        _downloadLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.download_remote", "下载远程文件"), IsVisible = false };
+        _downloadLinkItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.download_remote"), IsVisible = false };
         _downloadLinkItem.Click += (_, _) => { if (_contextLink is { } link && DownloadLinkHandler is not null) _ = DownloadLinkHandler(link); };
-        _encodingMenu = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.encoding_menu", "输出字符集"), IsVisible = false };
+        _encodingMenu = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.encoding_menu"), IsVisible = false };
         menu.Items.Add(_openLinkItem);
         menu.Items.Add(_locateLinkItem);
         menu.Items.Add(_downloadLinkItem);
         menu.Items.Add(_encodingMenu);
-        _collapseBlockItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.toggle_block", "折叠/展开所属命令块"), IsVisible = false };
+        _collapseBlockItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.toggle_block"), IsVisible = false };
         _collapseBlockItem.Click += (_, _) =>
         {
             if (_terminal is null || _contextBlockIndex < 0) return;
@@ -163,13 +163,13 @@ public sealed class TerminalControl : Control
                 SetSearch(_searchQuery, _searchCaseSensitive, _searchRegex, _searchWholeWord);
             InvalidateVisual();
         };
-        _copyBlockCommandItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy_block_command", "复制所属命令块命令"), IsVisible = false };
+        _copyBlockCommandItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy_block_command"), IsVisible = false };
         _copyBlockCommandItem.Click += (_, _) =>
         {
             if (_contextBlockIndex < 0 || BlockCommandProvider?.Invoke(_contextBlockIndex) is not { Length: > 0 } command) return;
             _ = SetClipboardTextAsync(command);
         };
-        _copyBlockOutputItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy_block_output", "复制所属命令块输出"), IsVisible = false };
+        _copyBlockOutputItem = new MenuItem { Header = Attoy.App.Services.Localization.TCurrent("terminal.menu.copy_block_output"), IsVisible = false };
         _copyBlockOutputItem.Click += (_, _) =>
         {
             if (_contextBlockIndex < 0 || BlockOutputProvider?.Invoke(_contextBlockIndex) is not { Length: > 0 } output) return;
@@ -1130,10 +1130,14 @@ public sealed class TerminalControl : Control
             }
         }
 
-        foreach (var image in term.InlineImages)
+        foreach (var image in term.InlineImages.OrderBy(image => image.ZIndex))
         {
             var imageRow = image.Row - top;
             if (imageRow < -image.CellsHigh || imageRow > maxRows) continue;
+            var sourceX = Math.Clamp(image.SourceX, 0, Math.Max(0, image.Width - 1));
+            var sourceY = Math.Clamp(image.SourceY, 0, Math.Max(0, image.Height - 1));
+            var sourceWidth = image.SourceWidth > 0 ? Math.Min(image.SourceWidth, Math.Max(1, image.Width - sourceX)) : Math.Max(1, image.Width);
+            var sourceHeight = image.SourceHeight > 0 ? Math.Min(image.SourceHeight, Math.Max(1, image.Height - sourceY)) : Math.Max(1, image.Height);
             if (image.Rgba is { Length: > 0 } && image.Width > 0 && image.Height > 0)
             {
                 try
@@ -1157,12 +1161,17 @@ public sealed class TerminalControl : Control
                         }
                         Marshal.Copy(buffer, 0, fb.Address, buffer.Length);
                     }
-                    var sx = _padding + image.Column * _cellWidth;
-                    var sy = _padding + imageRow * _cellHeight;
+                    var sx = _padding + image.Column * _cellWidth + image.XOffset;
+                    var sy = _padding + imageRow * _cellHeight + image.YOffset;
                     var rawSize = ComputeInlineImageSize(image.Width, image.Height, image.CellsWide, image.CellsHigh,
                         _cellWidth, _cellHeight, maxCols, maxRows);
-                    context.DrawImage(bitmap, new Rect(0, 0, image.Width, image.Height),
-                        new Rect(sx, sy, Math.Max(1, rawSize.Width), Math.Max(1, rawSize.Height)));
+                    var drawRect = new Rect(sx, sy, Math.Max(1, rawSize.Width), Math.Max(1, rawSize.Height));
+                    if (image.SourceWidth > 0 || image.SourceHeight > 0)
+                    {
+                        var crop = new Rect(sourceX, sourceY, sourceWidth, sourceHeight);
+                        context.DrawImage(bitmap, crop, drawRect);
+                    }
+                    else context.DrawImage(bitmap, new Rect(0, 0, image.Width, image.Height), drawRect);
                 }
                 catch (Exception) { }
             }
@@ -1174,9 +1183,17 @@ public sealed class TerminalControl : Control
                     var bitmap = new Avalonia.Media.Imaging.Bitmap(stream);
                     var drawSize = ComputeInlineImageSize(bitmap.PixelSize.Width, bitmap.PixelSize.Height, image.CellsWide, image.CellsHigh,
                         _cellWidth, _cellHeight, maxCols, maxRows);
-                    var x = _padding + image.Column * _cellWidth;
-                    var y = _padding + imageRow * _cellHeight;
-                    context.DrawImage(bitmap, new Rect(0, 0, bitmap.Size.Width, bitmap.Size.Height),
+                    var x = _padding + image.Column * _cellWidth + image.XOffset;
+                    var y = _padding + imageRow * _cellHeight + image.YOffset;
+                    if (image.SourceWidth > 0 || image.SourceHeight > 0)
+                    {
+                        var crop = new Rect(Math.Clamp(image.SourceX, 0, Math.Max(0, bitmap.PixelSize.Width - 1)),
+                            Math.Clamp(image.SourceY, 0, Math.Max(0, bitmap.PixelSize.Height - 1)),
+                            Math.Max(1, image.SourceWidth > 0 ? image.SourceWidth : bitmap.PixelSize.Width),
+                            Math.Max(1, image.SourceHeight > 0 ? image.SourceHeight : bitmap.PixelSize.Height));
+                        context.DrawImage(bitmap, crop, new Rect(x, y, Math.Max(1, drawSize.Width), Math.Max(1, drawSize.Height)));
+                    }
+                    else context.DrawImage(bitmap, new Rect(0, 0, bitmap.Size.Width, bitmap.Size.Height),
                         new Rect(x, y, Math.Max(1, drawSize.Width), Math.Max(1, drawSize.Height)));
                 }
                 catch (Exception) { }

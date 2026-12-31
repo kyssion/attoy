@@ -414,9 +414,9 @@
               <Separator Margin="0,6" />
               <TextBlock Text="{loc:Loc ui.8d880f3b3c}" FontWeight="SemiBold" />
               <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
-                         Text="{Binding BuiltInHighlightDescription}" />
+                         Text="{Binding Automation.BuiltInHighlightDescription}" />
               <TextBlock Text="{loc:Loc settings.highlight_builtins}" FontSize="11" Opacity="0.65" />
-              <ItemsControl ItemsSource="{Binding HighlightBuiltins}">
+              <ItemsControl ItemsSource="{Binding Automation.HighlightBuiltins}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
@@ -427,7 +427,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <ListBox Height="110" ItemsSource="{Binding HighlightRules}" SelectedItem="{Binding SelectedHighlightRule, Mode=TwoWay}"
+              <ListBox Height="110" ItemsSource="{Binding Automation.HighlightRules}" SelectedItem="{Binding Automation.SelectedHighlightRule, Mode=TwoWay}"
                        DragDrop.AllowDrop="True"
                        PointerPressed="OnHighlightPointerPressed" PointerMoved="OnHighlightPointerMoved"
                        DragDrop.DragOver="OnHighlightDragOver" DragDrop.Drop="OnHighlightDrop">
@@ -442,21 +442,21 @@
                 </ListBox.ItemTemplate>
               </ListBox>
               <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
-                <TextBox Grid.Column="0" Text="{Binding HighlightName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1937bcb105}" />
-                <TextBox Grid.Column="1" Text="{Binding HighlightPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.940190ecb3}" />
-                <ComboBox Grid.Column="2" Width="100" ItemsSource="{Binding HighlightColorOptions}" SelectedItem="{Binding SelectedHighlightColorOption, Mode=TwoWay}">
+                <TextBox Grid.Column="0" Text="{Binding Automation.HighlightName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1937bcb105}" />
+                <TextBox Grid.Column="1" Text="{Binding Automation.HighlightPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.940190ecb3}" />
+                <ComboBox Grid.Column="2" Width="100" ItemsSource="{Binding Automation.HighlightColorOptions}" SelectedItem="{Binding Automation.SelectedHighlightColorOption, Mode=TwoWay}">
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
-                <Border Grid.Column="3" Width="28" Height="28" CornerRadius="4" Background="{Binding HighlightColorBrush}"
+                <Border Grid.Column="3" Width="28" Height="28" CornerRadius="4" Background="{Binding Automation.HighlightColorBrush}"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1" />
-                <TextBox Grid.Column="4" Width="90" Text="{Binding HighlightColor, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.8ef4886033}" />
+                <TextBox Grid.Column="4" Width="90" Text="{Binding Automation.HighlightColor, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.8ef4886033}" />
                 <Button Grid.Column="5" Content="🎨" Padding="5,1" Click="OnPickHighlightColor" ToolTip.Tip="{loc:Loc settings.pick_color}" />
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <CheckBox Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding HighlightRegex, Mode=TwoWay}" />
-                <CheckBox Content="{loc:Loc ui.e6f5345b68}" IsChecked="{Binding HighlightCaseSensitive, Mode=TwoWay}" />
-                <Button Content="{loc:Loc ui.d2fc32282a}" Command="{Binding AddHighlightRuleCommand}" />
-                <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding DeleteHighlightRuleCommand}" />
+                <CheckBox Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding Automation.HighlightRegex, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.e6f5345b68}" IsChecked="{Binding Automation.HighlightCaseSensitive, Mode=TwoWay}" />
+                <Button Content="{loc:Loc ui.d2fc32282a}" Command="{Binding Automation.AddHighlightRuleCommand}" />
+                <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding Automation.DeleteHighlightRuleCommand}" />
                 <Button Content="{loc:Loc ui.d4b4b049ac}" Click="OnImportHighlightsClick" />
                 <Button Content="{loc:Loc ui.aa093cf6ec}" Click="OnExportHighlightsClick" />
               </StackPanel>
@@ -468,11 +468,11 @@
               </StackPanel>
               <TextBlock Text="{Binding CommandCatalog.CommandCatalogStatusMessage}" IsVisible="{Binding CommandCatalog.HasCommandCatalogStatus}"
                          FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding HighlightStatusMessage}" IsVisible="{Binding HasHighlightStatus}"
+              <TextBlock Text="{Binding Automation.HighlightStatusMessage}" IsVisible="{Binding Automation.HasHighlightStatus}"
                          FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
               <Separator Margin="0,6" />
               <TextBlock Text="{loc:Loc ui.6eec5dd427}" FontWeight="SemiBold" />
-              <ListBox Height="100" ItemsSource="{Binding TriggerRules}" SelectedItem="{Binding SelectedTriggerRule, Mode=TwoWay}">
+              <ListBox Height="100" ItemsSource="{Binding Automation.TriggerRules}" SelectedItem="{Binding Automation.SelectedTriggerRule, Mode=TwoWay}">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:TriggerRuleItem">
                     <StackPanel Spacing="1">
@@ -484,46 +484,46 @@
                 </ListBox.ItemTemplate>
               </ListBox>
               <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
-                <TextBox Grid.Column="0" Text="{Binding TriggerName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.0ccd724837}" />
-                <TextBox Grid.Column="1" Text="{Binding TriggerPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7bbf2c13cb}" />
-                <TextBox Grid.Column="2" Width="80" Text="{Binding TriggerCooldownText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.c1bae11ca4}" />
+                <TextBox Grid.Column="0" Text="{Binding Automation.TriggerName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.0ccd724837}" />
+                <TextBox Grid.Column="1" Text="{Binding Automation.TriggerPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7bbf2c13cb}" />
+                <TextBox Grid.Column="2" Width="80" Text="{Binding Automation.TriggerCooldownText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.c1bae11ca4}" />
               </Grid>
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                <ComboBox Grid.Column="0" Width="150" ItemsSource="{Binding TriggerActionOptions}" SelectedItem="{Binding SelectedTriggerAction, Mode=TwoWay}">
+                <ComboBox Grid.Column="0" Width="150" ItemsSource="{Binding Automation.TriggerActionOptions}" SelectedItem="{Binding Automation.SelectedTriggerAction, Mode=TwoWay}">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:TriggerActionOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
-                <TextBox Grid.Column="1" Text="{Binding TriggerActionText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.dfab331fab}" />
-                <CheckBox Grid.Column="2" Content="{loc:Loc ui.2ae34be09b}" IsChecked="{Binding TriggerActionAppendEnter, Mode=TwoWay}" />
+                <TextBox Grid.Column="1" Text="{Binding Automation.TriggerActionText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.dfab331fab}" />
+                <CheckBox Grid.Column="2" Content="{loc:Loc ui.2ae34be09b}" IsChecked="{Binding Automation.TriggerActionAppendEnter, Mode=TwoWay}" />
               </Grid>
               <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6">
                 <TextBlock Grid.Column="0" Text="{loc:Loc settings.host_scope}" VerticalAlignment="Center" FontSize="11" />
-                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding TriggerHostOptions}" SelectedItem="{Binding SelectedTriggerHost, Mode=TwoWay}">
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Automation.TriggerHostOptions}" SelectedItem="{Binding Automation.SelectedTriggerHost, Mode=TwoWay}">
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:HostOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
                 <TextBlock Grid.Column="2" Text="{loc:Loc settings.group_scope}" VerticalAlignment="Center" FontSize="11" />
-                <TextBox Grid.Column="3" Text="{Binding TriggerHostGroup, Mode=TwoWay}" PlaceholderText="{loc:Loc settings.group_scope_hint}" />
+                <TextBox Grid.Column="3" Text="{Binding Automation.TriggerHostGroup, Mode=TwoWay}" PlaceholderText="{loc:Loc settings.group_scope_hint}" />
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <CheckBox Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding TriggerRegex, Mode=TwoWay}" />
-                <CheckBox Content="{loc:Loc ui.e6f5345b68}" IsChecked="{Binding TriggerCaseSensitive, Mode=TwoWay}" />
-                <CheckBox Content="Instant" IsChecked="{Binding TriggerInstant, Mode=TwoWay}" />
-                <CheckBox Content="{loc:Loc ui.ea23298df0}" IsChecked="{Binding TriggerOncePerSession, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding Automation.TriggerRegex, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.e6f5345b68}" IsChecked="{Binding Automation.TriggerCaseSensitive, Mode=TwoWay}" />
+                <CheckBox Content="Instant" IsChecked="{Binding Automation.TriggerInstant, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc ui.ea23298df0}" IsChecked="{Binding Automation.TriggerOncePerSession, Mode=TwoWay}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
                 <TextBlock Text="{loc:Loc settings.action_delay}" VerticalAlignment="Center" FontSize="11" />
-                <TextBox Width="80" Text="{Binding TriggerActionDelayText, Mode=TwoWay}" />
+                <TextBox Width="80" Text="{Binding Automation.TriggerActionDelayText, Mode=TwoWay}" />
                 <TextBlock Text="ms" VerticalAlignment="Center" FontSize="11" />
-                <CheckBox Content="{loc:Loc settings.vault_parameter}" IsChecked="{Binding TriggerActionVaultParameter, Mode=TwoWay}" />
+                <CheckBox Content="{loc:Loc settings.vault_parameter}" IsChecked="{Binding Automation.TriggerActionVaultParameter, Mode=TwoWay}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Content="{loc:Loc ui.218106727c}" Command="{Binding AddTriggerRuleCommand}" />
-                <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding DeleteTriggerRuleCommand}" />
+                <Button Content="{loc:Loc ui.218106727c}" Command="{Binding Automation.AddTriggerRuleCommand}" />
+                <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding Automation.DeleteTriggerRuleCommand}" />
                 <Button Content="{loc:Loc ui.d4b4b049ac}" Click="OnImportTriggersClick" />
                 <Button Content="{loc:Loc ui.aa093cf6ec}" Click="OnExportTriggersClick" />
               </StackPanel>
-              <TextBlock Text="{Binding TriggerStatusMessage}" IsVisible="{Binding HasTriggerStatus}"
+              <TextBlock Text="{Binding Automation.TriggerStatusMessage}" IsVisible="{Binding Automation.HasTriggerStatus}"
                          FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
@@ -1048,7 +1048,7 @@
             <TextBlock Text="{loc:Loc ui.376c6fb35f}" FontSize="16" FontWeight="SemiBold" />
             <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
                        Text="{loc:Loc ui.567c6a9598}" />
-            <ListBox Height="100" ItemsSource="{Binding Identities}" SelectedItem="{Binding SelectedIdentity, Mode=TwoWay}">
+            <ListBox Height="100" ItemsSource="{Binding Automation.Identities}" SelectedItem="{Binding Automation.SelectedIdentity, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:IdentityListItem">
                   <TextBlock Text="{Binding Summary}" FontSize="12" />
@@ -1056,19 +1056,19 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding IdentityName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1a73bc6df4}" />
-              <TextBox Grid.Column="1" Text="{Binding IdentityUsername, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.a1aaf352cb}" />
-              <TextBox Grid.Column="2" Text="{Binding IdentityPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.c839a8ff17}" />
+              <TextBox Grid.Column="0" Text="{Binding Automation.IdentityName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1a73bc6df4}" />
+              <TextBox Grid.Column="1" Text="{Binding Automation.IdentityUsername, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.a1aaf352cb}" />
+              <TextBox Grid.Column="2" Text="{Binding Automation.IdentityPassword, Mode=TwoWay}" PasswordChar="●" PlaceholderText="{loc:Loc ui.c839a8ff17}" />
               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
-                <Button Content="{loc:Loc ui.94191ce210}" Command="{Binding AddIdentityCommand}" />
-                <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding DeleteIdentityCommand}" />
+                <Button Content="{loc:Loc ui.94191ce210}" Command="{Binding Automation.AddIdentityCommand}" />
+                <Button Content="{loc:Loc ui.3755f56f2f}" Command="{Binding Automation.DeleteIdentityCommand}" />
               </StackPanel>
             </Grid>
-            <TextBlock Text="{Binding IdentityStatusMessage}" IsVisible="{Binding HasIdentityStatus}"
+            <TextBlock Text="{Binding Automation.IdentityStatusMessage}" IsVisible="{Binding Automation.HasIdentityStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
             <Separator Margin="0,6" />
             <TextBlock Text="{loc:Loc ui.da43cd4fe7}" FontSize="16" FontWeight="SemiBold" />
-            <ListBox Height="100" ItemsSource="{Binding AutofillRules}" SelectedItem="{Binding SelectedAutofillRule, Mode=TwoWay}">
+            <ListBox Height="100" ItemsSource="{Binding Automation.AutofillRules}" SelectedItem="{Binding Automation.SelectedAutofillRule, Mode=TwoWay}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:AutofillRuleItem">
                   <StackPanel Spacing="1">
@@ -1080,33 +1080,33 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding AutofillName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1937bcb105}" />
-              <TextBox Grid.Column="1" Text="{Binding AutofillPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.f5364b8f58}" />
-              <TextBox Grid.Column="2" Width="80" Text="{Binding AutofillPriorityText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7cabe771eb}" />
+              <TextBox Grid.Column="0" Text="{Binding Automation.AutofillName, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.1937bcb105}" />
+              <TextBox Grid.Column="1" Text="{Binding Automation.AutofillPattern, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.f5364b8f58}" />
+              <TextBox Grid.Column="2" Width="80" Text="{Binding Automation.AutofillPriorityText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.7cabe771eb}" />
             </Grid>
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-              <ComboBox Grid.Column="0" Width="150" ItemsSource="{Binding AutofillActionOptions}" SelectedItem="{Binding SelectedAutofillAction, Mode=TwoWay}">
+              <ComboBox Grid.Column="0" Width="150" ItemsSource="{Binding Automation.AutofillActionOptions}" SelectedItem="{Binding Automation.SelectedAutofillAction, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:AutofillActionOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <ComboBox Grid.Column="1" ItemsSource="{Binding AutofillIdentityOptions}" SelectedItem="{Binding SelectedAutofillIdentity, Mode=TwoWay}">
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Automation.AutofillIdentityOptions}" SelectedItem="{Binding Automation.SelectedAutofillIdentity, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:AutofillIdentityOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBox Grid.Column="2" Width="160" Text="{Binding AutofillText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.c6df33eeb4}" />
+              <TextBox Grid.Column="2" Width="160" Text="{Binding Automation.AutofillText, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.c6df33eeb4}" />
             </Grid>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-              <TextBox Grid.Column="0" Text="{Binding AutofillScope, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.b5a046075d}" />
-              <CheckBox Grid.Column="1" Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding AutofillRegex, Mode=TwoWay}" />
-              <CheckBox Grid.Column="2" Content="{loc:Loc ui.5344400cff}" IsChecked="{Binding AutofillSendWithoutConfirm, Mode=TwoWay}" />
+              <TextBox Grid.Column="0" Text="{Binding Automation.AutofillScope, Mode=TwoWay}" PlaceholderText="{loc:Loc ui.b5a046075d}" />
+              <CheckBox Grid.Column="1" Content="{loc:Loc ui.c87bee466a}" IsChecked="{Binding Automation.AutofillRegex, Mode=TwoWay}" />
+              <CheckBox Grid.Column="2" Content="{loc:Loc ui.5344400cff}" IsChecked="{Binding Automation.AutofillSendWithoutConfirm, Mode=TwoWay}" />
             </Grid>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="{loc:Loc ui.33518da43d}" Command="{Binding AddAutofillRuleCommand}" />
-              <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding DeleteAutofillRuleCommand}" />
+              <Button Content="{loc:Loc ui.33518da43d}" Command="{Binding Automation.AddAutofillRuleCommand}" />
+              <Button Content="{loc:Loc ui.5d071a7a42}" Command="{Binding Automation.DeleteAutofillRuleCommand}" />
             </StackPanel>
-            <TextBlock Text="{Binding AutofillStatusMessage}" IsVisible="{Binding HasAutofillStatus}"
+            <TextBlock Text="{Binding Automation.AutofillStatusMessage}" IsVisible="{Binding Automation.HasAutofillStatus}"
                        FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
           </StackPanel>
         </Border>

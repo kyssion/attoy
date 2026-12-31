@@ -23,9 +23,9 @@ public sealed class ToolbarItemState : CommunityToolkit.Mvvm.ComponentModel.Obse
     public string Scope => Definition.Scope;
     public string ScopeLabel => Scope switch
     {
-        "window" => Localization.TCurrent("toolbar.scope_window", "窗口"),
-        "sftp" => Localization.TCurrent("toolbar.scope_sftp", "SFTP"),
-        _ => Localization.TCurrent("toolbar.scope_terminal", "终端"),
+        "window" => Localization.TCurrent("toolbar.scope_window"),
+        "sftp" => Localization.TCurrent("toolbar.scope_sftp"),
+        _ => Localization.TCurrent("toolbar.scope_terminal"),
     };
     public string Zone { get => _zone; set => SetProperty(ref _zone, value); }
     public bool IsVisible { get => _isVisible; set => SetProperty(ref _isVisible, value); }
@@ -109,8 +109,8 @@ public sealed class ToolbarDockController
 
     public bool Move(string id, string zone)
     {
-        if (!Zones.Contains(zone)) { LastError = Localization.TCurrent("toolbar.invalid_zone", "无效的停靠区域。"); return false; }
-        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item", "无效的工具栏项目。"); return false; }
+        if (!Zones.Contains(zone)) { LastError = Localization.TCurrent("toolbar.invalid_zone"); return false; }
+        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item"); return false; }
         item.Zone = zone;
         item.IsVisible = true;
         PersistAndRefresh();
@@ -119,7 +119,7 @@ public sealed class ToolbarDockController
 
     public bool Hide(string id)
     {
-        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item", "无效的工具栏项目。"); return false; }
+        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item"); return false; }
         item.IsVisible = false;
         PersistAndRefresh();
         return true;
@@ -127,7 +127,7 @@ public sealed class ToolbarDockController
 
     public bool Show(string id)
     {
-        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item", "无效的工具栏项目。"); return false; }
+        if (Find(id) is not { } item) { LastError = Localization.TCurrent("toolbar.invalid_item"); return false; }
         item.IsVisible = true;
         PersistAndRefresh();
         return true;
@@ -195,7 +195,7 @@ public sealed class ToolbarDockController
         }
         catch (Exception)
         {
-            LastError = Localization.TCurrent("toolbar.corrupt_restored", "工具栏布局配置损坏，已恢复默认。");
+            LastError = Localization.TCurrent("toolbar.corrupt_restored");
             foreach (var item in Items)
             {
                 item.Zone = item.Definition.DefaultZone;
@@ -218,7 +218,7 @@ public sealed class ToolbarDockController
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            LastError = Localization.FormatCurrent("toolbar.save_failed_format", "保存工具栏布局失败：{0}", ex.Message);
+            LastError = Localization.FormatCurrent("toolbar.save_failed_format", ex.Message);
         }
     }
 

@@ -311,16 +311,16 @@ public partial class TerminalTabView : UserControl
             Child = BuildPaneHeader(pane),
         };
         var menu = new ContextMenu();
-        var renameItem = new MenuItem { Header = Localization.TCurrent("pane.rename_menu", "重命名窗格…") };
+        var renameItem = new MenuItem { Header = Localization.TCurrent("pane.rename_menu") };
         renameItem.Click += (_, _) => _ = RenamePaneAsync(pane);
         menu.Items.Add(renameItem);
-        var closeOthers = new MenuItem { Header = Localization.TCurrent("pane.close_others_menu", "关闭其他窗格") };
+        var closeOthers = new MenuItem { Header = Localization.TCurrent("pane.close_others_menu") };
         closeOthers.Click += (_, _) =>
         {
             if (_tab is not null && TryFindWorkspace() is { } workspace) workspace.CloseOtherPanes(_tab, pane);
         };
         menu.Items.Add(closeOthers);
-        var closePane = new MenuItem { Header = Localization.TCurrent("pane.close_menu", "关闭窗格") };
+        var closePane = new MenuItem { Header = Localization.TCurrent("pane.close_menu") };
         closePane.Click += (_, _) =>
         {
             if (_tab is not null && TryFindWorkspace() is { } workspace) workspace.ClosePane(_tab, pane);
@@ -362,7 +362,7 @@ public partial class TerminalTabView : UserControl
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Opacity = 0.75,
             };
-            title.SetValue(ToolTip.TipProperty, Localization.TCurrent("pane.double_click_rename_tip", "双击重命名窗格"));
+            title.SetValue(ToolTip.TipProperty, Localization.TCurrent("pane.double_click_rename_tip"));
             title.PointerPressed += (_, args) =>
             {
                 if (args.ClickCount >= 2)
@@ -380,7 +380,7 @@ public partial class TerminalTabView : UserControl
                 var captured = session;
                 var button = new Button
                 {
-                    Content = string.IsNullOrWhiteSpace(session.Title) ? Localization.TCurrent("pane.default_terminal", "终端") : session.Title,
+                    Content = string.IsNullOrWhiteSpace(session.Title) ? Localization.TCurrent("pane.default_terminal") : session.Title,
                     FontSize = 10,
                     Padding = new Thickness(5, 1),
                     FontWeight = ReferenceEquals(session, pane.Session) ? FontWeight.SemiBold : FontWeight.Normal,
@@ -410,8 +410,8 @@ public partial class TerminalTabView : UserControl
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
         };
-        add.SetValue(ToolTip.TipProperty, Localization.TCurrent("pane.new_tab_tip", "窗格内新标签（复制当前会话）"));
-        AutomationProperties.SetName(add, Localization.TCurrent("pane.new_tab_tip", "窗格内新标签（复制当前会话）"));
+        add.SetValue(ToolTip.TipProperty, Localization.TCurrent("pane.new_tab_tip"));
+        AutomationProperties.SetName(add, Localization.TCurrent("pane.new_tab_tip"));
         add.Click += (_, args) =>
         {
             args.Handled = true;
@@ -444,28 +444,28 @@ public partial class TerminalTabView : UserControl
             button.Click += (_, args) => { args.Handled = true; action(); };
             return button;
         }
-        tools.Children.Add(ToolButton("◫", Localization.TCurrent("pane.split_columns_tip", "左右分屏当前窗格"), () =>
+        tools.Children.Add(ToolButton("◫", Localization.TCurrent("pane.split_columns_tip"), () =>
         {
             if (_tab is null || TryFindWorkspace() is not { } workspace) return;
             _tab.ActivePane = pane;
             workspace.SelectedTab = _tab;
             workspace.SplitSelected(SplitOrientation.Columns);
         }));
-        tools.Children.Add(ToolButton("⬒", Localization.TCurrent("pane.split_rows_tip", "上下分屏当前窗格"), () =>
+        tools.Children.Add(ToolButton("⬒", Localization.TCurrent("pane.split_rows_tip"), () =>
         {
             if (_tab is null || TryFindWorkspace() is not { } workspace) return;
             _tab.ActivePane = pane;
             workspace.SelectedTab = _tab;
             workspace.SplitSelected(SplitOrientation.Rows);
         }));
-        tools.Children.Add(ToolButton("⤢", Localization.TCurrent("pane.maximize_tip", "最大化/还原当前窗格"), () =>
+        tools.Children.Add(ToolButton("⤢", Localization.TCurrent("pane.maximize_tip"), () =>
         {
             if (_tab is null) return;
             _tab.ActivePane = pane;
             _tab.IsMaximized = !_tab.IsMaximized;
         }));
-        tools.Children.Add(ToolButton("✎", Localization.TCurrent("pane.rename_tab_tip", "重命名当前窗格标签"), () => _ = RenamePaneAsync(pane)));
-        tools.Children.Add(ToolButton("×", pane.Sessions.Count > 1 ? Localization.TCurrent("pane.close_tab_tip", "关闭当前窗格标签") : Localization.TCurrent("pane.close_menu", "关闭窗格"), () =>
+        tools.Children.Add(ToolButton("✎", Localization.TCurrent("pane.rename_tab_tip"), () => _ = RenamePaneAsync(pane)));
+        tools.Children.Add(ToolButton("×", pane.Sessions.Count > 1 ? Localization.TCurrent("pane.close_tab_tip") : Localization.TCurrent("pane.close_menu"), () =>
         {
             if (_tab is null || TryFindWorkspace() is not { } workspace) return;
             workspace.ClosePaneSession(_tab, pane);
@@ -478,7 +478,7 @@ public partial class TerminalTabView : UserControl
     private async Task RenamePaneAsync(TerminalPaneViewModel pane)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new TextInputDialog(Localization.TCurrent("pane.rename_prompt", "重命名窗格（留空恢复默认）"), pane.Session.CustomTitle ?? string.Empty);
+        var dialog = new TextInputDialog(Localization.TCurrent("pane.rename_prompt"), pane.Session.CustomTitle ?? string.Empty);
         var result = await dialog.ShowDialog<string?>(owner);
         if (result is null) return;
         pane.Session.Rename(result);

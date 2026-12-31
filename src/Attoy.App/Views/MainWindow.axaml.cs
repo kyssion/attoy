@@ -204,14 +204,14 @@ public partial class MainWindow : Window
         foreach (var zone in ToolbarDockController.Zones)
         {
             var copy = zone;
-            var entry = new MenuItem { Header = Localization.FormatCurrent("toolbar.move_to_zone_format", "移动到区域：{0}", zone), IsChecked = item.Zone == zone };
+            var entry = new MenuItem { Header = Localization.FormatCurrent("toolbar.move_to_zone_format", zone), IsChecked = item.Zone == zone };
             entry.Click += (_, _) => toolbar.Move(item.Id, copy);
             menu.Items.Add(entry);
         }
-        var hide = new MenuItem { Header = Localization.TCurrent("toolbar.hide_button", "隐藏此按钮") };
+        var hide = new MenuItem { Header = Localization.TCurrent("toolbar.hide_button") };
         hide.Click += (_, _) => toolbar.Hide(item.Id);
         menu.Items.Add(hide);
-        var reset = new MenuItem { Header = Localization.TCurrent("toolbar.reset_layout", "恢复默认工具栏布局") };
+        var reset = new MenuItem { Header = Localization.TCurrent("toolbar.reset_layout") };
         reset.Click += (_, _) => toolbar.Reset();
         menu.Items.Add(reset);
         control.ContextMenu = menu;

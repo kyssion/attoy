@@ -88,11 +88,11 @@ public sealed partial class AiSettingsViewModel : CommunityToolkit.Mvvm.Componen
             var normalized = AiHookDispatcher.Format(parsed);
             _setSetting("ai_lifecycle_hooks", normalized);
             AiHooksText = normalized;
-            AiHooksStatusMessage = parsed.Count == 0 ? Localization.TCurrent("settings.ai_hooks_cleared", "已清空 AI lifecycle hooks。") : Localization.FormatCurrent("settings.ai_hooks_saved_count_format", "已保存 {0} 个 AI lifecycle hooks（仅本机）。", parsed.Count);
+            AiHooksStatusMessage = parsed.Count == 0 ? Localization.TCurrent("settings.ai_hooks_cleared") : Localization.FormatCurrent("settings.ai_hooks_saved_count_format", parsed.Count);
         }
         catch (Exception ex) when (ex is SettingException or Attoy.Core.Records.ConfigConflictException)
         {
-            AiHooksStatusMessage = Localization.FormatCurrent("settings.ai_hooks_save_failed_format", "保存 hooks 失败：{0}", ex.Message);
+            AiHooksStatusMessage = Localization.FormatCurrent("settings.ai_hooks_save_failed_format", ex.Message);
         }
     }
 

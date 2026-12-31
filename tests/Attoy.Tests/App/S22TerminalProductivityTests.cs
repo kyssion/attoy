@@ -260,22 +260,22 @@ public sealed class HighlightRuleTests
         var settingsService = new SettingsService(_store);
         var vm = new SettingsPageViewModel(settingsService, _ => { }, highlights: catalog);
         var changed = 0;
-        vm.HighlightRulesChanged += () => changed++;
-        vm.HighlightName = "TODO";
-        vm.HighlightPattern = "TODO";
-        vm.HighlightColor = "cyan";
-        vm.AddHighlightRuleCommand.Execute(null);
-        Assert.HasCount(1, vm.HighlightRules);
+        vm.Automation.HighlightRulesChanged += () => changed++;
+        vm.Automation.HighlightName = "TODO";
+        vm.Automation.HighlightPattern = "TODO";
+        vm.Automation.HighlightColor = "cyan";
+        vm.Automation.AddHighlightRuleCommand.Execute(null);
+        Assert.HasCount(1, vm.Automation.HighlightRules);
         Assert.AreEqual(1, changed);
-        StringAssert.Contains(vm.HighlightStatusMessage, "已添加");
+        StringAssert.Contains(vm.Automation.HighlightStatusMessage, "已添加");
         var path = Path.Combine(_dir, "rules.json");
-        vm.ExportHighlightRules(path);
+        vm.Automation.ExportHighlightRules(path);
         Assert.IsTrue(File.Exists(path));
-        vm.SelectedHighlightRule = vm.HighlightRules[0];
-        vm.DeleteHighlightRuleCommand.Execute(null);
-        Assert.IsEmpty(vm.HighlightRules);
-        vm.ImportHighlightRules(path);
-        Assert.HasCount(1, vm.HighlightRules);
+        vm.Automation.SelectedHighlightRule = vm.Automation.HighlightRules[0];
+        vm.Automation.DeleteHighlightRuleCommand.Execute(null);
+        Assert.IsEmpty(vm.Automation.HighlightRules);
+        vm.Automation.ImportHighlightRules(path);
+        Assert.HasCount(1, vm.Automation.HighlightRules);
     }
 }
 

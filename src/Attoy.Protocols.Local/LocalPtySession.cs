@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Porta.Pty;
 
 namespace Attoy.Protocols.Local;
@@ -168,13 +169,20 @@ public static class LocalShellDetector
             psi.ArgumentList.Add("-q");
             using var process = System.Diagnostics.Process.Start(psi);
             if (process is null) return [];
-            var output = process.StandardOutput.ReadToEnd();
-            if (!process.WaitForExit(3000)) { try { process.Kill(true); } catch (Exception) { } return []; }
+            var bytesTask = Task.Run(() =>
+            {
+                using var memory = new MemoryStream();
+                try { process.StandardOutput.BaseStream.CopyTo(memory); } catch (Exception) { }
+                return memory.ToArray();
+            });
+            if (!process.WaitForExit(3000))
+            {
+                try { process.Kill(true); } catch (Exception) { }
+                return [];
+            }
+            if (!bytesTask.Wait(3000)) return [];
             if (process.ExitCode != 0) return [];
-            return output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(name => name.Length > 0)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
+            return WslDistroParser.Parse(bytesTask.Result);
         }
         catch (Exception) { return []; }
     }
@@ -187,5 +195,63 @@ public static class LocalShellDetector
             return target?.FullName ?? path;
         }
         catch (IOException) { return path; }
+    }
+}
+
+/// <summary>Decodes <c>wsl.exe -l -q</c> output across UTF-16LE (BOM/no BOM) and UTF-8 modes.</summary>
+public static class WslDistroParser
+{
+    public static IReadOnlyList<string> Parse(byte[] bytes)
+    {
+        if (bytes is null || bytes.Length == 0) return [];
+        string text;
+        try
+        {
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+                text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+            else if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+                text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+            else if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+            else if (LooksLikeUtf16Le(bytes))
+                text = Encoding.Unicode.GetString(bytes);
+            else
+                text = Encoding.UTF8.GetString(bytes);
+        }
+        catch (ArgumentException)
+        {
+            return [];
+        }
+        return ParseText(text);
+    }
+
+    public static IReadOnlyList<string> ParseText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.Replace("\0", string.Empty).Trim().Trim('\uFEFF').Trim();
+            if (line.Length == 0) continue;
+            if (line.StartsWith("* ", StringComparison.Ordinal)) line = line[2..].Trim();
+            else if (line.StartsWith('*')) line = line[1..].Trim();
+            if (line.Length == 0) continue;
+            // Header lines from non-quiet/legacy output are not distribution names.
+            if (line.EndsWith(':') || line.Contains("Subsystem", StringComparison.OrdinalIgnoreCase)) continue;
+            if (line.Any(char.IsControl)) continue;
+            if (seen.Add(line)) result.Add(line);
+        }
+        return result;
+    }
+
+    private static bool LooksLikeUtf16Le(byte[] bytes)
+    {
+        if (bytes.Length < 2 || bytes.Length % 2 != 0) return false;
+        var zeroOdd = 0;
+        var samples = Math.Min(bytes.Length / 2, 16);
+        for (var i = 0; i < samples; i++)
+            if (bytes[i * 2 + 1] == 0) zeroOdd++;
+        return zeroOdd >= Math.Max(1, samples / 2);
     }
 }
