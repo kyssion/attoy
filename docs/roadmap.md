@@ -48,6 +48,7 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 | **S6** | 连接协议与安全扩展 | W17–W28 | SSH 认证/CA/agent 转发/连接复用、Telnet、串口、ADB、FTP/FTPS、Mosh、ET、X11 外置转发、SSH 浏览器、本地代理隧道、端口转发收尾、保险库/OTP/自动填充管理、FTP/ADB/容器文件整合 |
 | **S7** | 远程桌面 | Spike W8–W10；实现 W22–W38 | RDP 路线 spike、统一桌面框架、VNC、RDP、SPICE、远程桌面链接/证书/SSH 隧道、桌面 AI/MCP 工具 |
 | **S8** | 平台发布、Web 与终验 | W34+ | 签名/公证/安装器/包管理器/更新管理、生物识别/系统代理/WSL/无障碍终验、内置 X11/ET 等长尾、Web/relay + Docker、全量性能/安全/回归验收 |
+| **S9（并行）** | 外部验证与人工验收线路 | 贯穿 S4–S8 | 真实 Windows/WSL/PowerShell/ConPTY/IME；三平台无障碍/高对比/缩放/通知点击/逐控件焦点快捷键；其余第三方 CLI 与真实云端点；i18n 母语人工校对；真实外部服务/协议/设备互操作；CI 夹具与视觉稳定性观察 |
 
 > 窗口按“2 名主力开发 + 0.5–1 名测试/工程”并行估算（S5/S6、S6/S7、S7/S8 有重叠批次）；若只有 1 名开发串行推进，整体日历约延长 1.5–2 倍。人周估算见第 5.1 节，时间仅作计划参考，不是承诺。
 
@@ -55,7 +56,7 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 
 **标记约定**：`[x]` / ✅ = 已完成（有代码/测试/文档证据）；`[ ]` / ⬜ = 未完成（完成后改为 `[x]` 并附证据）。2026-12-29 按深度审计复核修正批次 11 中夸大勾选项（见批次 12；S4-0 i18n C# 动态文案仍保留未勾选）。
 
-> **当前状态阅读说明（批次 18）**：第 1、2、3 节为当前状态（已按批次 18 实测更新）；第 6 节是历史执行日志，早期批次（尤其批次 1–14）的“未闭环/未实现/现状”仅代表当时快照，不代表当前状态，当前请以第 3 节勾选与批次 18 记录为准。S4 外部验证边界与全部 S5–S8 未完成项另见 [`TODO.md`](../TODO.md)。
+> **当前状态阅读说明（批次 18 + 线路图整理）**：第 1、2、3 节为当前状态（已按批次 18 实测更新）；第 6 节是历史执行日志，早期批次（尤其批次 1–14）的“未闭环/未实现/现状”仅代表当时快照，不代表当前状态，当前请以第 3 节勾选与批次 18 记录为准。第 3.3–3.7 节只记录代码实现与自动化验收；受真实 Windows/三平台/其余第三方 CLI/人工翻译校对等外部环境限制的验证统一移入 **3.9 S9 外部验证与人工验收线路**；全部 S5–S8 未完成代码项与外部验证项另见 [`TODO.md`](../TODO.md)。
 
 **已完成基线（截至 `4ee49b1`）**：
 
@@ -72,7 +73,7 @@ Attoy 已经不是早期垂直切片，而是一个**可日常使用的跨平台
 - [x] ✅ 导入、互操作与平台：17 个主机导入器（OpenSSH/PuTTY/Xshell+`.xts`/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel/SecureCRT/FinalShell/Xterminal/XPipe/UniTerm/Netcatty/RDM/mRemoteNG）、SSH Config 双向同步、快捷命令/高亮/触发器导入导出、`attoy://`/`ssh://`/`.xsh`/CLI 参数、协议注册脚本、三平台自包含打包与 CI/Release、GitHub Releases 更新检查。
 - [x] ✅ 工程验证：`dotnet build Attoy.slnx` 0 警告 0 错误；默认测试 616 通过 + 32 跳过 = 648；`Localization` 三语资源键一致性测试（932 个 key，全部 XAML 视图资源化）；Headless UI 冒烟（窗口/导航/设置/命令面板/真实 PNG 视觉基线/主题调色板/设置定位/诊断预览/首窗口与内存指标）；3 条核心性能基线（终端吞吐/SQLite 提交/MainWindow 构造）及新增本地传输/替换/流吞吐基线；ADR-001/002/003/007 与当前状态文档已落地；RDP 真实 FreeRDP TLS+NLA+位图/输入 PoC（`spikes/rdp-poc`）通过。
 
-> 说明：S4–S8 中已完成的基线/前置子项已在阶段任务内用 `- [x] ✅` 标出，尚未完成的差距项保持 `- [ ] ⬜`；完成整项后改为 `- [x] ✅` 并在第 6 节记录证据。
+> 说明：S4–S8 代码/自动化线路中已完成的基线/前置子项用 `- [x] ✅` 标出，尚未完成的代码差距保持 `- [ ] ⬜`；受真实环境/人工限制的验证见 3.9 S9（EXT-01–EXT-07），必须在 S9 单独关闭后才可写“已通过真机/外部验收”。完成整项后改为 `- [x] ✅` 并在第 6 节记录证据。
 
 ---
 
@@ -140,6 +141,8 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | 笔记/远程桌面 | 笔记导航页与侧边面板真实基础 CRUD/标签/置顶/搜索/关闭确认/同步范围已可用，完整 NOTE-01/02（文件夹树/版本合并/冲突副本/Markdown 编辑器/文件双向同步/MCP 工具）未实现；VNC/RDP/SPICE 与统一桌面框架完全空白（RDP 仅有 `spikes/rdp-poc` 真实 FreeRDP TLS+NLA+位图/输入本机 PoC，ADR-007 已评审） |
 | 平台/发布 | 无真实 Apple 签名/公证、Windows 签名与 Inno 实编、Homebrew/Scoop、原地/差分更新；无 Web/relay 浏览器版与 Docker 镜像；无 Touch ID/Hello、系统代理跟随、WSL 完整文件集成、三平台真机 IME 验证；窗口/终端/SFTP 工具栏三作用域已停靠、侧边面板有拖拽独立/回收与关闭确认、窗格内多标签/工具条/草稿标题折叠已实现；三平台无障碍真机与 Windows CI 夹具仍缺 |
 
+> 外部环境验证项（真实 Windows、三平台无障碍/高对比/缩放、其余第三方 CLI、人工翻译校对、真实外部服务/协议/设备互操作、CI 稳定性）统一见 **3.9 S9 外部验证与人工验收线路**与 [`TODO.md`](../TODO.md)；下表相关文字只描述代码现状与差异，不把外部验证误记为已完成。
+
 ### 1.5 工程与产品问题（含证据）
 
 | 问题 | 证据 | 影响 | 行动 |
@@ -169,26 +172,26 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 ### 2.2 差距矩阵
 
 > 状态说明：下表中的差距均为 Motty 已有而 Attoy 尚未实现或明确有限的能力；优先级 P0=数据/安全/高频阻塞，P1=高频体验或差异化，P2=进阶/长尾，P3=可延后或先做决策。
-> 阶段列表示计划落地阶段；同一 ID 跨阶段时在阶段详情中拆分交付。
+> 阶段列表示计划落地阶段；同一 ID 跨阶段时在阶段详情中拆分交付。涉及真实 Windows/三平台真机、其余第三方 CLI、真实云端点、人工翻译校对、真实外部服务/设备的验证统一见 3.9 S9。
 
 #### A. 工作台、主题与窗口（WB）
 
 | ID | 缺口与现状 | 优先级 | 阶段 |
 | --- | --- | --- | --- |
-| WB-01 | 工具栏停靠与自定义：窗口/终端/SFTP 三作用域停靠模型/8 区域/右键移动隐藏恢复/重置/图标字号/终端工具栏左右位置/共享持久化已实现；拖拽失败 Toast/面板提示；窗口头部与 SFTP 面板真实工具栏渲染/拖拽/点击已接入并测试 | P1 | S4（已完成，真实跨窗口拖拽仍为边界） |
+| WB-01 | 工具栏停靠与自定义：窗口/终端/SFTP 三作用域停靠模型/8 区域/右键移动隐藏恢复/重置/图标字号/终端工具栏左右位置/共享持久化已实现；拖拽失败 Toast/面板提示；窗口头部与 SFTP 面板真实工具栏渲染/拖拽/点击已接入并测试；跨窗口拖拽验证见 S9-EXT-02 | P1 | S4（代码完成；外部验证见 S9） |
 | WB-02 | 通用侧边工具面板/独立窗口：7 面板真实内容（含笔记基础 CRUD/关闭确认）、左右停靠/宽度/独立窗口/标题拖拽 detach/回收拖拽/Store 重载已实现；完整 NOTE-01 产品与多窗口托盘保活仍属后续 | P1 | S4（基础已完成） |
 | WB-03 | 垂直标签聚合/自动收起/分组键/窗格内多标签/窗格工具条/嵌套会话恢复/草稿标题折叠/缺失主机处理/`ValidatePaneStates` 已实现并测试 | P1 | S4（已完成） |
 | WB-04 | 主题与外观完整化：主题编辑器/实时预览色块/最大化/10 色 UI 调色板资源/Logo/字体/字号/圆角/跟随终端配色/背景图模糊/200+ 配色/`.xresources` 导入/共享与设备同步策略已实现（预览为主题编辑器内色块而非整应用实时换肤） | P1 | S4（已完成，有边界） |
 | WB-05 | 命令面板/新标签选择器/拼音检索：20,924 基本区 + 5,787 Ext-A 共 26,711 条拼音与多音词短语、主机/快捷命令/工作区统一检索、协议 URL 快速连接已实现 | P2 | S4（已完成） |
-| WB-06 | 会话生命周期/状态：启动主机/结束策略/断线末帧/状态灯/托盘/窗口标题/纯本地 AI/连接复用（复制标签·窗格共享 `ISshSession` 引用计数）/真实 exec RTT/通知点击聚焦回调已实现；真实平台通知中心点击与完整 CONN-02 仍为外部/S6 边界 | P2 | S4（已完成，有外部边界） |
-| WB-07 | 交互与无障碍：统一 `ColorPickerDialog`/`AppFileDialogService`（27 处选择器迁移）、递归菜单助记、Tab 循环焦点、导航/侧栏/工具栏/Tab Automation 名称与 Headless 断言已实现；完整三平台高对比/缩放/逐控件焦点验证仍属 S8 | P2 | S4/S8（部分） |
+| WB-06 | 会话生命周期/状态：启动主机/结束策略/断线末帧/状态灯/托盘/窗口标题/纯本地 AI/连接复用（复制标签·窗格共享 `ISshSession` 引用计数）/真实 exec RTT/通知点击聚焦回调已实现；真实平台通知中心点击见 S9-EXT-02，完整 CONN-02 见 S6 | P2 | S4（代码完成；外部验证见 S9） |
+| WB-07 | 交互与无障碍：统一 `ColorPickerDialog`/`AppFileDialogService`（27 处选择器迁移）、递归菜单助记、Tab 循环焦点、导航/侧栏/工具栏/Tab Automation 名称与 Headless 断言已实现；完整三平台高对比/缩放/逐控件焦点验证见 S9-EXT-02 | P2 | S4/S9（代码/自动化完成；真机见 S9） |
 | WB-08 | 设置中心收尾：管理面板/单项默认恢复/搜索定位滚动聚焦/更新日志/导出日志与保留策略已实现；分类子 VM 拆分仅 MCP/BackupSync 完成，其余仍为 partial（见 PLAT-04） | P2 | S4（功能已实现，架构子项见 PLAT-04） |
 
 #### B. 终端与 Shell 生产力（TERM）
 
 | ID | 缺口与现状 | 优先级 | 阶段 |
 | --- | --- | --- | --- |
-| TERM-01 | Shell 集成：Bash/Zsh 私有集成、PowerShell 提示符/SSH 探测回退、WSL 路径映射、Remembered Directory、严格空闲提示、终端中打开文件夹已实现；真实 Windows PowerShell/ConPTY/WSL 发行版探测仅手工清单未执行 | P1 | S4（外部真机验证未完成） |
+| TERM-01 | Shell 集成：Bash/Zsh 私有集成、PowerShell 提示符/SSH 探测回退、WSL 路径映射/发行版输出解析、Remembered Directory、严格空闲提示、终端中打开文件夹已实现；真实 Windows PowerShell/ConPTY/WSL 发行版启动验证见 S9-EXT-01 | P1 | S4（实现完成；Windows 真机验证见 S9） |
 | TERM-02 | 行内命令块：交替底色/折叠保留命令行+行数徽标/右键复制/搜索与选区复制排除折叠隐藏行/fallback 范围与回滚·ED3 清理已实现并测试 | P1 | S4（已完成） |
 | TERM-03 | 内联图片：Kitty/iTerm2/SIXEL 解码/分块多 id/缩放/删除/回滚清理、Sixel 广告与主机三态覆盖已实现；无像素级截图边界 | P1 | S4（已完成，有验证边界） |
 | TERM-04 | 终端流传输：ZMODEM 自动接管、TRZSZ、XMODEM/YMODEM 手动态、进度/取消、文件名纯化/路径校验/不覆盖已有文件 | P1 | S5 |
@@ -252,7 +255,7 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | ID | 缺口与现状 | 优先级 | 阶段 |
 | --- | --- | --- | --- |
 | AI-01 | AI 助手产品化：主机数量上限与多连接上下文选择、`@` 笔记提及、上传到 SSH 主机（模型仅见文件名/大小/临时 ID，确认后经 SFTP/SCP，默认不覆盖，取消即停）、运行中 inbox/interject、运行状态/hooks、Ask→Agent 切换审批、按会话撤销批准（自定义指令、Office 附件文本提取、HTTP 推理档位/思考展示、整条消息复制、会话搜索与基于单条消息继续已完成） | P1 | S4 |
-| AI-02 | CLI 适配器产品化：CLI 模型列表动态刷新/默认与手动模型/推理档位、Pi/Antigravity 私有目录隔离与 Codex 资源拒绝等 fail-closed 探测、CLI 认证状态与登录终端细节完善、外部网关环境继承（已有登录/检查/7 适配器/工具桥基础上补齐） | P1 | S4 |
+| AI-02 | CLI 适配器产品化：CLI 模型列表动态刷新/默认与手动模型/推理档位、Pi/Antigravity 私有目录隔离与 Codex 资源拒绝等 fail-closed 探测、CLI 认证状态与登录终端细节完善、外部网关环境继承（已有登录/检查/7 适配器/工具桥基础上补齐）；真实 opencode 本地 mock 互调与 Windows `.cmd/.bat` shim 代码已完成，其余真实 CLI/云端点互调见 S9-EXT-03 | P1 | S4（实现完成；真实 CLI 互调见 S9） |
 | AI-03 | 工具矩阵补齐：`list_sessions`/`terminal_open`/`terminal_duplicate`/`session_reconnect`/`session_close`/`terminal_read`/`terminal_send`/`terminal_exec_many`/`terminal_sudo_exec`/`terminal_shell_open`/`terminal_shell_send`/`tool_output_read`、`sftp_stat`/`sftp_checksum`/`transfer_status`/`transfer_cancel`、`rzsz_*`、`forward_start`/`forward_stop`、`host_resources`/`host_activity`、`local_proxy_*`、`note_*`、`desktop_*`；输出分页/structuredContent/截断/超时/会话归属 | P1 | S5/S6/S7 |
 | AI-04 | MCP 服务器收尾：`mcp-serve --host`（唯一匹配、启动锁定、撤销即时生效）、`--allow-tool`、`--transfer-root`、`--allow-sudo`/`--sudo-nopasswd`、`--http-client` 签发独立令牌/`--revoke-http-client`、按令牌主机+工具范围、有效权限取较低级、Ask 审批、输出缓存与会话隔离（4MiB/10min/16MiB、404 -32001、bridge 重连）、按主机授权界面、最近 30 天活动审计、审计不可用 fail-closed、应用锁/关闭最后窗口结束终端、全部允许风险确认与持续警告 | P1 | S5 |
 
@@ -269,7 +272,7 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | --- | --- | --- | --- |
 | SYNC-01 | CNB 同步后端：仓库/文件条件写、字段与 UI、HTTPS 默认与显式不安全 HTTP 开关、契约测试与文档（当前 6 后端单活，缺 CNB） | P1 | S5 |
 | SYNC-02 | 同步/备份收尾：`known_hosts` 同步范围、从远端覆盖恢复（确认 + `.before-restore` + 冲突/失败报告）、同步配置/工具栏共享记录白名单、Motty 数据导入扩展到 triggers/forwards/settings/AI providers/notes 等、`.mottybak` 兼容评估；可选凭据/密钥同步范围的明确安全决策（默认不塞入同步包） | P2 | S5 |
-| IMP-01 | 导入器补齐：SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、Remote Desktop Manager、mRemoteNG（8 类），Xshell `.xts`，UniTerm 加密导出密码，Electerm/Netcatty 明文密码确认导入，WindTerm/Tabby 主密码解锁，FileZilla（随 FTP），跳过/警告报告与编码歧义 | P1 | S4 |
+| IMP-01 | 导入器补齐：SecureCRT、FinalShell、Xterminal、XPipe、UniTerm、Netcatty、Remote Desktop Manager、mRemoteNG（8 类），Xshell `.xts`，UniTerm 加密导出密码，Electerm/Netcatty 明文密码确认导入，WindTerm/Tabby 主密码解锁，FileZilla（随 FTP），跳过/警告报告与编码歧义；真实客户端导出样本复验见 S9-EXT-07 | P1 | S4（实现完成；真实样本见 S9） |
 | IMP-02 | 互操作与协议注册：AI 服务商导入（cc-switch/magpie）、`.xresources` 配色导入、JMS/xshell/xftp 等 URL scheme 与外部启动器参数（PuTTY/Xshell/SecureCRT）、Markdown/目录关联、Excel 密码列/加密导出边界 | P2 | S5/S6 |
 
 #### J. 安全、隐私与平台发布（SEC/PLAT）
@@ -279,8 +282,8 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | SEC-01 | 生物识别与锁屏：Touch ID / Windows Hello 解锁（取消/失败回退主密码）、应用锁覆盖全部独立窗口/托盘恢复/多窗口 | P2 | S8 |
 | SEC-02 | 保险库/OTP/自动填充管理收尾：条目浏览/编辑/复制/分组/搜索/旧格式迁移、便携版仅主密码策略；OTP 主机绑定/复制/参数展示；自动填充规则排序/导入导出/每会话确认状态/规则测试 | P2 | S6 |
 | SEC-03 | 隐私与安全工程：隐私掩码开关、诊断包敏感项审核/最近错误中心、日志保留/清理策略、正式威胁模型/安全边界文档、AI/MCP 审批绕过测试矩阵、依赖许可/SBOM | P1 | S4 |
-| PLAT-01 | 发布闭环：Apple Developer ID 签名/公证、Windows 签名、Inno Setup 实编、deb/rpm/AppImage 稳定产物、Homebrew cask/Scoop、Velopack 或自更新差分/原地升级（含便携版策略）、更新管理与更新日志/版本说明、三平台安装/升级/卸载回归 | P2 | S8 |
-| PLAT-02 | 平台集成收尾：WSL 完整文件集成、三平台真机 IME 验证、系统代理跟随/本地终端代理、文件管理器/外部编辑器集成细节、Linux Wayland/X11、托盘/通知交互与版本会话提示 | P2 | S8 |
+| PLAT-01 | 发布闭环：Apple Developer ID 签名/公证、Windows 签名、Inno Setup 实编、deb/rpm/AppImage 稳定产物、Homebrew cask/Scoop、Velopack 或自更新差分/原地升级（含便携版策略）、更新管理与更新日志/版本说明、三平台安装/升级/卸载回归；真实凭据/三平台安装升级验证见 S9-EXT-06 | P2 | S8（外部结果见 S9） |
+| PLAT-02 | 平台集成收尾：WSL 完整文件集成、系统代理跟随/本地终端代理、文件管理器/外部编辑器集成细节、Linux Wayland/X11、托盘/通知交互与版本会话提示；三平台真机 IME 验证见 S9-EXT-02 | P2 | S8（实现）+ S9（真机验证） |
 | PLAT-03 | Web/relay 浏览器版：ASP.NET Core relay + WebSocket/HTTP 会话代理 + 同步 relay + 浏览器前端 + Docker（linux/amd64+arm64、`/data` 卷、`MOTTY_PASSWORD`/`MOTTY_SECURE_COOKIES`/TLS 反代、登录安全、Web 能力边界文档）；先最小 SSH 终端+文件闭环，再扩监控/AI | P3 | S8 |
 | PLAT-04 | 工程质量横切：主 VM 继续拆分、组合根/后台任务/事件总线、i18n 全量资源化（en/zh-CN/zh-TW）、Headless UI/视觉基线扩展、性能/内存/启动/SFTP/转发基准、fuzz/协议夹具、Windows CI 夹具/平台回归、文档与能力矩阵状态维护 | P0（横切） | S4–S8 |
 
@@ -328,6 +331,9 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | **S6** | 连接协议与安全扩展 | W17–W28 | 16–20 | CONN-01–07/09/10/11/12、FILE-06（FTP/ADB）、SEC-02、AI-03（本地代理/rzsz 部分） | SSH 认证/agent/连接复用收口；Telnet/串口/ADB/FTP 文件面板；Mosh；X11 外置；SSH 浏览器/本地代理 |
 | **S7** | 远程桌面 | Spike W8–W10；实现 W22–W38 | 23–32 | DESK-01–07、AI-03（desktop 部分）、DESK 相关 URL/证书 | RDP spike 结论落地；统一框架 + VNC/RDP/SPICE 可用；真实服务器互操作；桌面 AI/MCP 工具与边界文档 |
 | **S8** | 平台发布、Web 与终验 | W34+ | 20–30 | PLAT-01–04、SEC-01、CONN-08、CONN-09（内置）、WB-07（完整无障碍）、长尾 | 三平台签名安装/升级发布候选；Web relay/Docker；ET/内置 X11 等有结论；全量回归/性能/安全/文档收口 |
+| **S9（并行）** | 外部验证与人工验收线路 | 贯穿 S4–S8 | 不计入代码人周 | EXT-01–EXT-07（真实 Windows/三平台/第三方 CLI/人工翻译/外部服务协议/CI 稳定性） | 发布前所有外部验证/人工校对项有真实环境记录或由发布负责人签字接受的明确差异；阻塞释放以 `TODO.md` 勾选为准 |
+
+> **S4–S8 与 S9 的边界**：S4–S8 任务行以代码实现、自动化测试/loopback/mock 验证为出口；凡是必须依赖真实 Windows/三平台真机、其余第三方 CLI、真实云端点、人工翻译校对、真实外部服务器/设备/浏览器/凭据的验证，统一登记在 3.9 S9（EXT-01–EXT-07），未完成前不得在阶段勾选中宣称通过。
 
 ### 3.3 S4：基础与高频体验收口（W1–W10）
 
@@ -335,22 +341,22 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 
 #### S4-0 工程与安全基线（W1–W2，约 3–4 人周，与功能批并行）
 - [x] ✅ **已完成前置（PLAT-04 部分）**：`MainWindowViewModel` 已拆 `Theme`/Toast partial 与 `SessionLogCoordinator`；`SettingsPageViewModel` 已拆 `Ai`/`Automation`/`BackupSync`/`Mcp` partial；`Localization` 三语资源键框架与 key 一致性测试已落地。
-- [x] ✅ **PLAT-04（首批）/架构拆分（剩余）**：批次 17–18 完成——全部 9 个设置分类子 VM（`Mcp`/`BackupSync`/`CommandCatalog`/`Manage`/`About`/`General`/`Theme`/`Ai`/`Automation`）与 `SettingsOptionCatalog`/`SettingsSearchService` 已抽出，`SettingsPageViewModel` 主文件 1,716 行；`MainWindowViewModel` 主文件 1,562 行并拆出触发器/通知/终端动作/工作区模板 4 个协调器；`TerminalWorkspaceViewModel` 811 行 + `TerminalWorkspaceTabCoordinator` 321 行；`FileBrowserViewModel` 568 行 + `FileBrowserModels`/`FileBrowserOperationCoordinator`；`AppServiceFactory.CreateCore` 组合根保留（无第三方 DI 容器，显式工厂为架构选择）；范围外剩余为 S8 全量无障碍/性能等外部验证边界。
+- [x] ✅ **PLAT-04（首批）/架构拆分（剩余）**：批次 17–18 完成——全部 9 个设置分类子 VM（`Mcp`/`BackupSync`/`CommandCatalog`/`Manage`/`About`/`General`/`Theme`/`Ai`/`Automation`）与 `SettingsOptionCatalog`/`SettingsSearchService` 已抽出，`SettingsPageViewModel` 主文件 1,716 行；`MainWindowViewModel` 主文件 1,562 行并拆出触发器/通知/终端动作/工作区模板 4 个协调器；`TerminalWorkspaceViewModel` 811 行 + `TerminalWorkspaceTabCoordinator` 321 行；`FileBrowserViewModel` 568 行 + `FileBrowserModels`/`FileBrowserOperationCoordinator`；`AppServiceFactory.CreateCore` 组合根保留（无第三方 DI 容器，显式工厂为架构选择）；范围外为性能基准扩展等 S8 收口与外部真机/无障碍验证（见 S9）。
 - [x] ✅ **已完成前置（事件/后台任务基础）**：`ConfigStore.Changed` 事件、`AiBackgroundTasks` 与 `SessionLogCoordinator` 已存在。
 - [x] ✅ **组合根/后台任务/事件**：`AppServiceFactory.CreateCore` 统一组装全部 Catalog/服务图（`AppServices` 仅持有，兼容构造函数委托工厂，`OpenDirectory` 失败释放 store）；`AppEventBus` 发布设置/数据/会话 opened·closed/任务事件；`AppBackgroundTasks` 批次 18 升级为有界并发/优先级队列调度器（`MaxConcurrency`、活动/排队快照、`ReportProgress`、按 id/名称取消、耗时/历史/错误与 queued/running/completed/failed 事件）；监控台与主窗口状态栏任务中心展示运行中/排队/最近任务，支持打开监控、取消全部与按任务取消；更新/同步/会话恢复经调度器；测试覆盖队列优先级、进度、按 id 取消、事件序列与任务中心 UI。无第三方 DI 容器为明确架构选择。
 - [x] ✅ **已完成前置（i18n 框架）**：嵌入式 `en`/`zh-CN`/`zh-TW` 资源文件与三语 key 一致性测试已建立，新文案已接入框架。
 - [x] ✅ **i18n 清扫（XAML 视图/对话框）**：仓库共 45 个 AXAML，其中 40 个含界面文案的视图/对话框（995 处 `{loc:Loc}` 绑定）已资源化为 **932 个三语 key**（批次 15 新增笔记/取色器/工作区草稿/工具栏/面板/监控任务/编码/SSH 状态等 97 个 key），`LocalizationManager` 实时切换；三语一致/资源规模/无缺失 key 校验通过，批次 15 新增 Headless 语言切换后 XAML 按钮/菜单/页面标题刷新断言；`docs/i18n-inventory.md` 已更新。
-- [x] ✅ **i18n 清扫（C# 动态文案）**：批次 18 将共享本地化实现下沉到 `Attoy.Core.I18n.Localization`（App 保留兼容门面），用户可见动态状态/错误/选项/搜索/对话框文案覆盖 App 与 Core/Import/Sync/Mcp/Ai/Remote/Security/Terminal/Protocols/Notes；三语资源各 **4,034 key**（key 一致、无空值、占位符一致，测试校验）；45 个 AXAML / 1,001 处 `{loc:Loc}`，AXAML 无中文字面量；语言切换重建设置选项/分类/快捷键与主题/预设/搜索目录；`scripts/i18n-audit.py` 仅余 59 处/43 个唯一逻辑/协议/检测用中文字面量（Excel 别名、错误分类子串、提示词/高亮正则、SCP 脚本哨兵等，非 UI）；边界：AI 辅助 en/zh-TW 翻译已完成占位符/非空校验，正式发布前仍建议母语人工校对术语与长度。
+- [x] ✅ **i18n 清扫（C# 动态文案）**：批次 18 将共享本地化实现下沉到 `Attoy.Core.I18n.Localization`（App 保留兼容门面），用户可见动态状态/错误/选项/搜索/对话框文案覆盖 App 与 Core/Import/Sync/Mcp/Ai/Remote/Security/Terminal/Protocols/Notes；三语资源各 **4,034 key**（key 一致、无空值、占位符一致，测试校验）；45 个 AXAML / 1,001 处 `{loc:Loc}`，AXAML 无中文字面量；语言切换重建设置选项/分类/快捷键与主题/预设/搜索目录；`scripts/i18n-audit.py` 仅余 59 处/43 个唯一逻辑/协议/检测用中文字面量（Excel 别名、错误分类子串、提示词/高亮正则、SCP 脚本哨兵等，非 UI）；en/zh-TW 为 AI 辅助翻译，已完成占位符/非空自动化校验；母语人工校对见 S9-EXT-04。
 - [x] ✅ **已完成前置（测试/性能基线）**：Avalonia.Headless UI 冒烟（窗口/导航/设置/命令面板/截图帧）与 3 条性能基线（终端吞吐/SQLite 提交/MainWindow 构造）已存在。
-- [x] ✅ **测试与性能基线（自动化收口，保留外部真机边界）**：Headless 测试 Builder 统一嵌入 Inter 字体并重生成三页 PNG/16×10 签名基线（跨平台抗锯齿仍需 CI 观察）；新增真实 opencode v2.5.1 + 本地 loopback mock 的 Runner 互调测试、Windows `.cmd/.bat` 7 适配器 shim 测试（Windows CI）、全页面/设置分类可访问名称与 Tab 遍历/明暗主题/900×600·1180×760 帧/三语实时选项刷新回归、命令注册表快捷键唯一/可解析测试、24 个 checked-in Kitty fuzz 语料、1,200 轮确定性终端+Kitty fuzz；CI macOS/Linux 增加 `go test ./...`；边界：Windows CI 运行默认套件（含 DPAPI/Windows shim），因 e2esshd 依赖 Unix PTY 无法在 Windows 启动夹具；真实 Windows/WSL/PowerShell/ConPTY/IME 与三平台无障碍/高对比/缩放真机、真实平台通知中心点击仍需手工/外部验证（`docs/windows-validation.md`）。
+- [x] ✅ **测试与性能基线（自动化收口，保留外部真机边界）**：Headless 测试 Builder 统一嵌入 Inter 字体并重生成三页 PNG/16×10 签名基线；新增真实 opencode v2.5.1 + 本地 loopback mock 的 Runner 互调测试、Windows `.cmd/.bat` 7 适配器 shim 测试（Windows CI）、全页面/设置分类可访问名称与 Tab 遍历/明暗主题/900×600·1180×760 帧/三语实时选项刷新回归、命令注册表快捷键唯一/可解析测试、24 个 checked-in Kitty fuzz 语料、1,200 轮确定性终端+Kitty fuzz；CI macOS/Linux 增加 `go test ./...`；外部验证边界统一见 S9（Windows CI 夹具限制/视觉基线稳定性/Windows 真机）。
 - [x] ✅ **已完成前置（ADR/文档）**：ADR-001 `.attoybak`、ADR-002 同步范围、ADR-003 MCP 访问模型以及 `features.md`/`architecture.md`/`testing.md`/`packaging.md` 当前态文档已落地。
 - [x] ✅ **已完成（ADR/死设置清理）**：ADR-004 远程桌面/协议后端框架（含 RDP spike 计划）、ADR-005 笔记数据模型与同步合并、ADR-006 协议后端抽象与固定命令安全模式已创建；未接线的 `terminal_ligatures_off` 设置已移除。
 - [x] ✅ **ADR/文档/安全**：`docs/security.md`、`docs/sbom.md`、ADR-004/005/006/007/README 已更新；批次 14 删除 `theme_animations`/`theme_background_blur`，接线 `terminal_background_blur`/`terminal_sixel_advertise`/`terminal_force_cursor_style`/`terminal_word_delimiters`/`highlight_disabled_builtins`/`remembered_directories`/`AutoLinksOverride`/`SixelEnabledOverride`/`TriggerAction.VaultParameter`；`security.md` 隐私掩码/诊断审核/日志清理描述与代码一致；ADR README 明确区分已实现契约与规划 ADR。
 - [x] ✅ **RDP spike 启动**：已完成 ADR-007 评估矩阵/候选库比较与 macOS arm64 真实 FreeRDP 3.35 TLS+NLA（直接 NTLMv2）+GDI 位图+输入 PoC（`POC_OK`）；SPNEGO/Kerberos、RDPGFX/AVC444、证书 pin/SSH 隧道/剪贴板/音频/RDPDR/多显示器、真实 Windows/xrdp 与三平台构建仅列为 S7 后续计划，未验证。
 
-**S4-0 验收**：构建 0 警告；默认测试 ≥604 全绿（当前 648）；Headless/真实 PNG 视觉与首窗口/内存基线进入测试（CI 需观察跨平台稳定性）；ADR 评审记录入库；无新增占位入口/死设置。
+**S4-0 验收**：构建 0 警告；默认测试与夹具测试全绿（当前 636+33=669 / 夹具 667+2=669，以 `docs/testing.md` 为准）；Headless/真实 PNG 视觉与首窗口/内存基线进入测试；跨平台视觉稳定性观察见 S9-EXT-05；ADR 评审记录入库；无新增占位入口/死设置。
 
-**S4 深度审计结论（2026-12-30，批次 13/14/15）**：批次 13 确认 27 项中仅 RDP spike 可确认完成；批次 14 修复并测试大部分可验证缺口；批次 15 继续闭环 hooks、窗口/SFTP 工具栏、侧边面板笔记/关闭确认/拖拽手势、窗格内多标签/草稿折叠、字符集切换、隐藏行搜索/选区、全语言折叠、统一文件/颜色选择器、连接复用/真实 RTT/通知点击回调、SFTP/转发吞吐基准与 7 适配器脚本化进程等（详见第 6 节批次 15）；仍未闭环：架构子 VM 化、C# 动态 i18n 全迁移与机器翻译校对、Windows/WSL/ConPTY/IME 真机、真实第三方 CLI 互调、三平台无障碍真机验证、Windows CI 夹具，S4 出口门尚未完全达成。
+**S4 深度审计结论（历史：2026-12-30 批次 13/14/15）**：批次 13 确认当时 27 项中仅 RDP spike 可确认完成；批次 14/15 修复并测试了大部分代码/UI/自动化缺口；批次 16–18 进一步闭环了设置子 VM、主窗口/工作区/文件协调器、i18n、Kitty/CLI/调度器与无障碍回归。**当前 S4 代码/自动化出口门见上文勾选与 `docs/features.md`；外部真机/第三方 CLI/人工翻译等验证统一见 3.9 S9。**
 
 #### S4-1 工作台与主题（W3–W6，约 5–6 人周）
 - [x] ✅ **WB-01 工具栏停靠**：终端工作区 + 窗口头部 + SFTP 面板三作用域共享 `ToolbarDockController` 8 区域模型/持久化/隐藏/恢复默认；窗口工具栏真实渲染/拖拽/右键区域菜单/执行（新建标签/本地终端/新窗口/设置/切换主题），SFTP 面板工具栏真实渲染/点击（刷新/上传/下载/sudo/本地/远程）/拖拽/右键菜单；拖拽失败通过 `ToolbarError`→Toast 与面板 `StatusMessage` 提示；新增作用域持久化/执行/错误/Headless 渲染点击测试。
@@ -361,15 +367,15 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 - [x] ✅ **已完成前置（WB-04 部分）**：深浅/跟随系统主题、11 套内置终端配色（深浅独立）、字体/字号/内边距/行高/光标形状与闪烁/亮色加粗/背景图与透明度/滚动条/Toast 位置等基础外观已落地。
 - [x] ✅ **WB-04 主题与外观**：主题模型/200+ 生成主题/编辑器新建复制保存应用删除重置/`.xresources` 导入/Logo 颜色尺寸/界面字体字号/跟随终端配色已接线；批次 14 完成实时预览色块与最大化/还原预览、`UiThemePalette` 10 色映射到 12 个 Avalonia 资源键（含 hover/pressed/tab active/inactive）、全局 `ControlCornerRadius`/`OverlayCornerRadius`、`terminal_background_blur` 盒式模糊运行时效果；删除死设置 `theme_animations`/`theme_background_blur`；新增共享/设备同步策略、预览/模糊与 Headless 调色板资源测试。
 - [x] ✅ **已完成前置（WB-05/07/08 部分）**：命令面板、可自定义快捷键、应用菜单栏、侧栏显隐/排序、Toast 六位置、设置分类搜索与恢复默认、纯本地模式入口已落地。
-- [x] ✅ **WB-05/WB-07/WB-08 命令、交互与设置**：命令面板/协议 URL 快速解析/递归菜单助记/Shift+右键/导出日志/完整 CJK 拼音（26,711 条含 Ext-A 与多音词）/设置搜索定位恢复与管理面板/统一颜色与文件选择器/主窗口与设置页 Tab 循环焦点/全页面与设置分类可见可访问名称/页面级 Tab 遍历/命令注册表快捷键解析与唯一性/语言切换可见文本与设置选项刷新已实现并有 Headless 断言；边界：Automation 全角色/三平台高对比/缩放/无障碍真机验证与逐控件逐快捷键真机穷举仍属 S8 外部手工验证（Headless 覆盖不等同于真机辅助技术验证）。
+- [x] ✅ **WB-05/WB-07/WB-08 命令、交互与设置**：命令面板/协议 URL 快速解析/递归菜单助记/Shift+右键/导出日志/完整 CJK 拼音（26,711 条含 Ext-A 与多音词）/设置搜索定位恢复与管理面板/统一颜色与文件选择器/主窗口与设置页 Tab 循环焦点/全页面与设置分类可见可访问名称/页面级 Tab 遍历/命令注册表快捷键解析与唯一性/语言切换可见文本与设置选项刷新已实现并有 Headless 断言；外部真机无障碍/高对比/缩放/逐控件焦点快捷键验证见 S9-EXT-02（Headless 覆盖不等同于真机辅助技术验证）。
 - [x] ✅ **已完成前置（WB-06 部分）**：多标签/分屏/恢复、会话状态保存、自动重连 off/on/ask、退出关闭确认、托盘/全局热键/系统通知、多窗口/单实例/`--reuse-window`、纯本地模式已落地。
-- [x] ✅ **WB-06 会话生命周期细节**：会话结束策略/断线末帧/状态灯/托盘/窗口标题/纯本地 AI 入口、`startup_hosts`/`close_on_end`/`window_title_follow_session`；批次 15 实现复制标签/窗格 `+` 复用已连接 `ISshSession`（引用计数、克隆跳过启动/登录命令、Subtitle 复用标识、最后一个引用关闭才释放；e2esshd 实测原会话保持连接）；`show_terminal_rtt` 新增真实 SSH exec `true` 往返 RTT 采样（15s 周期、可注入探测、`RTT N ms` 与响应延迟区分）；系统通知点击聚焦回调接入 macOS `terminal-notifier`/Linux `notify-send --wait`/Windows 通知气泡（缺外部通知工具时回退普通通知；Headless 点击回调测试；真实平台通知中心点击仍需真机验证）。
+- [x] ✅ **WB-06 会话生命周期细节**：会话结束策略/断线末帧/状态灯/托盘/窗口标题/纯本地 AI 入口、`startup_hosts`/`close_on_end`/`window_title_follow_session`；批次 15 实现复制标签/窗格 `+` 复用已连接 `ISshSession`（引用计数、克隆跳过启动/登录命令、Subtitle 复用标识、最后一个引用关闭才释放；e2esshd 实测原会话保持连接）；`show_terminal_rtt` 新增真实 SSH exec `true` 往返 RTT 采样（15s 周期、可注入探测、`RTT N ms` 与响应延迟区分）；系统通知点击聚焦回调接入 macOS `terminal-notifier`/Linux `notify-send --wait`/Windows 通知气泡（缺外部通知工具时回退普通通知；Headless 点击回调测试）；真实平台通知中心点击验证见 S9-EXT-02。
 
 **S4-1 验收**：拖拽停靠/面板独立窗口/主题编辑器/垂直聚合有 Headless 或 VM 回归；重启后布局/主题/面板状态恢复；设置项全部有真实读写路径；文档更新。
 
 #### S4-2 终端生产力（W4–W8，约 6–7 人周）
 - [x] ✅ **已完成前置（TERM-01 部分）**：本地/SSH Bash/Zsh 私有 Shell 集成（OSC 133/OSC 7、bash<4.4 DEBUG trap 回退）、本地 PowerShell 提示符/目录集成、终端跟随文件面板/面板跟随终端开关已落地。
-- [x] ✅ **TERM-01 Shell 集成（真实 Windows 验证为外部边界）**：PowerShell OSC 133 C/D 脚本、SSH PowerShell 探测/回退、WSL 路径双向映射、远程文件面板“在终端中打开文件夹”、Remembered Directory、严格空闲提示、本地 Shell 图标已接线；批次 18 新增 `WslDistroParser` 解码 UTF-16LE（含/不含 BOM）与 UTF-8 `wsl.exe -l -q` 输出（去表头/`*`/重复/控制字符）并加单测；边界：真实 Windows PowerShell/ConPTY/WSL 发行版启动仍未在真实主机执行（`docs/windows-validation.md` 未勾选手工清单）。
+- [x] ✅ **TERM-01 Shell 集成（实现完成；Windows 真机验证见 S9）**：PowerShell OSC 133 C/D 脚本、SSH PowerShell 探测/回退、WSL 路径双向映射、远程文件面板“在终端中打开文件夹”、Remembered Directory、严格空闲提示、本地 Shell 图标已接线；批次 18 新增 `WslDistroParser` 解码 UTF-16LE（含/不含 BOM）与 UTF-8 `wsl.exe -l -q` 输出（去表头/`*`/重复/控制字符）并加单测；真实 Windows PowerShell/ConPTY/WSL 发行版启动验证见 S9-EXT-01（`docs/windows-validation.md`）。
 - [x] ✅ **已完成前置（TERM-02 部分）**：基于 OSC 133 的命令块捕获、侧栏折叠/展开/状态/逐块复制与命令历史联动已落地。
 - [x] ✅ **TERM-02 行内命令块**：OSC 133 交替底色/行内折叠保留命令行+行数徽标/右键折叠·复制/备用屏无 fallback；批次 14 修复 fallback 范围与回滚/ED3/清空联动；批次 15 `TerminalSearch.FindMatches` 支持隐藏行回调并在折叠块边界断段，`TerminalControl` 搜索/选区绘制/复制文本跳过折叠隐藏行，折叠切换时刷新搜索；新增隐藏行搜索/选区/复制测试。
 - [x] ✅ **TERM-03 内联图片**：Kitty/iTerm2/SIXEL 解码与 32 张/4 MiB/2000 维/16MP 上限；批次 14 增加 SIXEL 广告开关（DA1 `;4` 与 DCS 门控）与主机三态覆盖、Kitty raw RGB/RGBA 转 RGBA 并实际渲染、iTerm2 width/height cells、ComputeInlineImageSize 单元格/视口等比缩放、Kitty 按 id/大写 D 删除、图片 Row 随回滚平移清理与 ED3/Reset 联动；新增协议解码/缩放/删除/回滚清理测试（渲染在控件内以逻辑+渲染函数验证，未做逐像素图像对比）。
@@ -393,9 +399,9 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 - [x] ✅ **已完成前置（AI-01 部分）**：Ask/Agent、审批门/风险分级、上下文脱敏/预算、会话历史（重命名/复制/删除/按标题或消息内容搜索/基于用户或助手单条消息创建新会话分支）、多终端 `@` 提及、文本/图片附件基础、Office Open XML（docx/xlsx/pptx）文本提取（≤8 MiB / zip 与 XML 安全限额 / 旧版格式拒绝 / 12000 字截断）、本机自定义指令（≤256 字符，设置页/搜索/Ask+Agent 系统消息前脱敏）、HTTP 服务商推理档位（OpenAI `reasoning_effort`/Anthropic `thinking` 预算）、思考过程折叠展示与本地持久化、整条消息复制、联网搜索/网页读取与每请求首次审批、AI 审计已落地。
 - [x] ✅ **AI-01 AI 助手**：上传 SSH 确认/临时 ID/不覆盖/清理、`@note`/`@note:<标题>`、`ai_max_hosts`、Ask→Agent、审批门/撤销、运行状态/Inbox/插话/撤销审批按钮均接线；批次 15 新增 `AiHookDispatcher` 与本机设备设置 `ai_lifecycle_hooks`（JSON `{event,command,enabled}`，事件校验/数量上限 16/命令长度与控制字符校验，Shell 5 秒超时，stdin 事件 JSON + 脱敏 detail + `ATTOY_AI_HOOK_*` 环境变量，仅本机不同步，设置页校验/保存/搜索；Ask/Agent/工具事件派发；真实子进程与 Runner 测试）；Headless AI 面板真实鼠标点击发送回归。
 - [x] ✅ **已完成前置（AI-02 部分）**：7 个本机 CLI 适配器、自动发现/指定路径、隔离运行目录、认证状态检查、敏感登录终端、短期回环 MCP 工具桥、第三方插件/OpenCode v1/v2 与外部 MCP 探测已落地。
-- [x] ✅ **AI-02 CLI 适配器（外部验证边界）**：7 个适配器（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）均有 Unix 脚本化真实子进程模型探测测试；模型保留/Codex 档位/Planner 断言通过；批次 18 新增真实 `opencode v2.5.1` 通过 Attoy Runner 对本地 loopback OpenAI-compatible mock 的完整探测/stdio/JSON 流/用量/清理互调测试，以及 `AiCliProcess` Windows `.cmd/.bat` shim 启动 + Windows 7 适配器脚本化测试（Windows CI 运行，macOS 跳过）；边界：其余 6 个第三方 CLI 未安装（无法在本机/ CI 真实互调），真实 Windows 脚本化进程结果需 Windows CI/真机确认（本地未执行）。
+- [x] ✅ **AI-02 CLI 适配器（实现完成；真实 CLI/云端点互调见 S9）**：7 个适配器（claude-code/codex/opencode/pi/qoder/codebuddy/antigravity）均有 Unix 脚本化真实子进程模型探测测试；模型保留/Codex 档位/Planner 断言通过；批次 18 新增真实 `opencode v2.5.1` 通过 Attoy Runner 对本地 loopback OpenAI-compatible mock 的完整探测/stdio/JSON 流/用量/清理互调测试，以及 `AiCliProcess` Windows `.cmd/.bat` shim 启动 + Windows 7 适配器脚本化测试（Windows CI 运行，macOS 跳过）；其余 6 个第三方 CLI 真实互调、真实云端点与 Windows shim 实际通过结果见 S9-EXT-03。
 - [x] ✅ **已完成前置（IMP-01 部分）**：9 类导入器（OpenSSH config/PuTTY/Xshell/MobaXterm/WinSCP/WindTerm/Electerm/Tabby/Excel）、SSH Config 托管区块双向同步、Excel 主机目录导出已落地。
-- [x] ✅ **IMP-01 首批导入器**：17 个解析器（含 8 类新增、Xshell `.xts`、WindTerm/UniTerm 加密、Netcatty CSV）；主机页导入器选择器（自动/强制）、`DetectImporter` 覆盖 SecureCRT/FinalShell/Xterminal/XPipe/RDM/mRemoteNG，并修复 Electerm 因含 JSON `host`/`ssh` 字段被误判为 FinalShell 的识别顺序问题；解锁弹窗按实际导入器显示名称、`ImportUtil.ReadAllText` 严格 UTF-8 + GB18030 回退、明文密码确认后仅入保险库；批次 15 新增 8 类客户端格式 fixture 文件、识别/导入与 Headless 导入 UI 列表刷新测试（真实客户端导出样本全量仍为外部边界）。
+- [x] ✅ **IMP-01 首批导入器**：17 个解析器（含 8 类新增、Xshell `.xts`、WindTerm/UniTerm 加密、Netcatty CSV）；主机页导入器选择器（自动/强制）、`DetectImporter` 覆盖 SecureCRT/FinalShell/Xterminal/XPipe/RDM/mRemoteNG，并修复 Electerm 因含 JSON `host`/`ssh` 字段被误判为 FinalShell 的识别顺序问题；解锁弹窗按实际导入器显示名称、`ImportUtil.ReadAllText` 严格 UTF-8 + GB18030 回退、明文密码确认后仅入保险库；批次 15 新增 8 类客户端格式 fixture 文件、识别/导入与 Headless 导入 UI 列表刷新测试；真实客户端导出样本全量复验见 S9-EXT-07。
 
 **S4-3 验收**：编辑器语法高亮/折叠/格式化/Markdown/健壮性 headless/单元测试；AI 新流程有 VM/审批/脱敏测试；导入器有 fixture 与密码不泄露断言；文档边界更新（批次 14 后仍保留真实外部客户端/第三方 CLI 与 hooks 边界）。
 
@@ -405,7 +411,7 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 - [x] ✅ **已完成前置（横切文档）**：`features.md`/`architecture.md`/`testing.md`/`packaging.md`/`README.md` 已按 2026-12-27 基线更新；本路线图已建立状态勾选与证据规则。
 - [x] ✅ **横切收尾（批次 18 已同步；持续维护）**：批次 13–18 均按真实运行路径/UI 入口/测试证据同步 `README.md`、`docs/features.md`、`docs/security.md`、`docs/testing.md`、`docs/i18n-inventory.md`、`docs/architecture.md`、`docs/windows-validation.md` 与路线图；新增 `scripts/i18n-audit.py` 防回退；后续批次继续执行，禁止把模型/服务单测直接标为端到端完成。
 
-**S4 出口门**：默认 + 夹具测试全绿；新增 Headless/性能基线稳定；工作台/终端/编辑器/AI 高频 gap 全部完成或有据差异；首批导入器与隐私/威胁模型/ADR 入库；S5 的 Notes/SRV 接口契约冻结。
+**S4 出口门**：默认 + 夹具测试全绿；新增 Headless/性能基线稳定；工作台/终端/编辑器/AI 高频 gap 代码/自动化完成；首批导入器与隐私/威胁模型/ADR 入库；S5 的 Notes/SRV 接口契约冻结。真实 Windows/三平台/第三方 CLI/人工翻译校对等外部验证在 3.9 S9 单独闭环，不混入本阶段代码勾选，但发布前必须关闭。
 
 ### 3.4 S5：笔记、服务器工具与数据闭环（W9–W18）
 
@@ -512,16 +518,16 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 
 #### S8-0 发布闭环（约 3–5 人周）
 - [x] ✅ **已完成前置（PLAT-01 部分）**：三平台自包含打包脚本/RID 产物与 SHA256、GitHub Actions CI/Release、`attoy://`/`.xsh` 协议注册脚本、GitHub Releases 更新检查（stable/beta/自动检查/手动检查）、便携数据目录解析已落地。
-- [ ] ⬜ **PLAT-01（剩余）**：Apple 签名/公证、Windows 签名、Inno Setup 实编、Linux deb/rpm/AppImage 产物稳定；Homebrew cask/Scoop 清单；Velopack 或自更新器原地/差分升级与便携版数据保留；更新管理/更新日志/版本说明；三平台安装/升级/卸载/冒烟回归；CI 发布 secrets 与产物校验。
+- [ ] ⬜ **PLAT-01（剩余）**：Apple 签名/公证、Windows 签名、Inno Setup 实编、Linux deb/rpm/AppImage 产物稳定；Homebrew cask/Scoop 清单；Velopack 或自更新器原地/差分升级与便携版数据保留；更新管理/更新日志/版本说明；三平台安装/升级/卸载/冒烟回归；CI 发布 secrets 与产物校验。真实凭据/三平台安装升级验证在 3.9 S9-EXT-06 登记外部结果。
 
 #### S8-1 平台与安全长尾（约 5–7 人周）
 - [ ] ⬜ **SEC-01**：Touch ID/Windows Hello 解锁/失败回退/全窗口应用锁覆盖/独立窗口锁状态。
 - [x] ✅ **已完成前置（PLAT-02 部分）**：单实例/多窗口/窗口状态记忆/关闭到托盘/托盘菜单/三平台全局热键/系统通知/URL Scheme/`.xsh`/外部启动参数（`--dir`/`--local-shell`/`--command`/`--reuse-window`）已落地。
-- [ ] ⬜ **PLAT-02（剩余）**：WSL 完整文件集成/路径映射、系统代理跟随/本地终端代理、三平台真机 IME 验证（含 Windows 拼音、macOS、Linux）、Wayland/X11/托盘/通知点击聚焦/文件管理器集成细节。
+- [ ] ⬜ **PLAT-02（剩余）**：WSL 完整文件集成/路径映射、系统代理跟随/本地终端代理、Wayland/X11/托盘/通知点击聚焦/文件管理器集成细节；三平台真机 IME（Windows 拼音、macOS、Linux）验证见 S9-EXT-02。
 - [ ] ⬜ **CONN-08 ET**：按 S6 评估结论实现或记录有据差异/替代方案。
 - [ ] ⬜ **CONN-09（内置 X 服务端）**：核心/SHAPE/RENDER/XKEYBOARD/EWMH/XIM 与窗口呈现；按资源与真实需求评审后实施。
 - [x] ✅ **已完成前置（WB-07/PLAT-04 部分）**：基础无障碍节点与输入法预编辑/候选位置、三语资源框架与 key 一致性测试、Headless UI 冒烟、3 条性能基线、协议 fixture 与模糊语料基础已落地。
-- [ ] ⬜ **WB-07（完整无障碍）/PLAT-04（剩余）**：Automation 全角色/状态/高对比/缩放/键盘导航三平台真机验证；i18n 用户可见文案迁移与三语一致/占位符自动化已完成（4,034 key），母语人工校对仍为发布前边界；性能/内存/启动/终端/SFTP/转发/远程桌面基准扩展；Kitty/协议 fuzz 语料已扩至 24 个 checked-in + 1,200 轮，仍可继续扩展；Windows CI 夹具受 Unix PTY 限制，保留明确手工清单。
+- [ ] ⬜ **PLAT-04（剩余内部收口）**：性能/内存/启动/终端/SFTP/转发/远程桌面基准扩展；Kitty/协议 fuzz 语料继续扩展（当前 24 个 checked-in + 1,200 轮）；真实三平台无障碍/高对比/缩放/键盘导航、母语人工校对、Windows 手工清单与 CI 夹具限制见 3.9 S9（EXT-02/EXT-04/EXT-05）。
 
 #### S8-2 Web/relay 与 Docker（约 10–15 人周，可与 S8-0/1 并行）
 - [ ] ⬜ **PLAT-03**：ASP.NET Core relay（静态页面 + WebSocket/HTTP 会话代理 + `/sync` 同步 relay/数据目录）；浏览器前端（先 SSH 终端 + SFTP 文件 + 监控/AI 最小闭环）；`MOTTY_PASSWORD`/`MOTTY_SECURE_COOKIES`/TLS 反代/登录会话安全/容器 `/data` 卷；Docker linux/amd64+arm64；Web 能力边界文档（不含本机文件功能/桌面专属功能/MCP 限制等）；真实浏览器/容器冒烟与安全测试。
@@ -537,9 +543,45 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 | --- | --- | --- |
 | 质量与测试 | 每任务单测 + VM/Headless + 集成/fixture；终端/协议/解析器 fuzz；gated 稳定性；Headless 视觉回归；性能基准扩展 | 每批默认+夹具全绿；新协议/解析器必须有 fuzz/边界；失败测试注释/日志保留 |
 | 架构与文档 | VM 拆分、组合根/后台任务/事件总线、新域独立项目、ADR、能力矩阵/路线图状态、README/features/architecture/testing 同步 | 新域先定 ADR/接口；PR/提交写明 gap ID、测试命令、边界；未实现入口不暴露 |
-| i18n/无障碍 | 资源键 en/zh-CN/zh-TW、硬编码清理、Automation 名称/焦点/键盘/高对比/缩放 | 新改 UI 100% 资源化 + Automation；S8 做终验 |
+| i18n/无障碍 | 资源键 en/zh-CN/zh-TW、硬编码清理、Automation 名称/焦点/键盘/高对比/缩放 | 新改 UI 100% 资源化 + Automation；真实三平台无障碍/人工校对按 S9 验收 |
 | 安全与隐私 | 威胁模型、凭据/备份/同步加密、MCP/AI 审批绕过测试、远程命令固定文本、诊断/日志脱敏、SBOM/许可 | 每个凭据/网络/工具入口安全评审；默认最小权限；审计 fail-closed |
-| 发布与平台 | 自包含包/签名/CI/更新/包管理器/真机验证 | 每阶段产出自包含包并冒烟；发布前完成签名/安装/升级回归 |
+| 发布与平台 | 自包含包/签名/CI/更新/包管理器/真机验证 | 每阶段产出自包含包并冒烟；真实平台/签名/安装/升级验证按 S9 登记 |
+
+### 3.9 S9：外部验证与人工验收线路（并行轨，不计入 S4–S8 代码人周）
+
+> 目的：把受**真实 Windows/三平台/其余第三方 CLI/母语人工翻译校对/真实外部服务与设备/CI 观察**限制的事项从代码批次中单独列出，避免把自动化 mock/Headless 测试误记成真机或外部验收。
+> 规则：S9 项不得用脚本化 mock、Headless、单测直接勾选；完成后记录真实设备/OS/CLI 版本、命令/日志、截图或 CI 链接。S9 不阻塞 S4–S8 的代码开发，但**发布前必须全部关闭或有发布负责人签字接受的明确差异**；未关闭项同步保留在 [`TODO.md`](../TODO.md)。
+
+- [ ] ⬜ **EXT-01 Windows 真机与 Windows CI 验证**
+  - 按 [`docs/windows-validation.md`](windows-validation.md) 在真实 Windows 10/11 主机执行并记录：PowerShell 7/5.1 与 OSC 133/7、PSReadLine 回退、Git Bash bash<4.4 trap、WSL 发行版探测/路径映射/启动、ConPTY win32-input-mode、IME 拼音候选/预编辑/光标、Ctrl+V/右键粘贴策略。
+  - 本地/远程 Windows OpenSSH：主机密钥确认、SFTP/SCP、`.attoy-part` 续传与原子替换、远程保存失败/重试、ProxyCommand/跳板/端口转发在 Windows 的路径与引号行为。
+  - `scripts/package.sh win-x64` 自包含产物启动、`ATTOY_DATA_DIR`/便携目录、单实例/托盘/全局热键/系统通知、协议注册、Windows 签名（若提供证书）与 Inno Setup 安装/升级/卸载（S8 范围）。
+  - Windows CI 默认套件实际结果：`RealCliInteropTests.Windows_cmd_scripted_cli_shims_run_all_seven_adapters`、`Windows_dpapi_store_round_trips_when_available`（当前 macOS 跳过）通过并留存日志；Windows CI 因 e2esshd 依赖 Unix PTY 不跑夹具，需确认手工清单覆盖。
+- [ ] ⬜ **EXT-02 三平台无障碍/高对比/缩放/交互真机验证**
+  - Windows/macOS/Linux 屏幕阅读器（NVDA/VoiceOver/Orca）检查 Automation 全角色/状态/名称/值；Tab/Shift+Tab/方向键/焦点顺序逐控件检查；高对比主题、100%/200%/多 DPI 缩放、窄窗口/多显示器。
+  - 真实系统通知中心点击回调聚焦（macOS `terminal-notifier`、Linux `notify-send --wait`、Windows 通知气泡）与无外部工具回退行为；三平台真机 IME 验证（Windows 拼音、macOS、Linux）。
+  - 全应用逐控件快捷键/焦点顺序穷举（补足 Headless 页面级 Tab 遍历与命令注册表唯一性测试）；WB-01 跨窗口拖拽工具栏；TERM-06 真实右键菜单点击与真实 SSH 密码提示自动填充/失败重选。
+- [ ] ⬜ **EXT-03 其余第三方 CLI 与真实云端点互调**
+  - 真实安装并互调 `claude`（claude-code）、`codex`、`pi`、`qoder`（qodercli）、`codebuddy`、`antigravity`（agy）：发现/指定路径、认证状态探测、登录终端隔离、模型探测、Ask/Agent、事件流解析、短期 MCP 工具桥、异常/超时/工作区清理/凭据不泄露；本机仅 `opencode v2.5.1` 已与本地 loopback mock 验证。
+  - 真实第三方 AI 云端点（OpenAI-compatible/Anthropic 等）网络请求、错误分类、审批/工具调用；当前自动化仅本地 loopback mock/脚本化进程。
+  - 真实 Windows `.cmd/.bat` CLI 进程（7 适配器脚本化）在 Windows CI/真机的通过证据（见 EXT-01）。
+- [ ] ⬜ **EXT-04 i18n 母语人工校对**
+  - en / zh-CN / zh-TW 各 4,034 key 的母语人工审校：术语一致性、按钮/菜单/窄面板长度截断、语气、占位符顺序/复数/标点、zh-TW 台湾用语；记录校对版本、范围、审校人/日期与未关闭问题。
+  - 机器/代理翻译已完成 key 一致/非空/占位符自动化校验；校对前不把“翻译质量”标为完全验收。
+- [ ] ⬜ **EXT-05 CI 夹具与跨平台视觉稳定性观察**
+  - macOS/Linux CI 的 `tools/e2esshd go test ./...` 与 e2esshd 夹具 gated 测试持续稳定，记录完整 CI 运行证据；Windows CI 的默认套件结果（含 Windows-only 测试）与手工清单边界确认。
+  - `tests/Attoy.Tests/VisualBaselines/*.png|txt`（统一 Headless Inter 字体）在 macOS/Linux/Windows CI 的抗锯齿/字体差异下稳定；必要时按平台维护基线或调整阈值。
+- [ ] ⬜ **EXT-06 真实外部服务/协议/设备互操作**
+  - SSH/认证：真实 OpenSSH 主机密钥/`@cert-authority`/retrust/算法选择器/自定义 agent/agent 转发/登录自动菜单（S6 CONN-01）；e2esshd 与真实 OpenSSH 互操作。
+  - 文件/终端：真实 sudo fixture e2e（FILE-05）；真实网络中断/权限/空间异常保存与重试、Windows 原子替换语义真机复验（FILE-04）。
+  - 服务器工具：真实 Docker/Podman/nerdctl/containerd/crictl/CRI-O、真实 Windows/WSL 资源采集与进程/远程日志/批量安全工具（SRV-01–06）。
+  - 协议/远程桌面：真实 mosh-server 1.4、TigerVNC/RealVNC 或 fixture、真实 Windows/xrdp、SPICE（QEMU 5930）、FTP/ADB/串口设备、外置 X server/X11、Chromium SSH 浏览器/本地代理、真实外部 MCP 客户端 e2e（AI-04）、三平台安装升级/签名/公证实际凭据验证（PLAT-01）、Touch ID/Windows Hello 硬件（SEC-01）。
+  - Web/平台：真实浏览器/容器（linux/amd64+arm64）冒烟与安全测试（PLAT-03）；三平台系统代理/WSL 文件集成/托盘/通知点击/文件管理器集成真机验证（PLAT-02）。
+- [ ] ⬜ **EXT-07 真实外部样本与异常样本复验**
+  - IMP-01：真实客户端导出样本（SecureCRT/FinalShell/Xterminal/XPipe/UniTerm/Netcatty/RDM/mRemoteNG/Tabby/WindTerm/Xshell 等）全量导入复验与密码不泄露检查；当前为合成 fixture。
+  - 真实外部 MCP/网络/同步服务与三设备同步收敛（SYNC-01 CNB 契约、SYNC-02 三设备收敛+墓碑、覆盖恢复安全副本）+ 真实客户端异常/取消/断线路径。
+
+**S9 出口门**：EXT-01～EXT-07 全部有真实环境记录/CI 链接/人工审校记录，或明确记录为“发布接受的已知差异”；未关闭项必须在 `TODO.md` 保留 `[ ]`，发布说明不得宣称已通过。
 
 ---
 
@@ -565,7 +607,7 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 ### 5.1 工作量估算假设
 
 - 按 2 名主力开发 + 0.5–1 名测试/工程并行估算（与路线图时间窗口一致）；若只有 1 名开发串行推进，总日历约延长 1.5–2 倍。
-- 人周为相对估算，含测试/文档/评审，不含外部签名/公证等待、第三方协议库问题与真机采购等待。
+- 人周为相对估算，含测试/文档/评审，不含外部签名/公证等待、第三方协议库问题与真机采购等待；S9 外部验证/人工校对线路为并行轨，不计入 S4–S8 代码人周，发布前关闭。
 - 每阶段可按实际代码复核裁剪/重排；S4–S8 合计约 100–133 人周（含 RDP spike）。
 
 | 阶段 | 相对人周 | 主要不确定性 |
@@ -790,3 +832,10 @@ e2esshd 夹具本轮已复验：`667 通过 + 2 跳过 = 669`（Windows DPAPI + 
 - 交互/测试：Headless 测试 Builder 统一 `.WithInterFont()` 并重生成三页 PNG/签名基线；新增全页面+设置分类可访问名称检查、页面级 Tab 遍历、明暗主题与 900×600/1180×760 帧、三语可见文本与设置选项/分类实时刷新断言；命令注册表快捷键解析/唯一性/命令面板与监控跳转测试；真实 opencode 互调为本地 mock（无外部云端/凭据）。
 - 验证：`dotnet build Attoy.slnx --nologo` **0 警告 0 错误**；默认测试 **636 通过 + 33 跳过 = 669**；e2esshd 夹具 **667 通过 + 2 跳过 = 669**（Windows DPAPI + Windows scripted CLI 跳过；Go 测试通过）；13 个源码项目；131 项设置（33 共享/98 设备）；三语资源各 **4,034 key**；45 个 AXAML / 1,001 处 `{loc:Loc}`；`src` 75,655 + `tests` 27,940 = **103,595 行**（470 个 C#/AXAML 文件；355 源码文件 + 115 测试文件（含 AssemblyInfo）；669 个 `[TestMethod]`）；`scripts/i18n-audit.py` 59 处/43 唯一逻辑字面量；真实 opencode mock 互调本机通过；Windows shim/DPAPI 仅 Windows CI 运行（本机跳过）。
 - 明确外部边界（未伪造完成）：Windows/WSL/PowerShell/ConPTY/IME 真机清单未执行；其余 6 个第三方 CLI 未安装无法真实互调；三平台无障碍/高对比/缩放与全应用逐控件真机验证未执行；Windows CI 因 e2esshd 依赖 Unix PTY 不跑夹具（运行默认套件 + Windows-only shim/DPAPI 测试），macOS/Linux CI 视觉/夹具稳定性需 CI 观察；en/zh-TW AI 辅助翻译未做母语人工校对；Kitty 动画帧/Unicode 占位等完整扩展未实现；SQL/CSS 仍为轻量格式化器；NOTE-01/02 完整笔记产品、CONN-02 完整连接管理器、TERM-04 ZMODEM 等 S5–S8 项未实现。
+
+### 2026-12-31 线路图整理（新增 S9 外部验证与人工验收线路）
+
+- 将受真实 Windows/WSL/PowerShell/ConPTY/IME、三平台无障碍/高对比/缩放/通知点击/逐控件焦点快捷键、其余第三方 CLI 与真实云端点、i18n 母语人工校对、真实外部服务/协议/设备互操作、CI 夹具与视觉稳定性限制的验证，从 S4/S8 任务行与 S5–S8 阶段验收中抽离，统一登记到 **3.9 S9 外部验证与人工验收线路**（EXT-01–EXT-07），并在 0.3/3.2 总览、1.4/1.5 边界、2.2 差距矩阵、3.8 并行工程轨中交叉引用。
+- S4 行保留代码/自动化完成证据，外部验证改为指向 S9（不再在阶段勾选中宣称真机/人工通过）；S8 PLAT-01/PLAT-02/PLAT-04 仅保留内部实现/性能/语料收口，真实凭据/三平台真机/人工校对见 S9。
+- [`TODO.md`](../TODO.md) 第 1 节同步改为 S9 EXT-01–EXT-07 清单；S5–S8 未完成代码项仍在 TODO 第 2–6 节与路线图 `[ ]` 项中保留。
+- 本次仅文档/线路图整理，不改变代码、测试基线（仍为构建 0 警告 0 错误、默认 636+33=669、夹具 667+2=669）。

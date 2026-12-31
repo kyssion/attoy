@@ -1,8 +1,8 @@
 # Attoy 待办清单（TODO）
 
-> 快照：2026-12-31，`HEAD` = `87e9ad3`（批次 18 后）。  
-> 口径：`[ ]` 表示源码/证据尚未闭环，不得因“已有测试”或“文档已写”勾选；完成时必须写入实际命令、结果与提交证据。  
-> 当前事实源：功能边界见 [`docs/features.md`](docs/features.md)，阶段与差距矩阵见 [`docs/roadmap.md`](docs/roadmap.md)，构建/测试基线见 [`docs/testing.md`](docs/testing.md)。  
+> 快照：2026-12-31（批次 18 后 + `docs/roadmap.md` S9 整理）。
+> 口径：`[ ]` 表示源码/证据尚未闭环，不得因“已有测试”或“文档已写”勾选；完成时必须写入实际命令、结果与提交证据。
+> 当前事实源：功能边界见 [`docs/features.md`](docs/features.md)，阶段与差距矩阵见 [`docs/roadmap.md`](docs/roadmap.md)，构建/测试基线见 [`docs/testing.md`](docs/testing.md)。
 > 本文件只列出**尚未完成或不能在本机验证**的事项；已完成项不要在此重复勾选。
 
 ## 0. 当前验证基线（供后续批次对照）
@@ -15,43 +15,49 @@
 
 ---
 
-## 1. S4 外部边界 TODO（本机/当前 CI 无法完成真实验证）
+## 1. S9 外部验证线路 TODO（对应 `docs/roadmap.md` 3.9 EXT-01–EXT-07）
 
-这些是批次 18 后仍保持“有外部边界”的项目，**不能标为完全完成**：
+这些是批次 18 后仍受外部环境/人工限制的事项，**不能标为完全完成**；S9 与 S4–S8 代码批次并行，发布前必须关闭或有明确签署的已知差异。
 
-- [ ] **Windows 真机验证清单（`docs/windows-validation.md`）**
-  - [ ] PowerShell 7（`pwsh.exe`）与 Windows PowerShell 5.1 启动、OSC 133 `C/D`、退出码、OSC 7 目录报告、PSReadLine 可用/不可用回退。
-  - [ ] ConPTY 下 win32-input-mode（`CSI ? 9001 h`）按键上报、IME 拼音候选/预编辑/光标位置、Ctrl+C/V 与右键粘贴策略。
-  - [ ] WSL 发行版探测（`wsl.exe -l -q` 真实 UTF-16LE/UTF-8 输出）、多发行版/无发行版、`WSL · <distro>` 启动、路径映射 `C:\ ↔ /mnt/c/`、`\\wsl.localhost\...`、`--cd`。
-  - [ ] Remembered Directory（本地/SSH 重启后恢复目录）、本地 Shell 图标/名称、Git Bash 参数与 bash<4.4 DEBUG trap 回退。
-  - [ ] 本地/远程 SSH：Windows OpenSSH Server 或局域网 Linux 主机；主机密钥确认；SFTP/SCP 文件后端；`.attoy-part` 续传与原子替换；远程保存失败分类与“重试保存”。
-  - [ ] 跳板/ProxyCommand/端口转发在 Windows 的路径、引号与进程行为。
-  - [ ] 终端渲染：字体/连字、光标拖尾、滚动条宽度、背景图透明度/模糊、SIXEL 广告/主机覆盖、粘贴审查、查找、超链接、远程文件下载。
-  - [ ] 打包/平台：`scripts/package.sh win-x64` 自包含产物启动、`ATTOY_DATA_DIR`/便携目录、单实例、托盘、全局热键、系统通知、协议注册脚本、Windows 签名（若提供证书）与 Inno Setup 安装/升级/卸载（S8 范围）。
-  - [ ] Windows CI 默认套件实际运行结果：`RealCliInteropTests.Windows_cmd_scripted_cli_shims_run_all_seven_adapters` 与 `Windows_dpapi_store_round_trips_when_available` 在 Windows runner 上通过并留证据（当前 macOS 跳过）。
-- [ ] **三平台无障碍/高对比/缩放/通知真机验证**
-  - [ ] Windows/macOS/Linux 屏幕阅读器（NVDA/VoiceOver/Orca）解析 Automation 全角色/状态/名称/值；Tab/Shift+Tab/方向键/焦点顺序逐控件检查；高对比主题、200%/100%/多 DPI 缩放、窄窗口/多显示器。
-  - [ ] 真实系统通知中心点击回调聚焦（macOS `terminal-notifier`、Linux `notify-send --wait`、Windows 通知气泡）；无外部通知工具回退普通通知的提示行为。
-  - [ ] 应用内 Headless 已覆盖：全部页面/设置分类可见可访问名称、页面级 Tab 遍历、明暗主题与 900×600/1180×760 帧；**不等于**真机辅助技术/逐控件穷举，需补手工验证记录。
-- [ ] **真实第三方 CLI 互调（AI-02）**
-  - [ ] `claude`（claude-code）、`codex`、`pi`、`qoder`（qodercli）、`codebuddy`、`antigravity`（agy）在真实安装环境完成：发现/指定路径、认证状态探测、登录终端隔离、模型探测、Ask/Agent、事件流解析、短期 MCP 工具桥、异常/超时/清理/凭据不泄露。
-  - [ ] 真实第三方 AI 云端点（OpenAI-compatible/Anthropic 等）网络请求与错误分类；当前自动化只验证本地 loopback mock / 脚本化进程。
-  - [ ] 真实 Windows 脚本化 CLI 进程（`.cmd/.bat` shim）在 Windows CI/真机上的实际通过结果；本机 macOS 仅编译并跳过。
-- [ ] **i18n 人工翻译校对**
-  - [ ] en / zh-CN / zh-TW 各 4,034 key 的母语人工审校：术语一致性、长度（按钮/菜单/窄面板截断）、语气、占位符顺序/复数/标点、zh-TW 台湾用语；机器/代理翻译仅完成 key/非空/占位符自动化校验。
-  - [ ] 记录人工校对版本与范围；校对前不把“翻译质量”标为完全验收。
-- [ ] **CI / 视觉 / 夹具稳定性观察**
-  - [ ] macOS/Linux CI 的 e2esshd 夹具与 `tools/e2esshd go test ./...` 持续稳定；记录首次完整 CI 运行结果。
-  - [ ] Windows CI 因 e2esshd 依赖 Unix PTY 不启动夹具，确认手工 `docs/windows-validation.md` 覆盖范围并持续更新。
-  - [ ] 跨平台视觉签名基线（`tests/Attoy.Tests/VisualBaselines/*.png|txt`，已统一 Headless Inter 字体）在 macOS/Linux/Windows CI 的抗锯齿/字体差异下稳定；必要时按平台维护基线或调整阈值。
-- [ ] **其他 S4 外部复验项**
-  - [ ] IMP-01：真实客户端导出样本（SecureCRT/FinalShell/Xterminal/XPipe/UniTerm/Netcatty/RDM/mRemoteNG/Tabby/WindTerm/Xshell 等）全量导入复验；当前为合成 fixture。
-  - [ ] FILE-04：真实网络中断/权限/空间异常下的保存错误分类与重试；Windows 原子替换语义真机复验。
-  - [ ] TERM-06：真实右键菜单点击路径、真实 SSH 密码提示自动填充/失败重选；当前 VM/Headless 为主。
-  - [ ] WB-01：跨窗口拖拽工具栏（当前仅同窗口内验证）。
-  - [ ] 全应用逐控件快捷键/焦点顺序穷举（不仅是页面级 Tab 遍历、菜单助记与命令注册表快捷键唯一性）。
+### EXT-01 Windows 真机与 Windows CI 验证
+- [ ] PowerShell 7（`pwsh.exe`）与 Windows PowerShell 5.1 启动、OSC 133 `C/D`、退出码、OSC 7 目录报告、PSReadLine 可用/不可用回退。
+- [ ] ConPTY 下 win32-input-mode（`CSI ? 9001 h`）按键上报、IME 拼音候选/预编辑/光标位置、Ctrl+C/V 与右键粘贴策略。
+- [ ] WSL 发行版探测（`wsl.exe -l -q` 真实 UTF-16LE/UTF-8 输出）、多发行版/无发行版、`WSL · <distro>` 启动、路径映射 `C:\ ↔ /mnt/c/`、`\\wsl.localhost\...`、`--cd`。
+- [ ] Remembered Directory（本地/SSH 重启后恢复目录）、本地 Shell 图标/名称、Git Bash 参数与 bash<4.4 DEBUG trap 回退。
+- [ ] 本地/远程 SSH：Windows OpenSSH Server 或局域网 Linux 主机；主机密钥确认；SFTP/SCP 文件后端；`.attoy-part` 续传与原子替换；远程保存失败分类与“重试保存”；跳板/ProxyCommand/端口转发在 Windows 的路径、引号与进程行为。
+- [ ] 终端渲染：字体/连字、光标拖尾、滚动条宽度、背景图透明度/模糊、SIXEL 广告/主机覆盖、粘贴审查、查找、超链接、远程文件下载。
+- [ ] 打包/平台：`scripts/package.sh win-x64` 自包含产物启动、`ATTOY_DATA_DIR`/便携目录、单实例、托盘、全局热键、系统通知、协议注册脚本、Windows 签名（若提供证书）与 Inno Setup 安装/升级/卸载。
+- [ ] Windows CI 默认套件实际运行结果：`RealCliInteropTests.Windows_cmd_scripted_cli_shims_run_all_seven_adapters` 与 `Windows_dpapi_store_round_trips_when_available` 在 Windows runner 上通过并留证据（当前 macOS 跳过）；Windows CI 因 e2esshd 依赖 Unix PTY 不跑夹具，需确认 `docs/windows-validation.md` 手工清单覆盖。
 
----
+### EXT-02 三平台无障碍/高对比/缩放/交互真机验证
+- [ ] Windows/macOS/Linux 屏幕阅读器（NVDA/VoiceOver/Orca）解析 Automation 全角色/状态/名称/值；Tab/Shift+Tab/方向键/焦点顺序逐控件检查；高对比主题、100%/200%/多 DPI 缩放、窄窗口/多显示器。
+- [ ] 真实系统通知中心点击回调聚焦（macOS `terminal-notifier`、Linux `notify-send --wait`、Windows 通知气泡）；无外部通知工具回退普通通知的提示行为。
+- [ ] 三平台真机 IME 验证（Windows 拼音、macOS、Linux）；全应用逐控件快捷键/焦点顺序穷举；跨窗口拖拽工具栏（WB-01）；真实右键菜单点击路径与真实 SSH 密码提示自动填充/失败重选（TERM-06）。
+- [ ] 应用内 Headless 已覆盖：全部页面/设置分类可见可访问名称、页面级 Tab 遍历、明暗主题与 900×600/1180×760 帧；**不等于**真机辅助技术/逐控件穷举，需补手工验证记录。
+
+### EXT-03 其余第三方 CLI 与真实云端点互调
+- [ ] `claude`（claude-code）、`codex`、`pi`、`qoder`（qodercli）、`codebuddy`、`antigravity`（agy）在真实安装环境完成：发现/指定路径、认证状态探测、登录终端隔离、模型探测、Ask/Agent、事件流解析、短期 MCP 工具桥、异常/超时/清理/凭据不泄露；本机仅 `opencode v2.5.1` 已与本地 loopback mock 验证。
+- [ ] 真实第三方 AI 云端点（OpenAI-compatible/Anthropic 等）网络请求与错误分类；当前自动化只验证本地 loopback mock / 脚本化进程。
+- [ ] 真实 Windows 脚本化 CLI 进程（`.cmd/.bat` shim）在 Windows CI/真机的实际通过结果；本机 macOS 仅编译并跳过。
+
+### EXT-04 i18n 母语人工校对
+- [ ] en / zh-CN / zh-TW 各 4,034 key 的母语人工审校：术语一致性、长度（按钮/菜单/窄面板截断）、语气、占位符顺序/复数/标点、zh-TW 台湾用语；机器/代理翻译仅完成 key/非空/占位符自动化校验。
+- [ ] 记录人工校对版本与范围；校对前不把“翻译质量”标为完全验收。
+
+### EXT-05 CI 夹具与跨平台视觉稳定性观察
+- [ ] macOS/Linux CI 的 e2esshd 夹具与 `tools/e2esshd go test ./...` 持续稳定；记录首次完整 CI 运行结果。
+- [ ] Windows CI 默认套件结果（含 Windows-only 测试）与手工清单边界确认；跨平台视觉签名基线（`tests/Attoy.Tests/VisualBaselines/*.png|txt`，已统一 Headless Inter 字体）在 macOS/Linux/Windows CI 的抗锯齿/字体差异下稳定；必要时按平台维护基线或调整阈值。
+
+### EXT-06 真实外部服务/协议/设备互操作
+- [ ] SSH/认证：真实 OpenSSH 主机密钥/`@cert-authority`/retrust/算法选择器/自定义 agent/agent 转发/登录自动菜单（CONN-01）；e2esshd 与真实 OpenSSH 互操作。
+- [ ] 文件/终端：真实 sudo fixture e2e（FILE-05）；真实网络中断/权限/空间异常保存与重试、Windows 原子替换语义真机复验（FILE-04）。
+- [ ] 服务器工具：真实 Docker/Podman/nerdctl/containerd/crictl/CRI-O、真实 Windows/WSL 资源采集与进程/远程日志/批量安全工具（SRV-01–06）。
+- [ ] 协议/远程桌面：真实 mosh-server 1.4、TigerVNC/RealVNC 或 fixture、真实 Windows/xrdp、SPICE（QEMU 5930）、FTP/ADB/串口设备、外置 X server/X11、Chromium SSH 浏览器/本地代理、真实外部 MCP 客户端 e2e（AI-04）、三平台安装升级/签名/公证实际凭据验证（PLAT-01）、Touch ID/Windows Hello 硬件（SEC-01）。
+- [ ] Web/平台：真实浏览器/容器（linux/amd64+arm64）冒烟与安全测试（PLAT-03）；三平台系统代理/WSL 文件集成/托盘/通知点击/文件管理器集成真机验证（PLAT-02）。
+
+### EXT-07 真实外部样本与异常样本复验
+- [ ] IMP-01：真实客户端导出样本（SecureCRT/FinalShell/Xterminal/XPipe/UniTerm/Netcatty/RDM/mRemoteNG/Tabby/WindTerm/Xshell 等）全量导入复验；当前为合成 fixture。
+- [ ] 真实外部 MCP/网络/同步服务与三设备同步收敛（SYNC-01 CNB 契约、SYNC-02 三设备收敛+墓碑、覆盖恢复安全副本）+ 真实客户端异常/取消/断线路径；真实平台通知/菜单/SSH 密码提示等交互复验。
 
 ## 2. S4 仍保留的非外部边界（代码/产品完整度）
 
